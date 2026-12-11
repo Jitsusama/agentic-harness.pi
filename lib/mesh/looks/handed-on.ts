@@ -35,7 +35,10 @@ import { type Look, looksIn, standingLooksListed } from "./looks.ts";
  * roll was written, the latest where it rolled more than once, and no
  * time where it holds none or the record says none.
  */
-export function rolledAt(branch: readonly unknown[]): number {
+export function rolledAt(
+	branch: readonly unknown[],
+	_header?: unknown,
+): number {
 	const record = branch[recordIndex(branch)];
 	const written = isRecord(record) ? record.timestamp : undefined;
 	return typeof written === "string" ? Date.parse(written) : Number.NaN;

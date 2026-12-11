@@ -163,32 +163,51 @@ describe("the looks a session pointed at before its log rolled over", () => {
 });
 
 describe("when a log rolled over", () => {
-	/** The record a roll leaves on the fresh log, written at `timestamp`. */
-	const record = (timestamp?: string) => ({
+	/** The log that rolled over, and the header of the fresh one it wrote. */
+	const EARLIER = "/logs/before.jsonl";
+	const fresh = { parentSession: EARLIER };
+
+	/** The record a roll of `parentSession` leaves, written at `timestamp`. */
+	const record = (timestamp?: string, parentSession = EARLIER) => ({
 		type: "custom",
 		id: "r1",
 		...(timestamp === undefined ? {} : { timestamp }),
 		customType: ROLLOVER_RECORD,
-		data: { parentSession: "/logs/before.jsonl", parentLeaf: "e0" },
+		data: { parentSession, parentLeaf: "e0" },
 	});
 
-	it("is when its record was written, the latest where it rolled twice", () => {
-		const branch = [
-			record("2026-12-11T08:00:00.000Z"),
-			{ type: "message", id: "e1", timestamp: "2026-12-11T09:00:00.000Z" },
-			record("2026-12-11T09:30:00.000Z"),
-			{ type: "message", id: "e2", timestamp: "2026-12-11T10:00:00.000Z" },
-		];
+	/** A log that rolled twice, the second time at the roll's time. */
+	const twice = [
+		record("2026-12-11T08:00:00.000Z", "/logs/first.jsonl"),
+		{ type: "message", id: "e1", timestamp: "2026-12-11T09:00:00.000Z" },
+		record("2026-12-11T09:30:00.000Z"),
+		{ type: "message", id: "e2", timestamp: "2026-12-11T10:00:00.000Z" },
+	];
 
-		expect(rolledAt(branch)).toBe(ROLLED);
+	it("is when its record was written, the latest where it rolled twice", () => {
+		expect(rolledAt(twice, fresh)).toBe(ROLLED);
+	});
+
+	it("is no time for a log made of the fresh one, which copies its record", () => {
+		expect(rolledAt(twice, { parentSession: "/logs/fresh.jsonl" })).toBeNaN();
+		expect(
+			rolledAt(twice, { parentSession: "/logs/first.jsonl" }),
+			"nor for one made of the log an earlier roll wrote",
+		).toBeNaN();
+	});
+
+	it("is no time where the log says no header, or one naming no log", () => {
+		expect(rolledAt(twice, undefined)).toBeNaN();
+		expect(rolledAt(twice, null)).toBeNaN();
+		expect(rolledAt(twice, {})).toBeNaN();
 	});
 
 	it("is no time where the branch holds no record, or one that says none", () => {
-		expect(rolledAt([])).toBeNaN();
-		expect(
-			rolledAt([{ type: "message", id: "e1", timestamp: "2026-12-11" }]),
-		).toBeNaN();
-		expect(rolledAt([record()])).toBeNaN();
-		expect(rolledAt([record("not a time")])).toBeNaN();
+		const said = { type: "message", id: "e1", timestamp: "2026-12-11" };
+
+		expect(rolledAt([], fresh)).toBeNaN();
+		expect(rolledAt([said], fresh)).toBeNaN();
+		expect(rolledAt([record()], fresh)).toBeNaN();
+		expect(rolledAt([record("not a time")], fresh)).toBeNaN();
 	});
 });

@@ -20,15 +20,27 @@ const BEFORE = "01a15f00-2255-7463-9909-0000000before";
 /** When the log rolled over. */
 const ROLLED = Date.parse("2026-12-11T09:30:00.000Z");
 
-/** The record a roll leaves on the fresh log, with what the mesh carried. */
-const rolled = (carried: Record<string, unknown>) => ({
+/** The log that rolled over, as the roll's record names it. */
+const earlierLog = () => join(fixture.root, `${BEFORE}.jsonl`);
+
+/**
+ * The record a roll leaves on the fresh log, with what the mesh
+ * carried, the session's log being the fresh one the roll wrote.
+ */
+function rolled(carried: Record<string, unknown>) {
+	fixture.header = { parentSession: earlierLog() };
+	return record(carried);
+}
+
+/** The record a roll leaves, as every log made of the fresh one holds it. */
+const record = (carried: Record<string, unknown>) => ({
 	type: "custom",
 	id: "r1",
 	parentId: null,
 	timestamp: new Date(ROLLED).toISOString(),
 	customType: ROLLOVER_RECORD,
 	data: {
-		parentSession: join(fixture.root, `${BEFORE}.jsonl`),
+		parentSession: earlierLog(),
 		parentLeaf: "e0",
 		dropped: 3,
 		carried,
@@ -108,6 +120,34 @@ describe("a session started on the fresh log a rollover made of it", () => {
 		const look = asked(dir);
 
 		await startSession({}, {}, [rolled({})]);
+
+		expect(looksIn(dir)).toEqual([look]);
+	});
+});
+
+describe("a session forked from one whose log rolled over", () => {
+	/** The fork's start: the roll's record copied, its log made of the fresh one. */
+	async function forked(header: typeof fixture.header): Promise<void> {
+		const branch = [record({ [MESH_CARRY]: { session: BEFORE } })];
+		fixture.header = header;
+		await startSession({}, {}, branch);
+	}
+
+	it("takes none of the looks its source has yet to be handed", async () => {
+		const dir = looksDir();
+		const look = asked(dir);
+
+		await forked({ parentSession: join(fixture.root, "the-fresh-log.jsonl") });
+
+		expect(looksIn(dir)).toEqual([look]);
+		expect(looksAlong(session, dir)).toBe(undefined);
+	});
+
+	it("takes none where its log says no header", async () => {
+		const dir = looksDir();
+		const look = asked(dir);
+
+		await forked(undefined);
 
 		expect(looksIn(dir)).toEqual([look]);
 	});
