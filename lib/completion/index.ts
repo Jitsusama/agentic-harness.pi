@@ -10,12 +10,20 @@
  * This barrel supplies pi's own: it resolves `completeSimple` from
  * pi-ai's compat subpath, so callers make the two-argument call.
  *
+ * It also keeps the machine's memory of gone models, a file in the
+ * package's data folder, which every side completion that brings none
+ * of its own reads and adds to, so a model a provider has retired is
+ * asked once a day on the machine rather than before every completion.
+ *
  * The compat subpath holds `completeSimple` in pi 0.80.x. The
  * specifier is held in a variable so the typechecker treats the
  * dynamic import as untyped rather than trying to resolve a
  * subpath the older typecheck dependency lacks.
  */
 
+import { join } from "node:path";
+import { dataDir } from "../internal/paths.ts";
+import { type GoneModels, rememberGoneModels } from "./gone.ts";
 import {
 	type InvestigationRequest,
 	type InvestigationResult,
@@ -50,12 +58,26 @@ async function completeSimple(
 	return run(...args);
 }
 
+let machineGone: GoneModels | undefined;
+
+/** The machine's memory of gone models, opened at first use. */
+function goneOnMachine(): GoneModels {
+	machineGone ??= rememberGoneModels(
+		join(dataDir("completion"), "gone-models.json"),
+	);
+	return machineGone;
+}
+
 /** Run one completion off the agent's loop, through pi's own model call. */
 export async function runSideCompletion(
 	registry: CompletionRegistry,
 	request: SideCompletionRequest,
 ): Promise<SideCompletionResult> {
-	return runSideCompletionWith(registry, request, completeSimple);
+	return runSideCompletionWith(
+		registry,
+		{ ...request, gone: request.gone ?? goneOnMachine() },
+		completeSimple,
+	);
 }
 
 /** Run a bounded tool-using loop off the agent's loop, through pi's own model call. */
@@ -63,5 +85,9 @@ export async function runInvestigation(
 	registry: CompletionRegistry,
 	request: InvestigationRequest,
 ): Promise<InvestigationResult> {
-	return runInvestigationWith(registry, request, completeSimple);
+	return runInvestigationWith(
+		registry,
+		{ ...request, gone: request.gone ?? goneOnMachine() },
+		completeSimple,
+	);
 }

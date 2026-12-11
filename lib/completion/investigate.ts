@@ -17,6 +17,7 @@
  * care what backend the caller's host runs one through.
  */
 
+import { type GoneModels, isModelGone, REMEMBERED_GONE } from "./gone.ts";
 import { isModelUnreachable, type ModelRef, rankModels } from "./resolve.ts";
 import type {
 	CompleteSimple,
@@ -45,6 +46,8 @@ export interface InvestigationRequest {
 	readonly current?: ModelRef;
 	/** Maximum model round-trips before the loop stops. */
 	readonly maxSteps: number;
+	/** The models a provider said are gone, passed over and added to. */
+	readonly gone?: GoneModels;
 	readonly signal?: AbortSignal;
 }
 
@@ -122,8 +125,10 @@ function toolCallsOf(content: Block[]): Block[] {
  * reached (no auth, or an opening step whose error says it is not
  * there) gives way to the next, which starts again from the
  * caller's messages. Once a model has answered a step it is the
- * investigation's model; a later failure is the answer. When every
- * model gives way, the error names each one with its reason.
+ * investigation's model; a later failure is the answer. A model
+ * `gone` remembers is passed over unasked, and one whose opening step
+ * answers as gone is remembered. When every model gives way, the
+ * error names each one with its reason.
  */
 export async function runInvestigation(
 	registry: CompletionRegistry,
@@ -153,18 +158,27 @@ export async function runInvestigation(
 	for (const model of candidates) {
 		// A cancelled caller wants no more models tried on its behalf.
 		if (reasons.length > 0 && request.signal?.aborted) break;
+		if (request.gone?.isGone(model)) {
+			reasons.push(`${model.provider}/${model.id}: ${REMEMBERED_GONE}`);
+			continue;
+		}
 		const attempt = await investigateOn(model, registry, request, complete);
 		if (!attempt.unreachable) return attempt.result;
+		if (attempt.gone) request.gone?.markGone(model, attempt.result.error ?? "");
 		last = attempt.result;
 		reasons.push(`${model.provider}/${model.id}: ${attempt.result.error}`);
 	}
 	return { ...last, error: reasons.join("; ") };
 }
 
-/** One model's outcome, and whether it says to try the next. */
+/**
+ * One model's outcome, whether it says to try the next, and whether
+ * the provider said the model is gone.
+ */
 interface Attempt {
 	readonly result: InvestigationResult;
 	readonly unreachable: boolean;
+	readonly gone?: boolean;
 }
 
 /** Resolve `model`'s auth and run the investigation loop on it. */
@@ -238,6 +252,7 @@ async function investigateOn(
 					error: `completion threw: ${msg(err)}`,
 				},
 				unreachable: step === 1 && isModelUnreachable(msg(err)),
+				gone: step === 1 && isModelGone(msg(err)),
 			};
 		}
 
@@ -261,6 +276,7 @@ async function investigateOn(
 				},
 				unreachable:
 					step === 1 && failed && isModelUnreachable(result.errorMessage ?? ""),
+				gone: step === 1 && failed && isModelGone(result.errorMessage ?? ""),
 			};
 		}
 
