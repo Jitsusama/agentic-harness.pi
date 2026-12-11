@@ -16,6 +16,7 @@
 import { unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { graphqlFile } from "../../../../internal/github/graphql-file.ts";
 import type { Exec } from "../../../exec/index.ts";
 import { run } from "../../../exec/index.ts";
 import type { Anchor, DiffSide } from "../../anchor.ts";
@@ -32,7 +33,6 @@ import type {
 } from "../../conversation.ts";
 import type { ConversationFacet } from "../../provider.ts";
 import { GHOST, ownerRepoFromKey } from "./claims.ts";
-import { graphqlFile } from "./graphql-file.ts";
 
 /** Message id prefixes, naming which REST route owns the id. */
 const REVIEW_COMMENT = "rc:";

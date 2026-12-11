@@ -1290,23 +1290,39 @@ good, and no listing of a checkout showed them: on 11 December
 2026 one repository held 136 besides its trunk, 104 of them a week
 or more old.
 
-`tidy` now says them, after what the checkout itself has spent:
-how many stand besides trunk, counted by what became of each one's
-change (under an open change, and how many of those are drafts;
-proposed by none; closed unmerged; merged), with the tips over a
-week old counted apart. Each is a record under the answer's
-handle, named `origin/NAME`, with the verdict a local branch gets:
-one whose change merged or was closed at its tip can go, one a
-week old that nothing proposes is a person's call, and one under
-an open change or under a week old is kept. A change that settled
+`tidy` now says them, in its answer's closing words, which a cut
+list never loses: how many stand besides trunk, counted by what
+became of each one's change (under an open change, and how many of
+those are drafts; proposed by none; merged into another branch;
+closed unmerged; merged; with more changes than its host listed),
+with the tips over a week old counted apart. Each is a record
+under the answer's handle, named `origin/NAME`, holding the tip it
+was judged at.
+
+The census errs toward keeping. Only a change merged into trunk at
+the branch's tip lets it go. One closed at its tip is a person's
+call, since whoever opened a change may close it; so is a branch a
+week old that nothing proposes, or whose change merged into a
+branch that is not trunk. One under an open change or under a week
+old is kept, and so is one with more changes than the twenty its
+host lists, which is judged by none of them. A change that settled
 at an earlier tip settles nothing, since the branch has moved on.
+An age is the tip's, as its committer wrote it.
+
+Trunk is the branch its host calls the default and the one `tidy`
+was asked of, said bare or as origin's: both are left out, and a
+merge into either counts. So a tidy asked of another name never
+judges the real trunk.
 
 It is one listing, asked of the host by name through `gh`
-(`lib/core/work/standing-branches.ts`), and it takes nothing: no
-branch is ended here. An origin on another forge is asked nothing
-and said nothing of; a listing that fails, or holds a line that
-names no branch, is said in a line and trusted for nothing, and
-the rest of the answer stands.
+(`lib/core/work/standing-branches.ts`) under a clock of twenty
+seconds, and it takes nothing: no branch is ended here, and
+`git branch -d` reaches none of origin's, which the answer says.
+An origin on another forge is asked nothing and said nothing of; a
+listing that fails or runs past its clock, or holds a line that
+names no branch, a change it can't read or two trunks, is said in
+a line and trusted for nothing, and the rest of the answer stands.
+A branch's name is said as origin holds it.
 
 ## Carrying a Quest to Another Machine
 

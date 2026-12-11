@@ -95,11 +95,14 @@ describe("tidy, of what stands on origin", () => {
 			"git branch -d reaches none of origin's, and tidy takes none",
 		);
 		// Taking none: its host was asked once, for a listing and no more.
-		const asked = readFileSync(askedFile(), "utf8").trim().split("\n");
-		expect(asked).toHaveLength(1);
-		expect(asked[0]).toMatch(
-			/^api graphql --hostname github\.com --paginate -f query=/,
-		);
+		// Each call opens a line with its first word; the query it sends
+		// runs over the lines after.
+		const asked = readFileSync(askedFile(), "utf8")
+			.split("\n")
+			.filter((line) => line.startsWith("api "));
+		expect(asked).toEqual([
+			"api graphql --hostname github.com --paginate -f query=# Every branch of a repository with its tip and the changes naming it",
+		]);
 		// The view counts them; each one's name and verdict is a record,
 		// so the answer says there is more than it lists.
 		expect(answer.text).toContain(
