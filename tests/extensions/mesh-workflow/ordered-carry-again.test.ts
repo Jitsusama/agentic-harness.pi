@@ -29,6 +29,8 @@ function seat(
 		holding?: (look: number) => string | undefined;
 		/** Whether anything follows its node's harness; unsaid where left out. */
 		followed?: () => boolean;
+		/** Why it is too far behind its install to go, as read when asked. */
+		behind?: () => string | undefined;
 		/** Whether no run is under way; none ever is where left out. */
 		idle?: () => boolean;
 		/** What ending its run does. */
@@ -88,6 +90,7 @@ function seat(
 					},
 				}),
 		...(over.followed === undefined ? {} : { followed: over.followed }),
+		...(over.behind === undefined ? {} : { behind: over.behind }),
 		waitMs: 10_000,
 		lookMs: 1_000,
 		now: () => 0,
@@ -307,6 +310,187 @@ describe("an ordered carry of a seat that can start again first", () => {
 
 		expect(one.refused).toEqual(["it holds a lease"]);
 		expect(one.did.join("\n")).not.toContain("carry on");
+	});
+
+	it("carries nothing and refuses nothing where the session reloads first", async () => {
+		const reloads = { leaving: true, by: "reload" } as const;
+		const one = seat({ again: () => reloads });
+
+		await one.ordering.order(ORDER, () => undefined);
+
+		expect(one.refused, "its node waits on for the reload").toEqual([]);
+		expect(one.did).toEqual(["again, holding 0"]);
+		expect(one.told).toEqual([
+			"An ordered carry to penelope by WCJQSG found this session on a harness its install has left: it reloads onto the one its install has now first, and carries from there.",
+		]);
+	});
+
+	it("refuses with what its first look left to its follower to say, where nothing follows any more by the ask", async () => {
+		let follows = true;
+		const one = seat({
+			again: () => LEAVING,
+			followed: () => follows,
+			behind: () =>
+				"it runs harness aaaa, which its install left 60 minutes ago",
+			// Its follower stops while the carry looks a second time.
+			holding: (look) => {
+				if (look === 2) follows = false;
+				return undefined;
+			},
+		});
+
+		await one.ordering.order(ORDER, () => undefined);
+
+		expect(
+			one.refused,
+			"as it was refused before any follower was asked",
+		).toEqual([
+			"it runs harness aaaa, which its install left 60 minutes ago; nothing follows its install any more to reload it first",
+		]);
+		expect(one.did, "nothing is asked or carried").toEqual([]);
+		expect(one.holds(), "and it holds no door").toBe(0);
+	});
+
+	it("carries where its first look found it not behind, though nothing follows any more by the ask", async () => {
+		let follows = true;
+		const one = seat({
+			again: () => LEAVING,
+			followed: () => follows,
+			behind: () => undefined,
+			holding: (look) => {
+				if (look === 2) follows = false;
+				return undefined;
+			},
+		});
+
+		await one.ordering.order(ORDER, () => undefined);
+
+		expect(one.refused).toEqual([]);
+		expect(one.did).toEqual([
+			"carry to penelope, holding 1",
+			"close: an ordered carry to penelope by WCJQSG, for its camera work needs the Mac",
+		]);
+	});
+
+	it("reads how far behind it is once, at its first look, so a bar passed since refuses nothing", async () => {
+		let follows = true;
+		let reads = 0;
+		const one = seat({
+			again: () => LEAVING,
+			followed: () => follows,
+			behind: () => {
+				reads += 1;
+				return reads === 1
+					? undefined
+					: "it runs harness aaaa, which its install left 16 minutes ago";
+			},
+			holding: (look) => {
+				if (look === 2) follows = false;
+				return undefined;
+			},
+		});
+
+		await one.ordering.order(ORDER, () => undefined);
+
+		expect(reads, "read before the run is waited on, as it was").toBe(1);
+		expect(one.refused).toEqual([]);
+	});
+
+	it("doesn't read how far behind it is where nothing followed at its first look, which reads it itself", async () => {
+		let reads = 0;
+		const one = seat({
+			again: () => LEAVING,
+			followed: () => false,
+			behind: () => {
+				reads += 1;
+				return "it runs harness aaaa, which its install left 60 minutes ago";
+			},
+		});
+
+		await one.ordering.order(ORDER, () => undefined);
+
+		expect(reads).toBe(0);
+		expect(one.refused).toEqual([]);
+	});
+
+	it("carries where its first look found it not too far behind, though it is so by the time its follower is asked", async () => {
+		let reads = 0;
+		const one = seat({
+			followed: () => true,
+			behind: () => {
+				reads += 1;
+				return reads === 1
+					? undefined
+					: "it runs harness aaaa, which its install left 16 minutes ago";
+			},
+			again: () => ({ leaving: false, by: "reload", why: "a move waits" }),
+		});
+
+		await one.ordering.order(ORDER, () => undefined);
+
+		expect(reads, "read before the run is waited on, as it was").toBe(1);
+		expect(one.refused, "a bar passed since refuses nothing").toEqual([]);
+		expect(one.did).toEqual([
+			"again, holding 0",
+			"carry to penelope, holding 1",
+			"close: an ordered carry to penelope by WCJQSG, for its camera work needs the Mac",
+		]);
+		expect(one.kept[0], "why it didn't reload is kept").toBe(
+			"It couldn't reload first onto the harness its install has now (a move waits), so it carries on the one it runs.",
+		);
+	});
+
+	it("refuses with what its first look read where its follower stays and says why", async () => {
+		const one = seat({
+			followed: () => true,
+			behind: () =>
+				"it runs harness aaaa, which its install left 60 minutes ago",
+			again: () => ({ leaving: false, by: "reload", why: "a move waits" }),
+		});
+
+		await one.ordering.order(ORDER, () => undefined);
+
+		expect(one.refused).toEqual([
+			"it runs harness aaaa, which its install left 60 minutes ago; asked to reload first, it couldn't: a move waits",
+		]);
+		expect(one.did, "nothing is carried").toEqual(["again, holding 0"]);
+		expect(one.told.join("\n"), "nor said to carry on it").not.toContain(
+			"so it carries on the one it runs",
+		);
+	});
+
+	it("refuses with what its first look read where the ask itself throws", async () => {
+		const one = seat({
+			followed: () => true,
+			behind: () =>
+				"it runs harness aaaa, which its install left 60 minutes ago",
+			again: () => {
+				throw new Error("This extension ctx is stale.");
+			},
+		});
+
+		await one.ordering.order(ORDER, () => undefined);
+
+		expect(one.refused).toEqual([
+			"it runs harness aaaa, which its install left 60 minutes ago; asked to reload first, it couldn't: This extension ctx is stale.",
+		]);
+		expect(one.holds(), "and it holds no door").toBe(0);
+	});
+
+	it("refuses with what its first look read where its follower finds nothing to reload for", async () => {
+		const one = seat({
+			followed: () => true,
+			behind: () =>
+				"it runs harness aaaa, which its install left 60 minutes ago",
+			again: () => ({ leaving: false }),
+		});
+
+		await one.ordering.order(ORDER, () => undefined);
+
+		expect(one.refused, "as it was refused before any was asked").toEqual([
+			"it runs harness aaaa, which its install left 60 minutes ago",
+		]);
+		expect(one.did, "nothing is carried").toEqual(["again, holding 0"]);
 	});
 
 	it("carries as it would where the ask itself throws", async () => {

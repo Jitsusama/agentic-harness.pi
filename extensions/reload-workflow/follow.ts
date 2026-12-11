@@ -41,6 +41,14 @@
  * follows nothing says the version alone, as does a room's seat. Each
  * saying carries when the code was loaded (code-said.ts), which only a
  * reload moves.
+ *
+ * A carry that can't wait out the spread asks the follower to reload
+ * the session now (follow-now.ts), through what it leaves in the
+ * session's cell; a room's seat leaves its own there (room.ts).
+ *
+ * Long because the follower is one closure over a session's state:
+ * its moments, its turn, and its hand-over to a host, a prompt or a
+ * holder all read and write what the others do.
  */
 
 import { join } from "node:path";
@@ -83,6 +91,10 @@ import {
 import type { PackageSettings } from "../../lib/internal/reload/settings.ts";
 import { reloadSlot } from "../../lib/internal/reload/slot.ts";
 import {
+	offerStartAgain,
+	withdrawStartAgain,
+} from "../../lib/internal/reload/start-again.ts";
+import {
 	askAgainAt,
 	giveTurnBack,
 	giveTurnBackAfter,
@@ -100,6 +112,7 @@ import {
 } from "../../lib/internal/session/park.ts";
 import { workerSocket } from "../../lib/mesh/worker-socket.ts";
 import { codeTeller } from "./code-said.ts";
+import { reloadNow } from "./follow-now.ts";
 import { HELD_MS, lettingGoOfHeld } from "./held.ts";
 import {
 	hostedReloadAsker,
@@ -252,8 +265,11 @@ export async function follow(
 	// Stops the watch, the look and the recheck, whichever are in place.
 	let unwatch: Unwatch | undefined;
 	let look: NodeJS.Timeout | undefined;
+	// Whether this follower left what answers an ask to reload now.
+	let offered = false;
 	const stop = () => {
 		stopped = true;
+		if (offered) withdrawStartAgain(key);
 		awaitsTurn(false);
 		quiet();
 		unwatch?.();
@@ -372,7 +388,10 @@ export async function follow(
 	// A hosted conversation's reload that its host failed is tried again
 	// only after this, epoch ms, so a failure isn't said every look.
 	let retryAt = 0;
-	const dispatch = async () => {
+	// Why it waits until then, as an ask to reload now is answered.
+	let retryWhy = "";
+	// `going` is an asker's, called just before the reload is handed on.
+	const dispatch = async (going?: () => void) => {
 		if (dispatching) return;
 		dispatching = true;
 		try {
@@ -384,7 +403,7 @@ export async function follow(
 			// Kept only by a reload or a start that was truly handed on.
 			let handed = false;
 			try {
-				handed = await handOver();
+				handed = await handOver(going);
 			} finally {
 				if (!handed) giveTurnBack(holder);
 				// Asked for by now, or not going: it waits no turn either way.
@@ -399,7 +418,7 @@ export async function follow(
 	 * Hand this session's reload on, under the turn it holds: to its host,
 	 * to its own prompt, or as a start to its holder; whether it was.
 	 */
-	const handOver = async (): Promise<boolean> => {
+	const handOver = async (going?: () => void): Promise<boolean> => {
 		{
 			const reason = await reasonNow().catch(() => "the install moved");
 			// A move asked while git was is waited on as any is, by the next
@@ -432,6 +451,7 @@ export async function follow(
 					sayWhy(MOVE_TOOK_HOSTS, { to, why });
 					return true;
 				};
+				going?.();
 				const asked = Date.now();
 				const reloaded = await reloadThroughHost(
 					ctx,
@@ -444,12 +464,13 @@ export async function follow(
 				if (reloaded) giveTurnBackAfter(holder, asked + 1, settleMs);
 				if (!(reloaded || carried() || moveNow() !== undefined)) {
 					retryAt = Date.now() + HELD_MS;
+					retryWhy = "its host could not reload it";
 					// The host's own words stay in its notice; these are the follower's.
-					tell("waiting", "its host could not reload it");
+					tell("waiting", retryWhy);
 				}
 				return reloaded;
 			}
-			return handOn(reason);
+			return handOn(reason, going);
 		}
 	};
 
@@ -457,7 +478,7 @@ export async function follow(
 	 * Hand a plain pi's reload to its own prompt, or its start to its
 	 * holder; whether either was handed on.
 	 */
-	const handOn = (reason: string): boolean => {
+	const handOn = (reason: string, going?: () => void): boolean => {
 		{
 			// A link made again onto the same store folder loads the same
 			// code through a reload, but not what it imports from outside its
@@ -471,12 +492,13 @@ export async function follow(
 					// A start again would lose the turn a delivery put off for
 					// this reload, which only a reload's landing starts.
 					if (!turnOwedOver(changes, same)) return false;
-				} else if (restartOver(changes, reason, { orReload: same })) {
+				} else if (restartOver(changes, reason, { orReload: same, going })) {
 					return startingAgain;
 				}
 			}
 			const slot = reloadSlot();
 			if (slot.request !== undefined) return false;
+			going?.();
 			slot.request = { reason, by: "self" };
 			slot.dispatched = true;
 			slot.dispatchedAt = Date.now();
@@ -529,7 +551,10 @@ export async function follow(
 	const restartOver = (
 		changes: LinkChange[],
 		reason: string,
-		{ orReload = false }: { orReload?: boolean } = {},
+		{
+			orReload = false,
+			going,
+		}: { orReload?: boolean; going?: () => void } = {},
 	): boolean => {
 		const { links, verdicts } = namedWithVerdicts(changes);
 		let ask: RestartAsk;
@@ -544,11 +569,8 @@ export async function follow(
 					return false;
 				}
 				retryAt = Date.now() + HELD_MS;
-				sayWhy(
-					"its extension links moved, and it has no log to start on",
-					{ links, verdicts },
-					"cannot",
-				);
+				retryWhy = "its extension links moved, and it has no log to start on";
+				sayWhy(retryWhy, { links, verdicts }, "cannot");
 				return true;
 			}
 			ask = { session: ctx.sessionManager.getSessionId(), sessionFile };
@@ -557,6 +579,7 @@ export async function follow(
 			sayWhy("its context has gone", {}, null);
 			return true;
 		}
+		going?.();
 		pi.events.emit(RESTART_ASK, ask);
 		if (ask.restarting === true) {
 			startingAgain = true;
@@ -583,6 +606,7 @@ export async function follow(
 		}
 		retryAt = Date.now() + HELD_MS;
 		const why = `its extension links moved (${links.join(", ")}), and it can't start again: ${ask.why ?? "nothing here starts it again"}`;
+		retryWhy = why;
 		// Said again once it holds again, though the log has it already.
 		tell("cannot", why);
 		if (waitingNoted.has(why)) return true;
@@ -602,6 +626,8 @@ export async function follow(
 	// sessions started at once would leave nothing to follow for good.
 	let roots = installedRoots(settings);
 	const waitingNoted = new Set<string>();
+	// The last reason said, which answers an ask whose hand-over didn't go.
+	let whyNot: string | undefined;
 	// Each reason once, and one a host gave once for each thing it said,
 	// so a later failure waited out under a move is logged too. Its
 	// presence is told each time the reason comes to hold, as `state`;
@@ -613,6 +639,7 @@ export async function follow(
 	) => {
 		const noted =
 			typeof data.why === "string" ? `${reason}: ${data.why}` : reason;
+		whyNot = noted;
 		if (state !== null) tell(state, noted);
 		if (waitingNoted.has(noted)) return;
 		waitingNoted.add(noted);
@@ -646,7 +673,8 @@ export async function follow(
 	// Its own reload, handed on and never run, is asked again (held.ts).
 	const letGoIfHeld = lettingGoOfHeld(pi);
 
-	const considerNow = (settled = false) => {
+	/** Read each install's link for a move the watch missed; whether any moved. */
+	const behindNow = (): boolean => {
 		if (roots.length === 0) roots = installedRoots(settings);
 		for (const root of roots) {
 			if (moved.has(root)) continue;
@@ -656,7 +684,11 @@ export async function follow(
 				hear();
 			}
 		}
-		if (moved.size === 0 && !reloadedStale) return;
+		return moved.size > 0 || reloadedStale;
+	};
+
+	const considerNow = (settled = false) => {
+		if (!behindNow()) return;
 		// Behind from here, said before any reason of its own for waiting.
 		if (following() === "following") {
 			tell(
@@ -768,6 +800,50 @@ export async function follow(
 	const within = (fn: () => void) =>
 		stopped || (key === undefined ? fn() : withSession(key, fn));
 	const consider = (settled = false) => within(() => considerNow(settled));
+	/** In the session, as a slot read needs, whoever calls. */
+	const inSession = <T>(fn: () => T): T =>
+		key === undefined ? fn() : withSession(key, fn);
+
+	/** Why no reload can be handed on for now, as an ask is answered. */
+	const heldNow = (): string | undefined => {
+		if (reloadSlot().rolling) return "a rollover is switching its log";
+		if (Date.now() < retryAt) return retryWhy;
+		if (isSwapped(runningNow())) return "it runs a tree";
+		const waits = (of: (id: string) => string | undefined) =>
+			sessionId !== undefined && of(sessionId) !== undefined;
+		if (waits(carryHoldsYet)) return "its work is being carried";
+		if (waits(moveWaiting)) return "a move waits";
+		const ready = [...moved.values()].every((one) =>
+			dependenciesReady(one.root, one.at),
+		);
+		return ready ? undefined : "what its install has now isn't ready yet";
+	};
+	// A room's seat is started again by its room's follower (room.ts),
+	// which leaves its own answer; every other session reloads.
+	if (workerSocket(env) === undefined) {
+		offerStartAgain(
+			reloadNow({
+				moved: () => inSession(behindNow),
+				onItsWay: () =>
+					dispatching ||
+					startingAgain ||
+					inSession(() =>
+						inHost
+							? hostedReloadAsker(ctx) !== undefined
+							: reloadSlot().request !== undefined ||
+								reloadSlot().reloading === true,
+					),
+				held: () => inSession(heldNow),
+				handOn: (going) => {
+					whyNot = undefined;
+					return inSession(() => dispatch(going));
+				},
+				whyNot: () => whyNot,
+			}),
+			key,
+		);
+		offered = true;
+	}
 
 	// In place before the watch starts, which takes a moment: a runtime
 	// that replaces this one meanwhile stops it, and it closes the watch.

@@ -51,6 +51,7 @@ import {
 import { piPackageSettings } from "../../lib/internal/reload/settings.ts";
 import { reloadSlot } from "../../lib/internal/reload/slot.ts";
 import { spareStaleRejections } from "../../lib/internal/reload/stale-rejections.ts";
+import { withdrawStartAgain } from "../../lib/internal/reload/start-again.ts";
 import { SANDBOX_NAMES } from "../../lib/internal/sandbox/sandbox.ts";
 import { sessionLeft } from "../../lib/internal/session/left.ts";
 import { hideResumeHint } from "../../lib/internal/session/parked-exit.ts";
@@ -213,7 +214,11 @@ export default function reloadWorkflow(pi: ExtensionAPI) {
 		// listens for itself. First, so a stop that throws leaves none.
 		unlistenStill();
 		starts += 1;
+		// A plain pi's follower outlives its runtime, until the next one's
+		// takes its place; what it answers a carry's ask with doesn't, so
+		// no ask reaches it through a pi that takes no prompt any more.
 		if (hosted()) stopFollowing(ctx);
+		else withdrawStartAgain(ctx);
 		stopFollowingLaid(ctx);
 		// Its hold starts it again and says so; pi's hint would repeat it.
 		if (laid?.leaving()) hideResumeHint();

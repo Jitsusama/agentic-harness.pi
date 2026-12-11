@@ -67,14 +67,11 @@ import type {
 	EventBus,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import { spawnExec } from "../../lib/core/exec/index.ts";
-import { createGitRebaser } from "../../lib/core/work/rebase.ts";
 import { automatedText } from "../../lib/internal/automated.ts";
 import { behindItsInstall } from "../../lib/internal/carry/current-code.ts";
 import { handoverOf } from "../../lib/internal/carry/handover.ts";
 import { messageOf } from "../../lib/internal/carry/message.ts";
 import { writeRefused } from "../../lib/internal/carry/ordered.ts";
-import { roomRefusesOrdered } from "../../lib/internal/carry/room-takes.ts";
 import type { CarryHold } from "../../lib/internal/carry/under-way.ts";
 import { packageRoot } from "../../lib/internal/fence/installed-only.ts";
 import { thisMachineOff } from "../../lib/internal/machine/machine.ts";
@@ -84,9 +81,9 @@ import { questWorkspacesRoot } from "../../lib/internal/quest/workspace/workspac
 import {
 	type StartAgainAnswer,
 	startAgainFirst,
+	startAgainOf,
 } from "../../lib/internal/reload/start-again.ts";
 import { allOf } from "../../lib/internal/session/free.ts";
-import { treesHeldByNow } from "../../lib/internal/work-records.ts";
 import { sessionAddress } from "../../lib/mesh/address.ts";
 import type { Board } from "../../lib/mesh/lease.ts";
 import {
@@ -102,7 +99,7 @@ import {
 	unhandedWindow,
 } from "./carried-close.ts";
 import type { HandOver } from "./in-place.ts";
-import { leasesHolding } from "./leases/holding.ts";
+import { leasesHolding, treesHolding } from "./leases/holding.ts";
 import { holdsOf } from "./moving.ts";
 
 export type { OrderedCarry } from "../../lib/mesh/steer-who.ts";
@@ -113,6 +110,10 @@ export type { OrderedCarry } from "../../lib/mesh/steer-who.ts";
  * carry in all, so the node hears the refusal before it gives up.
  */
 export const ORDERED_WAIT_MS = 10 * 60_000;
+
+/** Said after how far behind a session is, where no follower was left to ask. */
+const NOTHING_FOLLOWS =
+	"nothing follows its install any more to reload it first";
 
 /** How often a waiting ordered carry looks at whether the run has ended. */
 const ORDERED_LOOK_MS = 500;
@@ -258,6 +259,14 @@ export interface OrderedCarryHost {
 		back: () => void,
 	) => Promise<StartAgainAnswer | undefined> | undefined;
 	readonly followed?: () => boolean;
+	/**
+	 * Why the session is too far behind its install to go as it is
+	 * (lib/internal/carry/current-code.ts), this package's by default:
+	 * read at the first look where something follows, and refused with
+	 * once that was asked to reload it first and the session stays, or
+	 * where nothing follows any more by the time it would be asked.
+	 */
+	readonly behind?: () => string | undefined;
 	/** Start a turn with these words, to take up a run it ended. */
 	readonly carryOn: (text: string) => void;
 	/**
@@ -329,6 +338,7 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 	const waitMs = host.waitMs ?? ORDERED_WAIT_MS;
 	const lookMs = host.lookMs ?? ORDERED_LOOK_MS;
 	const refuseMs = host.refuseMs ?? REFUSE_WRITE_MS;
+	const behind = host.behind ?? (() => behindItsInstall(packageRoot()));
 	const carryOf = (ordered: OrderedCarry) => {
 		const session = host.session();
 		return wordsOf(ordered, session && sessionAddress(session));
@@ -491,6 +501,10 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 		back?: (ended: boolean) => void,
 	): Promise<void> => {
 		taken.held = host.hold(ordered.to);
+		// What this look passes over where a follower can be asked to reload
+		// first (orderedHolds), read now as ever: it refuses the carry once
+		// asked, unless the session leaves, and a bar passed since doesn't.
+		const lagged = host.followed?.() === true ? behind() : undefined;
 		const before = await host.holds(false, ordered);
 		if (before !== undefined) return refuse(taken, ordered, before);
 		if (!host.idle()) {
@@ -514,8 +528,12 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 			taken.held.release();
 			const put = () => back(taken.ended);
 			const carry = opening(carryOf(ordered).a);
-			const first = await startAgainFirst(host.again, put, carry);
+			const first = await startAgainFirst(host.again, put, carry, lagged);
 			if (first.say !== undefined) sayAndKeep(first.say);
+			// It stays on a harness its install left too long ago to go on.
+			if (first.refuse !== undefined) {
+				return refuse(taken, ordered, first.refuse);
+			}
 			if (first.leaving) {
 				// Its node waits on for the start, so nothing is refused or said
 				// carried; a seat whose quit didn't hold takes the order again.
@@ -525,6 +543,8 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 			taken.held = host.hold(ordered.to);
 			const since = await host.holds(true, ordered);
 			if (since !== undefined) return refuse(taken, ordered, since);
+		} else if (lagged !== undefined) {
+			return refuse(taken, ordered, `${lagged}; ${NOTHING_FOLLOWS}`);
 		}
 		// A fleet or a round is carried with it, not stopped, and one known
 		// only by a label cut short can't be told a wait, so neither is named.
@@ -678,41 +698,6 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 }
 
 /**
- * What the trees `session` holds keep it here for: a rebase halted
- * part-way in one, and one the room it is `going` to wouldn't take, by
- * its name or by the room's own word, where the carry wouldn't leave that tree here; or, when the trees it holds can't be read for now, that: a
- * carry that can't see a tree mustn't leave it behind unasked.
- */
-async function treesHolding(
-	session: string,
-	going: HoldsAt["going"],
-): Promise<readonly (string | undefined)[]> {
-	let trees: string[];
-	try {
-		trees = await treesHeldByNow(session);
-	} catch (error) {
-		return [`the trees it holds can't be told: ${messageOf(error)}`];
-	}
-	return [
-		await rebaseHalted(trees),
-		going && (await roomRefusesOrdered(going, trees, spawnExec())),
-	];
-}
-
-/** The first of `trees` with a rebase halted part-way, said. */
-async function rebaseHalted(
-	trees: readonly string[],
-): Promise<string | undefined> {
-	const rebaser = createGitRebaser({ exec: spawnExec() });
-	for (const tree of trees) {
-		if (await rebaser.halted(tree).catch(() => false)) {
-			return `a rebase is halted part-way in ${tree}`;
-		}
-	}
-	return undefined;
-}
-
-/**
  * Writes `session`'s refusal into its quest's handover for this
  * machine, beside the done file, where mycelium looks whoever chose the
  * carry: the folder is named as the done file's is, by this machine's
@@ -779,7 +764,10 @@ export interface HoldsAt {
  * room it would go to doesn't take or doesn't say it makes, and a
  * harness its install left long ago (lib/internal/carry/current-code.ts),
  * read only before the run is waited on or ended (`runEnded` false), so
- * a bar passed during the wait never refuses a carry whose run is gone.
+ * a bar passed during the wait never refuses a carry whose run is gone;
+ * and not read here where a follower can be asked to bring the
+ * session up first: the carry reads it itself at that same look, and
+ * refuses with it once the follower was asked and the session stays.
  */
 export async function orderedHolds(
 	at: HoldsAt,
@@ -793,6 +781,18 @@ export async function orderedHolds(
 		}),
 		leasesHolding(at.board, at.session, runEnded),
 		...(await treesHolding(at.session, at.going)),
-		runEnded ? undefined : behindItsInstall(at.root ?? packageRoot()),
+		runEnded || askedFirst(at.ctx)
+			? undefined
+			: behindItsInstall(at.root ?? packageRoot()),
 	]);
+}
+
+/** Whether a follower of `ctx`'s session can be asked to bring it up first. */
+function askedFirst(ctx: ExtensionContext | undefined): boolean {
+	try {
+		return startAgainOf(ctx) !== undefined;
+	} catch {
+		// A context gone stale, or none to name a session by: nothing to ask.
+		return false;
+	}
 }
