@@ -39,8 +39,9 @@ rule). Each refusal leaves a line in its quest's `harness.log`,
 the rule and no word of the look, so which are met most can be
 counted (`tools/look-refused.ts`). The line is written when a run
 ends, never before the answer, and a refusal met again before
-then adds to its line's count; a session on no quest leaves
-none. A look
+then adds to its line's count; a quest whose log can't be
+written is tried once a run, so a held lock costs the run's end
+one wait, and a session on no quest leaves none. A look
 says whether it `asks` for
 something back: it does when it has choices, wants his own words,
 or has an act other than Just See, and a look kept without the

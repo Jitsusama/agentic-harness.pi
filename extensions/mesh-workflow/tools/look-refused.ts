@@ -19,14 +19,17 @@
  * words alone, so it waits on nothing. A refusal met again in the run
  * adds to its line's count rather than a line, so a session refused
  * over and over costs the log one line a run for each refusal, not one
- * a try. What it costs: the write and its wait fall at the run's end,
- * a pi killed before one keeps nothing of that run, and a session on
- * no quest leaves no line.
+ * a try. A quest whose log can't be written is tried once: its other
+ * lines of that run are left, so a held lock holds the run's end one
+ * wait and not one for each refusal. What it costs: the write and its
+ * wait fall at the run's end, a quest whose first line fails keeps
+ * none of that run's, a pi killed before a run's end keeps nothing of
+ * that run, and a session on no quest leaves no line.
  */
 
 import { join } from "node:path";
 import { appendHarnessLog } from "../../../lib/internal/quest/documents/harness-log.ts";
-import { QUEST_FOLDER } from "../../../lib/mesh/looks/own-changes.ts";
+import { isQuestId } from "../../../lib/mesh/hyphae.ts";
 import { type Answer, answer } from "./local.ts";
 
 /** How a refusal's line in the harness log opens, for whoever counts them. */
@@ -89,7 +92,7 @@ export function refusalsMet(
 	const met = new Map<string, Map<string, number>>();
 	return {
 		answer(refused, quests, quest) {
-			if (quests && quest && QUEST_FOLDER.test(quest)) {
+			if (quests && quest && isQuestId(quest)) {
 				const dir = join(quests, quest);
 				const which = whichRefusal(refused);
 				const refusals = met.get(dir) ?? new Map<string, number>();
@@ -109,8 +112,10 @@ export function refusalsMet(
 					} catch {
 						// The line is a count for later. A log that can't be
 						// written, its quest's lock held past its wait or its
-						// folder gone, costs the count these refusals and
-						// nothing else.
+						// folder gone, costs the count this quest's refusals of
+						// the run and nothing else: the rest aren't tried, since
+						// each would wait on the same lock again.
+						break;
 					}
 				}
 			}
