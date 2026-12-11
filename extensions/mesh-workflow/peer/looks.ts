@@ -27,6 +27,7 @@ import {
 	type Look,
 	type LookResolution,
 	looksDue,
+	looksIn,
 	looksListed,
 	type Pointer,
 	resolveLooks,
@@ -229,7 +230,9 @@ export function tellLooksExpired(
  * looks of ended quests resolve, their hosts are asked about the
  * changes the rest point at, the looks of sessions `presences` and the
  * census show ended resolve, opened looks are stamped, and what was
- * seen or is past its time leaves, the agent told what expired. The list is read once off the
+ * seen or is past its time leaves, the agent told what expired, and
+ * `say` is given the owner's looks as they then stand, for its
+ * presence. The list is read once off the
  * thread, since a host runs every conversation's clock on one, each
  * look's file only when it has changed since the tick before read it,
  * and a step reads it again, at once, only when it has something to
@@ -246,6 +249,7 @@ export async function keepLooksFor(
 	ended: (quest: string) => boolean,
 	stands: () => boolean,
 	presences: Pick<Presences, "listed">,
+	say: (looks: readonly Look[]) => void = () => {},
 ): Promise<void> {
 	const looks = await looksListed(dir);
 	if (!stands()) return;
@@ -254,9 +258,11 @@ export async function keepLooksFor(
 	// What ended quests left is read again rather than asked about.
 	const left = due.ended ? undefined : looks;
 	void askAboutLooks(pi, dir, owner.session, presences, left);
-	if (due.seen || due.unstamped || due.expired) {
-		tellLooksExpired(pi, keepLooks(dir, owner));
-	}
+	const moved = due.seen || due.unstamped || due.expired;
+	if (moved) tellLooksExpired(pi, keepLooks(dir, owner));
+	// Said as the list stands once this tick has changed it.
+	const now = due.ended || moved ? looksIn(dir) : looks;
+	say(now.filter((look) => heldBy(look, owner)));
 }
 
 /**

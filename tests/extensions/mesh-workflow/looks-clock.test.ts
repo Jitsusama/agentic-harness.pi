@@ -149,6 +149,46 @@ describe("the looks clock", () => {
 		);
 		expect(told, "and told").toHaveLength(1);
 	});
+
+	it("says the owner's looks as each tick leaves them, for its presence, and nobody else's", async () => {
+		const owner = { session: "S1", quest: "Q1" };
+		const now = new Date();
+		pointAt(dir, { ...shows, title: "mine" }, owner, now);
+		pointAt(
+			dir,
+			{ ...shows, title: "my quest's", kind: "page", target: "https://a.test" },
+			{ session: "S5", quest: "Q1" },
+			now,
+		);
+		pointAt(dir, { ...shows, title: "another's" }, { session: "S2" }, now);
+		pointAt(
+			dir,
+			{ ...shows, title: "past its time", kind: "file", target: "/notes.md" },
+			owner,
+			t0,
+		);
+		const pi: Pick<ExtensionAPI, "exec" | "sendMessage"> = {
+			exec: async () => ({ stdout: "", stderr: "", code: 0, killed: false }),
+			sendMessage: () => {},
+		};
+		const said: string[][] = [];
+
+		await keepLooksFor(
+			pi,
+			dir,
+			owner,
+			() => false,
+			() => true,
+			listing(),
+			(looks) => {
+				said.push(looks.map((look) => `${look.title}: ${look.state}`).sort());
+			},
+		);
+
+		expect(said).toEqual([
+			["mine: waiting", "my quest's: waiting", "past its time: expired"],
+		]);
+	});
 });
 
 describe("the looks of sessions that ended", () => {
