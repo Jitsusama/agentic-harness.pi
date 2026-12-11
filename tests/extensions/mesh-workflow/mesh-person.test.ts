@@ -268,6 +268,28 @@ describe("the person's look list, from show_person", () => {
 		}
 	});
 
+	// Joel, 11 December: rows whose act was Just See opened a session's
+	// window, where the session said it was only letting him know.
+	it("lays no look that asks nothing and opens only its own window, and says what to do", async () => {
+		onQuest();
+		fixture.paths = { ...fixture.paths, looks: join(fixture.root, "looks") };
+		const { tools } = await startSession();
+
+		const said = await tools.get("show_person")?.execute("call-s", {
+			...pr,
+			kind: "terminal",
+			target: "7M6JKG",
+			choices: undefined,
+			follows: undefined,
+			act: "Just See",
+		});
+
+		expect(said?.content[0]?.text).toContain(
+			"This look asks nothing of him and opens only a session's window, where the news is not.",
+		);
+		expect(looksIn(join(fixture.root, "looks")), "none was kept").toEqual([]);
+	});
+
 	// Council 000026: on a machine whose launcher reads the list a
 	// terminal named by an address was kept under that name, where a
 	// later session on its quest takes it back or says it again by the

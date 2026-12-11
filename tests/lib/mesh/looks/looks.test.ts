@@ -441,6 +441,71 @@ describe("a look written for the person", () => {
 
 // Joel, 22 November: the look list is inscrutable. QGB4ON's For You
 // lays a look out by what happened, why it matters, and what he presses.
+// Joel, 11 December, of rows that opened a session's window to tell
+// him news: "i go to the cells and they say they were just letting me
+// know, but the item tells me nothing about what they are wanting to
+// let me know".
+describe("a look that only announces, at a session's own window", () => {
+	const news = {
+		kind: "terminal" as const,
+		target: "01a251cb-0bc1-70c0-9b7e-7aa5f7d58cd5",
+		title: "Cloud cells hear changes again",
+		why: "",
+		ask: "",
+		happened: "Cloud cells hear changes on their pull requests again",
+		matters:
+			"A cell on a cloud machine no longer waits on a change it can't hear.",
+		act: "Just See",
+	};
+	const ANNOUNCES =
+		/asks nothing of him and opens only a session's window, where the news is not/;
+
+	it("is not laid, and its session is told the roads that are open", () => {
+		const refused = refusalOf(news);
+
+		expect(refused).toMatch(ANNOUNCES);
+		expect(refused).toMatch(
+			/point at the page, file or change it is about.*give it choices.*say it in your reply to him/,
+		);
+	});
+
+	it("is not laid in the first form either", () => {
+		expect(
+			refusalOf({
+				kind: "terminal",
+				target: news.target,
+				title: news.title,
+				why: "Cloud cells hear changes again, so none waits unheard.",
+				ask: "Nothing, just to see.",
+			}),
+		).toMatch(ANNOUNCES);
+	});
+
+	it.each([
+		[
+			"choices",
+			{
+				choices: ["Keep It", "Roll It Back"],
+				follows: ["It stays.", "It goes back tonight."],
+			},
+		],
+		["his own words", { words: true }],
+		["an act beyond seeing", { act: "Answer It There" }],
+	])("is laid where it has %s", (_what, more) => {
+		expect(refusalOf({ ...news, ...more })).toBeUndefined();
+	});
+
+	it("is laid where it opens the page the news is about", () => {
+		expect(
+			refusalOf({
+				...news,
+				kind: "page",
+				target: "https://example.com/cloud-cells",
+			}),
+		).toBeUndefined();
+	});
+});
+
 describe("a look in its second form", () => {
 	const bar = {
 		kind: "pr" as const,
