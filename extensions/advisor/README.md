@@ -56,6 +56,25 @@ It is bounded and quiet by design:
 - **Main agent only.** Subagents load an isolated config without
   it.
 
+## Choosing Its Model
+
+The advisor asks the side model the package's config names, the
+same one correction capture asks:
+
+```json
+{ "sections": { "completion": { "model": "PROVIDER/MODEL-ID" } } }
+```
+
+split at the first slash, since a model id may hold slashes of its
+own. Left out, it guesses: the first GLM-shaped model the registry
+lists, then the session's own model. Whatever the provider lists
+first wins that guess, a retired model or a dearer tier among them,
+so a machine that cares which model it pays for names one.
+
+A model whose provider answers that it is not there is passed over
+for a day on the machine, in every session, rather than asked
+before each review (`lib/completion/gone.ts`).
+
 Each review's token use and cost are recorded to the
 observability run table under the `advisor` kind, so its
 per-session cost is visible alongside subagent and council runs.
