@@ -1050,6 +1050,45 @@ describe("the fence's arguments", () => {
 		).toBe(true);
 	});
 
+	it("keeps the desktop shell's cache read-only, since the shell runs the compiled code it finds there", () => {
+		const cache = join(place.home, ".cache/quickshell");
+
+		expect(pairs("--ro-bind")).toContain(cache);
+		expect(pairs("--bind")).not.toContain(cache);
+		// Made first, so a command inside can't make it where it is not.
+		expect(foldersMadeFirst(place.home), "made before the fence").toContain(
+			cache,
+		);
+		expect(
+			fenceRefusesWrite(join(cache, "qmlcache/unit.qmlc"), place),
+			"pi's own write tool is let in",
+		).toBe(true);
+		// The caches beside it are as writable as they were.
+		expect(
+			fenceRefusesWrite(join(place.home, ".cache/other/thing"), place),
+			"another program's cache is closed too",
+		).toBe(false);
+	});
+
+	// Not a close: what the link leads to is bound nowhere and stays as
+	// writable as it was, which the list says beside the entry.
+	it("keeps every cache read-only where a link stands at the shell's cache, and binds nothing where it leads", () => {
+		const cache = join(place.home, ".cache/quickshell");
+		const linked = fenceArgs(
+			place,
+			diskWith(place.home, ["src", ".cache", ".local"], [cache]),
+		);
+		const bound = (flag: string) =>
+			linked.flatMap((arg, at) => (arg === flag ? [linked[at + 1]] : []));
+
+		expect(bound("--ro-bind")).toContain(join(place.home, ".cache"));
+		expect(bound("--ro-bind")).not.toContain(cache);
+		expect(
+			linked.lastIndexOf(join(place.home, ".cache")),
+			"the read-only bind is laid after the writable one",
+		).toBeGreaterThan(linked.indexOf(join(place.home, ".cache")));
+	});
+
 	it("keeps the to-dos put before the person read-only, since they are shown and said as written", () => {
 		const waiting = join(place.home, ".local/state/mission/waiting");
 
