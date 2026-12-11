@@ -309,6 +309,40 @@ describe("an ordered carry of a seat that can start again first", () => {
 		expect(one.did.join("\n")).not.toContain("carry on");
 	});
 
+	it("refuses where the session stays too far behind its install, though asked to reload first", async () => {
+		const stays = {
+			leaving: false,
+			by: "reload",
+			why: "a move waits",
+			behind: "it runs harness aaaa, which its install left 60 minutes ago",
+		} as const;
+		const one = seat({ again: () => stays });
+
+		await one.ordering.order(ORDER, () => undefined);
+
+		expect(one.refused).toEqual([
+			"it runs harness aaaa, which its install left 60 minutes ago; asked to reload first, it couldn't: a move waits",
+		]);
+		expect(one.did, "nothing is carried").toEqual(["again, holding 0"]);
+		expect(one.holds(), "and it holds no door").toBe(0);
+		expect(one.told.join("\n"), "nor said to carry on it").not.toContain(
+			"so it carries on the one it runs",
+		);
+	});
+
+	it("carries nothing and refuses nothing where the session reloads first", async () => {
+		const reloads = { leaving: true, by: "reload" } as const;
+		const one = seat({ again: () => reloads });
+
+		await one.ordering.order(ORDER, () => undefined);
+
+		expect(one.refused, "its node waits on for the reload").toEqual([]);
+		expect(one.did).toEqual(["again, holding 0"]);
+		expect(one.told).toEqual([
+			"An ordered carry to penelope by WCJQSG found this session on a harness its install has left: it reloads onto the one its install has now first, and carries from there.",
+		]);
+	});
+
 	it("carries as it would where the ask itself throws", async () => {
 		const one = seat({
 			again: () => {
