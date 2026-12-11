@@ -46,14 +46,14 @@
  *
  * From the moment it is taken until it is refused, or, carried, until
  * its close lands, it holds the doors that would end the session's
- * process unasked (`hold`, lib/internal/carry/under-way.ts): the run it
- * waits out and the holds it looks at again leave the session idle, and
- * a park in that gap would end it with nothing written for its node;
- * carried, a door or a second carry before the close would end or carry
- * a session whose work is already elsewhere. A refusal lets go as it
- * begins, since it carries nothing: a park or restart while it is
- * written can lose it, which is taken over turning away a person's
- * Carry meanwhile.
+ * process unasked (`hold`, lib/internal/carry/under-way.ts), let go
+ * only while a seat is asked to start again first: the run it waits
+ * out and the holds it looks at again leave the session idle, and a
+ * park in that gap would end it with nothing written for its node;
+ * carried, a door or a second carry before the close would end or
+ * carry a session whose work is already elsewhere. A refusal lets go
+ * as it begins, since it carries nothing: a park or restart while it
+ * is written can lose it, taken over turning away a person's Carry.
  *
  * A stale context throws on every read. Whatever throws before an order
  * has said how it went, the hold taken included, refuses it; what
@@ -81,15 +81,14 @@ import { thisMachineOff } from "../../lib/internal/machine/machine.ts";
 import { wholeWait } from "../../lib/internal/priority/only-waits.ts";
 import { questLoadedIn } from "../../lib/internal/quest/sessions/loaded.ts";
 import { questWorkspacesRoot } from "../../lib/internal/quest/workspace/workspace-root.ts";
+import {
+	type StartAgainAnswer,
+	startAgainFirst,
+} from "../../lib/internal/reload/start-again.ts";
 import { allOf } from "../../lib/internal/session/free.ts";
 import { treesHeldByNow } from "../../lib/internal/work-records.ts";
 import { sessionAddress } from "../../lib/mesh/address.ts";
-import {
-	type Board,
-	isCurrent,
-	type Lease,
-	RUN_KINDS,
-} from "../../lib/mesh/lease.ts";
+import type { Board } from "../../lib/mesh/lease.ts";
 import {
 	machineRecordUnread,
 	nodeMachine,
@@ -103,6 +102,7 @@ import {
 	unhandedWindow,
 } from "./carried-close.ts";
 import type { HandOver } from "./in-place.ts";
+import { leasesHolding } from "./leases/holding.ts";
 import { holdsOf } from "./moving.ts";
 
 export type { OrderedCarry } from "../../lib/mesh/steer-who.ts";
@@ -248,6 +248,16 @@ export interface OrderedCarryHost {
 	 * holder of its own keeps it (carried-window.ts); else nothing.
 	 */
 	readonly carriedHandOver?: (to: string) => HandOver | undefined;
+	/**
+	 * Ask the seat to start again now on the harness its node laid
+	 * (lib/internal/reload/start-again.ts), `back` run just before it
+	 * quits; nothing where nothing follows that. It is asked only where
+	 * `followed` says something does, or isn't given.
+	 */
+	readonly again?: (
+		back: () => void,
+	) => Promise<StartAgainAnswer | undefined> | undefined;
+	readonly followed?: () => boolean;
 	/** Start a turn with these words, to take up a run it ended. */
 	readonly carryOn: (text: string) => void;
 	/**
@@ -272,9 +282,11 @@ export interface OrderedCarryHost {
 export interface OrderedCarrying {
 	/**
 	 * A carry an orchestrator ordered or this machine's node chose:
-	 * settles once carried or refused.
+	 * settles once carried or refused, or once the seat is leaving to
+	 * start again first, where `back` puts the order where that start
+	 * takes it up, saying whether it ended a run to go.
 	 */
-	order(ordered: OrderedCarry): Promise<void>;
+	order(ordered: OrderedCarry, back?: (ended: boolean) => void): Promise<void>;
 	/** A run started: one is ended while a carry is under way. */
 	started(): void;
 	/** A turn ended, its tools done: the run waited on is ended. */
@@ -476,6 +488,7 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 	const carryOrdered = async (
 		taken: Taken,
 		ordered: OrderedCarry,
+		back?: (ended: boolean) => void,
 	): Promise<void> => {
 		taken.held = host.hold(ordered.to);
 		const before = await host.holds(false, ordered);
@@ -494,6 +507,25 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 		}
 		const after = await host.holds(true, ordered);
 		if (after !== undefined) return refuse(taken, ordered, after);
+		// A seat on another harness than its node laid starts again on that
+		// one first, where it can, and its start takes the order up. It is
+		// asked with its doors let go: a start waits on a carry's hold.
+		if (back && host.again && host.followed?.() !== false) {
+			taken.held.release();
+			const put = () => back(taken.ended);
+			const carry = opening(carryOf(ordered).a);
+			const first = await startAgainFirst(host.again, put, carry);
+			if (first.say !== undefined) sayAndKeep(first.say);
+			if (first.leaving) {
+				// Its node waits on for the start, so nothing is refused or said
+				// carried; a seat whose quit didn't hold takes the order again.
+				taken.settled = true;
+				return;
+			}
+			taken.held = host.hold(ordered.to);
+			const since = await host.holds(true, ordered);
+			if (since !== undefined) return refuse(taken, ordered, since);
+		}
 		// A fleet or a round is carried with it, not stopped, and one known
 		// only by a label cut short can't be told a wait, so neither is named.
 		const stopping = (host.stopping?.() ?? [])
@@ -568,7 +600,7 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 	};
 
 	return {
-		async order(ordered) {
+		async order(ordered, back) {
 			// No node here began it, or none can be told to have, and this
 			// machine's node reads its handover, where it could take a refusal
 			// of this one as its own carry's: said on screen alone, touching
@@ -600,10 +632,12 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 				);
 				return;
 			}
-			const taken: Taken = { held: NO_DOORS, ended: false, settled: false };
+			// Put back by a seat that ended a run to go, it is that run's too.
+			const ended = ordered.endedRun === true;
+			const taken: Taken = { held: NO_DOORS, ended, settled: false };
 			underWay = taken;
 			try {
-				await carryOrdered(taken, ordered);
+				await carryOrdered(taken, ordered, back);
 			} catch (error) {
 				const said = messageOf(error);
 				// A hold or a look that threw, as a stale context's does, is
@@ -641,38 +675,6 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 			closing = undefined;
 		},
 	};
-}
-
-/** What holding a lease is said as: its kind and what it claims. */
-function leaseSaid(lease: Lease): string {
-	return `${lease.kind} on ${lease.subject}`;
-}
-
-/**
- * The current leases `session` holds, and those its hands hold for it,
- * as a reason it can't go; nothing when it holds none. A run's own
- * leases (a change, an answer) count only once `runEnded`, since the run
- * ending gives them up.
- */
-export function leasesHolding(
-	board: Board,
-	session: string,
-	runEnded: boolean,
-	at: number = Date.now(),
-): string | undefined {
-	const hands = board
-		.all()
-		.filter((holding) => holding.handOf === session)
-		.sort((one, other) => one.session.localeCompare(other.session));
-	const held = [board.of(session), ...hands]
-		.flatMap((holding) => holding?.leases ?? [])
-		.filter(
-			(lease) =>
-				isCurrent(lease, at) && (runEnded || !RUN_KINDS.has(lease.kind)),
-		);
-	if (held.length === 0) return undefined;
-	const count = held.length === 1 ? "a lease" : `${held.length} leases`;
-	return `it holds ${count} (${held.map(leaseSaid).join("; ")})`;
 }
 
 /**

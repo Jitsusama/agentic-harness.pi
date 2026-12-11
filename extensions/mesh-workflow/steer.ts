@@ -56,6 +56,14 @@ export interface SteeringHost {
 	 * delivered: it is claimed already, so this is the trace it leaves.
 	 */
 	readonly undelivered?: (steer: Steer, inbox: string) => void;
+	/**
+	 * Whether what lies in its inboxes is left there for now, as while
+	 * its seat quits to start again: its inboxes are watched until it has
+	 * quit, and what it took meanwhile would end with it rather than
+	 * reach the start that follows. Left, a steer is taken at the first
+	 * look after this says otherwise. With none, nothing is ever left.
+	 */
+	readonly leaves?: () => boolean;
 }
 
 /** Steering for one session, until it is stopped. */
@@ -97,7 +105,9 @@ export function createSteering(host: SteeringHost): Steering {
 			takes = coalescing(async () => {
 				// Stopped, or the inbox let go, none starts; one already reading
 				// claims nothing, since another session may hold the address now.
-				const still = () => !stopped && wanted.has(inbox);
+				// Nor does any while its session leaves what lies there.
+				const still = () =>
+					!stopped && wanted.has(inbox) && host.leaves?.() !== true;
 				if (!still()) return;
 				let taken: Taken;
 				try {

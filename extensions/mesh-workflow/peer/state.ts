@@ -23,6 +23,7 @@ import { packageRoot } from "../../../lib/internal/fence/installed-only.ts";
 import { machineBooted } from "../../../lib/internal/machine/booted.ts";
 import { everyRealmsDir } from "../../../lib/internal/paths.ts";
 import { withQuestLock } from "../../../lib/internal/quest/io.ts";
+import { startAgainOf } from "../../../lib/internal/reload/start-again.ts";
 import { sandboxName } from "../../../lib/internal/sandbox/sandbox.ts";
 import { carriedEnvironment } from "../../../lib/internal/session/carried-environment.ts";
 import {
@@ -568,6 +569,8 @@ export function createState(
 			endConversation(m.ctx, by, failed, closed);
 		},
 		carriedHandOver,
+		again: (back) => startAgainOf(m.ctx)?.now(back),
+		followed: () => startAgainOf(m.ctx) !== undefined,
 		carryOn: (text) => pi.sendUserMessage(text),
 		// Every job still running; the carry names only those that read as
 		// waits, since a fleet or a round is carried rather than stopped, so
