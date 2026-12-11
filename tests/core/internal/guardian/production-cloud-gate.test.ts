@@ -199,6 +199,7 @@ describe("judging a command that names production", () => {
 			"kubectl --context gke_acme-prod_us_c -A get pods",
 			"kubectl --context gke_acme-prod_us_c auth can-i delete pods",
 			"kubectl --context gke_acme-prod_us_c cluster-info",
+			"kubectl --context gke_acme-prod_us_c kuberc view",
 			"helm --kube-context gke_acme-prod_us_c get notes app",
 			"terraform plan -var project=acme-prod",
 			"terraform init -var project=acme-prod",
