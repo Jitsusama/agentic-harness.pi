@@ -38,8 +38,19 @@ function closedChange(
 ): ClosedChange {
 	return {
 		...endedChange(bound, change, read),
-		keptUnder: bound.provider.authoring?.keptHead?.(change),
+		keptUnder: keptUnder(bound, change),
 	};
+}
+
+/** The ref the change's host says it keeps its head under, or none. */
+function keptUnder(bound: BoundTarget, change: Hosted): string | undefined {
+	try {
+		return bound.provider.authoring?.keptHead?.(change);
+	} catch {
+		// A host that can't say keeps none this tool may go by: the
+		// branch stays, and the close that already happened stands.
+		return undefined;
+	}
 }
 
 /**
@@ -73,8 +84,10 @@ export async function endClosedBranchOf(
 /**
  * Put the branch of the change about to be opened again back on
  * origin where it went, saying the one line of it, or nothing where
- * the branch is there, the change can't be read, or its provider says
- * a branch is not this tool's to end, and so none went by it.
+ * the branch is there, the change can't be read or reads as anything
+ * but closed (a merged one's branch went with its merge, and what
+ * merged is on its trunk), or its provider says a branch is not this
+ * tool's to end, and so none went by it.
  */
 export async function restoreBranchOf(
 	bound: BoundTarget,
@@ -83,7 +96,7 @@ export async function restoreBranchOf(
 ): Promise<string | undefined> {
 	if (bound.capabilities.authoring?.endsMergedBranch !== true) return undefined;
 	const read = await readAgain(bound);
-	if (!read?.head) return undefined;
+	if (!read?.head || read.state !== "closed") return undefined;
 	return await restoreClosedBranch(
 		branchEndExec,
 		checkout,

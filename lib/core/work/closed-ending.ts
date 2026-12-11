@@ -138,24 +138,49 @@ export async function endClosedBranch(
 			);
 		}
 		const remote = await endOnRemote(git, change.branch, found.head);
+		return {
+			remote: remote.kind === "went",
+			local: false,
+			said: saidOf(
+				change.branch,
+				kept,
+				remote,
+				await ownStands(git, change.branch, remote),
+			),
+		};
+	} catch (error) {
+		return stays(`ending it failed (${messageOf(error)})`);
+	}
+}
+
+/**
+ * Drop the checkout's view of a branch that left origin, and answer
+ * whether the checkout has a branch of that name of its own. A step
+ * here that can't be run answers that it has none and fails nothing:
+ * what origin took is still said as taken, with the commit it stood
+ * at, since a closed change's commits are on no trunk.
+ */
+async function ownStands(
+	git: (...args: string[]) => ReturnType<Exec>,
+	branch: string,
+	remote: Remote,
+): Promise<boolean> {
+	try {
 		if (remote.kind === "went" || remote.kind === "gone") {
 			// A push that deletes takes this with it; a branch the remote
 			// took itself leaves it behind, naming nothing.
-			await git("branch", "-q", "-d", "-r", `origin/${change.branch}`);
+			await git("branch", "-q", "-d", "-r", `origin/${branch}`);
 		}
 		const own = await git(
 			"rev-parse",
 			"--verify",
 			"--quiet",
-			`refs/heads/${change.branch}`,
+			`refs/heads/${branch}`,
 		);
-		return {
-			remote: remote.kind === "went",
-			local: false,
-			said: saidOf(change.branch, kept, remote, own.code === 0),
-		};
-	} catch (error) {
-		return stays(`ending it failed (${messageOf(error)})`);
+		return own.code === 0;
+	} catch {
+		// Unknown, so nothing is said of it.
+		return false;
 	}
 }
 
@@ -166,8 +191,12 @@ export async function endClosedBranch(
  * branch is there, or is not this tool's to look for: only a change
  * this machine's record says a tool here proposed has its branch
  * looked for, since another's may be a branch of a fork that origin
- * never held. It is pushed plainly, forcing nothing, so a branch
- * somebody put there meanwhile is left as they put it.
+ * never held. It is held to what the delete was: origin is the
+ * change's repository where the checkout fetches and where it pushes,
+ * and the kept ref stands at the change's own head. The push makes
+ * the branch only where origin still has none, by a lease on its
+ * absence, so a branch somebody put there meanwhile is left as they
+ * put it, wherever they put it.
  */
 export async function restoreClosedBranch(
 	exec: Exec,
@@ -181,7 +210,8 @@ export async function restoreClosedBranch(
 		`Its branch ${branch} was not looked for, since ${why}.`;
 	try {
 		const git = (...args: string[]) => exec("git", ["-C", checkout, ...args]);
-		const origin = await git("remote", "get-url", "--push", "origin");
+		// Read where it fetches and pushed where it pushes: both are held.
+		const origin = await git("remote", "get-url", "origin");
 		if (origin.code !== 0) {
 			return unlooked(
 				`the checkout's origin couldn't be read (${wordsOf(origin)})`,
@@ -189,6 +219,12 @@ export async function restoreClosedBranch(
 		}
 		if (!namesRepo(origin.stdout, change.repo)) {
 			return unlooked(`the checkout's origin is not ${change.repo}`);
+		}
+		const pushes = await git("remote", "get-url", "--push", "origin");
+		if (pushes.code !== 0 || !namesRepo(pushes.stdout, change.repo)) {
+			return unlooked(
+				`the checkout pushes origin somewhere other than ${change.repo}`,
+			);
 		}
 		const ref = `refs/heads/${branch}`;
 		const there = await stoodOnOrigin(git, ref);
@@ -206,11 +242,23 @@ export async function restoreClosedBranch(
 				? `Its branch ${branch} is not on origin, and origin has no ${kept} to put it back from.`
 				: `Its branch ${branch} is not on origin, and ${kept} couldn't be read there (${stood.why}).`;
 		}
+		if (stood.commit !== change.head) {
+			return change.head === undefined
+				? `Its branch ${branch} is not on origin, and the change's head wasn't read to put it back at.`
+				: `Its branch ${branch} is not on origin, which has ${kept} at ${short(stood.commit)} and not the change's head.`;
+		}
 		const fetched = await git("fetch", "-q", "--no-tags", "origin", kept);
 		if (fetched.code !== 0) {
 			return `Its branch ${branch} is not on origin, and ${kept} couldn't be fetched to put it back (${wordsOf(fetched)}).`;
 		}
-		const pushed = await git("push", "-q", "origin", `${stood.commit}:${ref}`);
+		// A lease on nothing: taken only while origin has no such branch.
+		const pushed = await git(
+			"push",
+			"-q",
+			`--force-with-lease=${ref}:`,
+			"origin",
+			`${stood.commit}:${ref}`,
+		);
 		return pushed.code === 0
 			? `Its branch ${branch} was put back on origin at ${short(stood.commit)}, from ${kept}.`
 			: `Its branch ${branch} couldn't be put back on origin (${wordsOf(pushed)}).`;

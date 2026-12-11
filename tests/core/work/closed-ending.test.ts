@@ -404,6 +404,27 @@ describe("the branch of a closed change that is opened again", () => {
 		);
 	});
 
+	it("leaves a branch somebody put on the remote between its read and its push, wherever they put it", async () => {
+		const change = await closed();
+		await endClosedBranch(exec, checkout, change);
+		const trunk = (await git(origin, "rev-parse", "HEAD")).trim();
+		// Put at the trunk, which the head descends from: a push that
+		// only refused to rewind would move it on to the head.
+		const racing: Exec = async (command, args) => {
+			if (args.includes("fetch")) {
+				await git(origin, "update-ref", `refs/heads/${BRANCH}`, trunk);
+			}
+			return exec(command, args);
+		};
+
+		const back = await restoreClosedBranch(racing, checkout, change);
+
+		expect(back).toContain(
+			`Its branch ${BRANCH} couldn't be put back on origin (`,
+		);
+		expect(await at(origin, `refs/heads/${BRANCH}`), "remote").toBe(trunk);
+	});
+
 	it("puts nothing back where the ref its host keeps is not at the change's head", async () => {
 		const change = await closed();
 		await endClosedBranch(exec, checkout, change);

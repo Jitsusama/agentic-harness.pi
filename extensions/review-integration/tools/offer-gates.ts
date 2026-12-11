@@ -95,6 +95,28 @@ export function closePanel(gate: {
 }
 
 /**
+ * Draw the reopen gate. Where a close through this tool may have
+ * taken the change's branch, the reopen pushes it back to origin
+ * first, which is part of what is approved.
+ */
+export function reopenPanel(gate: {
+	label: string;
+	/** Whether the reopen may put the change's branch back on origin. */
+	restoresBranch?: boolean;
+}): GatePanel {
+	return {
+		destination: gate.label,
+		...(gate.restoresBranch
+			? {
+					consequence: [
+						"Its branch is put back on origin first, where it went.",
+					],
+				}
+			: {}),
+	};
+}
+
+/**
  * Draw the edit gate.
  *
  * A new body is the payload, so it renders and is never clipped. It used

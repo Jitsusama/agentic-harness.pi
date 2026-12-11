@@ -65,6 +65,7 @@ import {
 	closePanel,
 	confirmWrite,
 	missingMethod,
+	reopenPanel,
 } from "./offer-gates.ts";
 import { merge, reviewSection } from "./offer-merge.ts";
 import { propose } from "./offer-propose.ts";
@@ -504,7 +505,11 @@ export async function runOffer(
 				const decision = await confirmWrite(
 					ctx,
 					`Reopen ${change.label}`,
-					`${GLYPH.target} ${change.label}`,
+					reopenPanel({
+						label: change.label,
+						restoresBranch:
+							bound.capabilities.authoring?.endsMergedBranch === true,
+					}),
 				);
 				if (!decision.approved) return declined(decision, "Left closed.");
 				if (authoring.reopen === undefined) {
@@ -519,7 +524,13 @@ export async function runOffer(
 					change,
 					checkoutOf(ctx, change, params),
 				);
-				await authoring.reopen(change);
+				try {
+					await authoring.reopen(change);
+				} catch (error) {
+					// What became of the branch is said all the same: it may
+					// be why the host refused, or a push that already went.
+					return refuseFailure(error, bound, back);
+				}
 				return say(
 					`${GLYPH.lands} ${change.label} reopened.${back ? ` ${back}` : ""}`,
 				);
