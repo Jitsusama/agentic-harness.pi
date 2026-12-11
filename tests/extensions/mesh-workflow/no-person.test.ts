@@ -76,10 +76,17 @@ describe("the mesh's roads to the person where there is none", () => {
 		expect(await called("show_person", LOOK)).toContain(NO_PERSON);
 	});
 
-	it("refuses a look's taking back too, since none was laid", async () => {
-		expect(await called("show_person", { ...LOOK, withdraw: true })).toContain(
-			NO_PERSON,
-		);
+	// What stands from before the word was learnt can still be cleared.
+	it("leaves a look's taking back as it was, since it reaches nobody", async () => {
+		expect(
+			await called("show_person", { ...LOOK, withdraw: true }),
+		).not.toContain(NO_PERSON);
+	});
+
+	it("leaves a wait's settling as it was, since it reaches nobody", async () => {
+		expect(
+			await called("mesh_wait", { id: "login", done: true }),
+		).not.toContain(NO_PERSON);
 	});
 
 	it("leaves a message to a peer as it was", async () => {

@@ -20,7 +20,7 @@ import {
 import {
 	forgetNoPerson,
 	learnNoPerson,
-	NO_PERSON,
+	noPersonGate,
 } from "../../../lib/internal/session/no-person.ts";
 
 const GUARD = "t-send-alone";
@@ -55,9 +55,11 @@ describe("an approval gate in a session started with no person", () => {
 		const approval = approvalUnder(GUARD, "Send", () => "hi");
 
 		expect(approval.kind).toBe("held");
-		expect(approval.kind === "held" ? approval.reason : "").toContain(
-			NO_PERSON,
-		);
+		const reason = approval.kind === "held" ? approval.reason : "";
+		expect(reason).toBe(noPersonGate("Send"));
+		// The gated call is not the session's to decide, by any road.
+		expect(reason).not.toContain("decide from what you have");
+		expect(reason).toContain("no other way of doing it");
 	});
 
 	it("holds nothing for a return, here or away", () => {
@@ -65,7 +67,7 @@ describe("an approval gate in a session started with no person", () => {
 		goAway();
 		const away = approvalUnder(GUARD, "Send", () => "hi");
 
-		expect(away.kind === "held" ? away.reason : "").toContain(NO_PERSON);
+		expect(away.kind === "held" ? away.reason : "").toBe(noPersonGate("Send"));
 		expect(heldCalls()).toEqual([]);
 	});
 

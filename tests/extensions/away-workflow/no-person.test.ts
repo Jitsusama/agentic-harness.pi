@@ -18,7 +18,7 @@ type Handler = (event: unknown, ctx: unknown) => unknown;
 /** A pi that keeps what was registered, and fires it. */
 function loaded(
 	env: NodeJS.ProcessEnv,
-	ask: (socket: string) => Promise<boolean>,
+	ask: (socket: string) => Promise<boolean | undefined>,
 ) {
 	const handlers = new Map<string, Handler>();
 	const pi = {
@@ -44,6 +44,40 @@ describe("a session learning whether its start has no person", () => {
 		await fire("session_start");
 
 		expect(asked).toEqual(["/run/mycelium/worker.sock"]);
+	});
+
+	// What a start says from before, as kept wants are, is said after it.
+	it("ends its start only once its node has answered", async () => {
+		let answer: (none: boolean) => void = () => undefined;
+		const fire = loaded(
+			ROOM,
+			() =>
+				new Promise<boolean>((resolve) => {
+					answer = resolve;
+				}),
+		);
+		let started = false;
+		const start = Promise.resolve(fire("session_start")).then(() => {
+			started = true;
+		});
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(started, "the start waits on the node").toBe(false);
+		answer(true);
+		await start;
+
+		expect(noPersonHere(), "learnt before anything else starts").toBe(true);
+	});
+
+	it("asks again at a run where its node gave no answer as it started", async () => {
+		const answers: (boolean | undefined)[] = [undefined, true];
+		const fire = loaded(ROOM, async () => answers.shift());
+
+		await fire("session_start");
+		await fire("before_agent_start");
+
+		expect(noPersonHere(), "learnt at the run").toBe(true);
 	});
 
 	it("begins no run before its node has answered", async () => {

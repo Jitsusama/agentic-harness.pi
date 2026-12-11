@@ -8,6 +8,7 @@ import {
 	forgetNoPerson,
 	learnNoPerson,
 	NO_PERSON,
+	noPersonGate,
 	noPersonHere,
 	noPersonSaid,
 } from "../../../../lib/internal/session/no-person.ts";
@@ -65,6 +66,33 @@ describe("a session started with no person", () => {
 		expect(noPersonHere(), "a start like any other").toBe(false);
 	});
 
+	it("asks again where its node gave no answer, and reads the word then", async () => {
+		await learnNoPerson(ROOM, async () => undefined);
+		await learnNoPerson(ROOM, async () => {
+			throw new Error("the socket closed");
+		});
+		const none = await learnNoPerson(ROOM, async () => true);
+
+		expect(none, "the node's word, once it came").toBe(true);
+		expect(noPersonHere(), "what a door reads").toBe(true);
+	});
+
+	it("asks a node that never answers three times and no more", async () => {
+		let asks = 0;
+		const silent = async () => {
+			asks += 1;
+			return undefined;
+		};
+
+		await learnNoPerson(ROOM, silent);
+		await learnNoPerson(ROOM, silent);
+		await learnNoPerson(ROOM, silent);
+		await learnNoPerson(ROOM, silent);
+
+		expect(asks, "a session's runs don't each wait on a dead node").toBe(3);
+		expect(noPersonHere(), "a start like any other").toBe(false);
+	});
+
 	it("has a person where its machine names no node to ask", async () => {
 		let asks = 0;
 
@@ -113,8 +141,12 @@ describe("a session started with no person", () => {
 
 	it("says what a road to the person answers there, and what to do", () => {
 		expect(NO_PERSON).toBe("no person here: decide from what you have or end");
-		expect(noPersonSaid("asked")).toBe(
-			"Not asked: no person here: decide from what you have or end. This session's node says it was started with no person, so nothing it asks, shows, keeps waiting or rings reaches one.",
+		// Who to tell is never nobody: a lane that can't decide has a road.
+		expect(noPersonSaid("asked")).toContain(
+			"tell your orchestrator, as a finding",
+		);
+		expect(noPersonGate("Send")).toBe(
+			"Not done: Send waits on a person's yes, and there is no person here: this session's node says it was started with no person. It is refused and kept for no return, and no other way of doing it is this session's to take. Tell your orchestrator, as a finding, what was left undone, then carry on with what needs no yes, or end.",
 		);
 	});
 });

@@ -17,7 +17,7 @@ import { startUnattended } from "../../lib/mesh/started-own.ts";
 export function learnsNoPerson(
 	pi: ExtensionAPI,
 	env: NodeJS.ProcessEnv = process.env,
-	ask: (socket: string) => Promise<boolean> = startUnattended,
+	ask: (socket: string) => Promise<boolean | undefined> = startUnattended,
 ): void {
 	const learn = () => learnNoPerson(env, ask);
 	pi.on("session_start", async () => {

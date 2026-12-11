@@ -240,7 +240,7 @@ export async function startUnattended(
 	withinMs: number = STARTED_WITHIN_MS,
 	againMs: number = STARTED_AGAIN_MS,
 	goingMs: number = STARTED_GOING_MS,
-): Promise<boolean> {
+): Promise<boolean | undefined> {
 	return unattendedIn(
 		await keptStart(socket, withinMs, againMs, goingMs, unattendedIn),
 	);

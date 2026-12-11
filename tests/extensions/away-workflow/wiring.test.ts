@@ -67,6 +67,10 @@ import {
 	stayInSession,
 } from "../../../lib/internal/session/left.ts";
 import {
+	forgetNoPerson,
+	noPersonHere,
+} from "../../../lib/internal/session/no-person.ts";
+import {
 	onPersonWord,
 	type PersonWordSaid,
 } from "../../../lib/internal/session/person-word.ts";
@@ -337,6 +341,8 @@ beforeEach(async () => {
 	move.waits = false;
 	move.movedOn = false;
 	forgetWants();
+	// What one case's node said of its start is not the next one's.
+	forgetNoPerson();
 	// What an earlier case's session kept is not this one's.
 	rmSync(keptWantsDir(), { recursive: true, force: true });
 	rmSync(typedDir(), { recursive: true, force: true });
@@ -379,7 +385,12 @@ describe("a session on a room", () => {
 		/** Once the seat has taken the node's `nth` answer. */
 		const taken = (nth = 1) =>
 			until(`the seat to take answer ${nth}`, () => {
-				const done = heard.connections.filter((on) => on.socket.destroyed);
+				// The start's own ask of whose start it was is not a mark's.
+				const done = heard.connections.filter(
+					(on) =>
+						on.socket.destroyed &&
+						!on.said.some((one) => isRecord(one) && "StartedOwn" in one),
+				);
 				return done.length >= nth;
 			});
 		return { home, taken };
@@ -413,6 +424,24 @@ describe("a session on a room", () => {
 		await taken();
 
 		expect(isAway(), "nobody said they left").toBe(false);
+	});
+
+	// The one line that turns it on: a start waits for its node's word
+	// of whether it has a person, before anything of it is said.
+	it("has learnt by its start's end that its node says it has no person", async () => {
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", join(dir, "worker.sock"));
+		await node((asked) => [
+			JSON.stringify(
+				"StartedOwn" in asked
+					? { Ok: { StartedOwn: { held: "hold-7", unattended: true } } }
+					: { Ok: { HereMark: null } },
+			),
+		]);
+		const room = activate();
+
+		await room.fire("session_start");
+
+		expect(noPersonHere(), "learnt from the node as it started").toBe(true);
 	});
 
 	it("starts here where its node can't be asked", async () => {

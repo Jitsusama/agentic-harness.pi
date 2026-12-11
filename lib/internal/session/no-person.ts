@@ -40,6 +40,11 @@ export function noPersonSaid(what: string): string {
 	return `Not ${what}: ${NO_PERSON}. This session's node says it was started with no person, so nothing it asks, shows, keeps waiting or rings reaches one.`;
 }
 
+/** What an approval gate over `title` answers where there is no person. */
+export function noPersonGate(title: string): string {
+	return noPersonSaid(`done (${title})`);
+}
+
 /** What a road that does `what` answers where there is no person, or nothing. */
 export function noPersonRefusal(what: string): string | undefined {
 	return noPersonHere() ? noPersonSaid(what) : undefined;
@@ -68,7 +73,7 @@ function learnt(): Learnt {
  */
 export function learnNoPerson(
 	env: NodeJS.ProcessEnv,
-	ask: (socket: string) => Promise<boolean>,
+	ask: (socket: string) => Promise<boolean | undefined>,
 ): Promise<boolean> {
 	if (hosted()) return Promise.resolve(false);
 	const kept = learnt();

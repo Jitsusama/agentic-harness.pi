@@ -326,16 +326,30 @@ describe("asking a node whether this session's start has no person", () => {
 		],
 		["a node from before it said this", () => ['{"Err":"unknown"}']],
 		["a node that answers what doesn't read", () => ["unattended: true"]],
-		["a node that doesn't answer in time", () => []],
 	])("has a person by %s", async (_why, answer) => {
 		await node(answer);
 
 		expect(await startUnattended(socket(), 150, 20), "attended").toBe(false);
 	});
 
-	it("has a person where nothing listens", async () => {
-		expect(await startUnattended(socket()), "attended").toBe(false);
+	// No answer is not a start with a person: the asker may ask again.
+	it("says nothing where nothing listens", async () => {
+		expect(await startUnattended(socket()), "unasked").toBeUndefined();
 	});
+
+	it("says nothing where the node doesn't answer in time", async () => {
+		await node(() => []);
+
+		expect(await startUnattended(socket(), 150, 20), "unasked").toBeUndefined();
+	});
+
+	it("waits on a silent node no longer than a start still going is asked of", async () => {
+		await node(() => []);
+		const began = performance.now();
+
+		expect(await startUnattended(socket()), "unasked").toBeUndefined();
+		expect(performance.now() - began).toBeLessThan(4_500);
+	}, 8_000);
 
 	it("has a person by a start that never settles, well before a slow node's time", async () => {
 		await node(() => [JSON.stringify(going)]);
