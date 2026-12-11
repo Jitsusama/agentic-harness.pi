@@ -158,7 +158,7 @@ export async function carryRest(carrying: CarryingRest): Promise<boolean> {
 					// it where it lands.
 					wants: readKept(session.id, carrying.wantsFrom),
 					// Its looks stand in this machine's folder whether a pi runs it.
-					looks: looksAlong(session.id, carrying.looksFrom),
+					looks: looksAlong(session.id, carrying.looksFrom, session.file),
 					largestFile: largest,
 					watch,
 				}),

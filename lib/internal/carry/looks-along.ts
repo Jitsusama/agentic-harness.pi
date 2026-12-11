@@ -11,9 +11,16 @@
  * a file of the folder here before its log is placed.
  *
  * Only the session's own go: one another session of its quest pointed
- * is that session's, which may still run where this one left. A done
- * file that says nothing of them, as an older harness's does, leaves
- * the folder here as it was.
+ * is that session's, which may still run where this one left. Its own
+ * are those kept under its id and under the id of each session its
+ * log descends from: a log rolled over into a fresh one is the same
+ * conversation under a new id, and a look it pointed at before that
+ * names the earlier one. Such a look goes named for the session
+ * carried, which is the one that answers it where it lands. What that
+ * costs: an earlier session of its line that someone started again
+ * beside it keeps its look where this one left too, so that question
+ * is on his list on both machines. A done file that says nothing of
+ * them, as an older harness's does, leaves the folder here as it was.
  *
  * A done file is whatever the machine that wrote it wrote, and a
  * launcher opens what its machine's folder lists. So each look is
@@ -70,6 +77,7 @@ import { type KeptWant, standingWants } from "../session/kept-wants.ts";
 import { writeWhole } from "../write-whole.ts";
 import type { WaitingHandover } from "./arrived-wants.ts";
 import { messageOf } from "./message.ts";
+import { earlierSessions } from "./session-logs.ts";
 
 /**
  * The most looks a done file names and an arrival keeps: as many as a
@@ -85,8 +93,9 @@ export const LOOKS_ALONG = MOST_LOOKS_SAID;
  * sessions it carries on from. What that gives: a carry reads no more
  * headers than that, however long its session has run, and a line of
  * logs a damaged header turned back on itself ends. What it costs: a
- * look pointed more rollovers ago than that stays on the machine left,
- * and a log rolls over each 32 MB, so that is two gigabytes of talk.
+ * look pointed more rollovers ago than that stays on the machine left;
+ * a log rolls over once it holds 32 MB (../session/rollover.ts), so
+ * that is two gigabytes of log back.
  */
 export const LOGS_BACK = 64;
 
@@ -155,33 +164,40 @@ const stands = (look: { readonly state?: unknown }): boolean =>
  * The looks `session` itself has standing in `from`, the newest
  * {@link LOOKS_ALONG} of them and the newest first, for its carry to
  * name; nothing where none stands, so its done file says nothing of
- * them.
+ * them. One a session its `log` descends from pointed is its own too,
+ * and is named for `session`; with no log given, or one that names no
+ * parent, only those kept under its id are.
  */
 export function looksAlong(
 	session: string,
 	from: string = looksDir(),
-	_log?: string,
+	log?: string,
 ): Look[] | undefined {
-	const own = looksIn(from).filter(
-		(look) =>
-			look.session === session &&
-			stands(look) &&
-			JSON.stringify(look).length <= LOOK_CHARS,
-	);
+	const earlier = new Set(earlierSessions(log, LOGS_BACK));
+	const pointed = (look: Look): boolean =>
+		look.session === session || earlier.has(look.session);
+	const own = looksIn(from)
+		.filter((look) => pointed(look) && stands(look))
+		.map((look) => (look.session === session ? look : { ...look, session }))
+		.filter((look) => JSON.stringify(look).length <= LOOK_CHARS);
 	return own.length > 0 ? own.slice(0, LOOKS_ALONG) : undefined;
 }
 
-/** What `session` has standing for its person, for its carry to name. */
+/**
+ * What `session` has standing for its person, for its carry to name;
+ * `log` is its own, whose line says which sessions it carries on from.
+ */
 export function standsAlong(
 	session: string,
 	from: StandsFrom,
+	log?: string,
 ): {
 	readonly wants: readonly KeptWant[] | undefined;
 	readonly looks: readonly Look[] | undefined;
 } {
 	return {
 		wants: standingWants(session, from.wantsFrom),
-		looks: looksAlong(session, from.looksFrom),
+		looks: looksAlong(session, from.looksFrom, log),
 	};
 }
 

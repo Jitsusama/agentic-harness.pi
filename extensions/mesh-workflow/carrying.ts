@@ -760,7 +760,7 @@ async function carryWatched(
 		notes,
 		above,
 		harness,
-		...standsAlong(id, places),
+		...standsAlong(id, places, file),
 		// The node closes this session once its done file is written, so a
 		// refused tree it holds throws first and the carry is refused,
 		// saying why.
