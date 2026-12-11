@@ -164,6 +164,26 @@ export const READ_ONLY = [
 	// elsewhere, is not followed. What a command laid there before this
 	// entry stays; the folder is cleared once from outside the fence.
 	".cache/quickshell",
+	// The state the person's portal keeps: where it last was, what it
+	// has seen, its buffers and the history of what was typed at its
+	// line. The portal writes and reads it as the person, outside any
+	// fence, so a fenced command that could write there changed what
+	// the portal opens to, and one that laid a link there, at a file's
+	// name or in the folder's place, had the portal write through it,
+	// or copy what a fence hides to where a fence reads (the security
+	// desk's read, 11 December). The portal's own files refuse a link
+	// at their names now; the folder's own name is closed only here.
+	// The portal alone writes it, from outside the fence, so an honest
+	// fenced session loses nothing; a portal started inside a fence is
+	// refused its writes and keeps nothing between windows. Made first
+	// where it is absent, so a command inside makes none, nor a link in
+	// its place: an empty folder, the person's alone, on a machine no
+	// portal has run on. As a folder: a link here has its holder, the
+	// home's whole state, bound read-only in its place, and what it
+	// leads to left as it was. Kept only at this name: a state folder
+	// that is itself a link, or one XDG_STATE_HOME names elsewhere, is
+	// not followed. What a command laid there before this entry stays.
+	".local/state/portal",
 	".pi/agent",
 	".node_modules",
 	".node_libraries",
