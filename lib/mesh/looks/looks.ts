@@ -269,6 +269,12 @@ export interface Look {
 	 * opened in its file. A look pointed at again stands unopened.
 	 */
 	readonly openedAt?: string;
+	/**
+	 * Set where word from away opened it ({@link seeLook}) rather than
+	 * the person's own screen, so the record says which a later reader
+	 * has before it. A look pointed at again says nothing of it.
+	 */
+	readonly openedBy?: "word";
 	/** How it resolved, and when, once its change merged or closed. */
 	readonly how?: LookResolution;
 	readonly resolvedAt?: string;
@@ -1051,6 +1057,7 @@ export function seeLook(
 		...still,
 		state: "opened",
 		openedAt: now.toISOString(),
+		openedBy: "word",
 	}));
 }
 
