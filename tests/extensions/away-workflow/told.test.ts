@@ -135,6 +135,11 @@ describe("a session sent away by another's word", () => {
 
 		expect(back.said).toHaveLength(1);
 		expect(back.said[0]).toContain("the user is here");
+		// The goal, the calls held and what was decided are said beside it
+		// and stand: only the one fact is taken back.
+		expect(back.said[0]).toContain(
+			"This supersedes what was said earlier of whether the user is away.",
+		);
 		expect((await runStarts()).said, "said once").toEqual([]);
 	});
 

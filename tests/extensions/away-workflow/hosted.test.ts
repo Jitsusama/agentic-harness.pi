@@ -242,6 +242,31 @@ describe("hosted away lifecycle", () => {
 		});
 	});
 
+	it("tells each conversation of its own absence, whoever starts its run", async () => {
+		// A host may begin a run outside any conversation's dispatch, so
+		// whether they are away is read by the context the start is given.
+		const gone = activate("gone");
+		const here = activate("here");
+		await gone.fire("session_start");
+		await here.fire("session_start");
+		await gone.away("A goal");
+		const prompted = async (one: ReturnType<typeof activate>) => {
+			const sections: Record<string, string> = {};
+			const event = { messageType: "user", systemPromptOptions: { sections } };
+			for (const handler of one.pi.recorded.handlers.get(
+				"before_agent_start",
+			) ?? []) {
+				await handler(event, one.ctx);
+			}
+			return sections;
+		};
+
+		expect(await prompted(gone)).toEqual({
+			"away-stands": expect.stringContaining("The user is away"),
+		});
+		expect(await prompted(here)).toEqual({});
+	});
+
 	it("keeps Done and send-back-to-work state local, and withdraws only A's jobs", async () => {
 		const a = activate("a");
 		const b = activate("b");
