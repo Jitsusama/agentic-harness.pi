@@ -75,7 +75,6 @@ import {
 	dependenciesReady,
 	FOLLOW_ENV,
 	type Moved,
-	missedMove,
 	SPREAD_MS,
 	spreadOf,
 	type Unwatch,
@@ -88,6 +87,7 @@ import {
 	type Loaded,
 	runsOf,
 } from "../../lib/internal/reload/loaded.ts";
+import { unheardMove } from "../../lib/internal/reload/removed-move.ts";
 import type { PackageSettings } from "../../lib/internal/reload/settings.ts";
 import { reloadSlot } from "../../lib/internal/reload/slot.ts";
 import {
@@ -678,7 +678,7 @@ export async function follow(
 		if (roots.length === 0) roots = installedRoots(settings);
 		for (const root of roots) {
 			if (moved.has(root)) continue;
-			const missed = missedMove(running().root, root);
+			const missed = unheardMove(running().root, root);
 			if (missed) {
 				moved.set(root, missed);
 				hear();
