@@ -113,7 +113,12 @@ export async function reviewMarkdownEntity(
 		entity.body ? () => entity.body ?? "" : undefined,
 	);
 	if (approval.kind === "go") return ALLOW;
-	if (approval.kind === "held") return { block: true, reason: approval.reason };
+	if (approval.kind === "held") {
+		// With no person and no screen it is gated, not stalled, as
+		// below: refused only where a panel would wait on nobody.
+		if (approval.nobody && !ctx.hasUI) return ALLOW;
+		return { block: true, reason: approval.reason };
+	}
 
 	// The content gates have already run by the time we get here.
 	// Without a UI there is no panel to show and no human to be the

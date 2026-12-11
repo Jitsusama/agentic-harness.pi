@@ -325,7 +325,6 @@ describe("asking a node whether this session's start has no person", () => {
 			() => [JSON.stringify(alone(undefined))],
 		],
 		["a node from before it said this", () => ['{"Err":"unknown"}']],
-		["a node that answers what doesn't read", () => ["unattended: true"]],
 	])("has a person by %s", async (_why, answer) => {
 		await node(answer);
 
@@ -337,8 +336,11 @@ describe("asking a node whether this session's start has no person", () => {
 		expect(await startUnattended(socket()), "unasked").toBeUndefined();
 	});
 
-	it("says nothing where the node doesn't answer in time", async () => {
-		await node(() => []);
+	it.each([
+		["doesn't answer in time", () => []],
+		["answers what doesn't read", () => ["unattended: true"]],
+	])("says nothing where the node %s", async (_why, answer) => {
+		await node(answer);
 
 		expect(await startUnattended(socket(), 150, 20), "unasked").toBeUndefined();
 	});

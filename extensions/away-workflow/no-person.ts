@@ -2,11 +2,14 @@
  * A session learns as it starts whether its start has no person.
  *
  * The asking goes to the session's node (lib/internal/session/
- * no-person.ts) as the session starts, and each run waits for it
- * before it begins, so a tool called in a session's first seconds
- * reads the answer and not the absence of one. The wait is the
- * node's own bound, paid once: later runs find the answer kept.
- * A session under a host asks nothing and waits on nothing there.
+ * no-person.ts) as the session starts, and the start waits for the
+ * answer: this is registered before all else of a session's start,
+ * so what a start says from before, as its kept wants are, is said
+ * once the answer is in and not to a launcher nobody reads. Each run
+ * waits for it too, which costs nothing once the node has answered
+ * and asks again where it had not. The wait is a round trip to a
+ * node that answers, and a few seconds, a few times, to one that
+ * doesn't. A session under a host asks nothing and waits on nothing.
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -21,8 +24,7 @@ export function learnsNoPerson(
 ): void {
 	const learn = () => learnNoPerson(env, ask);
 	pi.on("session_start", async () => {
-		// Begun here and awaited at the run, so a start waits on no node.
-		void learn();
+		await learn();
 	});
 	pi.on("before_agent_start", async () => {
 		await learn();

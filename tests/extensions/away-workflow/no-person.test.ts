@@ -89,7 +89,8 @@ describe("a session learning whether its start has no person", () => {
 					answer = resolve;
 				}),
 		);
-		await fire("session_start");
+		// The start waits on the same answer, so it is not awaited here.
+		const start = Promise.resolve(fire("session_start"));
 		let begun = false;
 		const run = Promise.resolve(fire("before_agent_start")).then(() => {
 			begun = true;
@@ -99,7 +100,7 @@ describe("a session learning whether its start has no person", () => {
 
 		expect(begun, "the run waits on the node").toBe(false);
 		answer(true);
-		await run;
+		await Promise.all([start, run]);
 
 		expect(noPersonHere(), "learnt before the run's first door").toBe(true);
 	});

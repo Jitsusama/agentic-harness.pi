@@ -163,7 +163,7 @@ export function registerTools(
 			_onUpdate?: unknown,
 			ctx?: ExtensionContext,
 		) => {
-			const none = person && noPersonRefusal(person);
+			const none = person && noPersonRefusal(person, params);
 			if (none) return answer(none);
 			const at = local();
 			if (!at) {
