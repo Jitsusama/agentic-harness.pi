@@ -7,6 +7,8 @@
  * 25 November).
  */
 
+import { readdirSync } from "node:fs";
+import { isRecord } from "../../lib/internal/record.ts";
 import {
 	expireLooks,
 	heldBy,
@@ -57,16 +59,80 @@ export function expiredText(looks: readonly Look[]): string | undefined {
 }
 
 /**
+ * How many times a call of each peer's session said its looks, so a
+ * tick that listed the folder before one of them can tell its listing
+ * is the older. Kept by the peer, and gone with it.
+ */
+const said = new WeakMap<object, number>();
+
+/** How many times a call has said `peer`'s looks so far. */
+export function looksSays(peer: object): number {
+	return said.get(peer) ?? 0;
+}
+
+/**
+ * Whether `dir` reads as a folder of looks: one not there yet reads as
+ * none, and one that can't be listed now doesn't read at all.
+ */
+function folderReads(dir: string): boolean {
+	try {
+		readdirSync(dir);
+		return true;
+	} catch (error) {
+		return isRecord(error) && error.code === "ENOENT";
+	}
+}
+
+/**
+ * Tell `peer` the looks of `listed` that `pointer` holds. A folder
+ * that can't be read now leaves what was last said, since no looks
+ * read is not no looks standing; and a presence that can't be written
+ * fails nothing, since the look is laid and the next tick says it.
+ */
+function tell(
+	peer: Pick<Peer, "setLooks">,
+	dir: string,
+	pointer: Pointer,
+	listed: readonly Look[],
+): void {
+	try {
+		if (listed.length === 0 && !folderReads(dir)) return;
+		peer.setLooks(listed.filter((look) => heldBy(look, pointer)));
+	} catch {
+		// Said at the clock's next tick.
+	}
+}
+
+/**
  * Say the looks `pointer` holds in `dir`, as they stand, in `peer`'s
- * presence: done the moment a session lays one or takes one back, so
- * a reader of presences on any machine lists it then and not at the
- * clock's next tick. What the person does to a look (opens it, clears
- * it, answers it) is said at that tick.
+ * presence: done the moment a session's own call lays one or takes
+ * one back, so a reader of presences on any machine lists it then and
+ * not at the clock's next tick. What the person does to a look (opens
+ * it, clears it, answers it) is said at that tick. It never throws:
+ * the call it is part of has already laid the look.
  */
 export function sayLooks(
 	peer: Pick<Peer, "setLooks">,
 	dir: string,
 	pointer: Pointer,
 ): void {
-	peer.setLooks(looksIn(dir).filter((look) => heldBy(look, pointer)));
+	said.set(peer, looksSays(peer) + 1);
+	tell(peer, dir, pointer, looksIn(dir));
+}
+
+/**
+ * Say the looks of `listed` that `pointer` holds, a listing of `dir`
+ * read off the thread when `peer`'s calls had said its looks `before`
+ * times. Where a call has said them since, that listing may lack the
+ * look it laid, so the folder is read again as it stands.
+ */
+export function sayListedLooks(
+	peer: Pick<Peer, "setLooks">,
+	dir: string,
+	pointer: Pointer,
+	listed: readonly Look[],
+	before: number,
+): void {
+	if (looksSays(peer) === before) tell(peer, dir, pointer, listed);
+	else tell(peer, dir, pointer, looksIn(dir));
 }

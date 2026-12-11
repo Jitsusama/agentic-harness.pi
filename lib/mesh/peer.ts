@@ -79,6 +79,7 @@ import {
 	type PresenceLeases,
 	type Presences,
 	type QuestInfo,
+	questKeptHome,
 	type StandsAtTop,
 	workOf,
 } from "./presence.ts";
@@ -1272,7 +1273,15 @@ export function localPeer(at: Surroundings): Peer {
 			publish();
 		},
 		setLooks(next) {
-			looks = looksToSay(next);
+			// A look's file outlives the session that laid it, so one laid on
+			// a quest kept home is judged by its quest's README, which a
+			// start that remembers nothing of the last still reads.
+			const said = next.filter(
+				(look) =>
+					look.quest === undefined ||
+					!questKeptHome(at.records.quests, look.quest),
+			);
+			looks = looksToSay(said);
 			publish();
 		},
 		setCode(next) {

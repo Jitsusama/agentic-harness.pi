@@ -1505,6 +1505,17 @@ export function questEnded(quests: string, quest: string): boolean {
 }
 
 /**
+ * Whether the quest `quest` under `quests` keeps its words home: its
+ * README says so, or stands and can't be read as one, as its node
+ * takes it to be. One with no README here does not.
+ */
+export function questKeptHome(quests: string, quest: string): boolean {
+	const parsed = parsedReadme(quests, quest);
+	if (parsed) return parsed.home === true;
+	return existsSync(join(quests, quest, "README.md"));
+}
+
+/**
  * The README of `id`, a quest above `quest`: the quests root's, or
  * where none stands there and a carry brought `quest` here, the copy
  * it laid beside the scratches (internal/quest/workspace/above.ts).

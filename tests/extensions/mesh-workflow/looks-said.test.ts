@@ -2,7 +2,7 @@
  * A session's looks said in its presence the moment it lays one or
  * takes one back: its own and its quest's, as the folder keeps them.
  */
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
@@ -138,6 +138,17 @@ describe("a session saying its looks", () => {
 		expect(told.map((looks) => looks.map((look) => look.title))).toEqual([
 			["The tour"],
 		]);
+	});
+
+	it("leaves what was last said where the folder can't be listed, which is no word that none stands", () => {
+		const blocked = join(dir, "a-file");
+		writeFileSync(blocked, "no folder");
+		const { told, peer } = hearing();
+
+		sayLooks(peer, blocked, { session: "S1" });
+		sayListedLooks(peer, blocked, { session: "S1" }, [], looksSays(peer));
+
+		expect(told).toEqual([]);
 	});
 
 	it("says none where the folder holds none", () => {

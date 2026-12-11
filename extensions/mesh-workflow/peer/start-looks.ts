@@ -7,8 +7,10 @@
 import { singleFlight } from "../../../lib/internal/process/single-flight.ts";
 import { loadedQuest } from "../../../lib/mesh/address.ts";
 import { census } from "../../../lib/mesh/liveness.ts";
+import { looksListed } from "../../../lib/mesh/looks/looks.ts";
 import type { Peer } from "../../../lib/mesh/peer.ts";
 import { questEnded } from "../../../lib/mesh/presence.ts";
+import { looksSays, sayListedLooks } from "../looks-clock.ts";
 import { markOwnerRunning } from "../wait.ts";
 import { keepLooksFor, LOOKS_CHECK_MS } from "./looks.ts";
 import type { MeshState } from "./mesh.ts";
@@ -24,14 +26,20 @@ export function keepLooksClock(m: MeshState, peer: Peer): void {
 		const questsDir = m.paths.quests;
 		// A tick that comes while the last still reads is passed over.
 		const keeping = singleFlight<string, void>();
-		m.looksClock = setInterval(() => {
+		/** The session and the quest it has loaded now. */
+		const holding = () => {
 			const quest = loadedQuest(asking, m.paths.sessions);
-			const owner = { session: asking, ...(quest ? { quest } : {}) };
-			// A quest ended in another session, or before this one began.
-			const ended = (one: string) => questEnded(questsDir, one);
+			return { session: asking, ...(quest ? { quest } : {}) };
+		};
+		// A quest ended in another session, or before this one began.
+		const ended = (one: string) => questEnded(questsDir, one);
+		m.looksClock = setInterval(() => {
+			const owner = holding();
 			// Shutdown clears the clock, and a new start replaces it.
 			const clock = m.looksClock;
 			const stands = () => m.looksClock === clock;
+			// A call that lays a look while this tick reads says its own.
+			const before = looksSays(peer);
 			keeping(looksDir, () =>
 				keepLooksFor(
 					m.pi,
@@ -40,7 +48,7 @@ export function keepLooksClock(m: MeshState, peer: Peer): void {
 					ended,
 					stands,
 					m.presences,
-					(held) => peer.setLooks(held),
+					(held) => sayListedLooks(peer, looksDir, owner, held, before),
 				),
 			).catch(() => {
 				// The looks unreadable now: kept again on the next tick.
@@ -70,5 +78,21 @@ export function keepLooksClock(m: MeshState, peer: Peer): void {
 			}
 		}, LOOKS_CHECK_MS);
 		m.looksClock.unref?.();
+		// A start, a reload and a rollover each make a peer that holds no
+		// looks, so those that stand are said now and not a tick from now:
+		// read off the thread, and none of a quest that has ended, which
+		// the first tick resolves.
+		const clock = m.looksClock;
+		const before = looksSays(peer);
+		keeping(looksDir, async () => {
+			const listed = await looksListed(looksDir);
+			if (m.looksClock !== clock) return;
+			const standing = listed.filter(
+				(look) => look.quest === undefined || !ended(look.quest),
+			);
+			sayListedLooks(peer, looksDir, holding(), standing, before);
+		}).catch(() => {
+			// The looks unreadable now: said at the first tick.
+		});
 	}
 }
