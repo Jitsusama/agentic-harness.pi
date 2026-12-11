@@ -1,10 +1,10 @@
 -- The ledger's tables, made when missing.
 --
 -- digest is the primary key of turns rather than the session and entry
--- pair, which is what makes recording idempotent. sightings keeps the
--- fact that several logs held the same turn, so nothing is hidden by
--- deduplicating it: the turn is billed once and known to have been seen
--- more than once.
+-- pair, which is what makes recording idempotent: a turn several logs
+-- hold is billed once, to the session whose log gave it first. A ledger
+-- made before 11 December also holds a sightings table, a row for each
+-- session's log that held a turn; nothing writes or reads it now.
 --
 -- Columns added after a table's first shape are not here: migrate() in
 -- store.ts adds them to a ledger made before them.
@@ -32,11 +32,6 @@ CREATE TABLE IF NOT EXISTS turns (
 CREATE INDEX IF NOT EXISTS turns_timestamp ON turns (timestamp);
 CREATE INDEX IF NOT EXISTS turns_session ON turns (session_id);
 CREATE INDEX IF NOT EXISTS turns_session_time ON turns (session_id, timestamp);
-CREATE TABLE IF NOT EXISTS sightings (
-	digest TEXT NOT NULL,
-	session_id TEXT NOT NULL,
-	PRIMARY KEY (digest, session_id)
-);
 CREATE TABLE IF NOT EXISTS tool_calls (
 	digest TEXT PRIMARY KEY,
 	session_id TEXT NOT NULL,
