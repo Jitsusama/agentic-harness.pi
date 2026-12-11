@@ -357,7 +357,7 @@ describe("what is read of a repository the carry names nowhere", () => {
 		});
 	});
 
-	it("reads nothing of a folder whose .git holds no repository, and names it", async () => {
+	it("names a folder whose .git holds no repository, in git's words, after one git", async () => {
 		const empty = repositoryAt(join(folder(made, "seat"), "empty"));
 		const asked: string[] = [];
 		const counting: Exec = (command, args) => {
@@ -367,10 +367,9 @@ describe("what is read of a repository the carry names nowhere", () => {
 
 		expect(await readOf(counting, empty)).toEqual({
 			path: empty,
-			unread:
-				"its own settings couldn't be read, or name a program that can't be put aside, so git wasn't run there",
+			unread: `fatal: not a git repository: '${join(empty, ".git")}'`,
 		});
-		expect(asked).toEqual([]);
+		expect(asked).toEqual(["git"]);
 	});
 
 	it("says one whose read passed its bound", async () => {
