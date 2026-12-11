@@ -28,12 +28,17 @@ import {
 } from "../../../lib/core/work/history.ts";
 import { treesToKeep } from "../../../lib/core/work/in-use.ts";
 import { createTreeMemory } from "../../../lib/core/work/memory.ts";
+import { NOT_ON_GITHUB } from "../../../lib/core/work/merged-branch.ts";
 import { createGitRebaser } from "../../../lib/core/work/rebase.ts";
 import {
 	type ReclaimOutcome,
 	reclaimTrees,
 } from "../../../lib/core/work/reclaim.ts";
 import { createGitStacks } from "../../../lib/core/work/stacks.ts";
+import {
+	standingBranches,
+	standingCensus,
+} from "../../../lib/core/work/standing-branches.ts";
 import {
 	GUARD_WORDS,
 	type KeptTree,
@@ -84,6 +89,15 @@ const TIDY_MEASURE_MS = 15_000;
  * took 733 s, which held every survey of the trees beside it.
  */
 const TIDY_STATUS_MS = 60_000;
+
+/**
+ * How long origin's host may take to list its branches before tidy
+ * says they weren't read. Tidy was local and quick before it asked a
+ * host anything, and the general clock would hold its answer for ten
+ * minutes on a network that hangs; a listing of 137 branches took
+ * three seconds on 11 December 2026.
+ */
+const TIDY_ORIGIN_MS = 20_000;
 
 /**
  * Tidy or reclaim the repository a call names, or the one it is asked
@@ -562,6 +576,39 @@ async function surveyRepo(
 		lines.push(keptLine(tree));
 	}
 
+	// What stands on origin besides trunk, counted and never taken: a
+	// branch pushed and never proposed has no ender, and no local listing
+	// shows it. An origin on no host this reads is said nothing of. Its
+	// host is asked under a clock of its own, so a network that hangs
+	// costs tidy seconds.
+	const standing = await standingBranches(
+		spawnExec({ ...(signal ? { signal } : {}), timeoutMs: TIDY_ORIGIN_MS }),
+		target.path,
+	);
+	const onOrigin =
+		typeof standing === "string"
+			? undefined
+			: standingCensus(standing, { trunk, now: Date.now() });
+	if (onOrigin) records.push(...onOrigin.records);
+	// Said in the answer's closing words, which a cut list never loses:
+	// the checkouts with the most to list are the ones a cut reaches.
+	const originSaid = onOrigin
+		? [
+				"",
+				...onOrigin.lines,
+				...(onOrigin.records.length === 0
+					? []
+					: [
+							"Those were read from its host and checked against no trunk here:",
+							"git branch -d reaches none of origin's, and tidy takes none. Each",
+							"record holds the tip it was judged at, so see that a branch still",
+							"stands there before ending it.",
+						]),
+			]
+		: standing === NOT_ON_GITHUB
+			? []
+			: ["", `${GLYPH.refused} What stands on origin wasn't read: ${standing}`];
+
 	// The Nix roots each tree's dev shell holds, since those keep store
 	// paths from the collector for as long as the tree stands, and which
 	// trees lose theirs at the next sweep. Links read, nothing followed,
@@ -633,12 +680,17 @@ async function surveyRepo(
 					`${count(earlier, "tree", "trees")} set aside earlier wait in ${displayPath(strandedDir(treeDir()))}.`,
 					"Delete each once nothing in it is wanted, and run no git in it.",
 				]),
+		...originSaid,
 	].join("\n");
 	return say(
 		citeListing(openSessionStore(ctx), {
 			view: [headline, ...lines].join("\n"),
 			records,
 			unit: "branches and trees",
+			// Origin's branches are counted in the closing words and named
+			// only in the records, so the view leaves them out on its own
+			// account.
+			...(onOrigin && onOrigin.records.length > 0 ? { elided: true } : {}),
 			narrowing:
 				'Query the stored result by verdict, such as $[?(@.verdict=="can go")].what.',
 			trailer: advice,

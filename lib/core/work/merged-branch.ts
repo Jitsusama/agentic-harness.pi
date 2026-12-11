@@ -224,8 +224,11 @@ function settled(log: string, before: number): boolean {
 const MERGED_LISTED = 1000;
 
 /** A GitHub repository's owner and name, from its remote's URL. */
-const GITHUB_REMOTE =
+export const GITHUB_REMOTE =
 	/^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/;
+
+/** Why a repository whose origin is elsewhere has no listing from gh. */
+export const NOT_ON_GITHUB = "its origin isn't on GitHub";
 
 /** One merged pull request as gh lists it. */
 interface MergedPull {
@@ -270,7 +273,7 @@ export async function mergedPullHeads(
 	]);
 	const repository = GITHUB_REMOTE.exec(origin.stdout.trim())?.[1];
 	if (origin.code !== 0 || repository === undefined) {
-		return "its origin isn't on GitHub";
+		return NOT_ON_GITHUB;
 	}
 	const listed = await exec("gh", [
 		"pr",
