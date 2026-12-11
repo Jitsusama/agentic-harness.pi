@@ -28,10 +28,18 @@
  * id) and no control or format character in what names it, which
  * could draw a target unlike what it opens. What reads one reads a
  * bounded count of bounded strings, and one look for one id.
+ *
+ * A file's path names a file of its session's machine alone. Where
+ * the whole of it is kept in a quest's record the look says that place
+ * too, as its want does (looks/copy.ts), so a list on another machine
+ * opens the file from its own copy of the record: a quest's id, a path
+ * that stays within the quest's folder and the file's hash, and
+ * nothing where any of the three is out of shape.
  */
 
 import { isRecord } from "../internal/record.ts";
 import { scrubSecrets } from "../internal/secrets/secrets.ts";
+import { copyFrom, type LookCopy } from "./looks/copy.ts";
 import {
 	HAPPENED_CHARACTERS,
 	isLookKind,
@@ -105,6 +113,11 @@ export interface SaidLook {
 	readonly choices?: readonly SaidLookChoice[];
 	/** Present when he may answer in his own words. */
 	readonly words?: true;
+	/**
+	 * Where the whole of the file it names lies in a quest's record,
+	 * which a reader on a machine the file is not on opens in its place.
+	 */
+	readonly copy?: LookCopy;
 }
 
 /** Words on one line, their secrets out of sight, cut to `most`. */
@@ -158,6 +171,12 @@ function isSaidState(state: unknown): state is SaidState {
 	return SAID_STATES.some((one) => one === state);
 }
 
+/** Where a look's whole file lies, held to a copy's shape. */
+function copied(value: unknown): { copy?: LookCopy } {
+	const copy = copyFrom(value);
+	return copy === undefined ? {} : { copy };
+}
+
 /** A showing's count, where it is one. */
 function showing(raised: unknown): { raised?: number } {
 	return typeof raised === "number" && Number.isInteger(raised) && raised > 0
@@ -199,6 +218,7 @@ function saidLook(one: {
 			? choicesOf(one.choices.filter(isRecord))
 			: {}),
 		...(one.words === true ? { words: true as const } : {}),
+		...copied(one.copy),
 	};
 }
 

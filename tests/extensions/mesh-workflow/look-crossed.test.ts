@@ -111,7 +111,7 @@ function crossed(
 }
 
 describe("a file's look that crosses with its words whole", () => {
-	it("says its size, makes no copy, and tells its session it opens", () => {
+	it("says its size and no copy, and tells its session it opens", () => {
 		const at = made("note.md", "Two lines.\nNo more.\n");
 
 		const { look, said } = crossed(lookAt(at));
@@ -421,7 +421,7 @@ describe("what a session is told of a look's file, said as it is", () => {
 
 describe("a file's look whose whole file is kept for his look list", () => {
 	/** Where the raise said the whole file of `look` is kept. */
-	function keptOf(look: Look, how: Keeping | undefined = keeping()) {
+	function keptOf(look: Look, how: Keeping | "nowhere" = keeping()) {
 		const kept: unknown[] = [];
 		const wants = createWants();
 		wants.bind(createEventBus());
@@ -429,9 +429,9 @@ describe("a file's look whose whole file is kept for his look list", () => {
 			look,
 			() => undefined,
 			() => true,
-			how,
+			how === "nowhere" ? undefined : how,
 			wants,
-			(copy: unknown) => kept.push(copy),
+			(copy) => kept.push(copy),
 		);
 		return kept;
 	}
@@ -467,6 +467,6 @@ describe("a file's look whose whole file is kept for his look list", () => {
 		const at = made("note.md", "Two lines.\nNo more.\n");
 
 		expect(keptOf(lookAt(at), keeping({ quest: undefined }))).toEqual([]);
-		expect(keptOf(lookAt(at), undefined)).toEqual([]);
+		expect(keptOf(lookAt(at), "nowhere")).toEqual([]);
 	});
 });

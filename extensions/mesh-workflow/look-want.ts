@@ -260,13 +260,15 @@ function keepingBy(
 /**
  * Raise `look` for the session of `ctx`, on `quest` where it is on
  * one, telling it of a pick through `tell`, and answer what its
- * pointing agent reads.
+ * pointing agent reads. `kept` is told where the whole of its file
+ * is kept, where it is.
  */
 export function raisedBy(
 	look: Look,
 	tell: (text: string) => void,
 	ctx: ExtensionContext | undefined,
 	quest: string | undefined,
+	kept?: (copy: LookCopy) => void,
 ): string {
 	tellLooksThrough(tell);
 	return raisedSaid(
@@ -274,6 +276,8 @@ export function raisedBy(
 		tell,
 		readableBy(ctx),
 		keepingBy(ctx, questsDir(), quest),
+		undefined,
+		kept,
 	);
 }
 
@@ -312,6 +316,11 @@ interface Carried {
 	readonly bytes?: number;
 	readonly binary?: true;
 	readonly kept?: Kept;
+	/**
+	 * Where the whole of a file whose words go whole is kept: its want
+	 * needs no copy, and a look list on another machine reads no words.
+	 */
+	readonly listed?: LookCopy;
 }
 
 /**
@@ -344,15 +353,16 @@ function carriedBy(
 	const sized = bytes === undefined ? {} : { bytes };
 	const head = file.text === undefined ? undefined : scrubbedHead(file.text);
 	const text = head?.text;
-	// Words that go whole need no copy to be read whole.
+	const kept = keeping === undefined ? undefined : keptCopy(at, keeping);
+	// Words that go whole need no copy on their want to be read whole.
 	if (text?.cut === false) {
 		return {
 			text,
 			...sized,
 			...(head?.marked === true ? { marked: true } : {}),
+			...(kept !== undefined && "copy" in kept ? { listed: kept.copy } : {}),
 		};
 	}
-	const kept = keeping === undefined ? undefined : keptCopy(at, keeping);
 	const more = { ...sized, ...(kept === undefined ? {} : { kept }) };
 	return text === undefined
 		? { wordless: "the file is not text", binary: true, ...more }
@@ -452,7 +462,8 @@ export function raiseLook(
 /**
  * Raise `look` as {@link raiseLook} does, and answer what its
  * pointing agent reads: where it stands, and what of it the person
- * gets on another machine.
+ * gets on another machine. Where the whole of its file is kept in a
+ * quest's record, `kept` is told the place, for the look's own record.
  */
 export function raisedSaid(
 	look: Look,
@@ -460,9 +471,18 @@ export function raisedSaid(
 	mayRead: (path: string) => boolean,
 	keeping: Keeping | undefined,
 	wants: Wants = sessionWants(),
+	kept: (copy: LookCopy) => void = () => undefined,
 ): string {
 	const { listed, carried } = raised(look, tell, wants, mayRead, keeping);
+	const copy = copyOf(carried);
+	if (copy !== undefined) kept(copy);
 	return `${whereSaid(look.title, listed)}${carriedSaid(look, carried)}`;
+}
+
+/** Where the whole file of what `carried` holds is kept, if anywhere. */
+function copyOf(carried: Carried | undefined): LookCopy | undefined {
+	const kept = carried?.kept;
+	return kept !== undefined && "copy" in kept ? kept.copy : carried?.listed;
 }
 
 /** Raise `look`, answering whether it is said now and what it carries. */

@@ -116,6 +116,16 @@ a document, a day of its Journey, an attachment within the limits)
 is said where it lies, text or not. Any other is copied whole into
 the session's own quest, at `attachments/looks/` under the head of
 its hash and one plain name, once however often it is pointed at.
+
+The look's own record keeps the same `copy`, and its session's
+presence says it with the look (`lib/mesh/presence-looks.ts`), so
+a list of looks drawn from presences on another machine opens the
+file as a launcher opens a want's. A presence carries no words, so
+a file whose words go whole on its want is kept in the record
+too, for the list alone: its want still says no `copy`. The place
+is written to the look once its raise has kept the file, and the
+presence is said again then; a look he opened or cleared in that
+moment keeps none.
 The hash is the session's word: it ties the file to the look and
 proves nothing of who wrote the file.
 
@@ -144,7 +154,8 @@ to open nowhere else.
 Known gaps. A quest born on a room is on no other machine until
 it is shared, and a room that holds a quest only to read sends
 nothing home, so their copies are opened nowhere yet. Nothing
-takes a copy away while its quest stands. A file written
+takes a copy away while its quest stands, and since a short
+file is copied too, there are more of them. A file written
 again after it is pointed at no longer has the hash said, and the
 reader falls back to the carried words. The folders are looked at
 and then written to, not held open, so a link laid in that moment

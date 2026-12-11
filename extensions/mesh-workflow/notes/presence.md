@@ -39,8 +39,11 @@ kept when it is pointed at again, `at` when it was laid, its
 back, its `kind`, `target` and `title`, and where it has
 them its `thread`, `raised` count, `happened`, `matters`,
 `act`, `choices` (each a `value`, a `label` and where it has
-one a `description`) and `words` when he may answer in his
-own. A look is no want: it rings nothing. One he cleared,
+one a `description`), `words` when he may answer in his
+own, and for a file kept whole in a quest's record its `copy`
+(the quest's id, a `path` within that quest's folder and the
+file's `sha256`; see [show-person.md](show-person.md)). A look
+is no want: it rings nothing. One he cleared,
 one resolved without him and one past its time are left
 out; the newest 16 are said; an ended session says none, and
 none is said of a quest kept home, judged by that quest's
