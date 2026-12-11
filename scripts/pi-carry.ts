@@ -456,6 +456,9 @@ if (arriving) {
 			unlaid = why;
 			process.stderr.write(`pi-carry: ${why}\n`);
 		},
+		wantsLeft: (why) => {
+			process.stderr.write(`pi-carry: ${why}\n`);
+		},
 		clock: {
 			now: () => Date.now(),
 			sleep: (ms) => new Promise((done) => setTimeout(done, ms)),

@@ -1,0 +1,139 @@
+/**
+ * The file a session's question and its `Blocked:` are kept in, as a
+ * carry reads it where the session leaves and takes what a done file
+ * names of it where the session lands.
+ */
+
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+	carriedWants,
+	type KeptWant,
+	readKept,
+	standingWants,
+	writeKept,
+} from "../../../../lib/internal/session/kept-wants.ts";
+
+const SINCE = "2026-12-11T05:06:55.000Z";
+const NOW = Date.parse("2026-12-11T06:00:00.000Z");
+
+let dir: string;
+beforeEach(() => {
+	dir = mkdtempSync(join(tmpdir(), "carried-kept-"));
+});
+afterEach(() => {
+	rmSync(dir, { recursive: true, force: true });
+});
+
+describe("what a running session waits on, for its carry to name", () => {
+	it("is what its file says stands", () => {
+		const question: KeptWant = {
+			kind: "question",
+			said: "Which?",
+			since: SINCE,
+		};
+		writeKept("s-1", [question], dir);
+
+		expect(standingWants("s-1", dir)).toEqual([question]);
+	});
+
+	it("is none where it kept no file, though reading it says nothing is known", () => {
+		expect(readKept("s-none", dir), "nothing is known").toBeUndefined();
+		expect(standingWants("s-none", dir)).toEqual([]);
+	});
+
+	it("is none where its file was cut short", () => {
+		writeFileSync(join(dir, "s-cut.json"), '{"wants":[{"kind":"quest');
+
+		expect(standingWants("s-cut", dir)).toEqual([]);
+	});
+});
+
+describe("the wants a done file names, as where it lands keeps them", () => {
+	it("keeps a want within its bounds as it was said", () => {
+		const wants = [
+			{
+				kind: "question",
+				said: "Which of the two?",
+				asked: "There are two.\n\nWhich of the two?",
+				since: SINCE,
+			},
+			{ kind: "blocked", said: "its sign-in ran out", since: SINCE },
+		];
+
+		expect(carriedWants(wants, NOW)).toEqual(wants);
+	});
+
+	it("keeps that a question is an answer nobody read, and never that a block is", () => {
+		const kept = carriedWants(
+			[
+				{ kind: "question", said: "Done.", since: SINCE, answered: true },
+				{ kind: "blocked", said: "stuck", since: SINCE, answered: true },
+			],
+			NOW,
+		);
+
+		expect(kept).toEqual([
+			{ kind: "question", said: "Done.", since: SINCE, answered: true },
+			{ kind: "blocked", said: "stuck", since: SINCE },
+		]);
+	});
+
+	it("takes one want a kind, the last named", () => {
+		const kept = carriedWants(
+			[
+				{ kind: "question", said: "the first", since: SINCE },
+				{ kind: "question", said: "the second", since: SINCE },
+			],
+			NOW,
+		);
+
+		expect(kept.map((want) => want.said)).toEqual(["the second"]);
+	});
+
+	it("takes nothing from what is no list", () => {
+		expect(
+			carriedWants({ kind: "question", said: "one", since: SINCE }),
+		).toEqual([]);
+		expect(carriedWants("question")).toEqual([]);
+	});
+
+	it("keeps a credential out of its line and out of its ask", () => {
+		const key = `sk-ant-api03-${"a1B2".repeat(24)}`;
+
+		const [kept] = carriedWants(
+			[
+				{
+					kind: "question",
+					said: `Is ${key} the one?`,
+					asked: `I found a key.\n\nIs ${key} the one?`,
+					since: SINCE,
+				},
+			],
+			NOW,
+		);
+
+		expect(kept?.said).not.toContain(key);
+		expect(kept?.asked).not.toContain(key);
+	});
+
+	it("leaves out an ask that says no more than its line", () => {
+		const [kept] = carriedWants(
+			[{ kind: "question", said: "Which?", asked: "Which?", since: SINCE }],
+			NOW,
+		);
+
+		expect(kept).toEqual({ kind: "question", said: "Which?", since: SINCE });
+	});
+
+	it("dates a want said to stand from after now as standing from now", () => {
+		const [kept] = carriedWants(
+			[{ kind: "blocked", said: "stuck", since: "2999-01-01T00:00:00.000Z" }],
+			NOW,
+		);
+
+		expect(kept?.since).toBe(new Date(NOW).toISOString());
+	});
+});

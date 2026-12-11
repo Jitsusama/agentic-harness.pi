@@ -11,11 +11,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { hereWants } from "../../../extensions/away-workflow/here.ts";
+import { keptWants } from "../../../extensions/away-workflow/kept-wants.ts";
 import {
-	keptWants,
 	readKept,
 	writeKept,
-} from "../../../extensions/away-workflow/kept-wants.ts";
+} from "../../../lib/internal/session/kept-wants.ts";
 import type { OwnWants } from "../../../lib/internal/session/wants.ts";
 
 let dir: string;
