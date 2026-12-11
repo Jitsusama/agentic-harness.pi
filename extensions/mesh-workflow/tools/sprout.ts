@@ -8,6 +8,7 @@
  * under a name so that asking again joins it.
  */
 
+import type { SessionRef } from "../../../lib/core/session/index.ts";
 import type { NodeStarted } from "../../../lib/mesh/node.ts";
 import {
 	freshName,
@@ -19,6 +20,11 @@ import {
 	shapedAsName,
 	sprout,
 } from "../../../lib/mesh/sprout.ts";
+import {
+	type TypedClaim,
+	typedClaimFor,
+} from "../../../lib/mesh/typed-claim.ts";
+import { workerSocket } from "../../../lib/mesh/worker-socket.ts";
 import { type Answer, answer } from "./local.ts";
 
 /** What mesh_sprout is called with. */
@@ -36,6 +42,24 @@ export interface Seat {
 	readonly worker: boolean;
 	/** A name for one start, when the call brings none. */
 	readonly name?: () => string;
+	/**
+	 * What the session says of the line its person typed, where the run
+	 * this call is made in follows one (lib/mesh/typed-claim.ts).
+	 */
+	readonly typed?: TypedClaim;
+}
+
+/**
+ * Where `session` sits as it calls: whether it reaches its node
+ * through the worker socket, and what it says of its person's typed
+ * line, read as the call is made (lib/mesh/typed-claim.ts).
+ */
+export function seatOf(session: SessionRef): Seat {
+	const typed = typedClaimFor(session);
+	return {
+		worker: workerSocket() !== undefined,
+		...(typed === undefined ? {} : { typed }),
+	};
 }
 
 /** A person's own machine, whose sessions ask the node itself. */
@@ -73,6 +97,7 @@ export async function sproutFrom(
 		...(address ? { from: address } : {}),
 		...(name ? { once: name } : {}),
 		...(seat.worker ? { worker: true } : {}),
+		...(seat.typed !== undefined ? { typed: seat.typed } : {}),
 	};
 	// A node weighs how new a machine's kit is only for work that needs a
 	// cloud machine, so a start it places says the need. A worker's start
@@ -97,17 +122,26 @@ export async function sproutFrom(
 				: { ...answered, reason: `${answered.reason}. ${fell.first}` },
 		);
 	}
-	if ("sprouted" in answered) return began(answered.sprouted, name);
+	// Said where the claim never left, or nobody knows why its seat waits.
+	const whole = (said: Answer): Answer =>
+		answered.unclaimed ? saying(said, UNCLAIMED) : said;
+	if ("sprouted" in answered) return whole(began(answered.sprouted, name));
 	// A worker's ask names no cell to tie to, and its seat has no launcher.
 	const said = started(
 		answered.started,
 		seat.worker ? undefined : address,
 		seat,
 	);
-	return fell === undefined
-		? said
-		: saying(said, fell.landed(answered.started.machine));
+	return whole(
+		fell === undefined
+			? said
+			: saying(said, fell.landed(answered.started.machine)),
+	);
 }
+
+/** What a start says whose claim of a typed line this machine's mycelium took none of. */
+const UNCLAIMED =
+	"This machine's mycelium is from before a start could say which review its person typed for, so that went unsaid: a review seat this starts waits for a line typed in its own window.";
 
 /** The need a start the node places says, in the node's word. */
 const CLOUD = "cloud";

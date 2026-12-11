@@ -12,6 +12,7 @@ import {
 	askSeatsNode,
 	forgetStartedAsk,
 	keepStartedAsk,
+	keepTypedStart,
 	noteStartUnasked,
 	type StartedAsk,
 	seatAskedByPerson,
@@ -121,6 +122,59 @@ describe("whose ask a start was, held to its seed", () => {
 	});
 });
 
+describe("a start a cell asked for a line it says the person typed, held to its seed", () => {
+	/** A node that stamps the cell's ask an hour ago, the line typed `before` that. */
+	const typedSays = (before: number) => async () => ({
+		at: NOW - HOUR,
+		words: HASH,
+		from: "home",
+		typed: {
+			cell: "CELL42",
+			line: "b".repeat(64),
+			at: NOW - HOUR - before,
+			changes: ["acme/world#281"],
+		},
+	});
+
+	it("is the person's, with whose word it is and what it reaches", async () => {
+		expect(
+			await startAskedByPerson(RAW, ROOM, NOW, typedSays(60 * 1000)),
+		).toMatchObject({
+			from: "home",
+			typed: { cell: "CELL42", changes: ["acme/world#281"] },
+		});
+	});
+
+	it("lapses where the line was typed more than a day before the start was asked", async () => {
+		expect(
+			await startAskedByPerson(RAW, ROOM, NOW, typedSays(23 * HOUR)),
+			"within the day",
+		).toMatchObject({ from: "home" });
+		expect(await startAskedByPerson(RAW, ROOM, NOW, typedSays(25 * HOUR))).toBe(
+			"lapsed",
+		);
+	});
+
+	it("lapses where the line is said typed after the start it began was asked", async () => {
+		expect(
+			await startAskedByPerson(RAW, ROOM, NOW, typedSays(-2 * 60 * 1000)),
+			"two minutes ahead, as two clocks drift",
+		).toMatchObject({ from: "home" });
+		expect(await startAskedByPerson(RAW, ROOM, NOW, typedSays(-HOUR))).toBe(
+			"lapsed",
+		);
+	});
+
+	it("holds a seat that started again to the same, with no age that ends it", async () => {
+		expect(
+			await seatAskedByPerson(RAW, ROOM, NOW + 9 * 24 * HOUR, typedSays(HOUR)),
+		).toMatchObject({ typed: { cell: "CELL42" } });
+		expect(await seatAskedByPerson(RAW, ROOM, NOW, typedSays(25 * HOUR))).toBe(
+			"lapsed",
+		);
+	});
+});
+
 describe("whether a seat's node says the person asked its seed, however long ago", () => {
 	const DAY = 24 * HOUR;
 
@@ -221,6 +275,20 @@ describe("the ask a seat that started again takes up from its seed", () => {
 		expect(seatsAsk(session), "before the node has said").toBeUndefined();
 		await asking;
 		expect(seatsAsk(session)).toEqual({ text: TEXT, ...PERSON });
+	});
+
+	it("keeps whose word it is where a cell asked the start for a typed line", async () => {
+		const session = seat();
+		const typed = {
+			cell: "CELL42",
+			line: "b".repeat(64),
+			at: NOW - 2 * HOUR,
+			changes: ["acme/world#281"],
+		};
+
+		await askSeatsNode(session, RAW, async () => ({ ...PERSON, typed }));
+
+		expect(seatsAsk(session)?.typed).toEqual(typed);
 	});
 
 	it("hands the node's asker the seed as it came", async () => {
@@ -468,5 +536,217 @@ describe("an ask kept from a start until its first words arrive", () => {
 
 		expect(startWords(session), "forgotten").toBeUndefined();
 		expect(startUnasked(session), "with why it was nobody's").toBeUndefined();
+	});
+});
+
+describe("a pi started with a cell's words on its command line and no seed", () => {
+	const FIRST =
+		'The cell CELL42 sprouted this session from its words: "review it".';
+	const FIRST_HASH = createHash("sha256")
+		.update(`${FIRST}\n`, "utf8")
+		.digest("hex");
+	const typed = {
+		cell: "CELL42",
+		line: "b".repeat(64),
+		at: NOW - HOUR - 60 * 1000,
+		changes: ["acme/world#281"],
+	};
+	const cells =
+		(more: object = {}) =>
+		async () => ({
+			at: NOW - HOUR,
+			words: FIRST_HASH,
+			from: "home",
+			typed,
+			...more,
+		});
+	let dir: string;
+	let count = 0;
+	const fresh = () => {
+		count += 1;
+		return { sessionManager: { getSessionId: () => `typed-start-${count}` } };
+	};
+
+	beforeEach(() => {
+		dir = mkdtempSync(join(tmpdir(), "typed-start-"));
+	});
+	afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+	it("keeps the ask its node says a cell made for a line typed there", async () => {
+		const session = fresh();
+
+		await keepTypedStart(session, FIRST, ROOM, NOW, cells());
+
+		expect(takeStartedAsk(session, FIRST, dir, NOW)).toEqual({
+			text: FIRST,
+			at: NOW - HOUR,
+			from: "home",
+			words: FIRST_HASH,
+			firstWords: FIRST,
+			typed,
+		});
+	});
+
+	it("asks the worker socket the machine names, once", async () => {
+		const asked: string[] = [];
+
+		await keepTypedStart(fresh(), FIRST, ROOM, NOW, async (socket) => {
+			asked.push(socket);
+			return undefined;
+		});
+
+		expect(asked).toEqual(["/run/node/worker.sock"]);
+	});
+
+	it("asks no node where pi was started with no words, or off a node", async () => {
+		let asked = 0;
+		const counts = async () => {
+			asked += 1;
+			return undefined;
+		};
+
+		await keepTypedStart(fresh(), undefined, ROOM, NOW, counts);
+		await keepTypedStart(fresh(), "", ROOM, NOW, counts);
+		await keepTypedStart(fresh(), FIRST, {}, NOW, counts);
+
+		expect(asked).toBe(0);
+	});
+
+	// A start with no seed that its node stamps with no cell's word is
+	// no road a person's ask comes by: a relayed one always has a seed.
+	it("keeps nothing where its node says no cell's word of a typed line", async () => {
+		const session = fresh();
+
+		await keepTypedStart(session, FIRST, ROOM, NOW, async () => ({
+			at: NOW - HOUR,
+			words: FIRST_HASH,
+			from: "home",
+		}));
+
+		expect(takeStartedAsk(session, FIRST, dir, NOW)).toBeUndefined();
+	});
+
+	it("keeps nothing where the node's word is of other words than pi was handed", async () => {
+		const session = fresh();
+		const trimmed = createHash("sha256").update(FIRST, "utf8").digest("hex");
+
+		await keepTypedStart(session, FIRST, ROOM, NOW, cells({ words: trimmed }));
+
+		expect(takeStartedAsk(session, FIRST, dir, NOW)).toBeUndefined();
+	});
+
+	// A seat whose review then waits can say why: its node spoke of a
+	// cell's ask, and which bound it missed.
+	// Read one after another: off a host every session shares one cell.
+	it("notes why a cell's ask its node spoke of was not kept", async () => {
+		const session = fresh();
+		const trimmed = createHash("sha256").update(FIRST, "utf8").digest("hex");
+
+		await keepTypedStart(session, FIRST, ROOM, NOW, cells({ words: trimmed }));
+		const other = startUnasked(session);
+		forgetStartedAsk(session);
+		await keepTypedStart(
+			session,
+			FIRST,
+			ROOM,
+			NOW,
+			cells({ at: NOW - 25 * HOUR }),
+		);
+		const old = startUnasked(session);
+		forgetStartedAsk(session);
+		await keepTypedStart(
+			session,
+			FIRST,
+			ROOM,
+			NOW,
+			cells({ typed: { ...typed, at: NOW - 26 * HOUR } }),
+		);
+		const apart = startUnasked(session);
+		forgetStartedAsk(session);
+
+		expect([other, old, apart]).toEqual(["other", "lapsed", "lapsed"]);
+	});
+
+	it("notes that its node couldn't be asked, and nothing where no cell asked", async () => {
+		const session = fresh();
+
+		await keepTypedStart(session, FIRST, ROOM, NOW, async () => {
+			throw new Error("no node");
+		});
+		const unasked = startUnasked(session);
+		forgetStartedAsk(session);
+		await keepTypedStart(session, FIRST, ROOM, NOW, async () => undefined);
+		const plain = startUnasked(session);
+		forgetStartedAsk(session);
+
+		expect([unasked, plain]).toEqual(["node", undefined]);
+	});
+
+	it("keeps nothing where the start was asked a day ago or is stamped ahead", async () => {
+		const old = fresh();
+		const ahead = fresh();
+
+		// Each line typed a minute before its start, so only the start's
+		// own age or stamp keeps it out.
+		const beside = (at: number) => ({
+			at,
+			typed: { ...typed, at: at - 60 * 1000 },
+		});
+		await keepTypedStart(old, FIRST, ROOM, NOW, cells(beside(NOW - 25 * HOUR)));
+		await keepTypedStart(ahead, FIRST, ROOM, NOW, cells(beside(NOW + HOUR)));
+
+		expect(takeStartedAsk(old, FIRST, dir, NOW)).toBeUndefined();
+		expect(takeStartedAsk(ahead, FIRST, dir, NOW)).toBeUndefined();
+	});
+
+	it("keeps nothing where the line was typed a day before the start, or after it", async () => {
+		const old = fresh();
+		const after = fresh();
+
+		await keepTypedStart(
+			old,
+			FIRST,
+			ROOM,
+			NOW,
+			cells({ typed: { ...typed, at: NOW - 26 * HOUR } }),
+		);
+		await keepTypedStart(
+			after,
+			FIRST,
+			ROOM,
+			NOW,
+			cells({ typed: { ...typed, at: NOW - HOUR + 6 * 60 * 1000 } }),
+		);
+
+		expect(takeStartedAsk(old, FIRST, dir, NOW)).toBeUndefined();
+		expect(takeStartedAsk(after, FIRST, dir, NOW)).toBeUndefined();
+	});
+
+	it("keeps nothing where its node can't be asked", async () => {
+		const session = fresh();
+
+		await keepTypedStart(session, FIRST, ROOM, NOW, async () => {
+			throw new Error("no node");
+		});
+
+		expect(takeStartedAsk(session, FIRST, dir, NOW)).toBeUndefined();
+	});
+
+	// The words of such a start are a cell's, so where its ask is taken
+	// already they are left for no typed line to take up as the person's.
+	it("leaves a cell's words for no typed line to take up where the ask is taken", async () => {
+		const session = fresh();
+		await keepTypedStart(session, FIRST, ROOM, NOW, cells());
+		expect(takeStartedAsk(session, FIRST, dir, NOW)?.typed).toEqual(typed);
+		// The same start's ask, kept again as a second pi on it would.
+		await keepTypedStart(session, FIRST, ROOM, NOW, cells());
+
+		expect(takeStartedAsk(session, FIRST, dir, NOW)).toBeUndefined();
+
+		expect(startUnasked(session)).toBe("taken");
+		expect(
+			startWords(session),
+			"a cell's words are not theirs",
+		).toBeUndefined();
 	});
 });

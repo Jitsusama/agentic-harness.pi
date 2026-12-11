@@ -423,6 +423,42 @@ describe("a sprouted session's start, where its node says who asked it", () => {
 		});
 	});
 
+	// A cell the person typed to started this seat: the ask is theirs
+	// by that cell's word, and what it handed on is kept beside it.
+	it("keeps what a cell said the person typed with the ask its node vouches", async () => {
+		const typed = {
+			cell: "CELL42",
+			line: "d".repeat(64),
+			at: persons.at - 1000,
+			changes: ["github.com acme/world#281"],
+		};
+		const { words } = await start(
+			{ words: "review the change", id: "A9" },
+			{ personAsked: async () => ({ ...persons, typed }) },
+		);
+
+		expect(taken(words)?.typed).toEqual(typed);
+	});
+
+	// On 9 December he typed "make sure we do a strong review" in a
+	// seat a cell had started: a cell's claim that came with the start
+	// names its own changes, and takes none of that from him.
+	it("keeps the seed's words beside a cell's ask, for a line typed there to take up", async () => {
+		const typed = {
+			cell: "CELL42",
+			line: "d".repeat(64),
+			at: persons.at - 1000,
+			changes: ["github.com acme/world#281"],
+		};
+		await start(
+			{ words: "heavily review", link: "https://chat.example/p1", id: "A10" },
+			{ personAsked: async () => ({ ...persons, typed }) },
+		);
+
+		expect(startWords(ref)).toBe("heavily review https://chat.example/p1");
+		expect(startUnasked(ref), "the start is somebody's").toBeUndefined();
+	});
+
 	it("says a link the words already hold once", async () => {
 		const { words } = await start(
 			{

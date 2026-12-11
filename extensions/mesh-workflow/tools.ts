@@ -48,7 +48,6 @@ import {
 import { INTENTS } from "../../lib/mesh/message.ts";
 import { findSenseWatcher } from "../../lib/mesh/sense-watch.ts";
 import { commandTray, WAIT_MOST_SECONDS } from "../../lib/mesh/sensed.ts";
-import { workerSocket } from "../../lib/mesh/worker-socket.ts";
 import { leasesText } from "./leases.ts";
 import {
 	crossingRefusal,
@@ -100,7 +99,7 @@ import {
 	takeUpWait,
 } from "./tools/sense.ts";
 import { SENSE_SAYS } from "./tools/sense-words.ts";
-import { type SproutParams, sproutFrom } from "./tools/sprout.ts";
+import { type SproutParams, seatOf, sproutFrom } from "./tools/sprout.ts";
 import { stop } from "./tools/stop.ts";
 import { waitOnPerson } from "./wait.ts";
 
@@ -653,9 +652,7 @@ export function registerTools(
 				at?.peer.signature,
 				undefined,
 				signal,
-				{
-					worker: workerSocket() !== undefined,
-				},
+				seatOf(ctx),
 			);
 		},
 	});

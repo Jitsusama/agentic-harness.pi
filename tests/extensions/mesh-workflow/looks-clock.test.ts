@@ -1,4 +1,10 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	utimesSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -216,6 +222,12 @@ describe("the looks of sessions that ended", () => {
 			lately,
 		);
 		pointAt(dir, { ...file, title: "parked" }, { session: "S5" }, long);
+		// Unheard is counted from a look's last writing, so each file is
+		// as old as its look says.
+		for (const look of looksIn(dir)) {
+			const written = new Date(look.at);
+			utimesSync(join(dir, `${look.id}.json`), written, written);
+		}
 		const gone = presence({ session: "S2" });
 		const parked = presence({ session: "S5" });
 		const judged: string[][] = [];

@@ -144,6 +144,7 @@
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { ChangeRef, Verdict } from "../../lib/core/review/index.ts";
+import { handedIn } from "../../lib/core/review/posting/handed.ts";
 import { holdsAPostBack } from "../../lib/core/review/posting/holds-a-post-back.ts";
 import {
 	asksAReviewOfNothing,
@@ -165,6 +166,7 @@ import {
 	startWords,
 	takeStartedAsk,
 } from "../../lib/internal/session/started-ask.ts";
+import type { TypedBy } from "../../lib/mesh/started-own.ts";
 import { count } from "../../lib/ui/count.ts";
 import {
 	heldElsewhere,
@@ -222,8 +224,14 @@ interface Ask {
 	 */
 	readonly started?: string;
 	/**
-	 * For an ask taken back as pi started again: only when it was typed
-	 * was kept, and `text` says that in place of its words.
+	 * For an ask the session was started with by a cell that says the
+	 * person typed for it there: that cell, whose word the ask is.
+	 */
+	readonly by?: string;
+	/**
+	 * For an ask taken back as pi started again, or one a cell handed
+	 * on with a start: only when it was typed is known here, and `text`
+	 * says that in place of its words.
 	 */
 	readonly kept?: true;
 	/**
@@ -403,10 +411,60 @@ function stopSeatAgain(state: Asked): void {
 	});
 }
 
+/** When a line was typed, said of one whose words aren't known here. */
+function lineTypedAt(at: number): string {
+	const stamp = new Date(at).toISOString();
+	return `a line typed at ${stamp.slice(0, 10)} ${stamp.slice(11, 16)}Z`;
+}
+
 /** When a line was typed, said of one whose words weren't kept. */
 function typedAt(at: number): string {
-	const stamp = new Date(at).toISOString();
-	return `a line typed at ${stamp.slice(0, 10)} ${stamp.slice(11, 16)}Z, kept while pi started again`;
+	return `${lineTypedAt(at)}, kept while pi started again`;
+}
+
+/**
+ * Whose word an ask a session was started with is, said after what
+ * is done on it: the reading of `from`'s node of who asked the start,
+ * or, where the cell `by` asked it for a line it says the person
+ * typed there, that cell's reading of its own window and the node's
+ * of who was joined to it.
+ */
+export function whoseStart(from: string, by?: string): string {
+	return by === undefined
+		? `by ${from}'s node's reading of who asked this session's start`
+		: `by ${by}'s reading of a line typed in its window, a cell ${from}'s node says they were joined to`;
+}
+
+/**
+ * What an ask a session was started with is heard as: the words the
+ * start was asked with and the changes they name, or, where a cell
+ * asked it for a line it says the person typed there, when that line
+ * was typed and the changes the cell's harness handed on. The start's
+ * own words are the cell's then: none of them names a change, points
+ * at a link or is said back.
+ */
+function startHeard(said: {
+	readonly text: string;
+	readonly at: number;
+	readonly from: string;
+	readonly typed?: TypedBy;
+}): Parameters<typeof keep>[1] {
+	const { typed } = said;
+	if (typed === undefined) {
+		return {
+			text: said.text,
+			at: said.at,
+			names: reviewsAskedFor(said.text),
+			started: said.from,
+		};
+	}
+	return {
+		text: lineTypedAt(typed.at),
+		at: said.at,
+		names: handedIn(typed.changes),
+		started: said.from,
+		by: typed.cell,
+	};
 }
 
 /**
@@ -544,12 +602,7 @@ function takeSeatAgain(session: SessionRef, state: Asked): void {
 		again.kept?.at === said.at && again.kept.words === said.words
 			? again.kept
 			: undefined;
-	const taken = keep(state, {
-		text: said.text,
-		at: said.at,
-		names: reviewsAskedFor(said.text),
-		started: said.from,
-	});
+	const taken = keep(state, startHeard(said));
 	const ask = state.asks.at(-1);
 	if (!taken || ask === undefined) return;
 	for (const key of kept?.read ?? []) ask.read?.add(key);
@@ -693,12 +746,15 @@ function keep(
 		readonly at: number;
 		readonly names: readonly NamedChange[];
 		readonly started?: string;
+		/** The cell whose word a started ask is, where it is one's. */
+		readonly by?: string;
 		/** The words that say what is asked for, where `text` holds more. */
 		readonly of?: string;
 	},
 ): boolean {
-	// Never so of a line that names a change.
-	const points = asksOfALink(heard.of ?? heard.text);
+	// Never so of a line that names a change, nor of a cell's ask,
+	// whose words are not the person's to point with.
+	const points = heard.by === undefined && asksOfALink(heard.of ?? heard.text);
 	if (heard.names.length === 0 && !points) return false;
 	state.order += 1;
 	const ask: Ask = {
@@ -707,11 +763,14 @@ function keep(
 		at: heard.at,
 		names: heard.names,
 		// A line that took up a start's words asked for a review itself.
-		...(heard.of === undefined && pointsAlone(heard.text)
+		...(heard.of === undefined &&
+		heard.by === undefined &&
+		pointsAlone(heard.text)
 			? { pointer: true as const }
 			: {}),
 		...(points ? { read: new Set<string>() } : {}),
 		...(heard.started === undefined ? {} : { started: heard.started }),
+		...(heard.by === undefined ? {} : { by: heard.by, kept: true as const }),
 		...(heard.of === undefined ? {} : { startedWith: heard.of }),
 	};
 	state.asks.push(ask);
@@ -741,12 +800,7 @@ export function noteStartedAsk(
 	delete state.pointing;
 	// One that has lapsed reaches nothing, so no read is said to be on it.
 	if (started.at <= Date.now() - ASKED_FOR_MS) return true;
-	const taken = keep(state, {
-		text: started.text,
-		at: started.at,
-		names: reviewsAskedFor(started.text),
-		started: started.from,
-	});
+	const taken = keep(state, startHeard(started));
 	const ask = state.asks.at(-1);
 	if (taken && ask !== undefined) {
 		state.seat = { ...state.seat, ask, words: started.words };
@@ -975,13 +1029,19 @@ export function seatAsk(
 	change: ChangeRef,
 	url: string | undefined,
 	over: boolean,
-): { readonly text: string; readonly from: string } | undefined {
+):
+	| { readonly text: string; readonly from: string; readonly by?: string }
+	| undefined {
 	const ask = standingAll(session, change, url, over)
 		.filter((one) => one.started !== undefined)
 		.at(-1);
 	return ask?.started === undefined
 		? undefined
-		: { text: ask.text, from: ask.started };
+		: {
+				text: ask.text,
+				from: ask.started,
+				...(ask.by === undefined ? {} : { by: ask.by }),
+			};
 }
 
 /**
@@ -1361,9 +1421,7 @@ export function askedGrant(
 	const went = `Posted ${what}, with ${remarks} on its lines${where}`;
 	// Where they asked, for an ask the session was started with.
 	const there =
-		ask.started === undefined
-			? ""
-			: `, by ${ask.started}'s node's reading of who asked this session's start`;
+		ask.started === undefined ? "" : `, ${whoseStart(ask.started, ask.by)}`;
 	const tells = (words: string) => {
 		if (hasPersonsWindow(ctx)) ctx.ui.notify(words, "info");
 	};

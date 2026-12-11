@@ -78,7 +78,11 @@ export type PostingHere =
 			/** The line they typed that asks for it, where only that lets it go. */
 			readonly onLine?: string;
 			/** The ask the session's seat was started with, where only that does. */
-			readonly onSeat?: { readonly text: string; readonly from: string };
+			readonly onSeat?: {
+				readonly text: string;
+				readonly from: string;
+				readonly by?: string;
+			};
 	  }
 	| {
 			readonly may: false;
