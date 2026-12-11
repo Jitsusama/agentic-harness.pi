@@ -53,6 +53,7 @@ import {
 	LANDS_A_REVIEW,
 	saysAReviewIsPosted,
 } from "./says-to-post-a-review.ts";
+import { asksWhyNotPosted, WHY_ASKED } from "./why-not-posted.ts";
 
 /** A word that says to post, as a person says it to another. */
 const SAYS_TO_POST = new RegExp(
@@ -71,11 +72,11 @@ export const NO = `(?:don${APOSTROPHE}?t|(?:does|did|should|would|could|ca|wo|mu
  * not send it" are heard. Not where the no is of something else that
  * speeds a post along ("don't forget to post them", "don't wait, post
  * them", "never mind, go ahead") or asks why not ("why don't you just
- * post it"). And "don't" or "do not" that ends what it says, as
+ * post it", "why did you not post": {@link WHY_ASKED}). And "don't" or "do not" that ends what it says, as
  * "post them. Actually don't." does.
  */
 const SAYS_NOT_TO_POST = new RegExp(
-	`(?<!\\bwhy\\s+)\\b${NO}(?!\\s+(?:forget|hesitate|wait|delay|worry|mind|care|bother|ask|be)\\b)\\s+(?:[\\w'\u2019-]+\\s+){0,4}?(?:\\w+-)?(?:post|send|publish|submit|ship|go\\s+ahead|${LANDS_A_REVIEW})\\b` +
+	`(?<!${WHY_ASKED})\\b${NO}(?!\\s+(?:forget|hesitate|wait|delay|worry|mind|care|bother|ask|be)\\b)\\s+(?:[\\w'\u2019-]+\\s+){0,4}?(?:\\w+-)?(?:post|send|publish|submit|ship|go\\s+ahead|${LANDS_A_REVIEW})\\b` +
 		`|\\b(?:don${APOSTROPHE}?t|do\\s+not)\\s*(?:[.!,;]|$)`,
 	"i",
 );
@@ -87,7 +88,8 @@ function saysNotToPost(line: string): boolean {
 
 /**
  * Whether what the person typed says to post: "post them", "yes post
- * it", "send those", "go ahead". The word alone is heard, as a whole
+ * it", "send those", "go ahead", or asks why something was not posted
+ * (why-not-posted.ts). The word alone is heard, as a whole
  * word and outside a quoted line, so that a line typed about something
  * else opens nothing; and nothing is heard where any line says not to
  * ("don't post them yet"), whatever else is said beside it, since a
@@ -100,7 +102,8 @@ export function asksToPost(typed: string): boolean {
 		.split("\n")
 		.filter((line) => !line.trim().startsWith(">"));
 	return (
-		lines.some((line) => SAYS_TO_POST.test(line)) && !lines.some(saysNotToPost)
+		lines.some((line) => SAYS_TO_POST.test(line) || asksWhyNotPosted(line)) &&
+		!lines.some(saysNotToPost)
 	);
 }
 

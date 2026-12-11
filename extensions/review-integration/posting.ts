@@ -338,8 +338,10 @@ export async function postingFor(
 	const draft = asItStands(asking.draft, proposal.headCommit);
 	const typed = typedGrant(session, change, draft);
 	if ("done" in typed) return { may: true, granted: typed };
-	// Shown a draft, the person is at this window, whatever started it.
-	const untyped = ask === undefined && typed.lacks === "showing" ? nobodys : "";
+	// Said shown or not: a draft is shown in a window the person may
+	// never open, and a refusal that leaves this out reads as a wait
+	// for a word nobody was asked for.
+	const untyped = ask === undefined ? nobodys : "";
 	const beyond = readBeyond(session, change, proposal.url) ? ` ${BEYOND}` : "";
 	const ended = seatEnded(session, change, proposal);
 	return {
