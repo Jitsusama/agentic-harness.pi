@@ -125,6 +125,7 @@ beforeEach(() => {
 	// with no words on its command line.
 	for (const kept of [
 		"pi:review-shown-and-typed",
+		"pi:held-for-the-persons-word",
 		"pi:review-asked:2",
 		"agentic-harness.pi/first-prompt",
 	]) {
