@@ -75,11 +75,7 @@ import {
 	tiesText,
 } from "./tools/groups.ts";
 import { type Answer, answer, type Local, peers } from "./tools/local.ts";
-import {
-	NO_LOOK_LIST,
-	NOT_TAKEN_BACK,
-	refusalsMet,
-} from "./tools/look-refused.ts";
+import { NO_LIST, NOT_TAKEN, refusalsMet } from "./tools/look-refused.ts";
 import { NEED_GRANTS_NOTHING } from "./tools/need.ts";
 import {
 	type AsksFrom,
@@ -529,7 +525,7 @@ export function registerTools(
 			),
 		}),
 		execute: using(async (at, params: ShowPersonParams, ctx) => {
-			if (!at.looks) return answer(NO_LOOK_LIST);
+			if (!at.looks) return answer(NO_LIST);
 			const quest = at.presences.of(at.peer.session)?.quest;
 			const { kind } = params;
 			const target = targetSaid(kind, params.target, at.peer);
@@ -546,7 +542,7 @@ export function registerTools(
 				return answer(
 					took
 						? `Taken back: it's off the person's look list.${note}`
-						: NOT_TAKEN_BACK,
+						: NOT_TAKEN,
 					{ withdrawn: took },
 				);
 			}

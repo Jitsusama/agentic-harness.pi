@@ -40,7 +40,7 @@ export const REFUSED_LINE = "show_person refused:";
  * of the session's makes the folder, and it isn't the person's to
  * make, so it names who is told and the call that tells them.
  */
-export const NO_LOOK_LIST =
+export const NO_LIST =
 	"Nothing was kept: this pi keeps no folder for the person's look list. No call puts a look up from this session, and the folder isn't the person's to make: tell your orchestrator, as a finding, that this pi keeps no look list, by calling mesh_send with intent finding, to orchestrator.";
 
 /**
@@ -48,7 +48,7 @@ export const NO_LOOK_LIST =
  * session's or its quest's: what owes nothing, what is another's, and
  * the call that takes back one put up another way.
  */
-export const NOT_TAKEN_BACK =
+export const NOT_TAKEN =
 	"Nothing to take back: neither this session nor its quest has a look standing at that. One already taken back or answered owes nothing more, and one another quest put up isn't this session's to take back: tell your orchestrator, as a finding, which look should go. One of this quest's put up under another kind or target is taken back by those: call show_person again with withdraw set to true and that kind and target.";
 
 /**
@@ -84,7 +84,10 @@ interface Refusals {
 	keep(): void;
 }
 
-/** A session's refusals, none met yet; `keepLine` writes one to a quest's log. */
+/**
+ * A session's refusals, none met yet, for its tools to keep at each
+ * run's end; `keepLine` writes one to a quest's log.
+ */
 export function refusalsMet(
 	keepLine: (dir: string, line: string) => unknown = appendHarnessLog,
 ): Refusals {
