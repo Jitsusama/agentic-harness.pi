@@ -109,13 +109,22 @@ joining reports nothing until its focus changes: so from what
 its windows send it says it has focus or says nothing. That it
 has none comes from its host, asked at each look of the clock
 (once a minute): where the host says no window views it, it
-says no focus, since the first look that found it so, and a
-look that finds a window on it again unsays that. A window
-that closes sends nothing, so until 2026-12-11 a conversation
+says no focus, since the first look that found it so. A window
+that closes sends nothing, so until 11 December a conversation
 that ran on after its last window went said the focus that
 window last reported, or nothing, and a node read it as in
-front of its person. A host that can't say what its windows
-view changes nothing. A held session is shown by
+front of its person. What a look said is unsaid three ways,
+since a window joining may or may not have focus: by the next
+look that finds a window on it, by the first thing a window
+sends once the host no longer says none views it, and by a
+park that begins with one on it. So a window that joins and
+sends nothing reads as out of focus for up to a minute. A
+look's no focus makes no terminal one known to report focus,
+so a key after it says nothing. No look is taken once a park
+has begun, since a host parking a conversation holds no screen
+for it a while and answers as if no window viewed it; and a
+host that can't say what its windows view, or whose answer
+throws, changes nothing. A held session is shown by
 whichever terminal joins it, a resize being the one sign of a
 join, after which a window that had lost focus is unsaid.
 

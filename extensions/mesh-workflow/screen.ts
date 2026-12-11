@@ -24,8 +24,13 @@
  *   the host says no window views it. A window that closes sends
  *   nothing, so until 11 December a conversation that ran on after
  *   its last one went said the focus that window last reported. A
- *   look that finds a window on it again unsays it, since a window
- *   joining may or may not have focus.
+ *   window joining may or may not have focus, so what a look said is
+ *   unsaid by the next look that finds one on it, by the first thing
+ *   a window sends where its host no longer says none views it, and
+ *   by a park that begins with one on it. It makes no terminal one
+ *   known to report focus. And no look is taken once a park begins:
+ *   a host parking a conversation holds no screen for it a while,
+ *   and answers as if no window viewed it.
  * - A held session is shown by whichever terminal joins it, and the one
  *   sign of a join is a resize. A terminal reports focus only as it
  *   changes, so after a resize a window that had lost focus is unsaid.
@@ -69,7 +74,8 @@ export interface ScreenSaying {
 	shownAnew(peer: Peer | undefined): void;
 	/**
 	 * The clock's look, at `at`: no focus where its host says no window
-	 * views it, and that unsaid where one does again.
+	 * views it, and that unsaid where one does again. Nothing once its
+	 * park has begun, and nothing where the host's answer throws.
 	 */
 	looked(peer: Peer, at: number): void;
 	/**
@@ -90,6 +96,26 @@ export function createScreenSaying(): ScreenSaying {
 	// What the presence said as its park began, nothing included.
 	let beforePark: { readonly said: ScreenFocus | undefined } | undefined;
 
+	// Whether its host says a window views it; nothing where it can't.
+	const viewed = (session: string): boolean | undefined => {
+		try {
+			return hosted()?.viewed?.(session);
+		} catch {
+			return undefined;
+		}
+	};
+	// Awake in a host, no focus is said by a look alone: what its
+	// windows send says focus or nothing.
+	const lookSaidNone = (peer: Peer) =>
+		hosted() !== undefined && peer.screen?.focused === false;
+	// A window is on it again, as far as its host says: what a look
+	// said of none is unsaid.
+	const unsayLook = (peer: Peer) => {
+		if (lookSaidNone(peer) && viewed(peer.session) !== false) {
+			peer.sayScreen(undefined);
+		}
+	};
+
 	const say = (peer: Peer, focused: boolean, at: number) => {
 		// One stream for every window on a hosted conversation: focus
 		// leaving one of them says nothing of the rest.
@@ -104,7 +130,9 @@ export function createScreenSaying(): ScreenSaying {
 				if (report !== undefined) kept = { focused: report === "in", at };
 				return;
 			}
-			const focused = focusHeard(data, peer.screen !== undefined);
+			unsayLook(peer);
+			const known = peer.screen !== undefined && !lookSaidNone(peer);
+			const focused = focusHeard(data, known);
 			if (focused !== undefined) say(peer, focused, at);
 		},
 		onMesh(peer) {
@@ -116,13 +144,12 @@ export function createScreenSaying(): ScreenSaying {
 			if (peer?.screen?.focused === false) peer.sayScreen(undefined);
 		},
 		looked(peer, at) {
-			const viewed = hosted()?.viewed?.(peer.session);
-			if (viewed === false) peer.setScreen(false, at);
-			else if (viewed && peer.screen?.focused === false) {
-				peer.sayScreen(undefined);
-			}
+			if (beforePark !== undefined) return;
+			if (viewed(peer.session) === false) peer.setScreen(false, at);
+			else unsayLook(peer);
 		},
 		parking(peer, parking, at) {
+			unsayLook(peer);
 			beforePark = { said: peer.screen };
 			if (hosted()?.viewed?.(parking.session) === false) {
 				peer.setScreen(false, at);
