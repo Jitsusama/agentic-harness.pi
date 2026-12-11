@@ -38,12 +38,38 @@ import {
 	type Wants,
 } from "../../lib/internal/session/wants.ts";
 import type { Look } from "../../lib/mesh/looks/looks.ts";
-import { outsideTargetRefusal } from "../../lib/mesh/looks/target.ts";
+import {
+	outsideTargetRefusal,
+	ownTerminal,
+	type Sayer,
+} from "../../lib/mesh/looks/target.ts";
 import {
 	headOfText,
 	type LookText,
 	lookTextOf,
 } from "../../lib/mesh/looks/text.ts";
+import { workerSocket } from "../../lib/mesh/worker-socket.ts";
+
+/**
+ * Whether a look also goes as a want: on a machine whose node serves its
+ * sessions through a worker socket, as a cloud room's does, no launcher
+ * reads its look list, so the look crosses in presence instead.
+ */
+export function looksCross(env: NodeJS.ProcessEnv = process.env): boolean {
+	return workerSocket(env) !== undefined;
+}
+
+/**
+ * What a look of `kind` at `target` is kept under when `sayer` says it.
+ * Where looks cross, a terminal opens by its session's id alone, so the
+ * sayer's own address is taken as its own session (ownTerminal). Where
+ * a launcher reads the list, a terminal named by an address always was
+ * kept under that name, and a later session on its quest takes it back
+ * or says it again by the same name: it stays as it was named.
+ */
+export function targetSaid(kind: string, target: string, sayer: Sayer): string {
+	return looksCross() ? ownTerminal(kind, target, sayer) : target;
+}
 
 /** What a look raised as a want names, as the launcher reads it back. */
 interface Crossing {
@@ -58,12 +84,20 @@ interface Crossing {
  * only as words, or nothing when its look crosses: the launcher reads it
  * back by {@link lookFrom}, which drops one show_person would otherwise
  * keep, so the session is told rather than the look lost unsaid
- * (council 000001 on #2677, A).
+ * (council 000001 on #2677, A). A terminal refused says the id of `own`,
+ * the session saying it.
  */
-export function crossingRefusal(look: Crossing): string | undefined {
+export function crossingRefusal(
+	look: Crossing,
+	own?: string,
+): string | undefined {
 	const refused = outsideTargetRefusal(look.kind, look.target);
-	if (refused)
-		return `${refused} A look from this machine reaches the person only so.`;
+	if (refused) {
+		// The door is in the words: a session is told its id nowhere else.
+		const mine =
+			look.kind === "terminal" && own ? ` This session's own is ${own}.` : "";
+		return `${refused} A look from this machine reaches the person only so.${mine}`;
+	}
 	const parts = {
 		kind: look.kind,
 		target: look.target,

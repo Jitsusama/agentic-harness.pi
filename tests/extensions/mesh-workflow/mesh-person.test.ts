@@ -13,6 +13,7 @@ import {
 	sessionWants,
 	wantsShown,
 } from "../../../lib/internal/session/wants.ts";
+import { sessionAddress } from "../../../lib/mesh/address.ts";
 import { looksIn } from "../../../lib/mesh/looks/looks.ts";
 import {
 	keepProposed,
@@ -203,6 +204,96 @@ describe("the person's look list, from show_person", () => {
 		} finally {
 			vi.unstubAllEnvs();
 		}
+	});
+
+	// 10 December: a session on a room named its own mesh address for a
+	// look at its terminal, the one name it is told, and was refused with
+	// no id in hand; the tool held the id all along.
+	it("takes a terminal named by the session's own address as its own, on a room too", async () => {
+		onQuest();
+		fixture.paths = { ...fixture.paths, looks: join(fixture.root, "looks") };
+		const { tools } = await startSession();
+		vi.stubEnv(WORKER_SOCKET_VARIABLE, "/run/mycelium/worker.sock");
+		try {
+			const show = (params: Record<string, unknown>) =>
+				tools.get("show_person")?.execute("call-s", params);
+			const mine = {
+				...pr,
+				kind: "terminal",
+				choices: undefined,
+				follows: undefined,
+				act: "Just See",
+			};
+
+			const other = await show({ ...mine, target: "WJATIN" });
+			expect(
+				other?.content[0]?.text,
+				"another's address is refused, saying this session's own id",
+			).toContain(
+				`A terminal opens by its session's id. A look from this machine reaches the person only so. This session's own is ${session}.`,
+			);
+
+			// By the address it signs with, its quest's, and taken back by
+			// its session's own: either names the one terminal.
+			await show({ ...mine, target: "7M6JKG" });
+			expect(
+				looksIn(join(fixture.root, "looks")).map((look) => look.target),
+				"kept under the session's id",
+			).toEqual([session]);
+			expect(
+				sessionWants().stands?.("approval"),
+				"and it stands as a want, since no launcher reads this list",
+			).toBe(true);
+
+			const back = await show({
+				kind: "terminal",
+				target: sessionAddress(session),
+				withdraw: true,
+			});
+			expect(back?.content[0]?.text, "and taken back by it").toContain(
+				"Taken back",
+			);
+			expect(
+				sessionWants().stands?.("approval"),
+				"with the want it raised lowered",
+			).toBe(false);
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+
+	// Council 000026: on a machine whose launcher reads the list a
+	// terminal named by an address was kept under that name, where a
+	// later session on its quest takes it back or says it again by the
+	// same name. Kept under each session's own id, neither could.
+	it("keeps a terminal as it was named where the launcher reads the list", async () => {
+		onQuest();
+		fixture.paths = { ...fixture.paths, looks: join(fixture.root, "looks") };
+		const { tools } = await startSession();
+		const show = (params: Record<string, unknown>) =>
+			tools.get("show_person")?.execute("call-s", params);
+
+		await show({
+			...pr,
+			kind: "terminal",
+			target: "7M6JKG",
+			choices: undefined,
+			follows: undefined,
+			act: "Just See",
+		});
+		expect(
+			looksIn(join(fixture.root, "looks")).map((look) => look.target),
+			"kept under the name it was said by",
+		).toEqual(["7M6JKG"]);
+
+		const back = await show({
+			kind: "terminal",
+			target: "7M6JKG",
+			withdraw: true,
+		});
+		expect(back?.content[0]?.text, "and taken back by it").toContain(
+			"Taken back",
+		);
 	});
 
 	// Council 000047, A: a look to read waits beneath what the session
