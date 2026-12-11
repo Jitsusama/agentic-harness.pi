@@ -85,6 +85,7 @@ import {
 } from "./presence.ts";
 import { type Code, codeToSay } from "./presence-code.ts";
 import { looksToSay, type SaidLook } from "./presence-looks.ts";
+import { personToSay } from "./presence-person.ts";
 import { type QuestRead, roomsRefusedOf } from "./presence-rooms.ts";
 import { type ScreenFocus, screenToSay } from "./presence-screen.ts";
 import type { Share } from "./presence-shares.ts";
@@ -301,6 +302,12 @@ export interface Peer {
 	 * (see Presence's `strip`).
 	 */
 	setStrip(strip: SaidStrip): void;
+	/**
+	 * Say what the person said in it of themselves, at once: that they
+	 * left or are back, since when. One out of shape leaves what stood
+	 * (see Presence's `person`).
+	 */
+	setPerson(word: unknown): void;
 	/**
 	 * Say the looks it holds, as their folder keeps them, at once: those
 	 * still standing are said and the rest left out, and none says it
@@ -681,6 +688,9 @@ export function localPeer(at: Surroundings): Peer {
 	// which holds none of them: so it is read from the presence it
 	// carries on from too, and passes to no other session.
 	let driven = before?.driven === true;
+	// What the person said in it of themselves is a dated state, which
+	// stands through a start until they say otherwise in it.
+	let person = at.presences.of(at.session)?.person;
 	// Judged anew by each start, from its window and its log.
 	let ownWindow = false;
 	let parked = false;
@@ -962,6 +972,9 @@ export function localPeer(at: Surroundings): Peer {
 			// An ended session runs nothing, whatever its job host last said.
 			...(waits.length > 0 && !ended ? { waits } : {}),
 			...(Object.keys(lines).length > 0 ? { strip: lines } : {}),
+			// Said by an ended session too: it is the person's word, not
+			// the session's state.
+			...(person ? { person } : {}),
 			// A look's words are its quest's, so one kept home says none; an
 			// ended session holds none, since whoever carries its quest on
 			// says them and the rest resolve.
@@ -1275,6 +1288,12 @@ export function localPeer(at: Surroundings): Peer {
 		},
 		setStrip(next) {
 			strip = stripToSay(next);
+			publish();
+		},
+		setPerson(word) {
+			const next = personToSay(word);
+			if (next === undefined) return;
+			person = next;
 			publish();
 		},
 		setLooks(next) {

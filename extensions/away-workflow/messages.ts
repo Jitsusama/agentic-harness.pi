@@ -32,17 +32,28 @@ export function takenBackSaid(
 export const TAKE_BACK_ALONE =
 	"⊘ withdraw takes back one held call and does nothing else: call away with withdraw alone, then again for the rest. Nothing was changed.";
 
+/** Said on a room where the person's leave is said for their own machine. */
+const SAID_HOME =
+	"It says so for the user's own machine to take up within about a minute, which the other sessions follow.";
+
 /** What the model is told when an absence starts. */
 export function awayNow(
 	goal: string | undefined,
 	already: boolean,
 	alone = false,
+	crossed = false,
 ): string {
+	const alones = crossed
+		? `Away mode is on in this session. ${SAID_HOME}`
+		: "Away mode is on, in this session alone: the others here follow the user's own machine.";
 	const on = alone
-		? "Away mode is on, in this session alone: the others here follow the user's own machine."
+		? alones
 		: "Away mode is on, for every session on this machine.";
+	const was = crossed
+		? `Away mode was already on. ${SAID_HOME}`
+		: "Away mode was already on.";
 	return [
-		already ? "Away mode was already on." : on,
+		already ? was : on,
 		goal ? `Goal: ${goal}` : "",
 		"Until the user is back, nothing waits on them: a blocking approval is held for their return instead of opening a panel (nothing is sent), and ask takes your recommendation.",
 		"Keep working towards the goal. End a run only with a last line starting `Done:` when it is met, `Blocked:` naming what needs the user, or `Waiting:` naming the peer, job or time everything left waits on when nothing needs the user, once nothing within your reach is left; any other ending is sent back to you.",
@@ -87,8 +98,12 @@ export const BACK_EVERYWHERE =
 export const BACK_HERE_ONLY =
 	"Away mode has ended in this session, but the others on this machine couldn't be told. Deal with what the user said first.";
 
-/** Said on a room, whose seats tell one another nothing. */
+/** Said on a room, whose seats hear of it from the person's own machine. */
 export const BACK_THIS_SEAT =
+	"Away mode has ended in this session, and the user's own machine is told they are back, which it takes up within about a minute where they left it; each other session follows that machine. Deal with what the user said first.";
+
+/** Said on a room where no line or command of theirs was behind the word. */
+export const BACK_SEAT_ALONE =
 	"Away mode has ended in this session. No other was told: each session on this machine follows the user's own machine. Deal with what the user said first.";
 
 /**

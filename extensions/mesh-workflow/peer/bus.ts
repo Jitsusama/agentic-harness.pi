@@ -31,6 +31,7 @@ import {
 	RESTART_ASK,
 	SESSION_WOKEN,
 } from "../../../lib/internal/session/park.ts";
+import { onPersonWord } from "../../../lib/internal/session/person-word.ts";
 import {
 	isSigningAsk,
 	SIGNING_ASK,
@@ -201,6 +202,17 @@ export function onBus(m: MeshState, f: Handing) {
 			m.strip = said;
 			if (m.peer && said.session === m.peer.session) {
 				m.peer.setStrip(said.strip);
+			}
+		});
+	}
+
+	// What the person said in it of themselves, held in its presence so
+	// their own machine reads it from there; kept as the strip is.
+	if (m.pi.events) {
+		onPersonWord(m.pi.events, (said) => {
+			m.person = said;
+			if (m.peer && said.session === m.peer.session) {
+				m.peer.setPerson(said.word);
 			}
 		});
 	}
