@@ -75,6 +75,10 @@ export type RecordLine =
 			readonly last?: string;
 			/** The entry asked after, where the log doesn't hold it. */
 			readonly unheld?: string;
+			/** The earliest entry said, where the newest were asked for. */
+			readonly first?: string;
+			/** Whether the log holds an entry written before that one. */
+			readonly earlier?: boolean;
 	  };
 
 /** The sizes a read is held to, for a test to make small. */
@@ -102,7 +106,16 @@ export interface RecordAsk {
 	readonly after?: string;
 	/** Whether it goes on to say each entry as it lands. */
 	readonly follow: boolean;
+	/** How many of the newest entries it asks for, read from the log's end. */
+	readonly last?: number;
+	/** The entry the ones it asks for were written before. */
+	readonly before?: string;
+	/** Whether each entry is said as the little a page shows of it. */
+	readonly lean?: true;
 }
+
+/** Which of a log's entries a record says, and how much of each. */
+export type RecordWindow = Pick<RecordAsk, "last" | "before" | "lean">;
 
 /** Why an ask is none. */
 interface Refused {
@@ -240,6 +253,7 @@ export function following(
 	found: () => string | undefined,
 	after?: string,
 	bounds: RecordBounds = {},
+	_window: RecordWindow = {},
 ): Following {
 	const held: Required<RecordBounds> = {
 		chunkBytes: bounds.chunkBytes ?? CHUNK_BYTES,

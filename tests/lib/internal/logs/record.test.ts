@@ -252,6 +252,236 @@ describe("a session's record as data", () => {
 	});
 });
 
+/** Five entries, `e1` to `e5`, a person's and a model's by turns. */
+const FIVE = [
+	typed("e1", "One"),
+	replied("e2", "Two"),
+	typed("e3", "Three"),
+	replied("e4", "Four"),
+	typed("e5", "Five"),
+];
+
+// Joel, 11 December, of his first far record: "loads from the top
+// down which makes no sense. more recent first is what I would want".
+describe("the newest of a session's record", () => {
+	it("says the newest entries asked for in the order written, the earliest of them, and that more lies before", () => {
+		const log = writeLog(folder, "t_one.jsonl", FIVE);
+
+		expect(more(following(() => log, undefined, {}, { last: 2 }))).toEqual([
+			{ type: "header", header: HEADER },
+			entry(FIVE[3]),
+			entry(FIVE[4]),
+			{ type: "caught-up", last: "e5", first: "e4", earlier: true },
+		]);
+	});
+
+	it("says the whole of a log shorter than what was asked for, and that nothing lies before", () => {
+		const log = writeLog(folder, "t_one.jsonl", FIVE.slice(0, 3));
+
+		expect(more(following(() => log, undefined, {}, { last: 10 }))).toEqual([
+			{ type: "header", header: HEADER },
+			...FIVE.slice(0, 3).map(entry),
+			{ type: "caught-up", last: "e3", first: "e1", earlier: false },
+		]);
+	});
+
+	it("says the entries written before one named, and names no entry the log ended at", () => {
+		const log = writeLog(folder, "t_one.jsonl", FIVE);
+		const ahead = (id: string, last: number) =>
+			more(following(() => log, undefined, {}, { last, before: id }));
+
+		expect(ahead("e4", 2)).toEqual([
+			{ type: "header", header: HEADER },
+			entry(FIVE[1]),
+			entry(FIVE[2]),
+			{ type: "caught-up", first: "e2", earlier: true },
+		]);
+		expect(ahead("e3", 10)).toEqual([
+			{ type: "header", header: HEADER },
+			entry(FIVE[0]),
+			entry(FIVE[1]),
+			{ type: "caught-up", first: "e1", earlier: false },
+		]);
+		expect(ahead("e1", 10)).toEqual([
+			{ type: "header", header: HEADER },
+			{ type: "caught-up", earlier: false },
+		]);
+	});
+
+	it("says nothing of the log where it holds no entry named to read before, and says which", () => {
+		const log = writeLog(folder, "t_one.jsonl", FIVE);
+
+		expect(
+			more(following(() => log, undefined, {}, { last: 3, before: "zz" })),
+		).toEqual([{ type: "caught-up", unheld: "zz" }]);
+	});
+
+	it("says no more than the newest asked for of what was written after an entry the reader holds", () => {
+		const log = writeLog(folder, "t_one.jsonl", FIVE);
+		const past = (id: string) =>
+			more(following(() => log, id, {}, { last: 2 }));
+
+		expect(past("e1")).toEqual([
+			{ type: "header", header: HEADER },
+			entry(FIVE[3]),
+			entry(FIVE[4]),
+			{ type: "caught-up", last: "e5", first: "e4", earlier: true },
+		]);
+		expect(past("e4")).toEqual([
+			{ type: "header", header: HEADER },
+			entry(FIVE[4]),
+			{ type: "caught-up", last: "e5", first: "e5", earlier: true },
+		]);
+		expect(past("e5")).toEqual([
+			{ type: "header", header: HEADER },
+			{ type: "caught-up", last: "e5", earlier: true },
+		]);
+	});
+
+	it("says an entry asked after is not held only where it read back to the log's first without it", () => {
+		const log = writeLog(folder, "t_one.jsonl", FIVE);
+
+		expect(more(following(() => log, "zz", {}, { last: 10 }))).toEqual([
+			{ type: "header", header: HEADER },
+			...FIVE.map(entry),
+			{
+				type: "caught-up",
+				last: "e5",
+				unheld: "zz",
+				first: "e1",
+				earlier: false,
+			},
+		]);
+		expect(more(following(() => log, "zz", {}, { last: 2 })).at(-1)).toEqual({
+			type: "caught-up",
+			last: "e5",
+			first: "e4",
+			earlier: true,
+		});
+	});
+
+	it("goes on to say each entry as it lands after the newest", () => {
+		const log = writeLog(folder, "t_one.jsonl", FIVE.slice(0, 4));
+		const record = following(() => log, undefined, {}, { last: 1 });
+
+		expect(more(record)).toEqual([
+			{ type: "header", header: HEADER },
+			entry(FIVE[3]),
+			{ type: "caught-up", last: "e4", first: "e4", earlier: true },
+		]);
+		addToLog(log, [FIVE[4]]);
+		expect(more(record)).toEqual([entry(FIVE[4])]);
+	});
+
+	it("counts no line still being written, and says it once it is whole", () => {
+		const log = writeLog(folder, "t_one.jsonl", FIVE.slice(0, 2));
+		const landing = JSON.stringify(FIVE[2]);
+		appendFileSync(log, landing.slice(0, 20));
+		const record = following(() => log, undefined, {}, { last: 1 });
+
+		expect(more(record)).toEqual([
+			{ type: "header", header: HEADER },
+			entry(FIVE[1]),
+			{ type: "caught-up", last: "e2", first: "e2", earlier: true },
+		]);
+		appendFileSync(log, `${landing.slice(20)}\n`);
+		expect(more(record)).toEqual([entry(FIVE[2])]);
+	});
+
+	it("reads back through lines longer than what it reads at once, and text of several bytes a character", () => {
+		const entries = [
+			typed("e1", "é".repeat(40)),
+			replied("e2", "日本語".repeat(30)),
+			typed("e3", "x"),
+			replied("e4", "ü".repeat(70)),
+		];
+		const log = writeLog(folder, "t_one.jsonl", entries);
+
+		expect(
+			more(following(() => log, undefined, { chunkBytes: 16 }, { last: 3 })),
+		).toEqual([
+			{ type: "header", header: HEADER },
+			...entries.slice(1).map(entry),
+			{ type: "caught-up", last: "e4", first: "e2", earlier: true },
+		]);
+	});
+
+	it("counts no line that is no entry, nor one past the longest it reads", () => {
+		const log = writeLog(folder, "t_one.jsonl", FIVE.slice(0, 2));
+		appendFileSync(log, 'not json\n\n[1]\n{"no":"id"}\n');
+		addToLog(log, [typed("big", "x".repeat(400)), FIVE[2]]);
+
+		expect(
+			more(
+				following(
+					() => log,
+					undefined,
+					{ chunkBytes: 32, longestLineBytes: 200 },
+					{ last: 2 },
+				),
+			),
+		).toEqual([
+			{ type: "header", header: HEADER },
+			entry(FIVE[1]),
+			entry(FIVE[2]),
+			{ type: "caught-up", last: "e3", first: "e2", earlier: true },
+		]);
+	});
+
+	it("says a log that holds no entry is caught up with none before", () => {
+		const log = writeLog(folder, "t_one.jsonl", []);
+
+		expect(more(following(() => log, undefined, {}, { last: 5 }))).toEqual([
+			{ type: "header", header: HEADER },
+			{ type: "caught-up", earlier: false },
+		]);
+	});
+
+	it("says each entry as the little a page shows of it where asked to", () => {
+		const shown = {
+			type: "message",
+			id: "r1",
+			parentId: "e1",
+			timestamp: "2026-12-11T20:04:00.000Z",
+			message: {
+				role: "toolResult",
+				toolName: "bash",
+				isError: false,
+				content: [{ type: "text", text: "x".repeat(5000) }],
+			},
+		};
+		const log = writeLog(folder, "t_one.jsonl", [FIVE[0], shown]);
+
+		expect(
+			more(following(() => log, undefined, {}, { last: 1, lean: true })),
+		).toEqual([
+			{ type: "header", header: HEADER },
+			{
+				type: "entry",
+				entry: {
+					type: "message",
+					id: "r1",
+					parentId: "e1",
+					message: { role: "toolResult", toolName: "bash", isError: false },
+				},
+			},
+			{ type: "caught-up", last: "r1", first: "r1", earlier: true },
+		]);
+		expect(
+			more(following(() => log, "e1", {}, { lean: true }))[1],
+			"an ask for what follows an entry is said lean too",
+		).toEqual({
+			type: "entry",
+			entry: {
+				type: "message",
+				id: "r1",
+				parentId: "e1",
+				message: { role: "toolResult", toolName: "bash", isError: false },
+			},
+		});
+	});
+});
+
 describe("an ask for a session's record", () => {
 	it("names a session, and may name the entry to read after and that it follows", () => {
 		expect(recordAsk({ session: "0195-ab_c" })).toEqual({
@@ -263,6 +493,39 @@ describe("an ask for a session's record", () => {
 		).toEqual({ session: "0195-ab_c", after: "a1b2c3d4", follow: true });
 	});
 
+	it("may ask for the newest entries, for those before one, and for each said lean", () => {
+		expect(recordAsk({ session: "s1", last: 300, lean: true })).toEqual({
+			session: "s1",
+			follow: false,
+			last: 300,
+			lean: true,
+		});
+		expect(
+			recordAsk({ session: "s1", last: 2000, before: "e1", lean: false }),
+		).toEqual({ session: "s1", follow: false, last: 2000, before: "e1" });
+		expect(
+			recordAsk({ session: "s1", last: 1, after: "e1", follow: true }),
+		).toEqual({ session: "s1", after: "e1", follow: true, last: 1 });
+	});
+
+	it("is refused where it asks for none or too many, or for those before an entry without a count, with what follows, or after another", () => {
+		const refused = [
+			recordAsk({ session: "one", last: 0 }),
+			recordAsk({ session: "one", last: 2001 }),
+			recordAsk({ session: "one", last: 1.5 }),
+			recordAsk({ session: "one", last: "3" }),
+			recordAsk({ session: "one", before: "e1" }),
+			recordAsk({ session: "one", last: 3, before: "../e1" }),
+			recordAsk({ session: "one", last: 3, before: "e1", follow: true }),
+			recordAsk({ session: "one", last: 3, before: "e2", after: "e1" }),
+			recordAsk({ session: "one", lean: "yes" }),
+		];
+
+		expect(refused.map((one) => "refused" in one)).toEqual(
+			refused.map(() => true),
+		);
+	});
+
 	it("is refused where it names no session, a path, or a word it does not know", () => {
 		const refused = [
 			recordAsk("one"),
@@ -272,7 +535,7 @@ describe("an ask for a session's record", () => {
 			recordAsk({ session: "one", after: 7 }),
 			recordAsk({ session: "one", after: "../other" }),
 			recordAsk({ session: "one", follow: "yes" }),
-			recordAsk({ session: "one", lean: true }),
+			recordAsk({ session: "one", whole: true }),
 		];
 
 		expect(refused.map((one) => "refused" in one)).toEqual(
