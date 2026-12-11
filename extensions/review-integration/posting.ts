@@ -52,6 +52,7 @@ import {
 	isAsked,
 	onlyPointedAt,
 	pointedAtBy,
+	reachedByWord,
 	reachedOnRead,
 	readBeyond,
 	seatAsk,
@@ -290,6 +291,11 @@ export async function postingFor(
 			const still = bare ? STILL["only pointed"] : STILL.asked;
 			return { may: false, why: `${why} ${still}`, asked: true };
 		}
+		// Their word for an earlier review of it reaches one written now.
+		const earlier = reachedByWord(session, change, proposal.url, over);
+		if (earlier !== undefined) {
+			return { may: false, why: `${why} ${earlier}`, asked: true };
+		}
 		// Of a change the session picked nothing says the person asked.
 		const pointer = pointedAtBy(session, change, proposal.url, over);
 		if (pointer !== undefined) {
@@ -337,7 +343,7 @@ export async function postingFor(
 	if (ask !== undefined && "done" in ask) return { may: true, granted: ask };
 	// As it stands on the head just read, which is the head it goes on.
 	const draft = asItStands(asking.draft, proposal.headCommit);
-	const typed = typedGrant(session, change, draft);
+	const typed = typedGrant(session, change, draft, proposal.url);
 	if ("done" in typed) return { may: true, granted: typed };
 	// Said of a draft shown too, while they have typed nothing here: a
 	// draft is shown in a window the person may never open, and a
