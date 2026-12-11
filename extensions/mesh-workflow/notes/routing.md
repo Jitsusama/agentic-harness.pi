@@ -4,7 +4,9 @@ The sender knows what a message is about, so it chooses who
 hears; but a sender made to name a group before it may speak
 often names the wrong one or none, and a refused message is
 one nobody hears. So a message with no `to` is routed, by the
-first of these that answers:
+first of these that answers (a question is the exception: one
+routed to a named group is refused, since it would start a
+turn in every member, see [mesh_send](mesh-send.md)):
 
 - **references:** the named groups the text mentions as
   people write them (`core.nix` for `#repo/core-nix`, "the
