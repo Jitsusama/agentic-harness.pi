@@ -325,7 +325,13 @@ describe("the newest of a session's record", () => {
 			{ type: "header", header: HEADER },
 			entry(FIVE[3]),
 			entry(FIVE[4]),
-			{ type: "caught-up", last: "e5", first: "e4", earlier: true },
+			{
+				type: "caught-up",
+				last: "e5",
+				first: "e4",
+				earlier: true,
+				gap: true,
+			},
 		]);
 		expect(past("e4")).toEqual([
 			{ type: "header", header: HEADER },
@@ -541,5 +547,103 @@ describe("an ask for a session's record", () => {
 		expect(refused.map((one) => "refused" in one)).toEqual(
 			refused.map(() => true),
 		);
+	});
+});
+
+describe("the newest of a session's record, at its edges", () => {
+	it("says a line still being written once it is whole, where the newest counted no entry", () => {
+		const log = writeLog(folder, "t_one.jsonl", []);
+		const landing = JSON.stringify(FIVE[0]);
+		appendFileSync(log, landing.slice(0, 20));
+		const record = following(() => log, undefined, {}, { last: 1 });
+
+		expect(more(record)).toEqual([
+			{ type: "header", header: HEADER },
+			{ type: "caught-up", earlier: false },
+		]);
+		appendFileSync(log, `${landing.slice(20)}\n`);
+		expect(more(record)).toEqual([entry(FIVE[0])]);
+	});
+
+	it("says a line still being written once it is whole, where the reader held the newest entry", () => {
+		const log = writeLog(folder, "t_one.jsonl", FIVE.slice(0, 2));
+		const landing = JSON.stringify(FIVE[2]);
+		appendFileSync(log, landing.slice(0, 20));
+		const record = following(() => log, "e2", {}, { last: 2 });
+
+		expect(more(record)).toEqual([
+			{ type: "header", header: HEADER },
+			{ type: "caught-up", last: "e2", earlier: true },
+		]);
+		appendFileSync(log, `${landing.slice(20)}\n`);
+		expect(more(record)).toEqual([entry(FIVE[2])]);
+	});
+
+	it("says no gap where the newest asked for reach the entry the reader holds", () => {
+		const log = writeLog(folder, "t_one.jsonl", FIVE);
+		const [caughtUp] = more(following(() => log, "e3", {}, { last: 2 })).slice(
+			-1,
+		);
+
+		expect(caughtUp).toEqual({
+			type: "caught-up",
+			last: "e5",
+			first: "e4",
+			earlier: true,
+		});
+	});
+
+	it("says nothing lies before where the log holds exactly as many as were asked for", () => {
+		const log = writeLog(folder, "t_one.jsonl", FIVE.slice(0, 3));
+		const newest = (last: number) =>
+			more(following(() => log, undefined, {}, { last })).slice(-1);
+
+		expect(newest(3)).toEqual([
+			{ type: "caught-up", last: "e3", first: "e1", earlier: false },
+		]);
+		expect(newest(2)).toEqual([
+			{ type: "caught-up", last: "e3", first: "e2", earlier: true },
+		]);
+	});
+
+	it("never counts the log's first line as an entry, nor reads before it, though it holds an id", () => {
+		const named = { ...HEADER, id: "s1" };
+		const log = join(folder, "t_named.jsonl");
+		writeFileSync(
+			log,
+			[named, ...FIVE.slice(0, 2)]
+				.map((line) => `${JSON.stringify(line)}\n`)
+				.join(""),
+		);
+
+		expect(more(following(() => log, undefined, {}, { last: 10 }))).toEqual([
+			{ type: "header", header: named },
+			entry(FIVE[0]),
+			entry(FIVE[1]),
+			{ type: "caught-up", last: "e2", first: "e1", earlier: false },
+		]);
+		expect(
+			more(following(() => log, undefined, {}, { last: 10, before: "s1" })),
+		).toEqual([{ type: "caught-up", unheld: "s1" }]);
+	});
+
+	it("says an entry to read before is not held where no log is written", () => {
+		expect(
+			more(
+				following(() => undefined, undefined, {}, { last: 2, before: "e3" }),
+			),
+		).toEqual([{ type: "caught-up", unheld: "e3" }]);
+	});
+
+	it("finds a line's end that falls on the first byte of a read", () => {
+		const log = writeLog(folder, "t_one.jsonl", FIVE);
+		const whole = more(following(() => log, undefined, {}, { last: 5 }));
+
+		for (const chunkBytes of [7, 8, 9, 10, 11, 12, 13]) {
+			expect(
+				more(following(() => log, undefined, { chunkBytes }, { last: 5 })),
+				`read back ${chunkBytes} bytes at a time`,
+			).toEqual(whole);
+		}
 	});
 });

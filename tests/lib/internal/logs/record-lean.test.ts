@@ -244,4 +244,95 @@ describe("an entry said lean", () => {
 			message: { role: "bashExecution" },
 		});
 	});
+
+	it("keeps what pairs a call with its answer, and why a turn ended", () => {
+		expect(
+			leanEntry({
+				type: "message",
+				id: "e9",
+				parentId: "e8",
+				message: {
+					role: "assistant",
+					content: [
+						{ type: "toolCall", id: "call-1", name: "bash", arguments: {} },
+					],
+					stopReason: "error",
+					errorMessage: "y".repeat(3000),
+					usage: { input: 1 },
+				},
+			}),
+		).toEqual({
+			type: "message",
+			id: "e9",
+			parentId: "e8",
+			message: {
+				role: "assistant",
+				content: [
+					{ type: "toolCall", id: "call-1", name: "bash", arguments: {} },
+				],
+				stopReason: "error",
+				errorMessage: "y".repeat(1024),
+			},
+		});
+		expect(
+			leanEntry({
+				type: "message",
+				id: "e10",
+				parentId: "e9",
+				message: {
+					role: "toolResult",
+					toolCallId: "call-1",
+					toolName: "bash",
+					isError: false,
+					content: [{ type: "text", text: "done" }],
+				},
+			}),
+		).toEqual({
+			type: "message",
+			id: "e10",
+			parentId: "e9",
+			message: {
+				role: "toolResult",
+				toolCallId: "call-1",
+				toolName: "bash",
+				isError: false,
+			},
+		});
+	});
+
+	it("keeps of a command a person ran its start and how it ended, and never what it printed", () => {
+		expect(
+			leanEntry({
+				type: "message",
+				id: "e11",
+				parentId: "e10",
+				message: {
+					role: "bashExecution",
+					command: `ls ${"z".repeat(3000)}`,
+					output: "a long listing",
+					exitCode: 1,
+				},
+			}),
+		).toEqual({
+			type: "message",
+			id: "e11",
+			parentId: "e10",
+			message: {
+				role: "bashExecution",
+				command: `ls ${"z".repeat(1021)}`,
+				exitCode: 1,
+			},
+		});
+	});
+
+	it("cuts ahead of a character of four bytes, never through one", () => {
+		const said = leanEntry({
+			type: "custom_message",
+			id: "e12",
+			parentId: "e11",
+			content: `${"x".repeat(1021)}\u{1F600} and more`,
+		});
+
+		expect(said.content).toBe("x".repeat(1021));
+	});
 });
