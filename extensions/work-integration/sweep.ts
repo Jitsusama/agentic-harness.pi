@@ -399,6 +399,10 @@ export interface SweepAsks {
 export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 	const started = Date.now();
 	let line: Record<string, unknown>;
+	// What a run that fails had counted, told as it fails.
+	let reached:
+		| Pick<SweepOutcome, "stepsMs" | "readBytes" | "idleMs">
+		| undefined;
 	let taken: string[] = [];
 	let branchesGone: string[] = [];
 	let asides: SweptAside[] = [];
@@ -431,6 +435,9 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 			claims: () => asks.claimed(),
 			lockPath: sweepLockPath(),
 			...(reads === undefined ? {} : { readBytes: reads.readBytes }),
+			failedWith: (one) => {
+				reached = one;
+			},
 			...(asks.restMs === undefined ? {} : { restMs: asks.restMs }),
 			...(asks.idleTakes === undefined ? {} : { idleTakes: asks.idleTakes }),
 			...(asks.idleWithinMs === undefined
@@ -529,7 +536,15 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 			);
 		}
 	} catch (error) {
-		line = { failed: messageOf(error) };
+		// What it had counted when it failed, which its outcome can't say.
+		line = {
+			failed: messageOf(error),
+			...(reached?.stepsMs === undefined ? {} : { stepsMs: reached.stepsMs }),
+			...(reached?.readBytes === undefined
+				? {}
+				: { readMb: megabytesBy(reached.readBytes) }),
+			...(reached?.idleMs === undefined ? {} : { idleMs: reached.idleMs }),
+		};
 		asks.told?.(`failed: ${messageOf(error)}`);
 	}
 	// Dated and timed from its turn, not from the wait for it.
@@ -1052,7 +1067,7 @@ function said(outcome: SweepOutcome): Record<string, unknown> {
 		...(outcome.afterIdleMs === undefined
 			? {}
 			: { afterIdleMs: outcome.afterIdleMs }),
-		...(outcome.countsMs === undefined ? {} : { countsMs: outcome.countsMs }),
+		...(outcome.rootsMs === undefined ? {} : { rootsMs: outcome.rootsMs }),
 		...(outcome.lockLost ? { lockLost: true } : {}),
 		// A run whose holders' let-go trees came to none says why, so eight
 		// runs taking none of them can't pass unexplained again.

@@ -791,19 +791,26 @@ worktrees that run, where it cost them nothing before; `ledBy`,
 `othersFirstMs` and `othersFirstSlowest` say so. A host's own
 sweeps give no such share, so they write no file and say no
 `ledBy`; `stepsMs` is on every run's line.
+Every run that reaches its idle phase times what follows it under
+the lock: `afterIdleMs` is the pass over the other providers' trees
+a share left, and `rootsMs` the idle roots dropped after it. On 11
+December a run at home spent 49.8 s there that no figure held.
 Where the machine keeps count of what a run reads off disk, the line
-says it by step and share in `readMb`: each step of `stepsMs`, what
-came before the run's turn (`before`), the other providers' share
-(`othersFirst`), the idle phase (`idle`), what follows it under the
-lock (`afterIdle`, timed in `afterIdleMs`: the pass over the other
-providers' trees a share left, and the idle roots) and the count at
-the node (`counts`, timed in `countsMs`). On 11 December a run at
-home read 4085 MB in no step its tally named, since that counts
-around git's commands alone, and spent 49.8 s past its idle phase
-that no figure held. The count takes in every program the run
-starts, a provider's own among them. It is read once a step and
-acted on nowhere; what the program read before the sweep began is
-in none of them.
+says it by step and share in `readMb` too: each step of `stepsMs`,
+what came before the run's turn (`before`), the other providers'
+share (`othersFirst`), the idle phase (`idle`), that pass
+(`afterIdle`), the roots (`roots`) and the count at the node
+(`counts`, only where one was made, and timed in
+`node.unknownHereMs`). That run read 4085 MB in no step its tally
+named, since that counts around git's commands alone. The count
+takes in every program the run starts, a provider's own among them.
+It is read once a step and acted on nowhere, and what the program
+read before the sweep began is in none of them. A step whose
+reading is missed says none, and its reads are said with the next
+step's; a count at the node cut off at its bound reads on after
+it, in no figure. A run that fails says on its `failed` line the
+steps it timed and what each had read, with what it read since
+the last of them as `faulted`.
 A sweep stands down for an act the machine has armed, a switch to a
 new build or a node's take of one, which waits on a quiet disk: on 6
 December a switch waited twice in one evening on a pass. Whoever arms
