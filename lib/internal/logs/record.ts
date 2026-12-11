@@ -33,8 +33,9 @@
  * written is held until its end is read. A line that is no entry (no
  * JSON, no object, no id) is passed over, as is one longer than the
  * longest read, which is read past and never held. A log that isn't
- * written yet is caught up with nothing, and is said from its first
- * line once it is found. A log that was found and can't be opened, or
+ * written yet is caught up with nothing, and is said once it is found:
+ * from its first line, or from its newest where those were asked for,
+ * with no `first` then, since `caught-up` was said before. A log that was found and can't be opened, or
  * read, is a fault its caller is thrown, never a record caught up with
  * nothing. A long log is said a part at a call, so its whole is never
  * held at once.
@@ -57,14 +58,19 @@
  * of it is said and `caught-up` names that entry as `unheld`, alone.
  * An entry to read `after` is `unheld` only where the read back
  * reached the log's first line without it: one that lies before the
- * newest asked for is never looked for.
+ * newest asked for is never looked for, and `caught-up` then says
+ * `gap`, since what was said does not join what the reader holds. A
+ * `before` asked where no log is written names its entry `unheld`.
+ * A log that holds an id twice is read `before` its newest holder,
+ * so a reader walking back stops at a `first` it already holds.
  *
  * Asked to (`lean`), each entry is said as the little a page shows
  * of it (record-lean.ts), however the entries were asked for.
  *
  * Not said here: the logs this one rolled over from, which hold what
  * its compactions summarised. A log that became shorter than what
- * was read of it is read no further. Read back from its end, a line
+ * was read of it is read no further, and one that became shorter
+ * while it was read back is a fault thrown. Read back from its end, a line
  * is read whole to be told for an entry, so a line of many megabytes
  * among the newest costs its reading, though lean it is not said.
  */
@@ -108,6 +114,8 @@ export type RecordLine =
 			readonly first?: string;
 			/** Whether the log holds an entry written before that one. */
 			readonly earlier?: boolean;
+			/** Set where the newest said did not reach the entry asked after. */
+			readonly gap?: true;
 	  };
 
 /** The sizes a read is held to, for a test to make small. */
@@ -285,14 +293,15 @@ function readOn(
  * `each` every whole line with where it began, the last written
  * first, until one answers false. A line past the longest read is
  * given as nothing, and what follows the last line's end, a line
- * still being written, is not given at all.
+ * still being written, is not given at all: the answer is where that
+ * line begins, the log's first byte where it holds no line's end.
  */
 function readBack(
 	fd: number,
 	size: number,
 	bounds: Pick<Required<RecordBounds>, "chunkBytes" | "longestLineBytes">,
 	each: (line: Buffer | undefined, began: number) => boolean,
-): void {
+): number {
 	const chunk = Buffer.allocUnsafe(bounds.chunkBytes);
 	// The parts of the line being read, its last part first.
 	let held: Buffer[] = [];
@@ -300,6 +309,8 @@ function readBack(
 	let passing = false;
 	// Whether a line's end was met: before one, nothing read is whole.
 	let ended = false;
+	// Where the line still being written begins.
+	let wholeTo = 0;
 	const hold = (part: Buffer): void => {
 		if (passing || part.length === 0) return;
 		if (heldBytes + part.length > bounds.longestLineBytes) {
@@ -322,23 +333,26 @@ function readBack(
 	while (at > 0) {
 		const from = Math.max(0, at - chunk.length);
 		// A read that came short is a log that changed under the read.
-		if (readSync(fd, chunk, 0, at - from, from) !== at - from) return;
+		if (readSync(fd, chunk, 0, at - from, from) !== at - from)
+			throw new Error("the log became shorter while it was read back");
 		let upTo = at - from;
 		while (upTo > 0) {
 			const found = chunk.lastIndexOf(NEWLINE, upTo - 1);
 			if (!ended) {
 				if (found === -1) break;
 				ended = true;
+				wholeTo = from + found + 1;
 			} else {
 				hold(chunk.subarray(found + 1, upTo));
 				if (found === -1) break;
-				if (!give(from + found + 1)) return;
+				if (!give(from + found + 1)) return wholeTo;
 			}
 			upTo = found;
 		}
 		at = from;
 	}
 	if (ended) give(0);
+	return wholeTo;
 }
 
 /** The object a line is, or nothing where it is none. */
@@ -390,6 +404,8 @@ export function following(
 	let first: string | undefined;
 	let earlier: boolean | undefined;
 	let endsAt: number | undefined;
+	// Whether the newest said stopped short of the entry asked after.
+	let gap = false;
 	const said = (entry: Record<string, unknown>): RecordLine => ({
 		type: "entry",
 		entry: window.lean === true ? leanEntry(entry) : entry,
@@ -410,7 +426,7 @@ export function following(
 		let counted = 0;
 		// Whether the read back stopped short of the log's first line.
 		let stopped = false;
-		readBack(fd, size, held, (line, began) => {
+		const whole = readBack(fd, size, held, (line, began) => {
 			if (line === undefined) return true;
 			// Until the entry to read before is met, nothing is counted.
 			if (endsAt === undefined && mark !== undefined) {
@@ -438,6 +454,7 @@ export function following(
 			return readingFrom(size);
 		}
 		earlier = stopped;
+		gap = seek !== undefined && stopped && last !== seek;
 		// Only a read that reached the first line knows it is not held.
 		if (seek !== undefined && !stopped) unheld = seek;
 		// The first line is said where it names the session.
@@ -445,7 +462,10 @@ export function following(
 			header = headerOf(line, began);
 			return false;
 		});
-		return readingFrom(from ?? endsAt ?? size);
+		// With no entry to say, the read goes on from the last line's
+		// end: from the log's end it would begin inside a line still
+		// being written, which would then never be said.
+		return readingFrom(from ?? endsAt ?? whole);
 	}
 
 	/** Where the read starts in the log `fd`: past `seek`, or at the first. */
@@ -498,7 +518,7 @@ export function following(
 			path ??= found();
 			if (path === undefined) {
 				// What is caught up with nothing reads the log from its first.
-				unheld ??= seek;
+				unheld ??= seek ?? window.before;
 				seek = undefined;
 			} else {
 				const log = opened(path);
@@ -519,6 +539,7 @@ export function following(
 				...(unheld === undefined ? {} : { unheld }),
 				...(first === undefined ? {} : { first }),
 				...(earlier === undefined ? {} : { earlier }),
+				...(gap ? { gap: true as const } : {}),
 			});
 			return false;
 		},

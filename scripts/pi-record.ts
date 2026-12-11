@@ -36,8 +36,10 @@
  * and says as `earlier` whether the log holds one before it. `lean`
  * says each entry as the little a page shows of it
  * (lib/internal/logs/record-lean.ts lists what is kept), however the
- * entries were asked for. An asker tells a reader that knows these
- * words by `first`: an older one ends 2 at a word it doesn't know.
+ * entries were asked for. A reader that doesn't know these words
+ * ends 2 at the first of them, which is how an asker tells one. An
+ * answer to `after` with `last` that did not reach the entry asked
+ * after says `gap`: what was said does not join what the asker holds.
  *
  * The ask ends at its line's end, so stdin may stay open after it.
  * The answer is the log's header, each entry unchanged in the order
@@ -45,8 +47,9 @@
  * said. Without `follow` it ends there, 0. With it, each entry that
  * lands is said within about a quarter of a second, until its asker
  * closes stdin or stops reading stdout, and it ends 0. A session with
- * no log here is caught up with nothing, and is said from its first
- * line once its log is written.
+ * no log here is caught up with nothing, and is said once its log is
+ * written, from its first line or from its newest where `last` was
+ * asked; a `before` asked of it names its entry `unheld`.
  *
  * It ends 2 and prints nothing where the ask is none it answers. It
  * ends 1 where it can't answer truly: nothing names pi's sessions

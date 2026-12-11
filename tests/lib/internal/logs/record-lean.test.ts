@@ -88,10 +88,12 @@ describe("an entry said lean", () => {
 					{ type: "text", text: "y".repeat(2000) },
 					{
 						type: "toolCall",
+						id: "call-1",
 						name: "bash",
 						arguments: { command: "z".repeat(1024) },
 					},
 				],
+				stopReason: "toolUse",
 			},
 		});
 	});
@@ -119,7 +121,12 @@ describe("an entry said lean", () => {
 			type: "message",
 			id: "e4",
 			parentId: "e3",
-			message: { role: "toolResult", toolName: "bash", isError: false },
+			message: {
+				role: "toolResult",
+				toolCallId: "call-1",
+				toolName: "bash",
+				isError: false,
+			},
 		});
 		expect(leanEntry(answer(true))).toEqual({
 			type: "message",
@@ -127,6 +134,7 @@ describe("an entry said lean", () => {
 			parentId: "e3",
 			message: {
 				role: "toolResult",
+				toolCallId: "call-1",
 				toolName: "bash",
 				isError: true,
 				content: [{ type: "text", text: "a".repeat(1000) + "b".repeat(24) }],
@@ -236,12 +244,12 @@ describe("an entry said lean", () => {
 			leanEntry({
 				type: "message",
 				id: "e11",
-				message: { role: "bashExecution", command: "ls", output: "o" },
+				message: { role: "a-new-role", command: "ls", output: "o" },
 			}),
 		).toEqual({
 			type: "message",
 			id: "e11",
-			message: { role: "bashExecution" },
+			message: { role: "a-new-role" },
 		});
 	});
 

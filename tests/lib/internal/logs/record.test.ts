@@ -363,6 +363,7 @@ describe("the newest of a session's record", () => {
 			last: "e5",
 			first: "e4",
 			earlier: true,
+			gap: true,
 		});
 	});
 

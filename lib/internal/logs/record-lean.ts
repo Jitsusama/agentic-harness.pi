@@ -18,12 +18,21 @@
  * Kept: every entry's `id`, `parentId` and `type`. Of a message its
  * `role`, and its `content` in the shape it had: what a person or a
  * model wrote whole, as a string or as `text` parts; of a call its
- * `name` and the start of each argument that is a string; of a tool's
- * answer its `toolName` and `isError`, and only where it failed the
- * start of its text. Of a note its `display` and the start of its
+ * `id`, its `name` and the start of each argument that is a string;
+ * of a model's turn why it ended (`stopReason`) and the start of its
+ * `errorMessage`; of a tool's answer the call it answers
+ * (`toolCallId`), its `toolName` and `isError`, and only where it
+ * failed the start of its text; of a command a person ran the start
+ * of its `command` and its `exitCode`, never what it printed. Of a
+ * note its `display` and the start of its
  * text. Of a compaction its `tokensBefore`. Of a rollover's record
  * the log it rolled from. A start is {@link START_BYTES}, cut on a
  * whole character.
+ *
+ * This is a cut for size and no redaction: the start of a command, of
+ * a file's path, of a failed answer and of a note not shown still
+ * cross, as the whole record says them. A call's argument names, and
+ * how many it has, are not bounded.
  */
 
 import { isRecord } from "../record.ts";
@@ -78,16 +87,43 @@ function leanMessage(
 	if (role === "toolResult") {
 		const text = message.isError === true ? textOf(content) : undefined;
 		return {
-			...kept(message, ["role", "toolName", "isError"]),
+			...kept(message, ["role", "toolCallId", "toolName", "isError"]),
 			...(text === undefined
 				? {}
 				: { content: [{ type: "text", text: startOf(text) }] }),
 		};
 	}
+	if (role === "bashExecution") {
+		return {
+			...kept(message, ["role", "exitCode"]),
+			...startsOf(message, ["command"]),
+		};
+	}
 	if (role !== "user" && role !== "assistant") return kept(message, ["role"]);
-	if (typeof content === "string") return { role, content };
-	if (!Array.isArray(content)) return { role };
-	return { role, content: content.flatMap(leanPart) };
+	// Why a model's turn ended, and what failed where one did.
+	const ended =
+		role === "assistant"
+			? {
+					...kept(message, ["stopReason"]),
+					...startsOf(message, ["errorMessage"]),
+				}
+			: {};
+	if (typeof content === "string") return { role, content, ...ended };
+	if (!Array.isArray(content)) return { role, ...ended };
+	return { role, content: content.flatMap(leanPart), ...ended };
+}
+
+/** The start of each of `names` that `from` holds as a string. */
+function startsOf(
+	from: Record<string, unknown>,
+	names: readonly string[],
+): Record<string, unknown> {
+	return Object.fromEntries(
+		names.flatMap((name) => {
+			const value = from[name];
+			return typeof value === "string" ? [[name, startOf(value)]] : [];
+		}),
+	);
 }
 
 /** A part of what a person or a model wrote, where a page shows it. */
@@ -106,7 +142,7 @@ function leanPart(part: unknown): Record<string, unknown>[] {
 	return [
 		{
 			type: "toolCall",
-			...kept(part, ["name"]),
+			...kept(part, ["id", "name"]),
 			arguments: Object.fromEntries(starts),
 		},
 	];
@@ -137,8 +173,12 @@ function textOf(content: unknown): string | undefined {
 
 /** The start of `text`: no more than {@link START_BYTES}, and no part of a character. */
 function startOf(text: string): string {
-	const whole = Buffer.from(text, "utf8");
-	if (whole.length <= START_BYTES) return text;
+	// A character is a byte at least, so the start lies in as many
+	// characters as it has bytes: only those are encoded, never a huge
+	// text whole.
+	const head = text.length > START_BYTES ? text.slice(0, START_BYTES) : text;
+	const whole = Buffer.from(head, "utf8");
+	if (whole.length <= START_BYTES) return head;
 	let end = START_BYTES;
 	// A byte that continues a character is never where one begins.
 	while (end > 0 && ((whole[end] ?? 0) & 0xc0) === 0x80) end--;
