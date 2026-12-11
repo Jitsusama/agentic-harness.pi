@@ -13,6 +13,7 @@ import {
 	getTreeProvider,
 	resolveTreeProvider,
 } from "../../../lib/core/tree/index.ts";
+import { thisMachine } from "../../../lib/internal/machine/machine.ts";
 import { discoverQuests } from "../../../lib/internal/quest/discovery/discovery.ts";
 import { parseQuestFrontMatter } from "../../../lib/internal/quest/documents/frontmatter.ts";
 import { sessionsRead } from "../../../lib/internal/quest/sessions/seat-sessions.ts";
@@ -178,7 +179,7 @@ export function treeAdopt(
 		});
 	}
 	return ok(
-		`Adopted tree at ${tree.path}; it will not be auto-pruned. ${STAYS_AT_A_CARRY}`,
+		`Adopted tree at ${tree.path}; it will not be auto-pruned. ${staysAtACarry(state.questId, thisMachine())}`,
 		{ tree },
 	);
 }
@@ -188,11 +189,22 @@ export function treeAdopt(
  * and a session's carry takes a tree by a tree record (the carry's
  * quest-trees-along.ts), so one adopted by hand stayed behind and its
  * session learnt of it only where it arrived. Said at the adoption,
- * while the session can still push its branch or plan the carry: one
- * sentence more in the answer, each time the verb adopts a tree.
+ * while the session can still push its branch: two sentences more in
+ * the answer, each time the verb adopts a tree.
+ *
+ * It names the machine and the quest, since the answer is read again
+ * where the session arrives. It promises less than the carry may do:
+ * a record naming this session is the one that surely takes the tree,
+ * and one naming another session takes it only once that session and
+ * every other of the quest has left. What stays is said to go with
+ * the whole quest's carry, which the person or an orchestrator asks
+ * of mycelium, never by a command for this session to run at once;
+ * and that carry refuses a tree with no origin and skips one on no
+ * branch (the carry's carry-away.ts).
  */
-const STAYS_AT_A_CARRY =
-	"Adopting wrote no tree record, which is what a session's carry takes a tree by: unless a record of this machine names a session on it, it stays here when this session is carried to another machine. `pi-carry <quest> --to <machine>`, run here, carries it with the quest's rest once no session of the quest is left here.";
+function staysAtACarry(quest: string, machine: string): string {
+	return `Adopting wrote no tree record, and a session's carry takes a tree only by one: unless a tree record on ${machine} names this session on it, count on it staying on ${machine} when this session is carried to another machine, so push its branch first. What stays goes only with a carry of the whole quest (\`mycelium carry ${quest} --to <machine>\`), after the quest's sessions have left ${machine}, and only where it is on a branch and has an origin.`;
+}
 
 /** A tree a quest adopted, or why it would not. */
 type Adoption =
