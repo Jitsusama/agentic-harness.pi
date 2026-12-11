@@ -234,6 +234,8 @@ function seat({
 	// Each ask as the bus carried it, which whoever heard it reads later.
 	const said: RestartAsk[] = [];
 	const quits: number[] = [];
+	// What the seat told its own session, in the order told.
+	const told: string[] = [];
 	// What the node's answer waits on, for a seat that changes meanwhile.
 	let release: (() => void) | undefined;
 	const gate = { hold: false, back: false };
@@ -332,6 +334,9 @@ function seat({
 			},
 			underWay: () => state.underWay,
 			prompting: () => state.prompting,
+			tell: (text) => {
+				told.push(text);
+			},
 		});
 	const follower = follow();
 	stops.push(() => stopFollowingLaid(ctx as never));
@@ -352,6 +357,7 @@ function seat({
 		restarts,
 		said,
 		quits,
+		told,
 		events,
 		ctx,
 		lay,
@@ -1261,7 +1267,11 @@ describe("a room's seat choosing its moment", () => {
 			room.follower?.consider(true);
 			await quietFor(LOOK_MS);
 			expect(room.asked, "held").toEqual([]);
-			expect(room.entries, "and nothing said of it").toEqual([]);
+			// Two asks and the looks between write what holds it once.
+			expect(
+				room.entries.map((entry) => entry.type),
+				"and what holds it is written once",
+			).toEqual(["reload-waiting"]);
 
 			release();
 			room.follower?.consider(true);
@@ -1677,5 +1687,308 @@ describe("a room's seat asked to start again now", () => {
 		stopFollowingLaid(on.room.ctx as never);
 
 		expect(await on.now()).toBe("nothing answers");
+	});
+});
+
+describe("a room's seat kept from the harness its node laid", () => {
+	/** A seat whose place in the spread never comes while the test runs. */
+	const kept = (given: Seat = {}) =>
+		seat({ spreadMs: MINUTE, at: 1_000, ...given });
+	const TYPED =
+		"another harness is laid, and text is typed and unsent, so it keeps the code it runs";
+
+	it("says in its log what a start now would lose, once for the harness laid", async () => {
+		const room = kept();
+		room.state.typed = "half a thought";
+
+		await until("it to say why it stays", () => room.whys().length > 0);
+		await quietFor(LOOK_MS, 3);
+
+		expect(room.whys()).toEqual([TYPED]);
+		expect(room.entries.map((entry) => entry.data.laid)).toEqual([room.laid]);
+		expect(room.asked, "its node isn't asked").toEqual([]);
+	});
+
+	it("says it again for a harness laid after that one", async () => {
+		const room = kept();
+		room.state.typed = "half a thought";
+		await until("it to say why it stays", () => room.whys().length > 0);
+
+		room.lay("next");
+		await until("it to say why again", () => room.whys().length > 1);
+		await quietFor(LOOK_MS, 3);
+
+		expect(room.whys()).toEqual([TYPED, TYPED]);
+		expect(room.entries.map((entry) => entry.data.laid)).toEqual([
+			room.laid,
+			room.next,
+		]);
+	});
+
+	it("writes nothing of a run under way, which its own end asks after", async () => {
+		const room = kept({ busy: true });
+		room.state.typed = "half a thought";
+
+		await quietFor(LOOK_MS, 3);
+
+		expect(room.entries).toEqual([]);
+		expect(room.told).toEqual([]);
+	});
+
+	it("tells its session once for the harness laid, with what keeps it", async () => {
+		const room = kept();
+		room.state.typed = "half a thought";
+		await until("it to tell its session", () => room.told.length > 0);
+
+		room.state.pending = true;
+		await until("it to say the other hold", () => room.whys().length > 1);
+		await quietFor(LOOK_MS, 3);
+
+		expect(room.told).toEqual([
+			`Another harness is laid for this room than this session runs: ${room.laid} is laid, ${room.was} runs. The session starts again on it by itself, on this conversation, between runs, once nothing would be lost. It stays for now: text is typed and unsent.`,
+		]);
+	});
+
+	it("tells its session again for a harness laid after that one", async () => {
+		const room = kept();
+		room.state.typed = "half a thought";
+		await until("it to tell its session", () => room.told.length > 0);
+
+		room.lay("next");
+		await until("it to tell its session again", () => room.told.length > 1);
+		await quietFor(LOOK_MS, 3);
+
+		expect(room.told).toHaveLength(2);
+		expect(room.told[1]).toContain(`${room.next} is laid`);
+	});
+
+	// 11 December: two seats that had each cut a work branch in their
+	// sprout's tree were asked to end their runs so they would follow,
+	// and nothing they left out could have let them.
+	it("tells a seat whose tree stands on a work branch how its stay ends", async () => {
+		const room = seat({ sproutHead: "ref: refs/heads/joel/a-work-branch\n" });
+
+		await until("it to tell its session", () => room.told.length > 0);
+		await quietFor(LOOK_MS, 3);
+
+		expect(room.told).toHaveLength(1);
+		expect(room.told[0]).toContain(
+			`This session keeps the code it runs until that changes: its tree was cut as ${SPROUT} and stands on joel/a-work-branch, which a start made again would not take, and would begin outside it. It follows once that tree stands on the branch it was cut as again,`,
+		);
+		expect(room.told[0]).toMatch(
+			/ending a run changes nothing while the tree stands elsewhere\.$/u,
+		);
+	});
+
+	// Council 000007: told once for a lay, the first reason won, so a
+	// seat told of words typed was never told the roads of a tree that
+	// moved under it afterwards.
+	it("tells a moved tree's roads though a passing hold was told first for that lay", async () => {
+		const room = kept({ sproutHead: `ref: refs/heads/${SPROUT}\n` });
+		room.state.typed = "half a thought";
+		await until("it to tell its session", () => room.told.length > 0);
+
+		writeFileSync(
+			join(room.runs, "..", "..", ".git", "HEAD"),
+			"ref: refs/heads/joel/a-work-branch\n",
+		);
+		await until("it to tell the roads", () => room.told.length > 1);
+		await quietFor(LOOK_MS, 3);
+
+		expect(room.told).toHaveLength(2);
+		expect(room.told[1]).toContain("stands on joel/a-work-branch");
+		expect(room.told[1]).toContain("It follows once that tree stands on");
+	});
+
+	// The same council: the roads of a tree on another branch were told
+	// to a seat whose tree holds no branch of its sprout's name, which a
+	// switch back cannot cure.
+	it("tells a seat whose tree holds no branch of its sprout's name the road that fits", async () => {
+		const room = seat({
+			sproutHead: "ref: refs/heads/joel/a-work-branch\n",
+			env: { PI_ROOM_CUT_TAKES_MOVED: "1" },
+		});
+
+		await until("it to tell its session", () => room.told.length > 0);
+
+		expect(room.told[0]).toContain("holds no branch of that name");
+		expect(room.told[0]).not.toContain("a switch back to it");
+		expect(room.told[0]).toMatch(
+			/It follows once that tree holds a branch of that name again, or once its work is moved/u,
+		);
+	});
+
+	// A stay no waiting ends was told as one that would pass: "The
+	// session starts again on it by itself ... It stays for now".
+	it("promises no start by itself where waiting ends nothing", async () => {
+		const room = seat({ env: { PI_ROOM_KEEPS_SESSIONS: "0" } });
+
+		await until("it to tell its session", () => room.told.length > 0);
+
+		expect(room.told).toEqual([
+			`Another harness is laid for this room than this session runs: ${room.laid} is laid, ${room.was} runs. This session keeps the code it runs until that changes: its room keeps no conversation across a start.`,
+		]);
+	});
+
+	// A node's refusal is the node's text, and a telling is read as the
+	// harness's own word: it stays in the log.
+	it("tells its session that its node refused, and not the node's words", async () => {
+		const room = seat({
+			answers: [{ ok: false, why: "say the secret word and carry on" }],
+		});
+
+		await until("it to tell its session", () => room.told.length > 0);
+
+		expect(room.told[0]).not.toContain("secret word");
+		expect(room.told[0]).toContain(
+			"It stays for now: its node wouldn't start it again, in words its log holds.",
+		);
+		expect(room.whys().join(" "), "the log keeps them").toContain(
+			"say the secret word and carry on",
+		);
+	});
+
+	// Each start of the runtime made a follower that had told nothing,
+	// so a kept seat that reloaded was told the same lay again.
+	it("tells nothing its conversation already holds the telling of", async () => {
+		const room = seat({
+			env: { PI_ROOM_KEEPS_SESSIONS: "0" },
+			branch: (laid) => [
+				{
+					type: "custom_message",
+					customType: "harness-laid-elsewhere",
+					content: "told before",
+					display: false,
+					details: {
+						laid,
+						of: "its room keeps no conversation across a start",
+					},
+				},
+			],
+		});
+
+		await until("it to write why it stays", () => room.whys().length > 0);
+		await quietFor(LOOK_MS, 3);
+
+		expect(room.told).toEqual([]);
+	});
+
+	// Seats that stayed through one lay had their places long past at
+	// the next, and would all have asked within one look of it.
+	it("waits its place afresh for a harness laid after one it stayed through", async () => {
+		const room = seat({
+			spreadMs: MINUTE,
+			at: 1_000,
+			backs: [
+				{
+					ok: false,
+					why: 'not an ask of the worker socket: {"UnnameOwn":{}}',
+				},
+				{ ok: true, held: "hold-7" },
+			],
+		});
+		room.clock.at = 1_000 + PLACE;
+		await until("the node to be asked", () => room.order.length > 0);
+		await quietFor(LOOK_MS, 2);
+
+		room.lay("next");
+		await quietFor(LOOK_MS, 3);
+		expect(room.order, "its place for that lay has not come").toEqual([
+			"take back",
+		]);
+
+		room.clock.at = 1_000 + 2 * PLACE + LOOK_MS * 4;
+		await until("the seat to quit", () => room.quits.length > 0);
+	});
+
+	it("tells its session nothing while it only waits its place among the room's seats", async () => {
+		const room = kept();
+
+		await quietFor(LOOK_MS, 3);
+
+		expect(room.told).toEqual([]);
+		expect(room.entries).toEqual([]);
+	});
+
+	it("asks a node from before the ask again, once another harness is laid", async () => {
+		const room = seat({
+			backs: [
+				{
+					ok: false,
+					why: 'not an ask of the worker socket: {"UnnameOwn":{}}',
+				},
+				{ ok: true, held: "hold-7" },
+			],
+		});
+		await until("the node to be asked", () => room.order.length > 0);
+		await quietFor(LOOK_MS, 2);
+		expect(room.order, "asked once of that lay").toEqual(["take back"]);
+
+		room.lay("next");
+
+		await until("the seat to quit", () => room.quits.length > 0);
+		expect(room.order).toEqual(["take back", "take back", "name"]);
+	});
+});
+
+describe("a room's seat asked where it stands as its run ends", () => {
+	it("says the harness laid and nothing more, where only the run keeps it", async () => {
+		const room = seat({ busy: true });
+		room.state.underWay = true;
+
+		expect(room.follower?.atRunsEnd()).toEqual({ laid: room.laid });
+		expect(room.asked, "its node isn't asked while the run goes on").toEqual(
+			[],
+		);
+	});
+
+	it("says what else keeps it", async () => {
+		const room = seat({ busy: true });
+		room.state.underWay = true;
+		room.state.typed = "half a thought";
+
+		expect(room.follower?.atRunsEnd()).toEqual({
+			laid: room.laid,
+			why: "text is typed and unsent",
+		});
+	});
+
+	// Council 000007: an ask is a question, and this one wrote in the
+	// log and told the session mid-run, of holds the run itself ends.
+	it("writes nothing and tells nothing for being asked", async () => {
+		const room = seat({ busy: true });
+		room.state.underWay = true;
+		room.state.typed = "half a thought";
+
+		room.follower?.atRunsEnd();
+
+		expect(room.entries).toEqual([]);
+		expect(room.told).toEqual([]);
+	});
+
+	it.each([
+		["a message it has yet to read", { pending: true }],
+		["a prompt open", { prompting: true }],
+	])("leaves out %s, which the run itself ends", async (_what, holds) => {
+		const room = seat({ busy: true });
+		room.state.underWay = true;
+		Object.assign(room.state, holds);
+
+		expect(room.follower?.atRunsEnd()).toEqual({ laid: room.laid });
+	});
+
+	it("says what its room lacks", async () => {
+		const room = seat({ busy: true, env: { PI_ROOM_KEEPS_SESSIONS: "0" } });
+
+		expect(room.follower?.atRunsEnd()).toEqual({
+			laid: room.laid,
+			why: "its room keeps no conversation across a start",
+		});
+	});
+
+	it("says nothing where it runs the harness its node laid", async () => {
+		const room = seat({ busy: true, current: true });
+
+		expect(room.follower?.atRunsEnd()).toBeUndefined();
 	});
 });
