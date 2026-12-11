@@ -23,6 +23,7 @@ import { Worker } from "node:worker_threads";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	atomicWriteFile,
+	useOwnAccountForTests,
 	useRunFolderForTests,
 	withQuestLock,
 } from "../../../lib/internal/quest/io.ts";
@@ -69,6 +70,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	useRunFolderForTests(undefined);
+	useOwnAccountForTests(undefined);
 	rmSync(dir, { recursive: true, force: true });
 });
 
