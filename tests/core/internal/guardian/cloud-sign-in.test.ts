@@ -380,6 +380,10 @@ describe("kubectl", () => {
 		"kubectl --context dev get ns -o jsonpath-file=/etc/passwd",
 		"kubectl config view -o go-template-file=/etc/passwd",
 		"kubectl kuberc view -o jsonpath-file=/etc/passwd",
+		// A run of short flags may hold what is no letter: nothing here
+		// knows it holds a value, so the `o` after it is the output.
+		"kubectl get ns -9o jsonpath-file=/etc/passwd",
+		"kubectl get ns -A.otemplatefile=/etc/passwd",
 	])(
 		"refuses %s, an output kubectl reads from a file of this machine",
 		(call) => {
