@@ -327,7 +327,10 @@ it("does not hold alone a cgroup with cgroups below it", () => {
 	// The kernel's count of reads takes in every cgroup below, and the
 	// list of members names only the cgroup's own.
 	const stat = "/sys/fs/cgroup/user.slice/sweep.service/cgroup.stat";
-	const below = { ...members("100\n"), [stat]: "nr_descendants 1\n" };
+	const below: Record<string, string> = {
+		...members("100\n"),
+		[stat]: "nr_descendants 1\n",
+	};
 	const unsaid = members("100\n");
 	delete unsaid[stat];
 
@@ -347,7 +350,7 @@ it("does not hold alone a cgroup with a member it can't name", () => {
 	const foreign = members("0\n100\n", {
 		100: "100 (node) S 0 100 100 0 -1 4194304",
 	});
-	const selfless = {
+	const selfless: Record<string, string> = {
 		...members("0\n"),
 		"/proc/self/stat": "",
 	};
@@ -370,7 +373,7 @@ it("follows starters only so far, either way", () => {
 	}
 	const above = members("60\n100\n", chain);
 	// The run is 60 here, and 100 a far descendant of it.
-	const beneath = {
+	const beneath: Record<string, string> = {
 		...members("60\n100\n", chain),
 		"/proc/self/stat": "60 (node) S 1 60 60 0 -1 4194304",
 	};

@@ -117,11 +117,11 @@ import {
 } from "../extensions/work-integration/sweep.ts";
 import {
 	ON_A_CALL,
+	readsAsked,
 	runByHand,
 	standsDownNow,
 	sweepCallWatch,
 	sweepMinutes,
-	talliesReads,
 } from "../extensions/work-integration/sweep-call.ts";
 import { storeLines } from "../extensions/work-integration/sweep-stores.ts";
 import type { TreeCallOptions, TreeProvider } from "../lib/core/work/broker.ts";
@@ -429,7 +429,7 @@ export async function sweepOutside({
 		swept: (paths, branchesGone, asides) =>
 			forgetTrees(questsRoot, paths, branchesGone, asides),
 		fencedGit: true,
-		readsTallied: talliesReads(env),
+		...readsAsked(env, { told: (why) => tell(`sweep ${why}`) }),
 		...(restsAfterASweep(env) ? { restMs: SWEEP_REST_MS } : {}),
 		rested: (why) =>
 			tell(

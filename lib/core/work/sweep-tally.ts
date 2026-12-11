@@ -252,13 +252,16 @@ const STARTERS_MOST = 32;
 
 /**
  * Whether this process's cgroup holds it alone: every process the
- * kernel lists there is this one or one that started it, as a unit's
- * is that starts a script that starts the run. What such a cgroup
- * has read is then this run's and what it starts, since the ones
- * above it wait on it. A shell's or a host's holds others, whose
- * reads would be laid on the run's steps. Asked as a run begins,
- * before it has started anything. Answers no where the cgroup, its
- * members or a member's starter can't be read.
+ * kernel lists there is this one, one that started it, as a unit's is
+ * that starts a script that starts the run, or one it started, however
+ * far down, and the cgroup has none below it. What such a cgroup has
+ * read is then this run's and what it starts, since the ones above it
+ * wait on it. A shell's or a host's holds others, whose reads would be
+ * laid on the run's steps; a cgroup below holds reads the kernel
+ * counts here and members it doesn't list here. It is one look, so a
+ * run asks as it begins and again as it ends, and what came and went
+ * between the two is not seen. Answers no where the cgroup, its
+ * members, a member's starter or this process's own id can't be read.
  */
 export function aloneInCgroup({
 	text = kernelText,
@@ -274,24 +277,39 @@ export function aloneInCgroup({
 	self?: string;
 } = {}): boolean {
 	const folder = cgroupFolder(text, proc, cgroups);
-	const listed =
-		folder === undefined ? undefined : text(join(folder, "cgroup.procs"));
+	if (folder === undefined) return false;
+	const listed = text(join(folder, "cgroup.procs"));
+	const below = text(join(folder, "cgroup.stat"))
+		?.split("\n")
+		.find((line) => line.startsWith("nr_descendants "));
 	const pid = Number(text(self)?.split(" ")[0]);
-	if (listed === undefined || !Number.isInteger(pid)) return false;
-	const others = new Set(
-		listed
-			.split("\n")
-			.filter((line) => line !== "")
-			.map(Number),
-	);
-	if (!others.delete(pid)) return false;
+	// The kernel lists a member of another namespace as 0, which no
+	// process here is: an id that reads as 0 is an id not read.
+	if (listed === undefined || !Number.isInteger(pid) || pid <= 0) return false;
+	if (below?.trim() !== "nr_descendants 0") return false;
+	const members = listed
+		.split("\n")
+		.filter((line) => line !== "")
+		.map(Number);
+	if (!members.includes(pid)) return false;
+	const above = new Set([pid]);
 	let at: number | undefined = pid;
-	for (let up = 0; up < STARTERS_MOST && others.size > 0; up++) {
+	for (let up = 0; up < STARTERS_MOST; up++) {
 		at = starterOf(text, at);
 		if (at === undefined) break;
-		others.delete(at);
+		above.add(at);
 	}
-	return others.size === 0;
+	// One it started leads up to it; a starter's other child leads past.
+	const startedHere = (member: number): boolean => {
+		let from: number | undefined = member;
+		for (let up = 0; up < STARTERS_MOST; up++) {
+			from = starterOf(text, from);
+			if (from === undefined) return false;
+			if (from === pid) return true;
+		}
+		return false;
+	};
+	return members.every((member) => above.has(member) || startedHere(member));
 }
 
 /** A device as io.stat names one: its two numbers. */

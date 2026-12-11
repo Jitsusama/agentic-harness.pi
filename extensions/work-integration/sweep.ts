@@ -391,10 +391,20 @@ export interface SweepAsks {
 	 * as its unit starts it, whose cgroup is its own. A host's holds
 	 * every conversation's reads beside the sweep's, and a run by hand
 	 * sits in its starter's unless a unit of its own started it
-	 * (`talliesReads`, sweep-call.ts).
+	 * (`readsAsked`, sweep-call.ts).
 	 */
 	readsTallied?: boolean;
+	/**
+	 * Asked once its reads are told, where they were tallied: whether
+	 * the cgroup they were read from is still the run's alone. A no is
+	 * told after them, since what joined may have read too.
+	 */
+	readsStillOwn?: () => boolean;
 }
+
+/** Told after a run's reads, where its cgroup was no longer its own. */
+const READS_SHARED_BY_END =
+	"its cgroup held more than this run by its end, so the reads above may count another program's";
 
 /** One sweep, logged, which never throws, saying how it ended. */
 export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
@@ -573,6 +583,9 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 		// Said of a sweep that failed too, which may have read the most.
 		const reads = tally?.said();
 		if (reads !== undefined) asks.told?.(reads);
+		if (reads !== undefined && asks.readsStillOwn?.() === false) {
+			asks.told?.(READS_SHARED_BY_END);
+		}
 	} catch {
 		// A journal that takes no line: the count is lost and nothing else.
 	}

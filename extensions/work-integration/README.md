@@ -929,9 +929,13 @@ ended a run, as on 8 December one read through two calls. Past its
 status, and a call or an armed act begun then ends that asking.
 It says where its reads went, by step, only where its cgroup holds
 it alone, as a unit's does that starts it by hand to take a
-backlog: every process the kernel lists there is the runner or one
-that started it. From a shell, whose cgroup holds whatever else
-the login runs, it says nothing of its reads.
+backlog: every process the kernel lists there is the runner, one
+that started it or one it started, and no cgroup lies below. From
+a shell, whose cgroup holds whatever else the login runs, it
+counts no reads and says once why. It looks again at its end, and
+where the cgroup then holds more it says so after its reads, which
+may count another program's; what came and went between the two
+looks is not seen.
 Left as they are: a run by hand that a call stands down part way
 leaves the timer's runs their whole rest, so whoever started it
 starts it again; one killed part way loses the statuses it read,
