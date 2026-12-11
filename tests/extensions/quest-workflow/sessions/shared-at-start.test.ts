@@ -53,7 +53,9 @@ const path = process.env.PATH ?? "";
 beforeEach(async () => {
 	root = mkdtempSync(join(tmpdir(), "shared-at-start-"));
 	vi.stubEnv("XDG_STATE_HOME", join(root, "state"));
-	stderrWrites = vi.spyOn(console, "error").mockImplementation(() => undefined);
+	stderrWrites = vi
+		.spyOn(process.stderr, "write")
+		.mockImplementation(() => true);
 	const owner = await tickedOwnerNow();
 	if (!owner) throw new Error("test process has no identity");
 	const host: Host = {
@@ -88,7 +90,7 @@ const questsRoot = () => join(root, "quests");
 
 /** What the host's log was told, whole. */
 const stderrSaid = () =>
-	stderrWrites.mock.calls.map((call: unknown[]) => String(call[0])).join("\n");
+	stderrWrites.mock.calls.map((call: unknown[]) => String(call[0])).join("");
 
 /** A quest under another in the test's store, shared by no create. */
 async function made(): Promise<{ above: string; id: string }> {
@@ -280,7 +282,7 @@ describe("a quest a session starts on, on a cloud room", () => {
 
 		expect(log.entries).toEqual([]);
 		expect(stderrSaid()).toBe(
-			`[quest-workflow] a session started on ${id} asked for it to be shared from this room: Not shared from this room; \`mycelium share ${id}\` asks again. What came back: "this node holds no such quest"`,
+			`[quest-workflow] a session started on ${id} asked for it to be shared from this room: Not shared from this room; \`mycelium share ${id}\` asks again. What came back: "this node holds no such quest"\n`,
 		);
 	});
 
@@ -322,7 +324,7 @@ describe("a quest a session starts on, on a cloud room", () => {
 		).resolves.toBeUndefined();
 
 		expect(stderrSaid()).toBe(
-			`[quest-workflow] a session started on ${id} heard it shared from this room and could not keep that in its log, so its next start asks again: the log is closed`,
+			`[quest-workflow] a session started on ${id} heard it shared from this room and could not keep that in its log, so its next start asks again: the log is closed\n`,
 		);
 	});
 

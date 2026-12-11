@@ -35,7 +35,14 @@ shipped and tested.
   and its first words say what came of it, naming what stands in
   marks a report. Its own quest replayed is asked for again, since
   the start that made it may have ended first; a live quest it
-  joined is not, being its maker's to ask for.
+  joined is not, being its maker's to ask for. A quest made on a
+  room before either asked is asked for by the first start of a
+  session on it, on screen or hosted: off the start's own path,
+  with nothing said in the conversation, and kept in the session's
+  log once it is heard shared, so no later start of that session
+  asks again (`sessions/shared-at-start.ts`). A room from before a
+  session could ask is asked again at the next start; a refusal is
+  a line in the host's log.
 - **Document stage**: `think`, `draft`, `build`,
   `conclude`, `retire`, `focus`, `unfocus`. `draft` accepts a
   `kind` override to correct a document kind before its id is
