@@ -11,10 +11,16 @@ import { join } from "node:path";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { afterEach, expect, it } from "vitest";
 import { follow } from "../../../extensions/reload-workflow/follow.ts";
+import { followLaid } from "../../../extensions/reload-workflow/room.ts";
 import { stateDir } from "../../../lib/internal/paths.ts";
 import type { PackageSettings } from "../../../lib/internal/reload/settings.ts";
 import { reloadSlot } from "../../../lib/internal/reload/slot.ts";
 import { startAgainOf } from "../../../lib/internal/reload/start-again.ts";
+import {
+	isRestartAsk,
+	RESTART_ASK,
+	type RestartAsk,
+} from "../../../lib/internal/session/park.ts";
 import { quietFor } from "../../support/until.ts";
 
 const QUIET_MS = 40;
@@ -49,11 +55,34 @@ afterEach(async () => {
 });
 
 /**
+ * An extensions folder whose link moved after the process started, so
+ * a reload would load it half from where it pointed first.
+ */
+function movedLinks(): { extensions: string; startedAt: number } {
+	const root = mkdtempSync(join(tmpdir(), "extensions-"));
+	dirs.push(root);
+	const second = join(root, "second");
+	mkdirSync(second);
+	const extensions = join(root, "extensions");
+	mkdirSync(extensions);
+	symlinkSync(second, join(extensions, "the-proxy"));
+	// Well before the link was made, so a coarse clock can't put them together.
+	return { extensions, startedAt: Date.now() - 60_000 };
+}
+
+/**
  * A session running one version of an install named by a link, whose
  * link has moved onto another (`current`, it runs that one already),
- * and what it sent to its own prompt.
+ * and what it sent to its own prompt. With `holder`, its extension
+ * links moved too, and that answers its ask to be started again.
  */
-async function session({ current = false }: { current?: boolean } = {}) {
+async function session({
+	current = false,
+	holder,
+}: {
+	current?: boolean;
+	holder?: (ask: RestartAsk) => void;
+} = {}) {
 	const install = mkdtempSync(join(tmpdir(), "install-"));
 	dirs.push(install);
 	const was = join(install, "versions", "aaaa");
@@ -68,6 +97,12 @@ async function session({ current = false }: { current?: boolean } = {}) {
 		sendUserMessage: (text: string) => prompted.push(text),
 		appendEntry: () => undefined,
 	};
+	const asks: number[] = [];
+	pi.events.on(RESTART_ASK, (data) => {
+		if (!isRestartAsk(data)) return;
+		asks.push(prompted.length);
+		holder?.(data);
+	});
 	const ctx = {
 		hasUI: true,
 		isIdle: () => true,
@@ -86,11 +121,12 @@ async function session({ current = false }: { current?: boolean } = {}) {
 			env: {},
 			quietMs: QUIET_MS,
 			spreadMs: DAY_MS,
-			extensions: "/nonexistent/extensions",
-			startedAt: Date.now(),
+			...(holder === undefined
+				? { extensions: "/nonexistent/extensions", startedAt: Date.now() }
+				: movedLinks()),
 		},
 	);
-	return { follower, prompted };
+	return { follower, prompted, asks };
 }
 
 /** Whether its follower says the session leaves; nothing where unsaid. */
@@ -114,6 +150,22 @@ it("hands its reload to its own prompt at once, whatever its place in the spread
 	expect(prompted).toEqual(["/harness reload"]);
 });
 
+it("still answers once its room's follower, which follows nothing off a room, has started after it", async () => {
+	const { prompted } = await session();
+
+	// As each start of the extension does, after its follower.
+	const laid = followLaid(
+		{} as never,
+		{ hasUI: true } as never,
+		() => ({ root: "" }),
+		{ env: {} },
+	);
+
+	expect(laid, "nothing follows a room's harness here").toBeUndefined();
+	expect(await startAgainOf()?.now()).toEqual({ leaving: true, by: "reload" });
+	expect(prompted).toEqual(["/harness reload"]);
+});
+
 it("stays, with nothing run, where it runs the version its install names", async () => {
 	const { follower, prompted } = await session({ current: true });
 	follower?.consider();
@@ -124,6 +176,44 @@ it("stays, with nothing run, where it runs the version its install names", async
 	expect(answer).toEqual({ leaving: false });
 	expect(ran).toEqual([]);
 	expect(prompted).toEqual([]);
+});
+
+it("runs what it was given before its holder is asked to start it again over links that moved, and says it leaves", async () => {
+	const { prompted, asks } = await session({
+		holder: (ask) => {
+			ask.restarting = true;
+		},
+	});
+	const ran: number[] = [];
+
+	const answer = await startAgainOf()?.now(() => ran.push(asks.length));
+
+	expect(answer).toEqual({ leaving: true, by: "reload" });
+	expect(ran, "run once, before its holder was asked").toEqual([0]);
+	expect(asks, "its holder was asked once").toHaveLength(1);
+	expect(prompted, "a reload would load the moved link half stale").toEqual([]);
+	expect(leaves(), "it says so until its process has gone").toBe(true);
+});
+
+it("gives the session back where its holder won't start it again, and says why once asked again", async () => {
+	const { prompted } = await session({
+		holder: (ask) => {
+			ask.why = "somebody may be looking at it";
+		},
+	});
+	const ran: number[] = [];
+	await startAgainOf()?.now(() => ran.push(1));
+
+	expect(leaves(), "nothing is on its way").toBe(false);
+	const again = await startAgainOf()?.now(() => ran.push(2));
+
+	expect(again).toEqual({
+		leaving: false,
+		by: "reload",
+		why: "its extension links moved (the-proxy), and it can't start again: somebody may be looking at it",
+	});
+	expect(ran, "what it was given the second time is not run").toEqual([1]);
+	expect(prompted, "and it reloads over no moved link").toEqual([]);
 });
 
 it("says that it leaves while its own reload waits on its prompt, and no longer once that is gone", async () => {
