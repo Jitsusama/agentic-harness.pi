@@ -95,6 +95,7 @@ import {
 	type QuestToolParams,
 	refuse,
 } from "./verbs/shared.ts";
+import { sharedOnceMade } from "./verbs/shared-where-made.ts";
 import { stageTransition } from "./verbs/stage.ts";
 import { reparent, undo } from "./verbs/structural.ts";
 import {
@@ -173,7 +174,12 @@ export async function handle(
 			);
 			// After the shared turn: a node may take a minute and three
 			// quarters to answer, which must hold no other's quest calls.
-			return orOfNode(state, params, here, signal);
+			const far = await orOfNode(state, params, here, signal);
+			// A quest a create made on a cloud room is shared from it, said
+			// after what the create said (verbs/shared-where-made.ts).
+			return sharedOnceMade(state.questsRoot, params.action, far, {
+				...(signal ? { signal } : {}),
+			});
 		},
 		{ signal },
 	);
