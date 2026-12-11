@@ -78,6 +78,13 @@ export interface ShareAsking {
 	readonly signal?: AbortSignal;
 }
 
+/**
+ * What is said after a quest above that was refused, while the asking
+ * went on: a quest heard shared with this beside it is not shared
+ * whole.
+ */
+export const ABOVE_MISSED = ", above it, was not shared;";
+
 /** How sharing a new quest went, as the create's details say it. */
 type Shared = "shared" | "not-yet" | "unanswered" | "refused";
 
@@ -247,7 +254,7 @@ export async function shareWhereMade(
 		}
 		if (each !== quest) {
 			if (asked.kind === "refused")
-				missed += ` ${each}, above it, was not shared; what came back: ${quoted(asked.why)}`;
+				missed += ` ${each}${ABOVE_MISSED} what came back: ${quoted(asked.why)}`;
 			continue;
 		}
 		if (asked.kind === "refused") {
