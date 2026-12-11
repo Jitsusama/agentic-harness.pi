@@ -70,6 +70,8 @@ export type GateEdit = FieldEdit<string> | SetEdit<string>;
 export function closePanel(gate: {
 	label: string;
 	comment?: string;
+	/** Whether the close may take the change's branch from origin. */
+	endsBranch?: boolean;
 }): GatePanel {
 	return {
 		destination: gate.label,
