@@ -53,6 +53,7 @@ import {
 	closeSync,
 	constants,
 	existsSync,
+	fchmodSync,
 	fstatSync,
 	linkSync,
 	lstatSync,
@@ -144,8 +145,77 @@ function pidNamespace(): string | undefined {
  * never writes over it. An older session doesn't know the new lock,
  * so the two can still overlap if it takes this one in the moment
  * between that wait and the write, until every session has reloaded.
+ *
+ * It is also the lock a writer of another account sees. Where the node
+ * that shares quests runs as an account of its own, the runtime folder
+ * is this login's alone and that node can neither see nor make a lock
+ * there, so a share's write could land between a session's read and
+ * its write. In a quest folder another account owns, a writer here
+ * makes this lock too, under its runtime lock, and the node waits on
+ * it as it waits on its own. Only there: in a folder of this account's
+ * every writer shares the runtime folder, and the shell watches quest
+ * folders, where each file made and removed woke it. So each write to
+ * a shared quest makes and removes one file more on the quest's disk.
+ *
+ * Never in a folder that is no quest's, as the quests' root: a lock
+ * made and removed there moves the stamp its readers judge it by.
+ * Where the lock can't be made (a record this account may read and
+ * not write) the folder is only waited on, as before the lock.
  */
 const LEGACY_LOCK_NAME = ".quest.lock";
+
+/**
+ * The mode of a lock another account's writer reads: its owner writes
+ * it and the group reads it, so the record in it can be judged from
+ * the other side and changed by nobody there. No other account reads
+ * it: the record names a process.
+ */
+const SEEN_BY_GROUP = 0o640;
+
+/** The mode such a lock is made with, before it is set for its group. */
+const MADE_AS_ITS_OWN = 0o600;
+
+/** Whether the group may write what has the mode `mode`. */
+const GROUP_WRITES = 0o020;
+
+/** Why a lock couldn't be made where nothing may be made at all. */
+const NOTHING_MADE_THERE = new Set(["EACCES", "EPERM", "EROFS"]);
+
+/** A user and the group it makes files as. */
+interface Account {
+	readonly uid: number;
+	readonly gid: number;
+}
+
+/** The account quest folders are judged against, where tests say. */
+let ownAccountForTests: Account | undefined;
+
+/** The account this process runs as, where the platform names one. */
+function ownAccount(): Account | undefined {
+	if (ownAccountForTests) return ownAccountForTests;
+	const uid = process.getuid?.();
+	const gid = process.getgid?.();
+	return uid === undefined || gid === undefined ? undefined : { uid, gid };
+}
+
+/**
+ * Whether another account writes the quest folder `folder` is the
+ * stat of, so its writers lock where this one's runtime folder can't
+ * be seen: another account owns it, or it is this account's own and a
+ * group other than the one this account makes files as may write it,
+ * as a quest made inside a tree another account shares. Never where
+ * the platform names no account, as Windows.
+ */
+function writtenByAnotherAccount(folder: {
+	uid: number;
+	gid: number;
+	mode: number;
+}): boolean {
+	const own = ownAccount();
+	if (own === undefined) return false;
+	if (folder.uid !== own.uid) return true;
+	return folder.gid !== own.gid && (folder.mode & GROUP_WRITES) !== 0;
+}
 
 /**
  * Write `data` to `path` atomically: write a temp file in
@@ -357,7 +427,11 @@ function isProcessAlive(pid: number): boolean {
  * move took the one judged stale; deleting by name could delete a lock
  * another writer made after taking over first.
  */
-function tryStealStaleLock(lockPath: string, now: number): boolean {
+function tryStealStaleLock(
+	lockPath: string,
+	now: number,
+	whose: LockOf = "this account's",
+): boolean {
 	let judged: ReturnType<typeof lstatSync>;
 	try {
 		judged = lstatSync(lockPath);
@@ -367,8 +441,13 @@ function tryStealStaleLock(lockPath: string, now: number): boolean {
 	}
 	const record = readLockRecord(lockPath);
 	// A pid from another namespace says nothing here, so such a lock is
-	// judged by its age alone.
-	const here = record?.pidns === undefined || record.pidns === pidNamespace();
+	// judged by its age alone. So is one another account's writer made
+	// that names no namespace: that writer is another program, and may
+	// run where this one's pids mean nothing.
+	const here =
+		record?.pidns === undefined
+			? whose === "this account's"
+			: record.pidns === pidNamespace();
 	// No writer makes anything but a file, nor dates one ahead: anything
 	// else there would otherwise wedge the quest until someone removed it.
 	const stale = !judged.isFile()
@@ -393,12 +472,37 @@ function tryStealStaleLock(lockPath: string, now: number): boolean {
 		// Put it back, unless a third already made one, which then stands.
 		try {
 			linkSync(aside, lockPath);
-		} catch {
-			// EEXIST: the newer lock stands, as above.
+		} catch (err) {
+			// EEXIST: the newer lock stands, as above. Anything else: no
+			// link may be made to it, as to another account's file where
+			// the system guards links, so it goes back by its name.
+			if (
+				(err as NodeJS.ErrnoException).code !== "EEXIST" &&
+				putBack(aside, lockPath)
+			)
+				return true;
 		}
 	}
 	clearAside(aside, moved);
 	return true;
+}
+
+/**
+ * Put the lock moved to `aside` back at `lockPath` by renaming it,
+ * where no lock stands there, and say whether it went back. A lock
+ * made there between the look and the move is written over, which
+ * leaves two holders: rarer than leaving the moved one's holder with
+ * no lock for as long as it writes.
+ */
+function putBack(aside: string, lockPath: string): boolean {
+	try {
+		if (existsSync(lockPath)) return false;
+		renameSync(aside, lockPath);
+		return true;
+	} catch {
+		// Gone, or not this account's to move: cleared as a stale one is.
+		return false;
+	}
 }
 
 /**
@@ -425,39 +529,97 @@ function timedOut(questDir: string, lockPath: string): Error {
 	);
 }
 
+/** Whose writers take a lock: this account's alone, or another's too. */
+type LockOf = "this account's" | "every account's";
+
 function acquireLock(
 	questDir: string,
 	lockPath: string,
+	whose: LockOf = "this account's",
 ): { fd: number; ino: number } {
 	const deadline = Date.now() + LOCK_TIMEOUT_MS;
 	let lastStealCheck = 0;
 	while (true) {
-		try {
-			const fd = openSync(lockPath, "wx");
-			const pidns = pidNamespace();
-			const payload: LockRecord = {
-				pid: process.pid,
-				startedAt: Date.now(),
-				...(pidns === undefined ? {} : { pidns }),
-			};
-			// Not flushed: other writers read the record from the page cache
-			// they share, and a lock a power cut empties is judged by its age.
-			// Flushing each lock cost every quest write a disk wait.
-			writeSync(fd, JSON.stringify(payload));
-			return { fd, ino: fstatSync(fd).ino };
-		} catch (err) {
-			const code = (err as NodeJS.ErrnoException).code;
-			if (code !== "EEXIST") throw err;
-		}
+		const fd = made(lockPath, whose);
+		if (fd !== undefined) return recorded(lockPath, fd, whose);
 		const now = Date.now();
 		if (now >= deadline) throw timedOut(questDir, lockPath);
 		// Probe for staleness every couple of retries so a
 		// crashed holder doesn't keep us spinning.
 		if (now - lastStealCheck > LOCK_RETRY_MS * 4) {
-			tryStealStaleLock(lockPath, now);
+			tryStealStaleLock(lockPath, now, whose);
 			lastStealCheck = now;
 		}
 		pauseForRetry();
+	}
+}
+
+/** Make the lock file, open, or say nothing where one stands. */
+function made(lockPath: string, whose: LockOf): number | undefined {
+	try {
+		return openSync(
+			lockPath,
+			"wx",
+			whose === "every account's" ? MADE_AS_ITS_OWN : undefined,
+		);
+	} catch (err) {
+		if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+		return undefined;
+	}
+}
+
+/**
+ * Write the holder's record into the lock just made as `fd`. A lock
+ * that can't be recorded (a full disk, a quota) is taken away before
+ * the fault is thrown, never left to hold the quest until it is stale.
+ */
+function recorded(
+	lockPath: string,
+	fd: number,
+	whose: LockOf,
+): { fd: number; ino: number } {
+	try {
+		// Set once made, since the mode a file is made with is cut by
+		// the process's mask, and a record the group can't read is one
+		// the other side can only judge by the file's age.
+		if (whose === "every account's") widenTo(fd, SEEN_BY_GROUP);
+		const pidns = pidNamespace();
+		const payload: LockRecord = {
+			pid: process.pid,
+			startedAt: Date.now(),
+			...(pidns === undefined ? {} : { pidns }),
+		};
+		// Not flushed: other writers read the record from the page cache
+		// they share, and a lock a power cut empties is judged by its age.
+		// Flushing each lock cost every quest write a disk wait.
+		writeSync(fd, JSON.stringify(payload));
+		return { fd, ino: fstatSync(fd).ino };
+	} catch (err) {
+		try {
+			closeSync(fd);
+			unlinkSync(lockPath);
+		} catch {
+			// Left as made: it is taken over once it is stale.
+		}
+		throw err;
+	}
+}
+
+/**
+ * Take the lock in the quest folder that another account's writer
+ * sees, or say nothing where this account may make nothing there: the
+ * folder is then waited on alone, as it was before this lock.
+ */
+function seenAcross(
+	questDir: string,
+	inFolder: string,
+): { fd: number; ino: number } | undefined {
+	try {
+		return acquireLock(questDir, inFolder, "every account's");
+	} catch (err) {
+		const code = (err as NodeJS.ErrnoException).code;
+		if (code !== undefined && NOTHING_MADE_THERE.has(code)) return undefined;
+		throw err;
 	}
 }
 
@@ -476,6 +638,15 @@ function awaitLegacyRelease(questDir: string, legacyPath: string): void {
 			lastStealCheck = now;
 		}
 		pauseForRetry();
+	}
+}
+
+/** Give the open lock `fd` the mode `mode`, or leave it as made. */
+function widenTo(fd: number, mode: number): void {
+	try {
+		fchmodSync(fd, mode);
+	} catch {
+		// Left as made: the lock still holds, judged by its age alone.
 	}
 }
 
@@ -517,10 +688,19 @@ function releaseLock(
  * fence, the same folder, bound back in. Waits out the lock
  * in `.writing` that a writer on older code holds, and any
  * older session's `<questDir>/.quest.lock`, runs fn,
- * releases. Steals a lock older than `STALE_LOCK_MS`, or
- * one whose owner in this pid namespace is no longer alive.
+ * releases. In a quest folder another account writes it
+ * takes `<questDir>/.quest.lock` as well, for as long as fn
+ * runs, since that account's writer sees no lock in this
+ * login's runtime folder; never where `folderIs` says the
+ * folder is no quest's, nor where it can make nothing there.
+ * Steals a lock older than `STALE_LOCK_MS`, or one whose
+ * owner in this pid namespace is no longer alive.
  */
-export function withQuestLock<T>(questDir: string, fn: () => T): T {
+export function withQuestLock<T>(
+	questDir: string,
+	fn: () => T,
+	folderIs: "a quest's" | "not a quest's" = "a quest's",
+): T {
 	let folder: ReturnType<typeof statSync>;
 	try {
 		folder = statSync(questDir);
@@ -548,14 +728,30 @@ export function withQuestLock<T>(questDir: string, fn: () => T): T {
 		}
 	}
 	const held = acquireLock(questDir, lockPath);
+	const inFolder = join(questDir, LEGACY_LOCK_NAME);
+	let seen: { fd: number; ino: number } | undefined;
 	try {
 		if (runtime) awaitLegacyRelease(questDir, inWriting);
-		awaitLegacyRelease(questDir, join(questDir, LEGACY_LOCK_NAME));
+		// Taking it waits out whoever holds it, as waiting alone did, and
+		// then keeps the other account's writer out until this one is done.
+		if (folderIs === "a quest's" && writtenByAnotherAccount(folder))
+			seen = seenAcross(questDir, inFolder);
+		if (seen === undefined) awaitLegacyRelease(questDir, inFolder);
 		return fn();
 	} finally {
 		wrote(questDir);
+		if (seen) releaseLock(inFolder, seen);
 		releaseLock(lockPath, held);
 	}
+}
+
+/**
+ * Judge who writes a quest's folder as though this process ran as
+ * `account`, for a test of a folder another account writes; undefined
+ * puts the process's own back.
+ */
+export function useOwnAccountForTests(account: Account | undefined): void {
+	ownAccountForTests = account;
 }
 
 /**

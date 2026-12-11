@@ -49,7 +49,8 @@ export interface RecordAudit {
 
 /**
  * Files the quest machinery and the system keep in a quest folder: the
- * quest lock and the atomic writer's half-written files (in `.writing`,
+ * quest lock, one put aside as stale until it is cleared, and the
+ * atomic writer's half-written files (in `.writing`,
  * or beside the file and in the folder by code before 31 October), and
  * Finder's notes.
  */
@@ -57,6 +58,7 @@ function isMachinery(name: string): boolean {
 	return (
 		name === WRITING ||
 		name === ".quest.lock" ||
+		name.startsWith(".quest.lock.stale-") ||
 		name === ".DS_Store" ||
 		/^\..+\.tmp-\d+-/.test(name)
 	);
