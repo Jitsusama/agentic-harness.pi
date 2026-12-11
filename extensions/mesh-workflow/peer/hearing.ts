@@ -1259,8 +1259,14 @@ export function createHearing(m: MeshState, f: Handing) {
 	 * minute began the next as it ended, and the thread was never let
 	 * go. Passed over, the next tick is a whole interval on. A look
 	 * asked for as a run ends is made all the same.
+	 *
+	 * Every tick first asks its host whether a window views it, since
+	 * its windows come and go with no word to it. The timer calls this
+	 * function itself, by this name: a host's proof of one copy running
+	 * counts the timers that do.
 	 */
 	const lookOnTheClock = () => {
+		if (m.peer) m.screen.looked(m.peer, Date.now());
 		if (performance.now() - lookEnded < m.lookAgainMs / 2) return;
 		lookAgain();
 	};
