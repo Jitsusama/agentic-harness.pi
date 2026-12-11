@@ -53,9 +53,11 @@ import { leasesText } from "./leases.ts";
 import {
 	crossingRefusal,
 	LOOK_PICKED,
+	looksCross,
 	lowerLook,
 	raiseLook,
 	readableBy,
+	targetSaid,
 	tellLooksThrough,
 	whereSaid,
 } from "./look-want.ts";
@@ -102,15 +104,6 @@ import { stop } from "./tools/stop.ts";
 import { waitOnPerson } from "./wait.ts";
 
 export type { Local } from "./tools/local.ts";
-
-/**
- * Whether a look also goes as a want: on a machine whose node serves its
- * sessions through a worker socket, as a cloud room's does, no launcher
- * reads its look list, so the look crosses in presence instead.
- */
-function looksCross(env: NodeJS.ProcessEnv = process.env): boolean {
-	return workerSocket(env) !== undefined;
-}
 
 /** The slot keeping what a session's mesh_sense holds between its calls. */
 const SENSE_SLOT = "agentic-harness.mesh-workflow.sense.v1";
@@ -473,7 +466,7 @@ export function registerTools(
 			}),
 			target: Type.String({
 				description:
-					"What opens: the URL, the file's absolute path, or the session's id",
+					"What opens: the URL, the file's absolute path, or the session's id; for this session's own terminal, its mesh address",
 			}),
 			title: Type.Optional(
 				Type.String({ description: "What it is, in a few words" }),
@@ -528,15 +521,16 @@ export function registerTools(
 				);
 			}
 			const quest = at.presences.of(at.peer.session)?.quest;
+			const { kind } = params;
+			const target = targetSaid(kind, params.target, at.peer);
 			if (params.withdraw === true) {
 				const pointer = {
 					session: at.peer.session,
 					...(quest ? { quest } : {}),
 				};
-				const { kind, target } = params;
 				const standing = looksToWithdraw(at.looks, pointer, kind, target);
 				const took = withdrawLook(at.looks, pointer, kind, target);
-				lowerLook(params.kind, params.target);
+				lowerLook(kind, target);
 				const note = took ? await looksTakenBack(at, standing) : "";
 				return answer(
 					took
@@ -546,8 +540,8 @@ export function registerTools(
 				);
 			}
 			const pointing: Pointing = {
-				kind: params.kind,
-				target: params.target,
+				kind,
+				target,
 				title: params.title ?? "",
 				why: "",
 				ask: "",
@@ -563,7 +557,7 @@ export function registerTools(
 			};
 			const refused =
 				refusalOf(pointing) ??
-				(looksCross() ? crossingRefusal(pointing) : undefined);
+				(looksCross() ? crossingRefusal(pointing, at.peer.session) : undefined);
 			if (refused) return answer(`⊘ ${refused} Nothing was added.`);
 			// Whatever kind it is said as: a page look at the change opens it
 			// all the same.
@@ -594,7 +588,6 @@ export function registerTools(
 				...(quest ? { quest } : {}),
 			};
 			// One that stood before this pointing is said again, not opened.
-			const { kind, target } = params;
 			const stood = looksToWithdraw(at.looks, pointer, kind, target);
 			const look = pointAt(at.looks, pointing, pointer, now);
 			const again = stood.some((one) => one.id === look.id);
