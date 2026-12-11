@@ -114,6 +114,11 @@ const HOST_SWEEP_JUDGES_FOR_MS = 20 * 60 * 1000;
  * a day, the time a restore after a reboot or a crash takes to be
  * noticed. A reopen after that finds its folder gone and starts in a
  * fallback one, and the sweep's log line names the branch to recut.
+ * A session parked before a boot keeps its trees as long past the
+ * boot, since the boot ended the marker the mesh knew it by. Every
+ * later boot starts that day again for a park nobody has woken, so on
+ * a machine booted each day such a session holds until its record is
+ * pruned.
  */
 const LOST_HOLDS_FOR_MS = 24 * 60 * 60 * 1000;
 
@@ -620,7 +625,7 @@ function inFinishedQuest(gitDir: string): boolean {
  * What tells a tree is in use on this machine beyond its record's
  * owners, for whatever takes trees whose owners have ended.
  */
-export function useSigns(_booted?: Booted): UseSigns {
+export function useSigns(booted: Booted = machineBooted): UseSigns {
 	// One census for both signs, since each asks every presence again,
 	// and one reading of every process's folder for the sweep.
 	let present: Promise<readonly Presence[]> | undefined;
@@ -630,7 +635,7 @@ export function useSigns(_booted?: Booted): UseSigns {
 		return present;
 	};
 	return {
-		liveSessions: () => liveSessions(onTheMesh),
+		liveSessions: () => liveSessions(onTheMesh, booted),
 		sessionFolders: () => sessionFolders(onTheMesh),
 		standingIn: () => {
 			standing ??= standingIn();
@@ -639,7 +644,7 @@ export function useSigns(_booted?: Booted): UseSigns {
 		busyAmong,
 		...bootedAt(),
 		...nodeSigns(),
-		...endedHereSign(() => liveSessions(onTheMesh)),
+		...endedHereSign(() => liveSessions(onTheMesh, booted)),
 	};
 }
 
@@ -681,20 +686,24 @@ async function sessionFolders(
 
 /**
  * The sessions that still hold their trees, by session id: those on
- * the mesh now, and those nobody closed, which restore brings back.
+ * the mesh now, those nobody closed, which restore brings back, and
+ * those parked before the machine `booted`, which a wake brings back.
  */
 async function liveSessions(
 	onTheMesh: () => Promise<readonly Presence[]>,
+	booted: Booted,
 ): Promise<ReadonlySet<string>> {
 	const [present, unclosed] = await Promise.all([
 		onTheMesh(),
 		// A session the machine's shutdown or a closed window took away is
-		// one restore brings back, and it comes back to the trees it had.
+		// one restore brings back, and it comes back to the trees it had;
+		// so does one a boot found parked, once it is woken.
 		Promise.all(
 			everyRealmsDir("state", "quest-workflow").map((dir) =>
 				sessionsNobodyClosed(
 					join(dir, "sessions"),
 					Date.now() - LOST_HOLDS_FOR_MS,
+					booted,
 				),
 			),
 		),

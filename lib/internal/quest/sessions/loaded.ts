@@ -47,7 +47,11 @@ const SAFE_SESSION_ID = /^[A-Za-z0-9._-]+$/;
  * so until it is woken its record is the one sign of it left. On 10
  * December a boot turned 55 parked sessions' trees from held to ended
  * in the first sweep after it. Its park alone counts where the
- * machine won't say when it booted.
+ * machine won't say when it booted. Nothing says which boot a park
+ * was in, so every later boot counts it again for as long, and a
+ * record closed for good while parked still reads parked: both keep
+ * a tree longer than they need, never shorter. With no `lostSince`
+ * a parked session isn't counted at all.
  */
 export async function sessionsNobodyClosed(
 	dir: string = sessionRegistryDir(),
