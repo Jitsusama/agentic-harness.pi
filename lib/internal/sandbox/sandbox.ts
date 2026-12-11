@@ -876,8 +876,9 @@ function offLinux(
 
 /**
  * Makes each folder the fence keeps within a home entry, where that
- * entry is there: the deeper read-only paths and the caches within
- * read-only entries, which nothing inside could make.
+ * entry is there: the deeper read-only paths, the hidden folders
+ * within them and the caches within read-only entries, which nothing
+ * inside could make.
  */
 export function makeFoldersFirst(home: string): void {
 	for (const path of foldersMadeFirst(home)) {
