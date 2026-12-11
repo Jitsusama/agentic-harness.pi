@@ -14,7 +14,7 @@ import {
 	carryThisSession,
 	untakenBy,
 } from "../../../extensions/mesh-workflow/carrying.ts";
-import { orderedHolds } from "../../../extensions/mesh-workflow/ordered-carry.ts";
+import { orderedHolds } from "../../../extensions/mesh-workflow/peer/ordered-holds.ts";
 import { createTreeMemory } from "../../../lib/core/work/memory.ts";
 import { UNSAID } from "../../../lib/internal/carry/arrival-takes.ts";
 import {

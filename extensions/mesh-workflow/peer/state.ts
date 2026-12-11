@@ -104,11 +104,7 @@ import { createGlances } from "../glances.ts";
 import { handOverOf } from "../in-place.ts";
 import { createLeasing, queueKept, type TakenCall } from "../leases.ts";
 import { createMoving, holdsOf, moveNoteOf } from "../moving.ts";
-import {
-	createOrderedCarrying,
-	orderedHolds,
-	refuseInHandover,
-} from "../ordered-carry.ts";
+import { createOrderedCarrying, refuseInHandover } from "../ordered-carry.ts";
 import { createPausing, NOTHING_WAKES, resumedBy } from "../pausing.ts";
 import { createScreenSaying } from "../screen.ts";
 import { createTalks, talkUnwritten } from "../talks.ts";
@@ -117,6 +113,7 @@ import { uncountedTelling } from "../uncounted-told.ts";
 import { type Waiting, watchSettling } from "../wait.ts";
 import { handLinesSaid } from "./hand-lines.ts";
 import type { Left, MeshPaths, MeshState } from "./mesh.ts";
+import { orderedHolds } from "./ordered-holds.ts";
 import { createWaits } from "./waits.ts";
 
 /** The state one peer starts with, on the mesh at these paths. */
