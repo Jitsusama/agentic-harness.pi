@@ -146,8 +146,24 @@ export const READ_ONLY = [
 	// makes none: an empty folder, the person's alone, on a machine with
 	// no desktop. As a folder: a link here has its holder, the home's
 	// whole state, bound read-only in its place, and what it leads to
-	// left as it was. Its cache and its data are not closed by this.
+	// left as it was. Its data is not closed by this.
 	".local/state/quickshell",
+	// The desktop shell's cache, where it saves each unit of its code
+	// compiled and reads it back at its next start, taking one whose own
+	// checksum field matches the source: nothing ties a unit's code to
+	// that source, so a fenced command that could write there had its
+	// code run by the shell, outside any fence (the security desk's read,
+	// 11 December). The shell alone writes it, from outside the fence,
+	// so its warm start stays; one started inside a fence can't save
+	// its units and starts cold. Made first where the home's cache
+	// folder stands. As a folder: a link here has its holder, every
+	// cache in the home, bound read-only in its place, which a fenced
+	// command would meet at once, and what it leads to left as it was,
+	// so the units there are not kept. Kept only at this name, too: a
+	// cache folder that is itself a link, or one XDG_CACHE_HOME names
+	// elsewhere, is not followed. What a command laid there before this
+	// entry stays; the folder is cleared once from outside the fence.
+	".cache/quickshell",
 	".pi/agent",
 	".node_modules",
 	".node_libraries",
