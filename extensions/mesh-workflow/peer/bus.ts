@@ -131,22 +131,24 @@ export function carryOwnChanges(
 }
 
 /**
- * Hand the looks a session pointed at before its log rolled over, as
- * `branch` records the roll, on to the fresh log's session, so it
- * holds them as its own: to say, take back, replace and bring along
- * when it is carried. Where one can't be written over, it and those
- * not yet written stay the earlier session's, as every look did
- * before, and no start stops for it.
+ * Hand the looks a session pointed at before its log rolled over on
+ * to the fresh log's session, `log` being that log's branch and
+ * header, so it holds them as its own: to say, take back, replace and
+ * bring along when it is carried. A fork of the fresh log is handed
+ * none. Where one can't be written over, it and those not yet written
+ * stay the earlier session's, as every look did before, and no start
+ * stops for it.
  */
 export async function carryLooks(
 	m: MeshState,
 	previous: string,
 	session: string,
-	branch: readonly unknown[],
+	log: { readonly branch: readonly unknown[]; readonly header: unknown },
 ): Promise<void> {
 	if (!m.paths.looks) return;
 	try {
-		await handLooksOn(m.paths.looks, previous, session, rolledAt(branch));
+		const rolled = rolledAt(log.branch, log.header);
+		await handLooksOn(m.paths.looks, previous, session, rolled);
 	} catch {
 		// Said in the doc comment: they stay the earlier session's.
 	}

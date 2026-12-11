@@ -15,12 +15,16 @@
  * the cell that id gives, and is otherwise as it stood, its id and
  * place on the list among the rest.
  *
- * Only a rollover is read so. A session forked from another has no
- * record of a roll, and its source lives on with its looks. And a look
- * pointed at after the log rolled is left: the earlier log, opened
- * again, pointed it, and it is that session's own. What that bound
- * costs: a rollover whose record says no time hands nothing on, and
- * its looks stay as they did before.
+ * Only the fresh log a roll wrote is read so. A session forked from
+ * another lives beside its source, which keeps its looks, and a fork
+ * of a log that rolled over copies the roll's record with the rest of
+ * its branch: what tells it from the fresh log is its header, which
+ * names the log it was made of, where the fresh log's names the log
+ * that rolled. And a look pointed at after the log rolled is left:
+ * the earlier log, opened again, pointed it, and it is that session's
+ * own. What those bounds cost: a rollover whose record says no time,
+ * or whose log says no header, hands nothing on, and its looks stay
+ * as they did before.
  */
 
 import { join } from "node:path";
@@ -31,17 +35,24 @@ import { sessionAddress } from "../address.ts";
 import { type Look, looksIn, standingLooksListed } from "./looks.ts";
 
 /**
- * When the log `branch` is of rolled over: when its record of the
- * roll was written, the latest where it rolled more than once, and no
- * time where it holds none or the record says none.
+ * When the log with `header`, whose branch is `branch`, rolled over:
+ * when its record of the roll was written, the latest where it rolled
+ * more than once. No time where it holds no record or the record says
+ * none, and none where the header names another log than the record
+ * says rolled, as a fork of the fresh log's does, or names none.
  */
-export function rolledAt(
-	branch: readonly unknown[],
-	_header?: unknown,
-): number {
+export function rolledAt(branch: readonly unknown[], header: unknown): number {
 	const record = branch[recordIndex(branch)];
-	const written = isRecord(record) ? record.timestamp : undefined;
-	return typeof written === "string" ? Date.parse(written) : Number.NaN;
+	if (!(isRecord(record) && isRecord(record.data) && isRecord(header))) {
+		return Number.NaN;
+	}
+	const earlier = record.data.parentSession;
+	const written = record.timestamp;
+	return typeof earlier === "string" &&
+		header.parentSession === earlier &&
+		typeof written === "string"
+		? Date.parse(written)
+		: Number.NaN;
 }
 
 /** Whether `look` stands on the person's list, unopened or opened. */

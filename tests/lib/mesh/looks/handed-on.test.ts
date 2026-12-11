@@ -202,6 +202,15 @@ describe("when a log rolled over", () => {
 		expect(rolledAt(twice, {})).toBeNaN();
 	});
 
+	it("is no time where the record names no log that rolled, as no header does", () => {
+		const unnamed = {
+			...record("2026-12-11T09:30:00.000Z"),
+			data: { parentLeaf: "e0" },
+		};
+
+		expect(rolledAt([unnamed], {})).toBeNaN();
+	});
+
 	it("is no time where the branch holds no record, or one that says none", () => {
 		const said = { type: "message", id: "e1", timestamp: "2026-12-11" };
 

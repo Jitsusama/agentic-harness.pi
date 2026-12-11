@@ -168,7 +168,8 @@ export function onSessionStart(
 			carryLeases(m.board, previous, session);
 			carryOwnChanges(m, previous, session);
 			// Before its looks clock first says what it holds.
-			await carryLooks(m, previous, session, branch);
+			const header = started.sessionManager.getHeader?.();
+			await carryLooks(m, previous, session, { branch, header });
 		}
 		await f.countLive();
 		m.untellAwaited?.();
