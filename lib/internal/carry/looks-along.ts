@@ -81,6 +81,16 @@ import { messageOf } from "./message.ts";
 export const LOOKS_ALONG = MOST_LOOKS_SAID;
 
 /**
+ * How many logs back a session's line of them is followed for the
+ * sessions it carries on from. What that gives: a carry reads no more
+ * headers than that, however long its session has run, and a line of
+ * logs a damaged header turned back on itself ends. What it costs: a
+ * look pointed more rollovers ago than that stays on the machine left,
+ * and a log rolls over each 32 MB, so that is two gigabytes of talk.
+ */
+export const LOGS_BACK = 64;
+
+/**
  * The most characters of one look as its file holds it. What that
  * gives: no done file lays a file of any size in the folder every
  * session's clock reads each minute, and no file of that folder, which
@@ -150,6 +160,7 @@ const stands = (look: { readonly state?: unknown }): boolean =>
 export function looksAlong(
 	session: string,
 	from: string = looksDir(),
+	_log?: string,
 ): Look[] | undefined {
 	const own = looksIn(from).filter(
 		(look) =>
