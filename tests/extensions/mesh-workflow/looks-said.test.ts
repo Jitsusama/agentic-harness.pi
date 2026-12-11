@@ -16,6 +16,10 @@ import { LOOKS_CHECK_MS } from "../../../extensions/mesh-workflow/peer/looks.ts"
 import type { MeshState } from "../../../extensions/mesh-workflow/peer/mesh.ts";
 import { keepLooksClock } from "../../../extensions/mesh-workflow/peer/start-looks.ts";
 import {
+	machineAwayPath,
+	readMachineWord,
+} from "../../../lib/internal/away/machine.ts";
+import {
 	type Look,
 	looksIn,
 	pointAt,
@@ -29,6 +33,7 @@ beforeEach(() => {
 });
 afterEach(() => {
 	vi.useRealTimers();
+	vi.unstubAllEnvs();
 	rmSync(dir, { recursive: true, force: true });
 });
 
@@ -202,6 +207,62 @@ describe("the clock a start sets over a session's looks", () => {
 
 		await vi.waitFor(() => expect(told).toEqual([["The tour"]]));
 		clearInterval(m.looksClock);
+	});
+
+	// Joel, 11 December: an away said in a room's seat reached no other
+	// machine. The seat's presence carries it, and this machine's clock
+	// takes it as the machine's own word.
+	it("takes as this machine's word what he said in a seat on another", async () => {
+		vi.useFakeTimers();
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", undefined);
+		rmSync(machineAwayPath(), { force: true });
+		const since = new Date(Date.now() - 60_000).toISOString();
+		const { m, peer } = mesh();
+		Object.assign(m, {
+			presences: {
+				listed: () => [
+					{
+						session: "seat-1",
+						machine: "room-a",
+						person: { mark: "away", since, goal: "carry on" },
+					},
+				],
+			},
+		});
+		keepLooksClock(m, peer);
+
+		await vi.advanceTimersByTimeAsync(LOOKS_CHECK_MS);
+		clearInterval(m.looksClock);
+		const word = readMachineWord();
+		rmSync(machineAwayPath(), { force: true });
+
+		expect(word?.away).toEqual({ since, goal: "carry on" });
+		expect(word?.from).toEqual({ session: "seat-1", machine: "room-a", since });
+	});
+
+	it("takes no seat's word on a room, which keeps none", async () => {
+		vi.useFakeTimers();
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", join(dir, "worker.sock"));
+		rmSync(machineAwayPath(), { force: true });
+		const since = new Date(Date.now() - 60_000).toISOString();
+		const { m, peer } = mesh();
+		Object.assign(m, {
+			presences: {
+				listed: () => [
+					{
+						session: "seat-1",
+						machine: "room-a",
+						person: { mark: "away", since },
+					},
+				],
+			},
+		});
+		keepLooksClock(m, peer);
+
+		await vi.advanceTimersByTimeAsync(LOOKS_CHECK_MS);
+		clearInterval(m.looksClock);
+
+		expect(readMachineWord(), "a room's word").toBe(undefined);
 	});
 
 	it("says them again at each tick, as they then stand", async () => {

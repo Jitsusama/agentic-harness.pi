@@ -67,6 +67,10 @@ import {
 	stayInSession,
 } from "../../../lib/internal/session/left.ts";
 import {
+	onPersonWord,
+	type PersonWordSaid,
+} from "../../../lib/internal/session/person-word.ts";
+import {
 	isWakersAsk,
 	WAKERS_ASK,
 } from "../../../lib/internal/session/wakers.ts";
@@ -492,6 +496,70 @@ describe("a session on a room", () => {
 		expect(snapshot().goal).toBe("carry on my own order");
 		expect(readMachineWord(), "no word is written").toBe(undefined);
 		expect(told).toContain("in this session alone");
+	});
+
+	// Joel, 11 December: an away said in a room's seat held that seat
+	// alone. What he says in one now goes on the bus as a dated word,
+	// which the seat's presence carries to his own machine.
+	it("says that the person left, for its presence to carry home", async () => {
+		onRoomUnasked();
+		const room = activate();
+		const heard: PersonWordSaid[] = [];
+		disposers.push(onPersonWord(room.events, (said) => heard.push(said)));
+		await room.fire("session_start");
+
+		await room.call({ goal: "carry on my own order" });
+
+		expect(heard).toEqual([
+			{
+				session: "live",
+				word: {
+					mark: "away",
+					since: snapshot().since,
+					goal: "carry on my own order",
+				},
+			},
+		]);
+	});
+
+	it("says that they are back once they say so in it, and not for a line typed", async () => {
+		onRoomUnasked();
+		const room = activate();
+		const heard: PersonWordSaid[] = [];
+		disposers.push(onPersonWord(room.events, (said) => heard.push(said)));
+		await room.fire("session_start");
+		await room.goAway("carry on my own order");
+
+		// A line typed brings back its own conversation alone.
+		await room.fire("input", { text: "what stands?", source: "interactive" });
+		const typed = heard.length;
+		await room.goAway("carry on my own order");
+		await room.fire("input", { text: "I'm back", source: "interactive" });
+		await room.fire("agent_start");
+		await room.sayBack();
+
+		expect(typed, "words said once a line was typed").toBe(1);
+		expect(heard.at(-1)).toMatchObject({
+			session: "live",
+			word: { mark: "here" },
+		});
+		expect(heard.map((said) => said.word.mark)).toEqual([
+			"away",
+			"away",
+			"here",
+		]);
+	});
+
+	it("says nothing on the bus at a desk, whose word is the machine's file", async () => {
+		const desk = activate();
+		const heard: PersonWordSaid[] = [];
+		disposers.push(onPersonWord(desk.events, (said) => heard.push(said)));
+		await desk.fire("session_start");
+
+		await desk.goAway("carry on");
+
+		expect(heard).toEqual([]);
+		expect(readMachineWord()?.away?.goal).toBe("carry on");
 	});
 
 	it("keeps an absence said in it through an older mark that they are here", async () => {
