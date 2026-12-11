@@ -1098,6 +1098,28 @@ describe("the fence a whole spawn tells the realm's node", () => {
 		);
 	});
 
+	// Joel, 11 December: a session on a room was refused by the host's
+	// road and by the node's, neither naming the call that works there,
+	// and ran a fleet of subagents in the cells' place.
+	it("names the call that starts a cell where a room's spawn finds no node", async () => {
+		const { id, run } = await quest("Alpha");
+		process.env.MYCELIUM_WORKER_SOCKET = join(tmpRoot, "worker.sock");
+		try {
+			const result = refused(
+				await run({ action: "spawn-tab", id, machine: here }),
+			);
+
+			expect(spawned, "no window opened").toBeUndefined();
+			expect(result.guidance).toContain("no mycelium node answered");
+			expect(result.guidance).toContain("mesh_sprout");
+			expect(result.guidance, "a room runs no pi host").not.toContain(
+				"name host attended",
+			);
+		} finally {
+			delete process.env.MYCELIUM_WORKER_SOCKET;
+		}
+	});
+
 	// The quest's own session, reopened with no command, resumes it as the
 	// named one does, never started held beside itself.
 	it("reopens the quest's own session on this machine, named, as before rather than held", async () => {

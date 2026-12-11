@@ -1352,6 +1352,32 @@ describe("spawn into a host", () => {
 		expect(down.guidance).toContain(`(id ${sent[0]?.id}) went unanswered`);
 	});
 
+	// A room runs no pi host, so the refusal there ends with the call
+	// that does start a cell from it (Joel, 11 December).
+	it("names the call that starts a cell where a room finds no host listening", async () => {
+		const call: ControlCall = async () => {
+			throw Object.assign(new Error("connect ENOENT"), { code: "ENOENT" });
+		};
+		process.env.MYCELIUM_WORKER_SOCKET = "/run/node/worker.sock";
+		try {
+			const down = await spawnInHost(backgroundSpawn(), call);
+			if (down.ok) throw new Error("expected no host to refuse");
+			expect(down.guidance).toContain("nothing was opened");
+			expect(down.guidance).toContain("mesh_sprout");
+		} finally {
+			delete process.env.MYCELIUM_WORKER_SOCKET;
+		}
+	});
+
+	it("says nothing of a room where a machine that is none finds no host", async () => {
+		const call: ControlCall = async () => {
+			throw Object.assign(new Error("connect ENOENT"), { code: "ENOENT" });
+		};
+		const down = await spawnInHost(backgroundSpawn(), call);
+		if (down.ok) throw new Error("expected no host to refuse");
+		expect(down.guidance).not.toContain("mesh_sprout");
+	});
+
 	// What this send opened is nothing, but the ask it repeats may have.
 	it("names an earlier unanswered spawn when the host's client didn't load to repeat it", async () => {
 		const spawn = backgroundSpawn();
