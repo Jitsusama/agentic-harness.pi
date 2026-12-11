@@ -8,13 +8,13 @@ import type {
 	EventBus,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import { hosted } from "../../../lib/core/session/host.ts";
 import type { CarryHold } from "../../../lib/internal/carry/under-way.ts";
 import { allOf } from "../../../lib/internal/session/free.ts";
 import type { Board } from "../../../lib/mesh/lease.ts";
 import { nodeMachine, type OrderedCarry } from "../../../lib/mesh/steer-who.ts";
 import { leasesHolding, treesHolding } from "../leases/holding.ts";
 import { holdsOf } from "../moving.ts";
+import { hostViews } from "../screen.ts";
 
 /** Where what holds a session is read from. */
 export interface HoldsAt {
@@ -43,8 +43,12 @@ export interface HoldsAt {
 /**
  * What a window open on the conversation holds a carry by.
  *
- * Its value: a carry a machine's node chose, to ease that machine, never
- * takes a conversation from under a window the person has open on it.
+ * Its value: a carry a machine's node chose, to ease that machine, takes
+ * no conversation from under a window the person has open on it as the
+ * carry looks. Who chose it is the steer's own word, which whatever
+ * writes the session's inbox can write, so this binds an honest node and
+ * is no guard against one that names another. A window joined after the
+ * last look is carried from under.
  * The node can't tell by itself, since a hosted conversation's windows
  * join through its host, and what a presence says of its screen can be
  * a minute old. It holds only a carry a node chose: one the session
@@ -59,12 +63,10 @@ function windowHolding(at: HoldsAt): string | undefined {
 	const by = at.going?.by;
 	if (by === undefined || at.going?.itself) return undefined;
 	if (nodeMachine(by) === undefined) return undefined;
-	const viewed =
-		at.viewed ?? ((session: string) => hosted()?.viewed?.(session));
 	try {
-		return viewed(at.session) === true ? VIEWED : undefined;
+		return (at.viewed ?? hostViews)(at.session) === true ? VIEWED : undefined;
 	} catch {
-		// A host that can't be asked says nothing, and nothing is held.
+		// A word on windows that can't be asked holds nothing.
 		return undefined;
 	}
 }
