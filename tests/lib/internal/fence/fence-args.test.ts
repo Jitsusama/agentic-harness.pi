@@ -1066,6 +1066,30 @@ describe("the fence's arguments", () => {
 		).toBe(true);
 	});
 
+	it("empties what the person typed at the portal's line and sought there, and leaves the rest of its state to read", () => {
+		const portal = join(place.home, ".local/state/portal");
+		const whole = args.join(" ");
+
+		for (const typed of ["history", "searches"]) {
+			const folder = join(portal, typed);
+			expect(whole, typed).toContain(
+				`--tmpfs ${folder} --remount-ro ${folder}`,
+			);
+			expect(
+				whole.indexOf(`--tmpfs ${folder}`),
+				"after the state is bound, so the bind doesn't cover it",
+			).toBeGreaterThan(whole.indexOf(`--ro-bind ${portal} ${portal}`));
+			// Made first: the portal makes it outside, at his first line,
+			// and a folder made after a command began isn't emptied in it.
+			expect(foldersMadeFirst(place.home), "made before the fence").toContain(
+				folder,
+			);
+		}
+		expect(pairs("--tmpfs"), "its buffers and places stay").not.toContain(
+			portal,
+		);
+	});
+
 	it("keeps the desktop shell's cache read-only, since the shell runs the compiled code it finds there", () => {
 		const cache = join(place.home, ".cache/quickshell");
 

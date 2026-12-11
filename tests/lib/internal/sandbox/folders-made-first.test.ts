@@ -61,6 +61,24 @@ describe("the folders made before a fence is laid", () => {
 		expect((made?.mode ?? 0) & 0o777, "the person's alone").toBe(0o700);
 	});
 
+	// The portal makes these at his first line, outside every fence: a
+	// command begun before that would read what he types from then on.
+	it.each(["history", "searches"])(
+		"makes the folder of the portal's %s too, so a fence begun before his first line empties it",
+		(typed) => {
+			const at = home();
+			mkdirSync(join(at, ".local"));
+
+			makeFoldersFirst(at);
+
+			const made = statSync(join(at, ".local/state/portal", typed), {
+				throwIfNoEntry: false,
+			});
+			expect(made?.isDirectory(), "a folder").toBe(true);
+			expect((made?.mode ?? 0) & 0o777, "the person's alone").toBe(0o700);
+		},
+	);
+
 	// The shell runs the compiled code it finds in its cache, so the
 	// folder is there before a command inside could make it and fill it.
 	it("makes the desktop shell's cache folder where the home's .cache stands, the person's alone", () => {

@@ -83,8 +83,9 @@ describe.skipIf(bwrap === undefined)(
 			writeFileSync(join(home, ROADS, "push-from-room"), "#!/bin/sh\n");
 			mkdirSync(join(home, SHELL));
 			writeFileSync(join(home, SHELL, "started-in-boot"), "one\n");
-			mkdirSync(join(home, PORTAL));
-			writeFileSync(join(home, PORTAL, "history"), "one\n");
+			mkdirSync(join(home, PORTAL, "history"), { recursive: true });
+			writeFileSync(join(home, PORTAL, "last"), "one\n");
+			writeFileSync(join(home, PORTAL, "history/home"), "a line typed\n");
 			mkdirSync(join(home, SHELL_CACHE, "qmlcache"), { recursive: true });
 			writeFileSync(join(home, SHELL_CACHE, "qmlcache/unit.qmlc"), "one\n");
 			mkdirSync(join(home, ".local/state/mission/verdicts"));
@@ -125,15 +126,13 @@ describe.skipIf(bwrap === undefined)(
 
 		it("writes, links, removes and moves nothing of the person's portal's state, and still reads it", () => {
 			const portal = join(home, PORTAL);
-			const history = join(portal, "history");
+			const history = join(portal, "last");
 			const state = join(home, ".local/state");
 
-			expect(fenced(`echo two >> ${history}`), "its history written").toBe(
-				false,
-			);
-			expect(fenced(`rm ${history}`), "its history removed").toBe(false);
+			expect(fenced(`echo two >> ${history}`), "its place written").toBe(false);
+			expect(fenced(`rm ${history}`), "its place removed").toBe(false);
 			expect(
-				fenced(`ln -s ${home}/.ssh/id ${portal}/last`),
+				fenced(`ln -s ${home}/.ssh/id ${portal}/laid`),
 				"a link laid for it to write or read through",
 			).toBe(false);
 			expect(fenced(`mv ${portal} ${state}/moved`), "the folder moved").toBe(
@@ -146,8 +145,16 @@ describe.skipIf(bwrap === undefined)(
 				"a link laid in the folder's place",
 			).toBe(false);
 			expect(lstatSync(portal).isDirectory(), "still a folder").toBe(true);
-			expect(fenced(`cat ${history}`), "its history read").toBe(true);
+			expect(fenced(`cat ${history}`), "its place read").toBe(true);
 			expect(readFileSync(history, "utf8")).toBe("one\n");
+			// What he typed at its line is emptied, and written by nothing.
+			const typed = join(portal, "history");
+			expect(fenced(`cat ${typed}/home`), "a line he typed read").toBe(false);
+			expect(fenced(`test -z "$(ls -A ${typed})"`), "the folder empty").toBe(
+				true,
+			);
+			expect(fenced(`echo x > ${typed}/home`), "a line laid there").toBe(false);
+			expect(readFileSync(join(typed, "home"), "utf8")).toBe("a line typed\n");
 		});
 
 		it("writes, removes and moves nothing of the desktop shell's cache, still reads it, and still writes the caches beside it", () => {
