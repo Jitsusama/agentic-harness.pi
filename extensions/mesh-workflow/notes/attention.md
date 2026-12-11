@@ -23,7 +23,8 @@ and its groups.
   Glances survive a reload: each delivery records which it
   carried.
 - **Act:** a note that starts a turn once the mesh settles,
-  for an idle peer: a question to a group about its work, and
+  for an idle peer: a question put to it, or to a group it
+  is in under a hold that went there, and
   for an orchestrator a finding or fyi sent to it by a session
   it leads, since passing those on to the person is its work
   (on 2026-11-07 three orchestrators sat on theirs until they
@@ -67,10 +68,11 @@ and its groups.
   a named group, asks each of them, and another's answer is
   never this peer's, since on 2026-10-25 a group question that
   gave each member its own part was silenced by the first
-  reply. Since 2026-12-11 a send refuses a question that names
-  no peer: one put to a group of seven woke each to say it was
-  not theirs. A question under a hold still goes where the hold
-  went, and each peer it parked answers.
+  reply. Since 2026-12-11 a send refuses a question with a
+  named group in where it goes: one put to a group of seven
+  woke each to say it was not theirs. Only a question under a
+  hold still reaches a group, where the hold went, and each
+  peer it parked answers.
 
 Short of an orchestrator's own sessions, an fyi or a finding
 never starts a turn, nor does a hold that

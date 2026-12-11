@@ -11,6 +11,7 @@
  * the fix reached only those who went looking for it.
  */
 
+import { ALL } from "./group.ts";
 import { fromOwnProcess, type Message } from "./message.ts";
 
 /** Reads a message by id, as a transport does. */
@@ -98,19 +99,23 @@ export function askedOf(
 }
 
 /**
- * The groups a question would ask every member of: all it goes to,
- * where none is a peer's home, since a question that names no peer
- * asks anyone who hears it (`askedOf`). Nothing for any other intent,
- * and nothing for an answer to a hold, which goes where the hold went
- * so that everyone it parked sees it.
+ * The named groups a question may not go to: every one in `to` but
+ * the machine's, whose own refusal says what it takes, and those in
+ * `allowed`, where the hold it answers or the question it puts right
+ * went. A member of a named group is asked whoever else the question
+ * names (`asksEach`), so a peer named beside a group saves no turn.
+ * Nothing for any other intent.
  */
 export function askedWhole(
 	intent: string,
 	to: readonly string[],
-	answered: { readonly intent: string } | undefined,
+	allowed: readonly string[],
 ): readonly string[] {
-	if (intent !== "question" || answered?.intent === "hold") return [];
-	return to.some((group) => group.startsWith("@")) ? [] : to;
+	if (intent !== "question") return [];
+	return to.filter(
+		(group) =>
+			group.startsWith("#") && group !== ALL && !allowed.includes(group),
+	);
 }
 
 /** Whether this message answers one this peer sent. */

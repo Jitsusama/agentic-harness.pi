@@ -96,10 +96,20 @@ export interface SendDetails {
 	readonly crossRefused?: { readonly code: string; readonly why: string };
 }
 
-/** Why a question that names no peer is not put to these groups. */
-function askedWholeText(groups: readonly string[]): string {
-	const said = groups.map((group) => (group === ALL ? MACHINE : group));
-	return `a question starts a turn in every peer it reaches, and ${said.join(", ")} ${said.length === 1 ? "is a group" : "are groups"}, so each member would spend one to learn whether it was theirs to answer. Put it to the peer that must answer, by its address, or to \`need\` with \`about\` saying what it is about, which finds the one live cell that works on it. An fyi, a finding or a hold still goes to a group.`;
+/**
+ * Why a question is not put to these groups, with the way out that
+ * fits: the `peers` it named beside them alone, or one it names.
+ */
+function askedWholeText(
+	groups: readonly string[],
+	peers: readonly string[],
+): string {
+	const said = groups.join(", ");
+	const out =
+		peers.length > 0
+			? `Leave ${said} out and it asks ${peers.join(", ")} alone.`
+			: "Put it to the peer that must answer, by its address, or to `need` with `about` saying what it is about, which finds the one live cell that works on it.";
+	return `a question starts a turn in every peer it reaches, and ${said} ${groups.length === 1 ? "is a group" : "are groups"}, so each member would spend one to learn whether it was theirs to answer. ${out} An fyi, a finding or a hold still goes to a group.`;
 }
 
 /**
@@ -703,22 +713,6 @@ export async function send(here: Local, params: SendParams): Promise<Answer> {
 			stopper.addresses.map(homeOf).includes(group),
 		);
 	const meantFor = aimed ?? routed?.to ?? chosen;
-	// A question starts a turn in each peer it asks, and one that names
-	// no peer asks every member of its groups: put to a group of seven
-	// on 11 December, one woke each of them to say it was not theirs.
-	// The refusal's worth is those turns; both ways out are said. A
-	// question put right goes where it went; an fyi replaced by a
-	// question would ask its group whole, and is refused as one.
-	const whole =
-		ownReplaced?.intent === "question"
-			? []
-			: askedWhole(intent.intent, meantFor, kept ?? asker);
-	if (whole.length > 0) {
-		return answer(`Not sent: ${askedWholeText(whole)}`, {
-			sent: false,
-			refused: [...whole],
-		} satisfies SendDetails);
-	}
 	// The machine's group takes only holds and the answers that end them
 	// (group.ts). What routing sent there goes to this peer's own work's
 	// groups instead; what the sender named there is left out, and with
@@ -749,6 +743,26 @@ export async function send(here: Local, params: SendParams): Promise<Answer> {
 			routedWide(routed, aimed, chosen)
 				? `Routing judged it for ${MACHINE}, but ${MACHINE} takes only holds and the answers that end them, so it goes to ${wanted.join(", ")}.`
 				: `Not written to ${MACHINE}: ${machineText}`,
+		);
+	}
+	// A question starts a turn in each peer it asks, and a member of a
+	// named group is asked whoever else it names: put to a group of
+	// seven on 11 December, one woke each of them to say it was not
+	// theirs. The refusal's worth is those turns; the way out is said,
+	// with what the send had found by then. A question under a hold
+	// goes where the hold went, and one put right where it went.
+	const held = kept ?? asker;
+	const whole = askedWhole(intent.intent, wanted, [
+		...(held?.intent === "hold" ? held.to : []),
+		...(ownReplaced?.intent === "question" ? ownReplaced.to : []),
+	]);
+	if (whole.length > 0) {
+		const peers = wanted
+			.filter((group) => group.startsWith("@"))
+			.map((home) => home.slice(1));
+		return answer(
+			[`Not sent: ${askedWholeText(whole, peers)}`, ...notes].join(" "),
+			{ sent: false, refused: [...whole] } satisfies SendDetails,
 		);
 	}
 	const barred = wanted.filter((group) => stoppedAt(group).length > 0);

@@ -273,35 +273,34 @@ describe("an answer", () => {
 	});
 });
 
-describe("the groups a question would ask whole", () => {
-	it("are all it goes to where it names no peer", () => {
-		expect(askedWhole("question", ["#harness", ALL], undefined)).toEqual([
+describe("the groups a question may not go to", () => {
+	it("are every named group, a peer beside them or none", () => {
+		expect(askedWhole("question", ["#harness", "#optimus"], [])).toEqual([
 			"#harness",
-			ALL,
+			"#optimus",
 		]);
+		expect(askedWhole("question", ["#harness", "@P9R1KI"], [])).toEqual([
+			"#harness",
+		]);
+		expect(askedWhole("question", ["@P9R1KI"], [])).toEqual([]);
 	});
 
-	it("are none where a peer is named beside them, who alone is asked", () => {
-		expect(askedWhole("question", ["#harness", "@P9R1KI"], undefined)).toEqual(
-			[],
-		);
-		expect(askedWhole("question", ["@P9R1KI"], undefined)).toEqual([]);
+	it("leave the machine's group to its own refusal", () => {
+		expect(askedWhole("question", ["#harness", ALL], [])).toEqual(["#harness"]);
+		expect(askedWhole("question", [ALL], [])).toEqual([]);
 	});
 
 	it("are none for any other intent", () => {
 		for (const intent of ["fyi", "finding", "hold", "pivot"]) {
-			expect(askedWhole(intent, ["#harness"], undefined), intent).toEqual([]);
+			expect(askedWhole(intent, ["#harness"], []), intent).toEqual([]);
 		}
 	});
 
-	it("are none for a question under a hold, which each peer it parked answers", () => {
-		const hold = message("h1", { intent: "hold" });
-
-		expect(askedWhole("question", [ALL], hold)).toEqual([]);
+	it("leave out where a hold or the question put right went, and no other", () => {
+		expect(askedWhole("question", ["#harness"], ["#harness"])).toEqual([]);
 		expect(
-			askedWhole("question", ["#harness"], message("q1")),
-			"under a question",
-		).toEqual(["#harness"]);
+			askedWhole("question", ["#harness", "#optimus"], ["#harness"]),
+		).toEqual(["#optimus"]);
 	});
 });
 
