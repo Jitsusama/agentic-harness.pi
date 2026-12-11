@@ -1,6 +1,6 @@
 /**
  * The person's word a presence holds: whether they said, in this
- * session, that they left or are back, since when and what for.
+ * session, that they left or are back, and since when.
  *
  * A machine's word about its person is a file on that machine, which
  * no other machine reads. A presence crosses machines, so a seat the
@@ -12,35 +12,24 @@
  *
  * A presence is read by every peer and is whatever its session's
  * machine wrote, so the word is held to its shape as it is said and
- * again as it is read: a side that is one of two, a time with its
- * zone said as UTC, and a goal on one line of bounded length with any
- * credential it quoted out of sight.
+ * again as it is read: a side that is one of two and a time with its
+ * zone said as UTC. It holds no goal: what a seat was left to do is
+ * that seat's own, and words read from a presence must never become
+ * what the sessions of another machine are told to do.
  */
 
 import type { SeatWord } from "../internal/away/from-seats.ts";
 import { isRecord } from "../internal/record.ts";
-import { scrubSecrets } from "../internal/secrets/secrets.ts";
 import type { PersonWord } from "../internal/session/person-word.ts";
-import { cutWhole, oneLine } from "./one-line.ts";
 import { zonedTimeOf } from "./zoned-time.ts";
-
-/** The most characters of a goal a presence holds, the mark of a cut too. */
-export const GOAL_CHARS = 200;
-
-/** A goal on one line, its secrets out of sight, cut to what is held. */
-function held(goal: string): string {
-	return cutWhole(oneLine(scrubSecrets(goal).text), GOAL_CHARS - 3);
-}
 
 /** The word a presence says for `said`, or nothing when it is none. */
 export function personToSay(said: unknown): PersonWord | undefined {
 	if (!isRecord(said)) return undefined;
-	const { mark, goal } = said;
+	const { mark } = said;
 	if (mark !== "away" && mark !== "here") return undefined;
 	const since = zonedTimeOf(said.since);
-	if (since === undefined) return undefined;
-	const words = typeof goal === "string" ? held(goal) : "";
-	return { mark, since, ...(words !== "" ? { goal: words } : {}) };
+	return since === undefined ? undefined : { mark, since };
 }
 
 /** The word a presence read from disk says, held to its shape. */

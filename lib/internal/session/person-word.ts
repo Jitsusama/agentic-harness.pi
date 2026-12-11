@@ -9,8 +9,9 @@
  * crosses machines, and the machine they sit at takes it from there.
  *
  * Only what the person said outright is said: that they leave, or
- * that they are back. A line typed in a seat is its own return alone
- * and says nothing here.
+ * that they are back, with a line of theirs or their command behind
+ * it. A line typed in a seat is its own return alone and says
+ * nothing here, and so does a call the model made by itself.
  */
 
 import type { EventBus } from "@earendil-works/pi-coding-agent";
@@ -19,13 +20,14 @@ import { isRecord } from "../record.ts";
 /** Said on the bus with the person's word as a seat heard it. */
 export const SESSION_PERSON_WORD = "session:person-word:v1";
 
-/** The person's word: which side, since when, and what for. */
+/**
+ * The person's word: which side, and since when. Never what for: a
+ * goal is the seat's own, and a word is read on every machine.
+ */
 export interface PersonWord {
 	readonly mark: "away" | "here";
 	/** When they said it, as an ISO time. */
 	readonly since: string;
-	/** What they left the seat to do, where they said. */
-	readonly goal?: string;
 }
 
 /** One saying of the word: the session it was said in, and the word. */
@@ -47,10 +49,10 @@ export function sayPersonWord(
 /** `data` as a word, or nothing where it names no side or no time. */
 function wordFrom(data: unknown): PersonWord | undefined {
 	if (!isRecord(data)) return undefined;
-	const { mark, since, goal } = data;
+	const { mark, since } = data;
 	if (mark !== "away" && mark !== "here") return undefined;
 	if (typeof since !== "string") return undefined;
-	return { mark, since, ...(typeof goal === "string" ? { goal } : {}) };
+	return { mark, since };
 }
 
 /** Hear the person's word each time a session says it. Returns a disposer. */
