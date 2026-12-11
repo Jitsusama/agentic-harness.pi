@@ -1154,7 +1154,7 @@ describe("a peer reads what it writes to", () => {
 		peer("session-p", ["P9R1KI"], ["#optimus"]);
 		const { sent, tools } = await startSession();
 
-		const answer = await send(tools, "#optimus", "question", "who has qemu?");
+		const answer = await send(tools, "#optimus", "finding", "qemu is free");
 		fromElsewhere({ from: "P9R1KI", to: ["#optimus"], text: "I do" });
 
 		expect(answer).toContain("This peer is in #optimus now");

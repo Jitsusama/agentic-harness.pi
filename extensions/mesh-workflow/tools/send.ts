@@ -49,6 +49,7 @@ import { isAddress } from "../../../lib/mesh/steer-who.ts";
 import { stoppedBy } from "../../../lib/mesh/stop.ts";
 import {
 	askedOf,
+	askedWhole,
 	idNamed,
 	type Self,
 	sentBy,
@@ -93,6 +94,22 @@ export interface SendDetails {
 	readonly crossed?: Crossed;
 	/** Why the node refused a crossing, as it said it. */
 	readonly crossRefused?: { readonly code: string; readonly why: string };
+}
+
+/**
+ * Why a question is not put to these groups, with the way out that
+ * fits: the `peers` it named beside them alone, or one it names.
+ */
+function askedWholeText(
+	groups: readonly string[],
+	peers: readonly string[],
+): string {
+	const said = groups.join(", ");
+	const out =
+		peers.length > 0
+			? `Leave ${said} out and it asks ${peers.join(", ")} alone.`
+			: "Put it to the peer that must answer, by its address, or to `need` with `about` saying what it is about, which finds the one live cell that works on it.";
+	return `a question starts a turn in every peer it reaches, and ${said} ${groups.length === 1 ? "is a group" : "are groups"}, so each member would spend one to learn whether it was theirs to answer. ${out} An fyi, a finding or a hold still goes to a group.`;
 }
 
 /**
@@ -726,6 +743,26 @@ export async function send(here: Local, params: SendParams): Promise<Answer> {
 			routedWide(routed, aimed, chosen)
 				? `Routing judged it for ${MACHINE}, but ${MACHINE} takes only holds and the answers that end them, so it goes to ${wanted.join(", ")}.`
 				: `Not written to ${MACHINE}: ${machineText}`,
+		);
+	}
+	// A question starts a turn in each peer it asks, and a member of a
+	// named group is asked whoever else it names: put to a group of
+	// seven on 11 December, one woke each of them to say it was not
+	// theirs. The refusal's worth is those turns; the way out is said,
+	// with what the send had found by then. A question under a hold
+	// goes where the hold went, and one put right where it went.
+	const held = kept ?? asker;
+	const whole = askedWhole(intent.intent, wanted, [
+		...(held?.intent === "hold" ? held.to : []),
+		...(ownReplaced?.intent === "question" ? ownReplaced.to : []),
+	]);
+	if (whole.length > 0) {
+		const peers = wanted
+			.filter((group) => group.startsWith("@"))
+			.map((home) => home.slice(1));
+		return answer(
+			[`Not sent: ${askedWholeText(whole, peers)}`, ...notes].join(" "),
+			{ sent: false, refused: [...whole] } satisfies SendDetails,
 		);
 	}
 	const barred = wanted.filter((group) => stoppedAt(group).length > 0);

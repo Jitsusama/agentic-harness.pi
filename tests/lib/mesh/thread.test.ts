@@ -8,6 +8,7 @@ import {
 	answeredBy,
 	answers,
 	answersQuestion,
+	askedWhole,
 	depthOf,
 	idNamed,
 	MOST_THREAD_DEPTH,
@@ -269,6 +270,37 @@ describe("an answer", () => {
 			answersQuestion(asked, read, self),
 			"the question itself answers nothing",
 		).toBe(false);
+	});
+});
+
+describe("the groups a question may not go to", () => {
+	it("are every named group, a peer beside them or none", () => {
+		expect(askedWhole("question", ["#harness", "#optimus"], [])).toEqual([
+			"#harness",
+			"#optimus",
+		]);
+		expect(askedWhole("question", ["#harness", "@P9R1KI"], [])).toEqual([
+			"#harness",
+		]);
+		expect(askedWhole("question", ["@P9R1KI"], [])).toEqual([]);
+	});
+
+	it("leave the machine's group to its own refusal", () => {
+		expect(askedWhole("question", ["#harness", ALL], [])).toEqual(["#harness"]);
+		expect(askedWhole("question", [ALL], [])).toEqual([]);
+	});
+
+	it("are none for any other intent", () => {
+		for (const intent of ["fyi", "finding", "hold", "pivot"]) {
+			expect(askedWhole(intent, ["#harness"], []), intent).toEqual([]);
+		}
+	});
+
+	it("leave out where a hold or the question put right went, and no other", () => {
+		expect(askedWhole("question", ["#harness"], ["#harness"])).toEqual([]);
+		expect(
+			askedWhole("question", ["#harness", "#optimus"], ["#harness"]),
+		).toEqual(["#optimus"]);
 	});
 });
 
