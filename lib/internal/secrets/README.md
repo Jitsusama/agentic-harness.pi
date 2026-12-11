@@ -5,6 +5,9 @@ scrubber, the stored results and the secret-run tool.
 
 ## Files
 
+- **`echoed-words.ts`**: the words a command's `echo` or `printf`
+  only prints, taken out before the command is asked whether it
+  prints the environment, so `echo "env rc=$?"` is no `env`.
 - **`marks.ts`**: the scrub's marks a write or an edit would add to
   a file that doesn't hold them, where they would replace the
   credentials they stand for, and why such a call is refused.

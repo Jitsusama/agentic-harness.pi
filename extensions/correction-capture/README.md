@@ -22,8 +22,9 @@ There is no command; you drive it by talking.
 ## How It Works
 
 The distillation runs through the shared side-completion helper
-(`lib/completion`), which resolves a GLM-shaped model from the
-registry and runs one completion off the agent's own loop. The
+(`lib/completion`), which asks the side model the package's config
+names (the advisor's README says how), or else a GLM-shaped model
+from the registry, and runs one completion off the agent's own loop. The
 model is asked for a JSON array of short imperative rules; the
 reply is parsed back into a clean list.
 

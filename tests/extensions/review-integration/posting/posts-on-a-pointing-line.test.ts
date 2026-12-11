@@ -130,7 +130,7 @@ describe("a line that points the session at a change, whatever its verb", () => 
 		expect(posts()).toBe(1);
 	});
 
-	it("is their ask for each change read in answering it, once each", async () => {
+	it("is their ask for each change read in answering it, and a later review of one goes on that word", async () => {
 		const { hears, reads, reviews, publishes, drafts, posts } = session([
 			262, 263,
 		]);
@@ -141,11 +141,10 @@ describe("a line that points the session at a change, whatever its verb", () => 
 		await reads(262);
 		await drafts(262);
 		const second = await publishes(262);
-		expect(second).toMatch(REFUSED);
-		expect(second, "a second review is not one more read away").not.toContain(
-			"publish again",
+		expect(second).toContain(
+			"Posted a review on Shopify/world#262 on the person's earlier word for a review of it",
 		);
-		expect(posts()).toBe(2);
+		expect(posts()).toBe(3);
 	});
 
 	it("says of a change not yet read how its review would post, and never that they asked for it", async () => {

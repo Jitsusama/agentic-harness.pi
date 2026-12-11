@@ -34,6 +34,8 @@ import {
 } from "../../support/asked-review.ts";
 import { HEADLESS, toolNamed } from "../../support/review-extension.ts";
 
+const EARLIER = "on the person's earlier word for a review of it";
+
 describe("a review the person asked for, typed in the session's window", () => {
 	it("posts when it is ready, with no showing and no word to post", async () => {
 		const { hears, reviews, posts } = session([200]);
@@ -117,7 +119,9 @@ describe("a review the person asked for, typed in the session's window", () => {
 		]);
 	});
 
-	it("posts one review for each ask: a second waits for a new ask, or a showing and their word", async () => {
+	// Until 11 December a second review waited for a new ask, or a
+	// showing and their word (word-reaches-later-reviews.test.ts).
+	it("posts a second review of the change on the word the first went on, and a third on a new ask as that ask's", async () => {
 		const { hears, reviews, drafts, publishes, posts } = session([207]);
 		hears(`review ${link(207)}`);
 		await reviews(207);
@@ -125,25 +129,33 @@ describe("a review the person asked for, typed in the session's window", () => {
 
 		const second = await publishes(207);
 		hears(`review ${link(207)} again please`);
+		await drafts(207, "comment");
 		const third = await publishes(207);
 
-		expect(second).toMatch(REFUSED);
-		expect(third).toContain("Posted an approval on Shopify/world#207");
-		expect(posts()).toBe(2);
+		expect(second).toContain(
+			`Posted an approval on Shopify/world#207 ${EARLIER}: "review ${link(207)}"`,
+		);
+		expect(third).toContain(
+			`Posted a review on Shopify/world#207 ${ASKED}: "review ${link(207)} again please"`,
+		);
+		expect(posts()).toBe(3);
 	});
 
-	it("posts one review however many lines asked before it: the post settles each", async () => {
+	it("settles each line that asked before a post: the next review goes on the word the first went on, as a later one", async () => {
 		const { hears, reviews, drafts, publishes, posts } = session([212]);
 		hears(`review ${link(212)}`);
 		hears(`how is the review of ${link(212)} going?`);
 		await reviews(212);
 		await drafts(212, "approve");
 
-		expect(await publishes(212)).toMatch(REFUSED);
-		expect(posts()).toBe(1);
+		const second = await publishes(212);
+
+		expect(second).toContain(EARLIER);
+		expect(second).not.toContain(ASKED);
+		expect(posts()).toBe(2);
 	});
 
-	it("posts one review whichever way the change is spelled to the tool", async () => {
+	it("finds the word a review went on whichever way the change is spelled to the tool", async () => {
 		const own = answered(213);
 		const { stub, hears, reviews, posts } = session([], {
 			...own,
@@ -170,8 +182,10 @@ describe("a review the person asked for, typed in the session's window", () => {
 
 		const second = await respelled("review_draft", { action: "publish" });
 
-		expect(second).toMatch(/^⊘ morgan wrote this change/);
-		expect(posts()).toBe(1);
+		expect(second).toContain(
+			`Posted an approval on shopify/world#213 ${EARLIER}`,
+		);
+		expect(posts()).toBe(2);
 	});
 
 	it("tells their window when the send fails, so a posting said is not left standing", async () => {
