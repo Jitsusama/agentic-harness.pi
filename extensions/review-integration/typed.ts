@@ -87,18 +87,27 @@
  * told in his window which line each went on ({@link toldOfLine}).
  */
 
-import { createHash } from "node:crypto";
 import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import type { ChangeRef, Verdict } from "../../lib/core/review/index.ts";
 import {
+	type DraftAsShown,
+	headMoved,
+	MOVED,
+} from "../../lib/core/review/posting/as-shown.ts";
+import {
 	type Act,
 	actAskedFor,
 	speaksOfOne,
 } from "../../lib/core/review/posting/asked-acts.ts";
 import { handedOn } from "../../lib/core/review/posting/handed.ts";
+import {
+	saysPlainNo,
+	saysPlainYes,
+	yesKey,
+} from "../../lib/core/review/posting/plain-yes.ts";
 import {
 	changesNamedIn,
 	linksPointedAt,
@@ -117,6 +126,11 @@ import {
 	forgetTypedLines,
 	keepTypedLine,
 } from "../../lib/guardian/typed-lines.ts";
+import {
+	answerWanted,
+	forgetWanted,
+	yesTo,
+} from "../../lib/guardian/wanted.ts";
 import { startWordsOf } from "../../lib/internal/automated.ts";
 import { isRecord } from "../../lib/internal/record.ts";
 import { isPersonsOwnText } from "../../lib/internal/session/driven.ts";
@@ -171,6 +185,8 @@ interface Line {
 	readonly text: string;
 	/** Whether it holds a word that says to post. */
 	readonly asks: boolean;
+	/** Whether it is a yes and nothing else: a word for what he was shown. */
+	readonly plain?: boolean;
 	/**
 	 * Whether it says to post a review. A record a build before this
 	 * one kept has none, and is read as not saying so.
@@ -221,7 +237,10 @@ interface Heard {
 	 * Each draft the tool rendered here: as what, which showing it was,
 	 * and in which run, counted by the runs ended here before it.
 	 */
-	shown: Map<string, { mark: string; order: number; run?: number }>;
+	shown: Map<
+		string,
+		{ mark: string; order: number; run?: number; head?: string }
+	>;
 	/** How many runs have ended here. */
 	runs?: number;
 	/** Each draft that has held something here, by its id. */
@@ -406,7 +425,7 @@ export function hearTypedWords(pi: ExtensionAPI): void {
 		// The first words of a start the person asked are their ask, as
 		// the session's node says.
 		if (event.source !== "interactive") {
-			if (noteStartedAsk(ctx, event.text)) noteBegun(ctx, "theirs");
+			if (startedOnAsk(ctx, event.text)) noteBegun(ctx, "theirs");
 			else if (isOthersWords(event.text)) {
 				// Queued behind a run under way, they begin what follows once
 				// pi reads them; read into it, they began nothing.
@@ -426,7 +445,7 @@ export function hearTypedWords(pi: ExtensionAPI): void {
 		// Unless its node says a cell asked this start for a line the
 		// person typed there, which was kept as pi started (below).
 		if (isStartPrompt(state, event.text)) {
-			noteBegun(ctx, noteStartedAsk(ctx, event.text) ? "theirs" : "others");
+			noteBegun(ctx, startedOnAsk(ctx, event.text) ? "theirs" : "others");
 			return;
 		}
 		if (!hasPersonsWindow(ctx) || !isPersonsOwnText(event.text)) return;
@@ -457,9 +476,18 @@ export function hearTypedWords(pi: ExtensionAPI): void {
 		const lines = linesOf(state);
 		lines.push({ text, at: Date.now() });
 		if (lines.length > LINES_MOST) lines.shift();
+		// A yes is their word for what a tool held for it; a no ends that.
+		const plain = saysPlainYes(text);
+		answerWanted(
+			ctx,
+			plain ? "yes" : saysPlainNo(text) ? "no" : "other",
+			{ text, at: Date.now() },
+			Date.now() - TYPED_FOR_MS,
+		);
 		state.last = {
 			text,
 			asks: asksToPost(text),
+			plain,
 			ofAReview: asksToPostAReview(text),
 			at: Date.now(),
 			order: state.order,
@@ -473,6 +501,19 @@ export function hearTypedWords(pi: ExtensionAPI): void {
 			used: new Set(),
 		};
 	});
+}
+
+/**
+ * Hear `text` as the first words of a start the person asked, where
+ * its node says so: the words they asked it with are then a line of
+ * theirs, read for an act as one typed here is. Answers whether it
+ * was those first words.
+ */
+function startedOnAsk(ctx: ExtensionContext, text: string): boolean {
+	const started = noteStartedAsk(ctx, text);
+	if (started === undefined) return false;
+	if (started.line !== undefined) linesOf(heard(ctx)).push(started.line);
+	return true;
 }
 
 /**
@@ -506,6 +547,7 @@ export function forgetTypedWords(session: ExtensionContext): void {
 	delete state.claim;
 	forgetAsks(session);
 	forgetTypedLines(session);
+	forgetWanted(session);
 }
 
 /**
@@ -538,13 +580,19 @@ export function typedAsk(
 		act,
 		change,
 	);
+	const key = (change.url ?? change.label).toLowerCase();
+	// Their yes to this act, held here for want of a line (wanted.ts),
+	// is their word for it, unless a line since says not to.
+	const not = ask !== undefined && "not" in ask ? ask.not : undefined;
+	const notAt = [...lines].reverse().find((line) => line.text === not)?.at;
+	const yes = yesTo(ctx, yesKey(act, key), Math.max(since, notAt ?? 0));
+	if (yes !== undefined) return { line: yes };
 	if (ask === undefined || !("line" in ask) || !speaksOfOne(ask.line, act)) {
 		return ask;
 	}
 	// The newest line of those words is the one that asked.
 	const asked = [...lines].reverse().find((line) => line.text === ask.line);
 	if (asked === undefined) return ask;
-	const key = (change.url ?? change.label).toLowerCase();
 	const first = asked.went?.[act] ?? { key, label: change.label };
 	if (!peek) asked.went = { ...asked.went, [act]: first };
 	return first.key === key ? ask : { spent: ask.line, on: first.label };
@@ -573,45 +621,6 @@ export function toldOfLine(
 		title: `${what} on the person's typed line`,
 		body: line,
 	});
-}
-
-/** A draft as it stands: which, and a mark of all a publish would send. */
-export interface DraftAsShown {
-	readonly id: string;
-	/** Changes with any item, the verdict or its summary. */
-	readonly mark: string;
-	readonly verdict?: Verdict;
-}
-
-/** What of a draft its mark covers. */
-export interface Marked {
-	id: string;
-	items: readonly unknown[];
-	verdict?: Verdict;
-	summary?: string;
-}
-
-/**
- * The draft `state` describes, as it stands now on a change whose
- * head commit is `head`, where its host says one: a review shown
- * against one head isn't the review of the commits pushed after.
- */
-export function asItStands(state: Marked, head?: string): DraftAsShown {
-	const mark = createHash("sha256")
-		.update(
-			JSON.stringify([
-				state.items,
-				state.verdict ?? null,
-				state.summary ?? "",
-				head ?? null,
-			]),
-		)
-		.digest("hex");
-	return {
-		id: state.id,
-		mark,
-		...(state.verdict === undefined ? {} : { verdict: state.verdict }),
-	};
 }
 
 /** Whether the person has typed a line in `ctx`'s window, whatever it said. */
@@ -644,6 +653,7 @@ export function noteShown(ctx: ExtensionContext, draft: DraftAsShown): void {
 		mark: draft.mark,
 		order: state.order,
 		run: state.runs ?? 0,
+		...(draft.head === undefined ? {} : { head: draft.head }),
 	});
 }
 
@@ -704,14 +714,16 @@ function standing(ctx: ExtensionContext, draft: DraftAsShown): Line | Lacking {
 		shown.run === line.reaches &&
 		line.read?.has(draft.id) === false &&
 		!begunByOthers(ctx);
+	const sinceShown = line !== undefined && line.order >= shown.order;
 	const since =
-		line !== undefined &&
-		(line.order >= shown.order ||
-			(inItsRun && line.unseen?.has(draft.id) === true) ||
-			writtenOnIt);
+		sinceShown ||
+		(inItsRun && line?.unseen?.has(draft.id) === true) ||
+		writtenOnIt;
+	// A yes is a word for what he was shown, so only one typed since.
+	const asks = line?.asks === true || (line?.plain === true && sinceShown);
 	if (
 		line === undefined ||
-		!line.asks ||
+		!asks ||
 		!since ||
 		line.at <= Date.now() - TYPED_FOR_MS ||
 		line.used.has(draft.id)
@@ -744,12 +756,15 @@ export function typedGrant(
 	if ("lacks" in line) return line;
 	const what = `${called(draft.verdict)} on ${change.label}, as shown,`;
 	const typed = `"${line.text.slice(0, LINE_MOST)}"`;
+	// Shown against one head and going on another voids nothing: said.
+	const moved = headMoved(heard(ctx).shown.get(draft.id)?.head, draft.head);
 	const reviewed = { change, ...(url === undefined ? {} : { url }) };
 	const ended = wordsEnded(ctx);
 	return {
 		sending() {
 			line.used.add(draft.id);
-			ctx.ui.notify(`Posting ${what} because you typed: ${typed}`, "info");
+			const why = `because you typed: ${typed}${moved ? MOVED.told : ""}`;
+			ctx.ui.notify(`Posting ${what} ${why}`, "info");
 		},
 		done(guard, landed) {
 			if (!line.used.has(draft.id)) return undefined;
@@ -778,7 +793,7 @@ export function typedGrant(
 				later === undefined
 					? ": posting here again takes another line of theirs."
 					: `, and ${later}`;
-			return `Posted ${what} because the person typed: ${typed}. That line is used for this draft${next}`;
+			return `Posted ${what} because the person typed: ${typed}. That line is used for this draft${next}${moved ? MOVED.said : ""}`;
 		},
 	};
 }

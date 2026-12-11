@@ -480,6 +480,15 @@ const NAMED = new RegExp(CHANGE_NAME, "gi");
 const NUMBER =
 	/(?<![\w/#-])#(\d+)\b(?!\s+(?:priority|reason|rule|goal|thing|concern|choice|pick|problem|cause|spot|place|item)\b)/g;
 
+/**
+ * A change named by its repository and number with no owner before
+ * them: "world#32". On 11 December the person was handed a line to
+ * type that ended "and merge World#2716337", and it asked for no
+ * merge: the name was read as no name, so the word stood before
+ * nothing it could be said of.
+ */
+const BARE = /(?<![\w/#.-])([\w.-]+)#(\d+)\b/g;
+
 /** A run of marks that opens or closes a fence. */
 const FENCE = /`{3,}|~{3,}/g;
 
@@ -489,6 +498,8 @@ interface OwnLine {
 	named: ReturnType<typeof namedOn>["named"];
 	/** Each change it speaks of by its number alone. */
 	numbers: string[];
+	/** Each change it speaks of by its repository and number, no owner. */
+	bare: { repo: string; number: string }[];
 	/** Its words, each name blanked. */
 	said: string;
 	/** Its words, each change it speaks of said as "it". */
@@ -533,8 +544,16 @@ function ownLines(typed: string): OwnLine[] {
 			numbers: [...said.matchAll(NUMBER)].flatMap(([, number]) =>
 				number === undefined ? [] : [number],
 			),
-			said: said.replace(NUMBER, " "),
-			asIt: spoken.replace(NAMED, " it ").replace(NUMBER, " it "),
+			bare: [...said.matchAll(BARE)].flatMap(([, repo, number]) =>
+				repo === undefined || number === undefined
+					? []
+					: [{ repo: repo.toLowerCase(), number }],
+			),
+			said: said.replace(NUMBER, " ").replace(BARE, " "),
+			asIt: spoken
+				.replace(NAMED, " it ")
+				.replace(NUMBER, " it ")
+				.replace(BARE, " it "),
 		});
 	}
 	return lines;
@@ -561,7 +580,8 @@ function told(said: string): string {
 }
 
 /** Whether a line names any change. */
-const names = (line: OwnLine) => line.named.length + line.numbers.length > 0;
+const names = (line: OwnLine) =>
+	line.named.length + line.numbers.length + line.bare.length > 0;
 
 /**
  * Whether what the person typed, asking for `act`, speaks of one
@@ -585,10 +605,13 @@ function heard(
 	change: Change,
 ): "asks" | "not" | undefined {
 	const lines = ownLines(typed);
-	const number = /#(\d+)$/.exec(change.label)?.[1];
+	const [, repo, number] = /([^/#]+)#(\d+)$/.exec(change.label) ?? [];
 	const about = (line: OwnLine) =>
 		line.named.some((one) => isNamed(one, change)) ||
-		(number !== undefined && line.numbers.includes(number));
+		(number !== undefined && line.numbers.includes(number)) ||
+		line.bare.some(
+			(one) => one.number === number && one.repo === repo?.toLowerCase(),
+		);
 	// What names other changes alone speaks of those, every line of it.
 	if (lines.some(names) && !lines.some(about)) return undefined;
 	const itsWord = ASKS[act];

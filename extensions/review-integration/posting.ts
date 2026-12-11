@@ -34,13 +34,22 @@ import type {
 	Change,
 	ChangeRef,
 } from "../../lib/core/review/index.ts";
+import {
+	asItStands,
+	type Marked,
+} from "../../lib/core/review/posting/as-shown.ts";
 import type { Act } from "../../lib/core/review/posting/asked-acts.ts";
+import {
+	takesItsOwnYes,
+	yesKey,
+} from "../../lib/core/review/posting/plain-yes.ts";
 import {
 	actingOn,
 	type Posting,
 	postingOn,
 } from "../../lib/core/review/posting/posting.ts";
 import { reportGuard } from "../../lib/guardian/report.ts";
+import { noteWanted } from "../../lib/guardian/wanted.ts";
 import { isRecord } from "../../lib/internal/record.ts";
 import {
 	seatsAskSettled,
@@ -49,6 +58,7 @@ import {
 } from "../../lib/internal/session/started-ask.ts";
 import {
 	askedGrant,
+	hasPersonsWindow,
 	isAsked,
 	onlyPointedAt,
 	pointedAtBy,
@@ -61,9 +71,7 @@ import { touchedPaths } from "./changed-paths.ts";
 import { loadReviewConfig } from "./config.ts";
 import { type Answer, messageOf, refuse } from "./tools/shared.ts";
 import {
-	asItStands,
 	hasTypedHere,
-	type Marked,
 	type TypedGrant,
 	typedAsk,
 	typedGrant,
@@ -160,7 +168,7 @@ const STILL = {
 	showing:
 		"Or show the person this draft with review_draft render: once they then say, typed in this session's window, to post it, it goes as shown.",
 	"showing again":
-		"The draft, or the change it is on, has changed since the person was shown it: show it again with review_draft render, and it goes once they then say to post it.",
+		"The draft has changed since the person was shown it: show it again with review_draft render, and it goes once they then say yes to it.",
 	asked:
 		"The person asked for a review of this change, and that posts on their ask: put what there is to say in a draft with review_draft and publish that.",
 	pointed:
@@ -169,8 +177,53 @@ const STILL = {
 		"The person's line does nothing but point, at this change or at a link that led here, and a review of it posts on that. Where a review is what they want of it, put what there is to say in a draft with review_draft and publish that.",
 	"only pointed at a link":
 		"does nothing but point at a link. Where what it leads to asks them for a review of this change, read its diff with review_see diff and put what there is to say in a draft with review_draft: published, that posts on their line.",
-	word: "The draft was shown, and the person has typed nothing since that says to post it: it goes, as shown, once they do, in this session's window.",
+	word: "The draft was shown, and the person has typed nothing since that says to post it: it goes, as shown, once they say so or say yes, in this session's window.",
 };
+
+/** How each act is said to the person where it waits on their word. */
+const HELD: Record<Act, string> = {
+	edit: "an edit of",
+	ready: "marking ready",
+	unready: "moving back to draft",
+	reviewers: "asking reviewers on",
+	rerun: "running the checks again on",
+	reopen: "reopening",
+	retarget: "a move in its stack of",
+	merge: "merging",
+	close: "closing",
+	say: "a comment on",
+};
+
+/** What a refusal adds once the person's yes, typed here, does the act. */
+const YES_DOES =
+	"The person was told so in this session's window, and a plain yes they type there is their word for it: say to them once, in a line, what is held; try first any merge, close or comment you also mean to make of it, so one yes answers for each; and carry on with what doesn't wait on it.";
+
+/**
+ * Keep `act` on `change` as held for the person's word (wanted.ts),
+ * tell them so in their window the first time, and answer what its
+ * refusal adds. Nothing where `session` has no window of theirs: a
+ * yes can't be typed there, so none is promised. Joel, 11 December,
+ * typed "you have my word" to a refusal and was refused again.
+ */
+function heldForYes(
+	session: ExtensionContext,
+	act: Act,
+	change: { label: string; url?: string },
+): string {
+	if (!hasPersonsWindow(session)) return "";
+	const what = `${HELD[act]} ${change.label}`;
+	const key = yesKey(act, change.url ?? change.label);
+	if (noteWanted(session, key, what, Date.now())) {
+		const more = takesItsOwnYes(act)
+			? ""
+			: ", for this and for anything else done to it short of a merge, a close or a comment";
+		session.ui.notify(
+			`Held for your word: ${what}. A yes typed here is enough${more}.`,
+			"info",
+		);
+	}
+	return ` ${YES_DOES}`;
+}
 
 /**
  * What a refusal says of a change read beyond the person's pointing
@@ -326,9 +379,14 @@ export async function postingFor(
 			? ` ${BEYOND}`
 			: "";
 		const ended = seatEnded(session, change, proposal);
+		// A comment that was to be sent now waits on their yes.
+		const held =
+			asking.sends === true
+				? heldForYes(session, "say", spelled(change, proposal))
+				: "";
 		return {
 			may: false,
-			why: `${why}${beyond}${untyped}${ended} ${STILL.draft}`,
+			why: `${why}${beyond}${untyped}${ended} ${STILL.draft}${held}`,
 		};
 	}
 	// The person's own ask for a review of this change is their word.
@@ -503,9 +561,10 @@ function actingAs(
 	const unread = loaded.problems.filter((problem) =>
 		problem.startsWith("review.posting.own"),
 	);
-	return unread.length === 0
-		? acting
-		: { may: false, why: `${acting.why} ${unread.join(" ")}` };
+	const why = [acting.why, ...unread].join(" ");
+	// Held from here for their yes, which they are told of.
+	const held = heldForYes(session, act, spelled(change, proposal));
+	return { may: false, why: `${why}${held}` };
 }
 
 /**
@@ -525,6 +584,7 @@ export async function actingForEach(
 		loadReviewConfig(),
 	]);
 	let onLine: string | undefined;
+	let refused: string | undefined;
 	for (const ref of refs) {
 		// One that can't be read names no author, and is refused as such.
 		const proposal = await bound.provider.changes
@@ -536,9 +596,11 @@ export async function actingForEach(
 			who,
 			loaded,
 		});
-		if (!acting.may) return { may: false, why: `${ref.label}: ${acting.why}` };
-		onLine ??= acting.onLine;
+		// Each one refused is held for their yes, so one yes moves them all.
+		if (!acting.may) refused ??= `${ref.label}: ${acting.why}`;
+		else onLine ??= acting.onLine;
 	}
+	if (refused !== undefined) return { may: false, why: refused };
 	return { may: true, ...(onLine === undefined ? {} : { onLine }) };
 }
 
