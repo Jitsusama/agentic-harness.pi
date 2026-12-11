@@ -61,6 +61,18 @@ vi.mock(
 
 type Handler = (event: unknown, ctx: unknown) => unknown;
 
+/** A tool as the seat registers it, by what a call of it reads. */
+interface Tool {
+	name: string;
+	execute: (
+		id: string,
+		params: Record<string, unknown>,
+		signal: undefined,
+		onUpdate: undefined,
+		ctx: unknown,
+	) => Promise<{ content: { text: string }[] }>;
+}
+
 const SESSION = "01a24583-8364-767f-b626-0b2e14c90f66";
 const NEEDED = [
 	"extensions/sandbox-file-interceptor/index.ts",
@@ -126,14 +138,23 @@ function seat(quits = true) {
 	const handlers = new Map<string, Handler[]>();
 	const entries: { type: string; data: Record<string, unknown> }[] = [];
 	const exits: (string | number | null | undefined)[] = [];
+	// What the seat said to its own session, and the tools it offers.
+	const told: { customType?: string; content?: unknown }[] = [];
+	const tools = new Map<string, Tool>();
+	// Words typed in its editor and not yet sent.
+	const typed = { text: "" };
 	const pi = {
 		events: createEventBus(),
 		on: (name: string, handler: Handler) => {
 			handlers.set(name, [...(handlers.get(name) ?? []), handler]);
 		},
 		registerCommand: () => undefined,
-		registerTool: () => undefined,
-		sendMessage: () => undefined,
+		registerTool: (tool: Tool) => {
+			tools.set(tool.name, tool);
+		},
+		sendMessage: (message: { customType?: string; content?: unknown }) => {
+			told.push(message);
+		},
 		sendUserMessage: () => undefined,
 		appendEntry: (type: string, data: Record<string, unknown>) =>
 			entries.push({ type, data }),
@@ -151,7 +172,7 @@ function seat(quits = true) {
 		ui: {
 			setStatus: () => undefined,
 			notify: () => undefined,
-			getEditorText: () => "",
+			getEditorText: () => typed.text,
 			theme: { fg: (_colour: string, text: string) => text },
 		},
 		// pi's quit ends the process; here it only reads the code the seat
@@ -169,10 +190,20 @@ function seat(quits = true) {
 	const fire = async (name: string, event: unknown = {}) => {
 		for (const handler of handlers.get(name) ?? []) await handler(event, ctx);
 	};
+	/** Call its `reload` tool with nothing named, as a run of its own would. */
+	const reload = async (): Promise<string> => {
+		const result = await tools
+			.get("reload")
+			?.execute("call-1", { reason: "try it" }, undefined, undefined, ctx);
+		return result?.content.map((part) => part.text).join("\n") ?? "";
+	};
 	return {
 		entries,
 		exits,
 		fire,
+		told,
+		typed,
+		reload,
 		/** How many exit listeners the seat has armed and not taken back. */
 		armed: () =>
 			process.listeners("exit").filter((one) => !before.has(one)).length,
@@ -373,6 +404,73 @@ describe("a room's seat, from its start to its quit", () => {
 				{ stayed: true },
 			);
 			expect(process.stdout.isTTY, "pi hints as it always does").toBe(true);
+		},
+	);
+
+	it(
+		"tells its own session what keeps it from the harness laid",
+		LANDS,
+		async () => {
+			const heard = await node(taking);
+			vi.stubEnv("MYCELIUM_WORKER_SOCKET", join(nodeDir, "worker.sock"));
+			vi.stubEnv("PI_ROOM_KEEPS_SESSIONS", "1");
+			const room = seat();
+			room.typed.text = "half a thought";
+
+			await room.fire("session_start", { reason: "startup" });
+
+			expect(room.told).toEqual([
+				{
+					customType: "harness-laid-elsewhere",
+					content: expect.stringContaining(
+						"It stays for now: text is typed and unsent.",
+					),
+					display: false,
+				},
+			]);
+			expect(heard.connections, "its node isn't asked").toEqual([]);
+		},
+	);
+
+	it(
+		"answers a reload with the start that follows its run, and reloads nothing",
+		LANDS,
+		async () => {
+			await node(taking);
+			vi.stubEnv("MYCELIUM_WORKER_SOCKET", join(nodeDir, "worker.sock"));
+			vi.stubEnv("PI_ROOM_KEEPS_SESSIONS", "1");
+			const room = seat();
+			await room.fire("session_start", { reason: "startup" });
+			await room.fire("agent_start");
+
+			const said = await room.reload();
+
+			expect(said).toBe(
+				`Another harness is laid for this room than this session runs (${join(dir, "store", "now")}). Nothing is reloaded: the session starts again on it, on this conversation, when this run ends. End your turn with no further calls.`,
+			);
+			expect(reloadSlot().request, "no reload waits").toBeUndefined();
+			await room.fire("agent_settled");
+			await until("the seat to quit", () => room.exits.length > 0);
+		},
+	);
+
+	it(
+		"answers a reload with what keeps it, where its run's end would start nothing",
+		LANDS,
+		async () => {
+			await node(taking);
+			vi.stubEnv("MYCELIUM_WORKER_SOCKET", join(nodeDir, "worker.sock"));
+			vi.stubEnv("PI_ROOM_KEEPS_SESSIONS", "0");
+			const room = seat();
+			await room.fire("session_start", { reason: "startup" });
+			await room.fire("agent_start");
+
+			const said = await room.reload();
+
+			expect(said).toBe(
+				`Another harness is laid for this room than this session runs (${join(dir, "store", "now")}). Nothing is reloaded, and it keeps the code it runs: its room keeps no conversation across a start.`,
+			);
+			expect(reloadSlot().request, "no reload waits").toBeUndefined();
 		},
 	);
 });

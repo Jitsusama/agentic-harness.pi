@@ -135,6 +135,18 @@ const GONE = "its runtime has gone";
 export interface RoomFollower extends Follower {
 	/** Whether it has ended this pi for its hold to start it again. */
 	leaving(): boolean;
+	/**
+	 * Where it stands as the run under way ends: nothing where it runs
+	 * the harness laid, else that harness, and what but the run itself
+	 * keeps the seat from starting again on it, where something does.
+	 */
+	atRunsEnd(): Stands | undefined;
+}
+
+/** Another harness laid, and what keeps a seat from it, if anything. */
+export interface Stands {
+	readonly laid: string;
+	readonly why?: string;
 }
 
 /** What the follower takes from its room, each replaceable by a test. */
@@ -185,6 +197,11 @@ export interface RoomOptions {
 	readonly underWay?: () => boolean;
 	/** Whether a prompt is open for the person. */
 	readonly prompting?: () => boolean;
+	/**
+	 * Say something to the session itself, which reads it with its next
+	 * turn and is started no turn by it.
+	 */
+	readonly tell?: (text: string) => void;
 }
 
 /**
@@ -555,7 +572,7 @@ export function followLaid(
 	});
 	offerStartAgain({ now: startNow }, ctx);
 	consider();
-	return { consider, leaving: () => leaving };
+	return { consider, leaving: () => leaving, atRunsEnd: () => undefined };
 }
 
 /** What this process is in the middle of that a new one wouldn't carry. */

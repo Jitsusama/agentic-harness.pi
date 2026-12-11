@@ -234,6 +234,8 @@ function seat({
 	// Each ask as the bus carried it, which whoever heard it reads later.
 	const said: RestartAsk[] = [];
 	const quits: number[] = [];
+	// What the seat told its own session, in the order told.
+	const told: string[] = [];
 	// What the node's answer waits on, for a seat that changes meanwhile.
 	let release: (() => void) | undefined;
 	const gate = { hold: false, back: false };
@@ -332,6 +334,9 @@ function seat({
 			},
 			underWay: () => state.underWay,
 			prompting: () => state.prompting,
+			tell: (text) => {
+				told.push(text);
+			},
 		});
 	const follower = follow();
 	stops.push(() => stopFollowingLaid(ctx as never));
@@ -352,6 +357,7 @@ function seat({
 		restarts,
 		said,
 		quits,
+		told,
 		events,
 		ctx,
 		lay,
@@ -1677,5 +1683,156 @@ describe("a room's seat asked to start again now", () => {
 		stopFollowingLaid(on.room.ctx as never);
 
 		expect(await on.now()).toBe("nothing answers");
+	});
+});
+
+describe("a room's seat kept from the harness its node laid", () => {
+	/** A seat whose place in the spread never comes while the test runs. */
+	const kept = (given: Seat = {}) =>
+		seat({ spreadMs: MINUTE, at: 1_000, ...given });
+	const TYPED =
+		"another harness is laid, and text is typed and unsent, so it keeps the code it runs";
+
+	it("says in its log what a start now would lose, once for the harness laid", async () => {
+		const room = kept();
+		room.state.typed = "half a thought";
+
+		await until("it to say why it stays", () => room.whys().length > 0);
+		await quietFor(LOOK_MS, 3);
+
+		expect(room.whys()).toEqual([TYPED]);
+		expect(room.entries.map((entry) => entry.data.laid)).toEqual([room.laid]);
+		expect(room.asked, "its node isn't asked").toEqual([]);
+	});
+
+	it("says it again for a harness laid after that one", async () => {
+		const room = kept();
+		room.state.typed = "half a thought";
+		await until("it to say why it stays", () => room.whys().length > 0);
+
+		room.lay("next");
+		await until("it to say why again", () => room.whys().length > 1);
+		await quietFor(LOOK_MS, 3);
+
+		expect(room.whys()).toEqual([TYPED, TYPED]);
+		expect(room.entries.map((entry) => entry.data.laid)).toEqual([
+			room.laid,
+			room.next,
+		]);
+	});
+
+	it("writes nothing of a run under way, which its own end asks after", async () => {
+		const room = kept({ busy: true });
+		room.state.typed = "half a thought";
+
+		await quietFor(LOOK_MS, 3);
+
+		expect(room.entries).toEqual([]);
+		expect(room.told).toEqual([]);
+	});
+
+	it("tells its session once for the harness laid, with what keeps it", async () => {
+		const room = kept();
+		room.state.typed = "half a thought";
+		await until("it to tell its session", () => room.told.length > 0);
+
+		room.state.pending = true;
+		await until("it to say the other hold", () => room.whys().length > 1);
+		await quietFor(LOOK_MS, 3);
+
+		expect(room.told).toEqual([
+			`Another harness is laid for this room than this session runs: ${room.laid} is laid, ${room.was} runs. The session starts again on it by itself, on this conversation, between runs, once nothing would be lost. It stays for now: text is typed and unsent.`,
+		]);
+	});
+
+	it("tells its session again for a harness laid after that one", async () => {
+		const room = kept();
+		room.state.typed = "half a thought";
+		await until("it to tell its session", () => room.told.length > 0);
+
+		room.lay("next");
+		await until("it to tell its session again", () => room.told.length > 1);
+		await quietFor(LOOK_MS, 3);
+
+		expect(room.told).toHaveLength(2);
+		expect(room.told[1]).toContain(`${room.next} is laid`);
+	});
+
+	it("tells its session what its room lacks, where no start would bring its conversation back", async () => {
+		const room = seat({ env: { PI_ROOM_KEEPS_SESSIONS: "0" } });
+
+		await until("it to tell its session", () => room.told.length > 0);
+		await quietFor(LOOK_MS, 3);
+
+		expect(room.told).toEqual([
+			`Another harness is laid for this room than this session runs: ${room.laid} is laid, ${room.was} runs. The session starts again on it by itself, on this conversation, between runs, once nothing would be lost. It stays for now: its room keeps no conversation across a start.`,
+		]);
+	});
+
+	it("tells its session nothing while it only waits its place among the room's seats", async () => {
+		const room = kept();
+
+		await quietFor(LOOK_MS, 3);
+
+		expect(room.told).toEqual([]);
+		expect(room.entries).toEqual([]);
+	});
+
+	it("asks a node from before the ask again, once another harness is laid", async () => {
+		const room = seat({
+			backs: [
+				{
+					ok: false,
+					why: 'not an ask of the worker socket: {"UnnameOwn":{}}',
+				},
+				{ ok: true, held: "hold-7" },
+			],
+		});
+		await until("the node to be asked", () => room.order.length > 0);
+		await quietFor(LOOK_MS, 2);
+		expect(room.order, "asked once of that lay").toEqual(["take back"]);
+
+		room.lay("next");
+
+		await until("the seat to quit", () => room.quits.length > 0);
+		expect(room.order).toEqual(["take back", "take back", "name"]);
+	});
+});
+
+describe("a room's seat asked where it stands as its run ends", () => {
+	it("says the harness laid and nothing more, where only the run keeps it", async () => {
+		const room = seat({ busy: true });
+		room.state.underWay = true;
+
+		expect(room.follower?.atRunsEnd()).toEqual({ laid: room.laid });
+		expect(room.asked, "its node isn't asked while the run goes on").toEqual(
+			[],
+		);
+	});
+
+	it("says what else keeps it", async () => {
+		const room = seat({ busy: true });
+		room.state.underWay = true;
+		room.state.typed = "half a thought";
+
+		expect(room.follower?.atRunsEnd()).toEqual({
+			laid: room.laid,
+			why: "text is typed and unsent",
+		});
+	});
+
+	it("says what its room lacks", async () => {
+		const room = seat({ busy: true, env: { PI_ROOM_KEEPS_SESSIONS: "0" } });
+
+		expect(room.follower?.atRunsEnd()).toEqual({
+			laid: room.laid,
+			why: "its room keeps no conversation across a start",
+		});
+	});
+
+	it("says nothing where it runs the harness its node laid", async () => {
+		const room = seat({ busy: true, current: true });
+
+		expect(room.follower?.atRunsEnd()).toBeUndefined();
 	});
 });
