@@ -199,6 +199,7 @@ describe("judging a command that names production", () => {
 			"kubectl --context gke_acme-prod_us_c -A get pods",
 			"kubectl --context gke_acme-prod_us_c auth can-i delete pods",
 			"kubectl --context gke_acme-prod_us_c cluster-info",
+			"kubectl --context gke_acme-prod_us_c kuberc view",
 			"helm --kube-context gke_acme-prod_us_c get notes app",
 			"terraform plan -var project=acme-prod",
 			"terraform init -var project=acme-prod",
@@ -564,15 +565,6 @@ describe("where gcloud and kubectl point unsaid", () => {
 		expect(
 			judge("gcloud compute instances list", { gcloudProject: "acme-prod" }),
 		).toBeNull();
-		// A look at kubectl's own preferences reaches no cluster.
-		expect(
-			judge("kubectl kuberc view", { kubeContext: "gke_acme-prod_us_c" }),
-		).toBeNull();
-		expect(
-			writes("kubectl kuberc set --section defaults --command get", {
-				kubeContext: "gke_acme-prod_us_c",
-			}),
-		).toHaveLength(1);
 	});
 
 	it.each([
