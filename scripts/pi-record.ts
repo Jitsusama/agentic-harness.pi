@@ -24,14 +24,32 @@
  *
  *     {"session":"<id>","after":"<entry id>","follow":true}
  *
+ * A long record is asked for from its newest, a page at a time:
+ *
+ *     {"session":"<id>","lean":true,"last":300}
+ *     {"session":"<id>","lean":true,"last":2000,"before":"<entry id>"}
+ *
+ * `last` is how many of the newest entries are said, from 1 to 2000,
+ * read back from the log's end; with `before`, how many of those
+ * written before that entry, after which nothing follows. The
+ * `caught-up` line then names the earliest entry said as `first`
+ * and says as `earlier` whether the log holds one before it. `lean`
+ * says each entry as the little a page shows of it
+ * (lib/internal/logs/record-lean.ts lists what is kept), however the
+ * entries were asked for. A reader that doesn't know these words
+ * ends 2 at the first of them, which is how an asker tells one. An
+ * answer to `after` with `last` that did not reach the entry asked
+ * after says `gap`: what was said does not join what the asker holds.
+ *
  * The ask ends at its line's end, so stdin may stay open after it.
  * The answer is the log's header, each entry unchanged in the order
  * written, and one `caught-up` line once everything written so far is
  * said. Without `follow` it ends there, 0. With it, each entry that
  * lands is said within about a quarter of a second, until its asker
  * closes stdin or stops reading stdout, and it ends 0. A session with
- * no log here is caught up with nothing, and is said from its first
- * line once its log is written.
+ * no log here is caught up with nothing, and is said once its log is
+ * written, from its first line or from its newest where `last` was
+ * asked; a `before` asked of it names its entry `unheld`.
  *
  * It ends 2 and prints nothing where the ask is none it answers. It
  * ends 1 where it can't answer truly: nothing names pi's sessions
@@ -164,12 +182,17 @@ process.stdout.on("error", (error: NodeJS.ErrnoException) => {
 process.stdin.resume();
 
 let looked = Number.NEGATIVE_INFINITY;
-const record = following(() => {
-	const now = performance.now();
-	if (now - looked < LOOK_EVERY_MS) return undefined;
-	looked = now;
-	return logOf(folder, ask.session);
-}, ask.after);
+const record = following(
+	() => {
+		const now = performance.now();
+		if (now - looked < LOOK_EVERY_MS) return undefined;
+		looked = now;
+		return logOf(folder, ask.session);
+	},
+	ask.after,
+	{},
+	ask,
+);
 
 const follows = ask.follow;
 
