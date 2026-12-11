@@ -75,7 +75,10 @@ resolves, as "its session ended", once a turn of that machine's
 looks clock, at most one every five minutes, hears the session's
 presence on another machine say it; the carry's own leaving takes
 none, though a session found ended there with none of its quest
-present loses its looks as any ended session does. A look just
+present loses its looks as any ended session does. The copy kept
+under an earlier id, of which nothing is heard again, goes once a
+live session of its quest on another machine says that look. A
+look just
 written by an arrival is ended by nothing another machine said
 before it was written, and counts as unheard only ten minutes
 after. On a machine

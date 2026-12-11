@@ -152,6 +152,17 @@ async function askHostsAboutLooks(
  * lives there, this rule takes nothing. It reads as its session ended,
  * which is so of this machine.
  *
+ * A look that carry named may be kept here under the id its session
+ * had before its log rolled over, of which nothing is heard again, so
+ * the rule above never finds it; and while any session of its quest
+ * is heard, on whatever machine, it stood on as one that session
+ * carries on. So a look whose session has ended or is unheard goes
+ * too, its quest carried on or not, once a session of its quest that
+ * lives on another machine says that look: that one answers it there.
+ * What that costs: two machines can each let a quest's look go on the
+ * other's word in the same minute, where the session that held it on
+ * one has just ended, and then neither lists it.
+ *
  * An arrival writes a look here before its session has said anything
  * here, and for that stretch all that is heard of the session is what
  * the machine it left said of it. So a presence from another machine
@@ -206,23 +217,29 @@ async function endLooksOfEndedCells(
 			!known.has(look.session) &&
 			Math.max(Date.parse(look.at), lastWritten(dir, look.id)) <=
 				now - UNHEARD_CELL_MS;
+		// Whether `one` lives on another machine and says `look` there.
+		const saysThere = (one: Presence, look: Look): boolean =>
+			one.machine !== undefined &&
+			one.ended === undefined &&
+			!saidBefore(one, look) &&
+			one.looks?.some((said) => said.id === look.id) === true;
 		const saidElsewhere = (look: Look): boolean =>
 			heard.every(
 				(one) => one.session !== look.session || one.machine !== undefined,
 			) &&
 			present.some(
-				(one) =>
-					one.session === look.session &&
-					one.ended === undefined &&
-					!saidBefore(one, look) &&
-					one.looks?.some((said) => said.id === look.id),
+				(one) => one.session === look.session && saysThere(one, look),
 			);
+		const heldElsewhere = (look: Look): boolean =>
+			look.quest !== undefined &&
+			present.some((one) => one.quest === look.quest && saysThere(one, look));
 		resolveLooksOfEndedCells(
 			dir,
 			(look) =>
 				holding.has(look.session) &&
 				(saidElsewhere(look) ||
-					((ended(look) || unheard(look)) && !carriedOn(look))),
+					((ended(look) || unheard(look)) &&
+						(!carriedOn(look) || heldElsewhere(look)))),
 			new Date(now),
 		);
 	} catch {
