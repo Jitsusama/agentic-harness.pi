@@ -323,7 +323,12 @@ verdict, and each thread it resolves or reopens and each reaction
 came after the showing or in the run that showed it, and holds a
 word that says to post (post,
 send, publish, submit, ship, go ahead, or land with a review as
-what is landed), outside a quoted line. A
+what is landed), outside a quoted line, or it asks why a review
+was not posted: on 11 December "why the fuck did you not post?"
+was read as a no, and they had to type "post it". That question
+is read whole and narrowly (`why-not-posted.ts`): the line opens
+with it, it is of the session's post and of a review, and nothing
+after it keeps the post for them. A
 later line of theirs without one closes it. Whether a line that
 holds one is a question, or says not to, is the session's to read
 as a person would: no list of words turns a line down. A remark
