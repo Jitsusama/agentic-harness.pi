@@ -81,9 +81,16 @@ loads the install and the install is `main`.
     refused. Inside that bar the ask says nothing of it, the
     follower reloads nothing, and the carry goes on the code the
     session runs; a reload already on its way takes the order all
-    the same. A runtime that ends takes its answer back, and the
-    next one's follower leaves its own. A room's seat answers the
-    same ask by starting again, whatever it is told (`room.ts`).
+    the same. Where the carry can't read how far behind the
+    session is (the version it runs is gone, or its install kept
+    no record of leaving it and its link moved within that bar),
+    the ask says that, the follower reloads the session if it
+    found the install moved, and one that isn't reloaded carries
+    on the code it runs, refused for nothing, with why kept in
+    its journal. A runtime that ends takes its answer back, and
+    the next one's follower leaves its own. A room's seat answers
+    the same ask by starting again, whatever it is told
+    (`room.ts`).
   - It does not wait for the cache: pi sends tool and section
     changes without rewriting it, now that no hook forces the system
     prompt (agentic-harness.pi#641).

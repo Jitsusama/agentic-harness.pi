@@ -11,6 +11,7 @@ import {
 } from "../../../lib/internal/automated.ts";
 import { ROLLOVER_RECORD } from "../../../lib/internal/session/rollover.ts";
 import {
+	drivenBeforeRoll,
 	isOwnWindow,
 	MESH_CARRY,
 	opensWithStartWords,
@@ -147,5 +148,28 @@ describe("a log that rolled over, its first words left in the old log", () => {
 		["a roll whose word is no yes or no", { started: "no" }],
 	] as const)("is taken as a start's after %s", (_what, mesh) => {
 		expect(opensWithStartWords(kept(mesh)), "left as it was").toBe(true);
+	});
+
+	// A rolled log holds none of the words he typed in the old one, and
+	// a hosted conversation's presence is gone by the fresh log's start
+	// (Joel, 11 December: his steward's seat read undriven after a roll).
+	it("says he drove the old log where its roll said so", () => {
+		const branch = [rolled({ session: "s-1", started: false, driven: true })];
+
+		expect(drivenBeforeRoll(branch), "his words were in it").toBe(true);
+	});
+
+	it.each([
+		["said nothing of it", { session: "s-1", started: false }],
+		["carried nothing across", undefined],
+		["said it by no yes", { session: "s-1", driven: "yes" }],
+		["said he did not", { session: "s-1", driven: false }],
+	] as const)("says nobody drove it where its roll %s", (_what, mesh) => {
+		expect(drivenBeforeRoll([rolled(mesh)]), "no word of his").toBe(false);
+	});
+
+	it("says nothing of a log that never rolled", () => {
+		expect(drivenBeforeRoll([user("fix the lock")]), "no roll").toBe(false);
+		expect(drivenBeforeRoll([]), "an empty log").toBe(false);
 	});
 });

@@ -166,6 +166,9 @@ export function keptCopy(target: string, keeping: Keeping): Kept {
 			none: `it is no plain file of at most ${megabytes(ATTACHMENT_LIMITS.imageBytes)} that can be read`,
 		};
 	}
+	// A file whose size reads as nothing can still read as words: a copy
+	// of no bytes would open empty under a hash that holds.
+	if (whole.length === 0) return { none: "nothing of it was read whole" };
 	const sha256 = createHash("sha256").update(whole).digest("hex");
 	const root = real(keeping.root);
 	// Where it already lies in a quest's record, that is where it is.
