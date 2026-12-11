@@ -46,14 +46,14 @@
  *
  * From the moment it is taken until it is refused, or, carried, until
  * its close lands, it holds the doors that would end the session's
- * process unasked (`hold`, lib/internal/carry/under-way.ts): the run it
- * waits out and the holds it looks at again leave the session idle, and
- * a park in that gap would end it with nothing written for its node;
- * carried, a door or a second carry before the close would end or carry
- * a session whose work is already elsewhere. A refusal lets go as it
- * begins, since it carries nothing: a park or restart while it is
- * written can lose it, which is taken over turning away a person's
- * Carry meanwhile.
+ * process unasked (`hold`, lib/internal/carry/under-way.ts), let go
+ * only while a seat is asked to start again first: the run it waits
+ * out and the holds it looks at again leave the session idle, and a
+ * park in that gap would end it with nothing written for its node;
+ * carried, a door or a second carry before the close would end or
+ * carry a session whose work is already elsewhere. A refusal lets go
+ * as it begins, since it carries nothing: a park or restart while it
+ * is written can lose it, taken over turning away a person's Carry.
  *
  * A stale context throws on every read. Whatever throws before an order
  * has said how it went, the hold taken included, refuses it; what
@@ -249,13 +249,15 @@ export interface OrderedCarryHost {
 	 */
 	readonly carriedHandOver?: (to: string) => HandOver | undefined;
 	/**
-	 * Ask the seat to start again now on the harness its node laid, where
-	 * something follows that (lib/internal/reload/start-again.ts); `back`
-	 * is run just before it quits. Nothing where nothing follows it.
+	 * Ask the seat to start again now on the harness its node laid
+	 * (lib/internal/reload/start-again.ts), `back` run just before it
+	 * quits; nothing where nothing follows that. It is asked only where
+	 * `followed` says something does, or isn't given.
 	 */
 	readonly again?: (
 		back: () => void,
 	) => Promise<StartAgainAnswer | undefined> | undefined;
+	readonly followed?: () => boolean;
 	/** Start a turn with these words, to take up a run it ended. */
 	readonly carryOn: (text: string) => void;
 	/**
@@ -282,9 +284,9 @@ export interface OrderedCarrying {
 	 * A carry an orchestrator ordered or this machine's node chose:
 	 * settles once carried or refused, or once the seat is leaving to
 	 * start again first, where `back` puts the order where that start
-	 * takes it up.
+	 * takes it up, saying whether it ended a run to go.
 	 */
-	order(ordered: OrderedCarry, back?: () => void): Promise<void>;
+	order(ordered: OrderedCarry, back?: (ended: boolean) => void): Promise<void>;
 	/** A run started: one is ended while a carry is under way. */
 	started(): void;
 	/** A turn ended, its tools done: the run waited on is ended. */
@@ -486,7 +488,7 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 	const carryOrdered = async (
 		taken: Taken,
 		ordered: OrderedCarry,
-		back?: () => void,
+		back?: (ended: boolean) => void,
 	): Promise<void> => {
 		taken.held = host.hold(ordered.to);
 		const before = await host.holds(false, ordered);
@@ -508,16 +510,16 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 		// A seat on another harness than its node laid starts again on that
 		// one first, where it can, and its start takes the order up. It is
 		// asked with its doors let go: a start waits on a carry's hold.
-		if (back !== undefined && host.again !== undefined) {
+		if (back && host.again && host.followed?.() !== false) {
 			taken.held.release();
+			const put = () => back(taken.ended);
 			const carry = opening(carryOf(ordered).a);
-			const first = await startAgainFirst(host.again, back, carry);
+			const first = await startAgainFirst(host.again, put, carry);
 			if (first.say !== undefined) sayAndKeep(first.say);
 			if (first.leaving) {
 				// Its node waits on for the start, so nothing is refused or said
 				// carried; a seat whose quit didn't hold takes the order again.
 				taken.settled = true;
-				if (underWay === taken) underWay = undefined;
 				return;
 			}
 			taken.held = host.hold(ordered.to);
@@ -630,7 +632,9 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 				);
 				return;
 			}
-			const taken: Taken = { held: NO_DOORS, ended: false, settled: false };
+			// Put back by a seat that ended a run to go, it is that run's too.
+			const ended = ordered.endedRun === true;
+			const taken: Taken = { held: NO_DOORS, ended, settled: false };
 			underWay = taken;
 			try {
 				await carryOrdered(taken, ordered, back);

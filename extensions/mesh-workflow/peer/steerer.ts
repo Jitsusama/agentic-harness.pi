@@ -9,6 +9,7 @@ import { sessionKeyOf } from "../../../lib/core/session/index.ts";
 import { PERSON_TALKED } from "../../../lib/internal/priority/typed.ts";
 import { userTextOf } from "../../../lib/internal/session/driven.ts";
 import { isMoveTarget } from "../../../lib/internal/session/move.ts";
+import type { RestartAsk } from "../../../lib/internal/session/park.ts";
 import { turnedAway } from "../../../lib/internal/session/turned-away.ts";
 import { answerSteerWaiting, saySteered } from "../../../lib/jobs/steer.ts";
 import { loadedQuest } from "../../../lib/mesh/address.ts";
@@ -222,6 +223,22 @@ export function createSteerer(m: MeshState) {
 	let turned = false;
 	let lookBegins: (() => void) | undefined;
 	let left: Promise<void> = Promise.resolve();
+	// Set as an order is put back in its inbox for the start that follows
+	// (ordered-carry.ts), with the restart last heard asked by then. The
+	// seat's follower says on the bus that it restarts just after, and
+	// from then its inboxes are left as they lie, the order in them:
+	// they are watched until the process has quit, and an order taken in
+	// that time would be asked again, or end with it.
+	let putBack: { readonly heard: RestartAsk | undefined } | undefined;
+	const leavesForStart = (): boolean => {
+		if (putBack === undefined) return false;
+		const asked = m.restartAsked;
+		const quitting = asked !== putBack.heard && asked?.restarting === true;
+		// A quit that didn't hold, or that was never asked, leaves the
+		// order to this seat, which takes it again at its next look.
+		if (!quitting) putBack = undefined;
+		return quitting;
+	};
 
 	/**
 	 * Reads what waits in this peer's inboxes as it starts, taking none
@@ -268,11 +285,13 @@ export function createSteerer(m: MeshState) {
 		lookBegan = false;
 		turned = false;
 		left = Promise.resolve();
+		putBack = undefined;
 		m.pausing.ahead(false);
 		if (root === undefined) return;
 		m.steering = createSteering({
 			root,
 			addresses: () => m.peer?.addresses ?? [],
+			leaves: leavesForStart,
 			deliver: (one, inbox) => {
 				// Never the person's carry: `by` names whom the steer claims
 				// carries it, an orchestrator or this machine's node, not proof
@@ -284,9 +303,12 @@ export function createSteerer(m: MeshState) {
 				if (one.ordered) {
 					const { ordered } = one;
 					// Put back as its node wrote it, by a seat that starts again
-					// first: the start that follows takes it up from this inbox.
-					void m.ordering.order(takenFrom(ordered, inbox), () => {
-						giveSteer(root, basename(inbox), orderedAsWritten(ordered));
+					// first: the start that follows takes it up from this inbox,
+					// which this seat leaves as it lies from here.
+					void m.ordering.order(takenFrom(ordered, inbox), (endedRun) => {
+						const written = orderedAsWritten(ordered, endedRun);
+						giveSteer(root, basename(inbox), written);
+						putBack = { heard: m.restartAsked };
 					});
 					return;
 				}

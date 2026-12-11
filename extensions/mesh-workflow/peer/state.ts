@@ -570,6 +570,7 @@ export function createState(
 		},
 		carriedHandOver,
 		again: (back) => startAgainOf(m.ctx)?.now(back),
+		followed: () => startAgainOf(m.ctx) !== undefined,
 		carryOn: (text) => pi.sendUserMessage(text),
 		// Every job still running; the carry names only those that read as
 		// waits, since a fleet or a round is carried rather than stopped, so

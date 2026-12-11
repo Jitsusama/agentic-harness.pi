@@ -80,6 +80,8 @@ async function seated() {
 	const steer = join(fixture.root, "steer");
 	fixture.paths = { ...fixture.paths, steer };
 	const told: string[] = [];
+	// How often what holds it was looked at: each look asks this once.
+	let looks = 0;
 	// Every other call a screen takes is answered with nothing.
 	const ui = new Proxy(
 		{},
@@ -94,7 +96,10 @@ async function seated() {
 			hasUI: true,
 			ui,
 			isIdle: () => true,
-			hasPendingMessages: () => false,
+			hasPendingMessages: () => {
+				looks += 1;
+				return false;
+			},
 			abort: () => undefined,
 			shutdown: () => {},
 		},
@@ -114,7 +119,7 @@ async function seated() {
 	/** The steers waiting in its inbox, by name. */
 	const waiting = () =>
 		readdirSync(inbox).filter((name) => name.endsWith(".json"));
-	return { told, steered, waiting, emit };
+	return { told, steered, waiting, emit, looks: () => looks };
 }
 
 /**
@@ -194,6 +199,19 @@ describe("an ordered carry of a session whose follower can start it again", () =
 			left[0],
 		);
 		expect(saidStarts(one.told), "said once").toBe(1);
+	}, 30_000);
+
+	it("looks at what holds it twice, as ever, where nothing follows its harness", async () => {
+		const one = await seated();
+
+		one.steered(ORDER);
+
+		await until(
+			"its carry to go or be refused",
+			() => one.told.some((text) => /Carried to|refused/.test(text)),
+			10_000,
+		);
+		expect(one.looks(), "never a third time, its doors let go").toBe(2);
 	}, 30_000);
 
 	it("takes the order up again itself once its quit didn't hold", async () => {
