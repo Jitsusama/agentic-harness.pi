@@ -15,3 +15,5 @@ the Landed line's through its bus, all on the session
 `told-session.ts` loads, with the clock moved by hand.
 `own-lines-wiring.test.ts` drives the record of the person's lines
 the same way: what is written as a line is read, and what is not.
+`person-said.test.ts` asks the tool that counts those lines: what it
+answers between two times, and for a time it can't read.
