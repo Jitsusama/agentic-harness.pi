@@ -42,7 +42,7 @@ export function readsAsLookText(text: string): boolean {
 function headOf(
 	path: string,
 	bytes: number,
-): { head: Buffer; more: boolean } | undefined {
+): { head: Buffer; more: boolean; size: number } | undefined {
 	let file: number | undefined;
 	try {
 		// Never waited on, and never taken as this process's terminal.
@@ -50,7 +50,8 @@ function headOf(
 			path,
 			constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOCTTY,
 		);
-		if (!fstatSync(file).isFile()) return undefined;
+		const stat = fstatSync(file);
+		if (!stat.isFile()) return undefined;
 		const head = Buffer.alloc(bytes + 1);
 		let held = 0;
 		while (held < head.length) {
@@ -61,6 +62,7 @@ function headOf(
 		return {
 			head: head.subarray(0, Math.min(held, bytes)),
 			more: held > bytes,
+			size: stat.size,
 		};
 	} catch {
 		return undefined;
@@ -104,10 +106,31 @@ export function headOfText(text: string, most: number): string {
  * the head of a long file is read, never the whole of it.
  */
 export function lookTextOf(path: string, most: number): LookText | undefined {
+	return lookFileOf(path, most)?.text;
+}
+
+/** The file a look names, read once: its size, and its text where it has one. */
+export interface LookFile {
+	/** The whole file's size in bytes, as it stood when it was read. */
+	readonly bytes: number;
+	/** Its text as {@link lookTextOf} gives it, where it is text. */
+	readonly text?: LookText;
+}
+
+/**
+ * The file at `path` as a look carries it, or nothing where it is no
+ * file that can be read. One with a size and no text is empty or is
+ * not text.
+ */
+export function lookFileOf(path: string, most: number): LookFile | undefined {
 	const read = headOf(path, most * BYTES_A_CHARACTER);
-	if (read === undefined || read.head.includes(0)) return undefined;
+	if (read === undefined) return undefined;
+	if (read.head.includes(0)) return { bytes: read.size };
 	const whole = decoded(read.head, read.more)?.replace(DROPPED, "");
-	if (whole === undefined || whole === "") return undefined;
+	if (whole === undefined || whole === "") return { bytes: read.size };
 	const text = headOfText(whole, most);
-	return { text, cut: read.more || text.length < whole.length };
+	return {
+		bytes: read.size,
+		text: { text, cut: read.more || text.length < whole.length },
+	};
 }
