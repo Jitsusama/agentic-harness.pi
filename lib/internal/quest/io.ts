@@ -223,7 +223,7 @@ function writtenByAnotherAccount(folder: {
  * target. The rename is atomic on POSIX filesystems for
  * files on the same volume.
  */
-export function atomicWriteFile(path: string, data: string): void {
+export function atomicWriteFile(path: string, data: string | Uint8Array): void {
 	try {
 		writeWhole(path, data, { durable: true });
 	} finally {
@@ -766,7 +766,7 @@ export function useRunFolderForTests(folder: string | undefined): void {
 export function atomicWriteUnderLock(
 	questDir: string,
 	path: string,
-	contents: string,
+	contents: string | Uint8Array,
 ): void {
 	withQuestLock(questDir, () => {
 		atomicWriteFile(path, contents);

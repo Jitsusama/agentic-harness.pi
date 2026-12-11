@@ -61,6 +61,7 @@
 
 import type { EventBus } from "@earendil-works/pi-coding-agent";
 import { sessionCell } from "../../core/session/index.ts";
+import { copyFrom, type LookCopy } from "../../mesh/looks/copy.ts";
 import { outsideTargetRefusal } from "../../mesh/looks/target.ts";
 import { headOfText, readsAsLookText } from "../../mesh/looks/text.ts";
 import { oneLine as folded } from "../../mesh/one-line.ts";
@@ -133,6 +134,20 @@ export interface WantLook {
 	readonly text?: string;
 	/** Whether `text` is only the head of what the file held. */
 	readonly cut?: boolean;
+	/** The whole file's size in bytes, where its session read it. */
+	readonly bytes?: number;
+	/** Present only as `true`: the file is not text, so no words go. */
+	readonly binary?: true;
+	/** Where the whole file lies in a quest's record (copy.ts). */
+	readonly copy?: LookCopy;
+}
+
+/**
+ * Whether a look names a file of its session's machine: a file, or a
+ * diff named by its path, which is a file as much.
+ */
+export function namesFile(kind: string, target: string): boolean {
+	return kind === "file" || (kind === "diff" && target.startsWith("/"));
 }
 
 /** The longest any part of a want's look may be and still be read. */
@@ -213,10 +228,8 @@ const UNSHOWN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
  */
 export function lookFrom(value: unknown): WantLook | undefined {
 	if (typeof value !== "object" || value === null) return undefined;
-	const { kind, target, title, thread, text, cut } = value as Record<
-		string,
-		unknown
-	>;
+	const { kind, target, title, thread, text, cut, bytes, binary, copy } =
+		value as Record<string, unknown>;
 	const part = (one: unknown): one is string =>
 		typeof one === "string" &&
 		one.length <= LOOK_PART_CHARS &&
@@ -232,23 +245,43 @@ export function lookFrom(value: unknown): WantLook | undefined {
 		target,
 		title,
 		...(thread === undefined ? {} : { thread }),
-		...textPart(kind, text, cut),
+		...(namesFile(kind, target)
+			? { ...textPart(text, cut), ...filePart(bytes, binary, copy) }
+			: {}),
+	};
+}
+
+/**
+ * What a look says of the file it names beyond its words, read from
+ * outside: its size where that is a whole number of bytes, that it is
+ * not text where that is said plainly, and where the whole of it lies
+ * in a quest's record. Each is left out where it is not of its shape,
+ * and the look is still a look.
+ */
+function filePart(
+	bytes: unknown,
+	binary: unknown,
+	copy: unknown,
+): { bytes?: number; binary?: true; copy?: LookCopy } {
+	const kept = copyFrom(copy);
+	return {
+		...(typeof bytes === "number" && Number.isSafeInteger(bytes) && bytes >= 0
+			? { bytes }
+			: {}),
+		...(binary === true ? { binary: true as const } : {}),
+		...(kept === undefined ? {} : { copy: kept }),
 	};
 }
 
 /**
  * The text a file's look carries, read from outside, or none of it
- * where it is not one: words of a look of kind file, not empty, no
+ * where it is not one: words of a look that names a file, not empty, no
  * longer than {@link LOOK_TEXT_CHARS}, holding no control or format
  * character but newlines and tabs. A look whose text is not that is
  * still a look, drawn as one that carries none.
  */
-function textPart(
-	kind: string,
-	text: unknown,
-	cut: unknown,
-): { text?: string; cut?: true } {
-	if (kind !== "file" || typeof text !== "string" || text === "") return {};
+function textPart(text: unknown, cut: unknown): { text?: string; cut?: true } {
+	if (typeof text !== "string" || text === "") return {};
 	if (text.length > LOOK_TEXT_CHARS || !readsAsLookText(text)) return {};
 	return { text, ...(cut === true ? { cut: true as const } : {}) };
 }
@@ -599,7 +632,13 @@ function choicesOf(ask: AskedWant, raised: number | undefined): WantAsk {
 function unscrubbed(look: WantLook | undefined): WantLook | undefined {
 	const read = lookFrom(look);
 	if (read === undefined) return undefined;
-	const parts = [read.kind, read.target, read.title, read.thread ?? ""];
+	const parts = [
+		read.kind,
+		read.target,
+		read.title,
+		read.thread ?? "",
+		read.copy?.path ?? "",
+	];
 	if (!parts.every((part) => scrubSecrets(part).text === part)) {
 		return undefined;
 	}
