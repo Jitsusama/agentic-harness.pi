@@ -21,13 +21,16 @@ export const SUBAGENT_DESCRIPTION =
 	"brainstorming (N answers from N personas). Read the " +
 	"subagent-fleet-guide skill for when and how. Returns each " +
 	"subagent's final assistant text plus aggregate token/cost " +
-	"figures.";
+	"figures. Not for work to be spread or done in parallel: each " +
+	"piece of that goes to a cell of its own (mesh_sprout, or " +
+	"quest spawn for a subquest), never to a fleet.";
 
 /** The tool's line in the system prompt's list of loadable tools. */
 export const SUBAGENT_PROMPT_SNIPPET =
-	"Spawn parallel pi subagents for persona-driven, multi-angle " +
-	"or fan-out work. The skill teaches when to reach for it; this " +
-	"is the substrate.";
+	"Read one thing several ways with a fleet of pi subagents, a " +
+	"persona each. Never for work to be spread: that goes to cells " +
+	"(mesh_sprout, quest spawn). The skill teaches when to reach " +
+	"for it.";
 
 /** How to size a fleet and what it runs on. */
 export const SUBAGENT_GUIDELINES = [

@@ -55,6 +55,7 @@ import {
 import { hostHold } from "../../../lib/internal/session/host-holds.ts";
 import { uuidv7 } from "../../../lib/internal/session/uuidv7.ts";
 import { runsAsAsked } from "../../../lib/mesh/node.ts";
+import { startFromARoom } from "../../../lib/mesh/rooms-road.ts";
 import {
 	limitSaid,
 	unaskedLimit,
@@ -854,6 +855,11 @@ async function spawnNaming(
 			// so the refusal names the spawns that go as they say instead,
 			// but never while the start may still land, when another way of
 			// starting it would be a second pi (council 000053, A).
+			// A room runs no pi host to name instead, so where no node was
+			// reached there the refusal ends with the call that starts a cell
+			// from a room (Joel, 11 December).
+			const road = held.noNodeAsked ? startFromARoom() : undefined;
+			if (road !== undefined) return refuse(`${held.refusal} ${road}`);
 			return refuse(
 				placedByNode && !held.mayStillStart
 					? `${held.refusal} To start it without the node, name host attended or background, which this machine's pi host holds, or a command of its own, which opens as it says.`

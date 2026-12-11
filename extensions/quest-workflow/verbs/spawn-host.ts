@@ -65,6 +65,7 @@ import {
 	hostProtocol,
 } from "../../../lib/mesh/host-control.ts";
 import { agentIsPi } from "../../../lib/mesh/node.ts";
+import { withRoomsRoad } from "../../../lib/mesh/rooms-road.ts";
 import {
 	isThinkingLevel,
 	type ThinkingLevel,
@@ -410,7 +411,9 @@ export async function spawnInHost(
 				: ` An earlier spawn of ${spawn.questId} (id ${request.id}) went unanswered, so check the host's list for it once a host answers.`;
 		if (neverSent(error)) {
 			return refuse(
-				`No ${key} host is listening at ${socket}, so nothing was opened.${earlier}`,
+				withRoomsRoad(
+					`No ${key} host is listening at ${socket}, so nothing was opened.${earlier}`,
+				),
 			);
 		}
 		if (error instanceof HostClientUnloaded) {

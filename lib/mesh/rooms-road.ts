@@ -10,9 +10,24 @@
  * cells: "that sort of idiocy should not be possible".
  */
 
+import { workerSocket } from "./worker-socket.ts";
+
+/** What a spawn's refusal ends with on a room. */
+const ROAD =
+	"This machine is a room: it runs no pi host, and quest spawn doesn't ask a room's node. From a room, start a cell with mesh_sprout and no machine, its words saying the quest the work is for; the cell makes a quest of its own, tied to this one, and a subagent fleet is never run in a cell's place.";
+
 /** The call that starts a cell from this machine where it is a room, else nothing. */
 export function startFromARoom(
-	_env: NodeJS.ProcessEnv = process.env,
+	env: NodeJS.ProcessEnv = process.env,
 ): string | undefined {
-	return undefined;
+	return workerSocket(env) === undefined ? undefined : ROAD;
+}
+
+/** `refusal` ending with {@link startFromARoom}'s call where this machine is a room. */
+export function withRoomsRoad(
+	refusal: string,
+	env: NodeJS.ProcessEnv = process.env,
+): string {
+	const road = startFromARoom(env);
+	return road === undefined ? refusal : `${refusal} ${road}`;
 }
