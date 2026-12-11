@@ -33,6 +33,15 @@ whether an intent is possible before it asks the network,
 because authoring has no graceful degradation the way an
 unanchorable comment does.
 
+A merge ends the branch it merged, in the same act, where its
+provider says a merged branch is the merge's to end
+(`endsMergedBranch`, GitHub's alone today). The branch goes from
+origin under a lease naming the commit that merged, and from the
+checkout where trunk has all of it, only for a change a tool on
+this machine proposed with no open change based on it or
+proposing it too. Anything else stays, and the answer's one line
+says why. A branch that can't be ended never fails the merge.
+
 ## Whose Change It Is Decides What Is Posted
 
 Every session posts under the person's own account, so what it

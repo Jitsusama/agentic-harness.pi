@@ -53,6 +53,7 @@ const CAN_MERGE: AuthoringCapabilities = {
 	identifies: "login",
 	rerunChecks: false,
 	refusesWhileEnqueued: false,
+	endsMergedBranch: true,
 };
 
 const unused = (method: string) => async (): Promise<never> => {
@@ -128,11 +129,14 @@ function proposal(): Change {
 /**
  * A forge that lands a merge by moving the remote's trunk to the
  * change's head, or only queues it, and lists `open` as the open
- * changes whatever is asked; `asked` keeps each filter it was asked by.
+ * changes whatever is asked, or can list none; `asked` keeps each
+ * filter it was asked by. It says a merged branch is the merge's to
+ * end unless `ends` is false.
  */
 function forge(
 	how: "merges" | "queues" = "merges",
-	open: Change[] | undefined = [],
+	open: Change[] | "unlisted" = [],
+	ends = true,
 ) {
 	const asked: ChangeFilter[] = [];
 	const provider = stubProvider({
@@ -145,13 +149,15 @@ function forge(
 			id: input,
 			label: `acme/tern#${input}`,
 		}),
-		capabilities: { authoring: CAN_MERGE },
+		capabilities: {
+			authoring: ends ? CAN_MERGE : { ...CAN_MERGE, endsMergedBranch: false },
+		},
 		facets: {
 			conversation: signedInAs("somebody"),
 			changes: {
 				fetch: async () => proposal(),
 				diff: unused("diff a change"),
-				...(open === undefined
+				...(open === "unlisted"
 					? {}
 					: {
 							list: async (_repo: unknown, filter: ChangeFilter) => {
@@ -286,7 +292,7 @@ describe("merging a change through the tool", () => {
 
 	it("leaves the branch where the forge can't list what stands on it", async () => {
 		proposedHere();
-		const { provider } = forge("merges", undefined);
+		const { provider } = forge("merges", "unlisted");
 		registerReviewProvider(provider);
 
 		const { said } = await merged();
@@ -295,6 +301,20 @@ describe("merging a change through the tool", () => {
 			`Its branch ${BRANCH} stays, since whether an open change is based on it couldn't be read.`,
 		);
 		expect(stands(origin, `refs/heads/${BRANCH}`), "remote").toBe(true);
+	});
+
+	it("ends nothing, and says nothing of it, where the forge doesn't say a merged branch is the merge's to end", async () => {
+		proposedHere();
+		const { provider } = forge("merges", [], false);
+		registerReviewProvider(provider);
+
+		const { said, details } = await merged();
+
+		expect(said).toContain("acme/tern#7 merged");
+		expect(said).not.toContain("Its branch");
+		expect(details).not.toHaveProperty("branchEnded");
+		expect(stands(origin, `refs/heads/${BRANCH}`), "remote").toBe(true);
+		expect(stands(checkout, `refs/heads/${BRANCH}`), "local").toBe(true);
 	});
 
 	it("ends nothing for a change a queue has only accepted", async () => {

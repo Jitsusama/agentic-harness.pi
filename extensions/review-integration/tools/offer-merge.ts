@@ -9,13 +9,23 @@
  */
 
 import type { EventBus, ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import type { BoundTarget } from "../../../lib/core/review/index.ts";
+import type { BoundTarget, Change } from "../../../lib/core/review/index.ts";
+import {
+	type BranchEnding,
+	endMergedBranch,
+} from "../../../lib/core/work/merged-ending.ts";
 import { loadPackageConfig } from "../../../lib/internal/config/loader.ts";
 import { coAuthorTrailer } from "../../../lib/internal/guardian/commit-trailer.ts";
+import { stateDir } from "../../../lib/internal/paths.ts";
 import { areasOf } from "../../../lib/internal/session/changed-areas.ts";
 import { sayDid } from "../../../lib/internal/session/events.ts";
 import { sayLanded } from "../../../lib/internal/session/landings.ts";
+import {
+	ownChangesBeside,
+	proposedOnThisMachine,
+} from "../../../lib/mesh/looks/own-changes.ts";
 import { changedPaths } from "../changed-paths.ts";
+import { branchEndExec } from "../commands.ts";
 import { REVIEW_SLUG } from "../config.ts";
 import { attachments } from "../engine.ts";
 import {
@@ -107,19 +117,10 @@ async function sayMerged(
 	change: NonNullable<ReturnType<typeof hostedChange>>,
 	person: string | undefined,
 	commit: string | undefined,
+	readBack: Promise<Change | null>,
 ): Promise<void> {
-	let read: {
-		title?: string;
-		url?: string;
-		base?: string;
-		mergeCommit?: string;
-	} | null = null;
 	const pathsRead = changedPaths(bound);
-	try {
-		read = await bound.proposal();
-	} catch {
-		// A change that can't be read now still landed; it is named alone.
-	}
+	const read = await readBack;
 	const areas = areasOf(await pathsRead);
 	const ref = change.label.slice(change.label.lastIndexOf("/") + 1);
 	// The merge's own answer first; a host that didn't give one may say
@@ -138,6 +139,65 @@ async function sayMerged(
 		...(landedAs ? { commit: landedAs } : {}),
 		...(read?.base ? { onto: read.base } : {}),
 		...(areas.length > 0 ? { areas } : {}),
+	});
+}
+
+/**
+ * The merged change read back once, for the landing said of it and for
+ * the ending of its branch: nothing where it can't be read now, since
+ * it landed all the same.
+ */
+async function readAgain(bound: BoundTarget): Promise<Change | null> {
+	try {
+		return await bound.proposal();
+	} catch {
+		// A change that can't be read now still landed; it is named alone.
+		return null;
+	}
+}
+
+/**
+ * End the branch the merged change proposed, on origin and in
+ * `checkout` (lib/core/work/merged-ending.ts), or nothing where its
+ * provider doesn't say a merged branch is the merge's to end, or the
+ * change couldn't be read back to name it. It goes only for a change
+ * this machine's record says a tool here proposed, with no open change
+ * based on it or proposing it too, asked of the forge both ways; a
+ * forge that can't be asked leaves it. The record is the one kept as a
+ * change is proposed (lib/mesh/looks/own-changes.ts), so a session
+ * with nothing keeping it ends no branch, and says so.
+ */
+async function endBranchOf(
+	bound: BoundTarget,
+	change: NonNullable<ReturnType<typeof hostedChange>>,
+	read: Change | null,
+	checkout: string | undefined,
+): Promise<BranchEnding | undefined> {
+	if (bound.capabilities.authoring?.endsMergedBranch !== true) return undefined;
+	if (!read?.head) return undefined;
+	const branch = read.head;
+	const changes = bound.provider.changes;
+	return await endMergedBranch(branchEndExec, checkout, {
+		branch,
+		head: read.headCommit,
+		base: read.base,
+		repo: change.repo.key.slice(change.repo.key.indexOf(":") + 1),
+		proposedHere:
+			!!read.url &&
+			proposedOnThisMachine(ownChangesBeside(stateDir("looks")), read.url),
+		holding: async () => {
+			if (!changes?.list) return undefined;
+			try {
+				const [based, proposing] = await Promise.all([
+					changes.list(change.repo, { state: "open", base: branch }),
+					changes.list(change.repo, { state: "open", head: branch }),
+				]);
+				return based.length + proposing.length;
+			} catch {
+				// Unread, so the branch stays: a change may stand on it.
+				return undefined;
+			}
+		},
 	});
 }
 
@@ -454,15 +514,33 @@ export async function merge(
 	} catch (error) {
 		stillAttached = ` It is still attached here, since letting go of it failed (${messageOf(error)}): detach it, or later calls take it for the change in play.`;
 	}
-	if (bus) await sayMerged(bus, bound, change, params.person, outcome.commit);
+	const readBack = readAgain(bound);
+	if (bus) {
+		await sayMerged(
+			bus,
+			bound,
+			change,
+			params.person,
+			outcome.commit,
+			readBack,
+		);
+	}
+	// The tool that ends a branch's work takes the branch away as it
+	// does, rather than leave it for a sweep that reads no remote. After
+	// the landing is said, so a slow remote holds only this answer.
+	const ended = await endBranchOf(bound, change, await readBack, gating?.cwd);
+	const endedSaid = ended ? ` ${ended.said}` : "";
 	return say(
-		`${GLYPH.lands} ${change.label} merged${outcome.commit ? ` at ${outcome.commit.slice(0, 12)}` : ""}.${noGateSaid}${letGo ? " Detached, since it is no longer what you are working on." : ""}${stillAttached}`,
+		`${GLYPH.lands} ${change.label} merged${outcome.commit ? ` at ${outcome.commit.slice(0, 12)}` : ""}.${noGateSaid}${endedSaid}${letGo ? " Detached, since it is no longer what you are working on." : ""}${stillAttached}`,
 		{
 			ok: true,
 			merged: true,
 			detached: letGo,
 			...(stillAttached === "" ? {} : { stillAttached: true }),
 			...(outcome.commit === undefined ? {} : { commit: outcome.commit }),
+			...(ended === undefined
+				? {}
+				: { branchEnded: { remote: ended.remote, local: ended.local } }),
 			...ungated,
 		},
 	);

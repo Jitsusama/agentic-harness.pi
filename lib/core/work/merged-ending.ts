@@ -42,6 +42,13 @@ export interface BranchEnding {
 	readonly said: string;
 }
 
+/**
+ * How long one command of an ending may run. An ending asks its remote
+ * three times at most, and a remote that hangs must not hold the
+ * merge's answer for long: the branch stays, and a sweep comes for it.
+ */
+export const BRANCH_END_MS = 20_000;
+
 /** How much of a commit is said, as people read one. */
 const SAID_OF_A_COMMIT = 12;
 

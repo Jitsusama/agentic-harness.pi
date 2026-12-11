@@ -103,6 +103,11 @@ function githubCapabilities(): Capabilities {
 			// reads as unqueued and is permitted. The gate bites only when
 			// there is really something to eject.
 			refusesWhileEnqueued: true,
+			// A pull request's branch is a plain branch of the repo, and
+			// one left after its merge is nobody's to end but whoever
+			// merged it, unless the repo is set to delete it itself, in
+			// which case it is found gone and said so.
+			endsMergedBranch: true,
 		},
 	};
 }
