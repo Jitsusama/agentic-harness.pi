@@ -342,8 +342,9 @@ async function arriveTimed(
 		say({ kind: "sessions", sessions: [] });
 		return whole;
 	}
-	// Before its log is placed, so no start of it here finds them unkept.
-	if (sessions && asked) {
+	// Before its log is placed, so no start of it here finds them unkept;
+	// and only for the session asked to arrive, whose name the file takes.
+	if (asked) {
 		keepArrivedWants(handover, arriving.wantsInto, arriving.wantsLeft);
 	}
 	const placed = await watch.step("place", () =>

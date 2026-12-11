@@ -233,6 +233,21 @@ describe("what a carried session waits on, where it lands", () => {
 		expect(existsSync(keptFile(dir)), "no file is made for it").toBe(false);
 	});
 
+	it("keeps nothing where its done file names another session than the one asked to arrive", async () => {
+		const dir = join(folder(made, "state"), "wants");
+		const other = "01a19111-other";
+		const { from } = await carriedWaiting([QUESTION]);
+		const done = doneFileOf(from, SESSION);
+		writeFileSync(done, JSON.stringify({ ...written(done), session: other }));
+
+		await arriveKeeping(from, dir);
+
+		expect(existsSync(keptFile(dir, other)), "none for the one named").toBe(
+			false,
+		);
+		expect(existsSync(keptFile(dir)), "none for the one asked").toBe(false);
+	});
+
 	it("takes only a question and a block, each held to a want's own length and lines", async () => {
 		const dir = join(folder(made, "state"), "wants");
 		// No space falls at the cut, which would be trimmed to a shorter line.
