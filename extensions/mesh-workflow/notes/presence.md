@@ -30,7 +30,22 @@ it was said, as the standing widget says them over the bus
 line of 200 characters, with the mark of a cut after a longer
 one, and a time with its zone. A line's secrets are scrubbed
 as it is said, and a strip said for another session is not
-taken. Its `code` is what its harness runs and whether it
+taken. Its `looks` are the looks it or its quest has standing
+on the person's list (`lib/mesh/presence-looks.ts`), longest
+standing first, said on every machine so a list of looks is
+drawn from presences alone. Each has the look's own `id`,
+kept when it is pointed at again, `at` when it was laid, its
+`state` (`waiting` or `opened`), whether it `asks` anything
+back, its `kind`, `target` and `title`, and where it has
+them its `thread`, `raised` count, `happened`, `matters`,
+`act`, `choices` (each a `value`, a `label` and where it has
+one a `description`) and `words` when he may answer in his
+own. A look is no want: it rings nothing. One he cleared,
+one resolved without him and one past its time are left
+out; the newest 16 are said; a quest kept home and an ended
+session say none. They are said the moment a session lays
+one or takes one back, and within a minute of what the
+person does to one. Its `code` is what its harness runs and whether it
 follows its install, as the reload workflow's follower says
 them over the bus (`lib/mesh/presence-code.ts`): `runs`, the
 version, a commit or the name of the folder it was loaded

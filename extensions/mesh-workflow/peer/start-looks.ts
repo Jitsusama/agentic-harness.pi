@@ -33,7 +33,15 @@ export function keepLooksClock(m: MeshState, peer: Peer): void {
 			const clock = m.looksClock;
 			const stands = () => m.looksClock === clock;
 			keeping(looksDir, () =>
-				keepLooksFor(m.pi, looksDir, owner, ended, stands, m.presences),
+				keepLooksFor(
+					m.pi,
+					looksDir,
+					owner,
+					ended,
+					stands,
+					m.presences,
+					(held) => peer.setLooks(held),
+				),
 			).catch(() => {
 				// The looks unreadable now: kept again on the next tick.
 			});

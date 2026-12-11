@@ -23,6 +23,7 @@ function look(over: Partial<Look> = {}): Look {
 		target: "https://example.test/tour",
 		title: "The Tour",
 		why: "The tour is up. It shows the new bar.",
+		asks: false,
 		state: "waiting",
 		...over,
 	};
@@ -66,6 +67,7 @@ describe("the looks a session says in its presence", () => {
 					{ value: "back", label: "Roll It Back" },
 				],
 				wants: { words: true },
+				asks: true,
 			}),
 		]);
 
@@ -90,6 +92,28 @@ describe("the looks a session says in its presence", () => {
 		expect(said).toEqual([
 			expect.objectContaining({ id: "a", state: "opened" }),
 		]);
+	});
+
+	it("takes one that doesn't say whether it asks as asking, as its record reads", () => {
+		const { asks: _unsaid, ...kept } = look();
+
+		expect(looksToSay([kept])?.[0]?.asks, "it asks").toBe(true);
+	});
+
+	it("says its why as what happened, for one kept before looks said what happened", () => {
+		expect(looksToSay([look()])?.[0]?.happened).toBe(
+			"The tour is up. It shows the new bar.",
+		);
+	});
+
+	it("says none whose id or target runs over a line or past its bound, since a cut one names something else", () => {
+		const said = looksToSay([
+			look({ id: "a", target: `https://example.test/${"x".repeat(2100)}` }),
+			look({ id: "b\nc" }),
+			look({ id: "d" }),
+		]);
+
+		expect(said?.map((one) => one.id)).toEqual(["d"]);
 	});
 
 	it("says nothing where none stands", () => {

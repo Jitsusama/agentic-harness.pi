@@ -12,9 +12,11 @@ import {
 	heldBy,
 	type Look,
 	leaveSeenLooks,
+	looksIn,
 	type Pointer,
 	stampOpenedLooks,
 } from "../../lib/mesh/looks/looks.ts";
+import type { Peer } from "../../lib/mesh/peer.ts";
 
 /**
  * Keep the look list in `dir` current for `owner`, a session and its
@@ -52,4 +54,19 @@ export function expiredText(looks: readonly Look[]): string | undefined {
 			: []),
 	];
 	return `[Off the person's look list, past its time: ${said.join("; ")}. Point at one again only if it matters to them now, with words true now.]`;
+}
+
+/**
+ * Say the looks `pointer` holds in `dir`, as they stand, in `peer`'s
+ * presence: done the moment a session lays one or takes one back, so
+ * a reader of presences on any machine lists it then and not at the
+ * clock's next tick. What the person does to a look (opens it, clears
+ * it, answers it) is said at that tick.
+ */
+export function sayLooks(
+	peer: Pick<Peer, "setLooks">,
+	dir: string,
+	pointer: Pointer,
+): void {
+	peer.setLooks(looksIn(dir).filter((look) => heldBy(look, pointer)));
 }
