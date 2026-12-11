@@ -38,8 +38,10 @@ afterEach(() => {
  * inbox of `address`, and each order that reached it with its way back.
  */
 async function ordered(address: string, body: Record<string, string>) {
-	const orders: { ordered: OrderedCarry; back: (() => void) | undefined }[] =
-		[];
+	const orders: {
+		ordered: OrderedCarry;
+		back: ((endedRun: boolean) => void) | undefined;
+	}[] = [];
 	const lives = new Map<string, ((event: unknown) => void)[]>();
 	const state = {
 		peer: { addresses: [OWN, QUEST], session: SESSION },
@@ -52,7 +54,7 @@ async function ordered(address: string, body: Record<string, string>) {
 			carry: () => undefined,
 		},
 		ordering: {
-			order: (ordered: OrderedCarry, back?: () => void) => {
+			order: (ordered: OrderedCarry, back?: (endedRun: boolean) => void) => {
 				orders.push({ ordered, back });
 			},
 		},
@@ -98,7 +100,7 @@ describe("an ordered carry taken from a session's inbox", () => {
 			"and its inbox is empty",
 		).toEqual([]);
 
-		orders[0]?.back?.();
+		orders[0]?.back?.(false);
 
 		const again = takeSteers(inboxOf(root, QUEST), "reader").steers;
 		expect(
@@ -122,9 +124,21 @@ describe("an ordered carry taken from a session's inbox", () => {
 	it("is put back as often as it is asked", async () => {
 		const { root, orders } = await ordered(OWN, ORDERED);
 
-		orders[0]?.back?.();
-		orders[0]?.back?.();
+		orders[0]?.back?.(false);
+		orders[0]?.back?.(false);
 
 		expect(takeSteers(inboxOf(root, OWN), "reader").steers).toHaveLength(2);
+	});
+
+	it("is put back saying the seat ended a run to go, where it did", async () => {
+		const { root, orders } = await ordered(QUEST, ORDERED);
+
+		orders[0]?.back?.(true);
+
+		const [again] = takeSteers(inboxOf(root, QUEST), "reader").steers;
+		expect(
+			again?.ordered,
+			"so a refusal of the order taken again takes that run up",
+		).toMatchObject({ endedRun: true });
 	});
 });

@@ -3,7 +3,9 @@
  * through a whole session: the ask reaches the follower only through
  * the carry the session's state hands its ordering (peer/state.ts),
  * and the order's way back only through its steerer, so with either
- * dropped there every part still passes on its own.
+ * dropped there every part still passes on its own. The seat's own
+ * watch of its inbox goes on until it has quit, so the order it put
+ * back must lie there untaken until then.
  */
 
 import {
@@ -25,9 +27,13 @@ import {
 	offerStartAgain,
 	withdrawStartAgain,
 } from "../../../lib/internal/reload/start-again.ts";
+import {
+	RESTART_ASK,
+	type RestartAsk,
+} from "../../../lib/internal/session/park.ts";
 import { letIn } from "../../../lib/internal/session/turned-away.ts";
 import { inboxOf } from "../../../lib/mesh/steer.ts";
-import { until } from "../../support/until.ts";
+import { quietFor, until } from "../../support/until.ts";
 import { fixture, session, startSession } from "./support/mesh.ts";
 
 const QUEST = "QEST-20261210-AGA1N0";
@@ -40,6 +46,9 @@ const ORDER = {
 	by: "Z9Y8X7",
 	from: "Z9Y8X7",
 };
+
+/** How often the session looks at its inboxes again, here. */
+const LOOK_MS = 200;
 
 const loaded = () => join(sessionRegistryDir(), `${session}.json`);
 
@@ -79,7 +88,7 @@ async function seated() {
 				key === "notify" ? (text: string) => told.push(text) : () => undefined,
 		},
 	);
-	await startSession(
+	const { emit } = await startSession(
 		{},
 		{
 			hasUI: true,
@@ -89,6 +98,11 @@ async function seated() {
 			abort: () => undefined,
 			shutdown: () => {},
 		},
+		undefined,
+		undefined,
+		undefined,
+		undefined,
+		LOOK_MS,
 	);
 	const inbox = inboxOf(steer, "7M6JKG");
 	mkdirSync(inbox, { recursive: true });
@@ -100,32 +114,54 @@ async function seated() {
 	/** The steers waiting in its inbox, by name. */
 	const waiting = () =>
 		readdirSync(inbox).filter((name) => name.endsWith(".json"));
-	return { told, steered, waiting };
+	return { told, steered, waiting, emit };
 }
+
+/**
+ * A follower that answers as a room's does (reload-workflow's
+ * room.ts): it runs what it was given, says on the bus that the seat
+ * restarts, and answers that it is leaving, the quit asked. What lay
+ * in the inbox at each ask and each restart it said are kept.
+ */
+function followed(one: Awaited<ReturnType<typeof seated>>) {
+	const left: string[][] = [];
+	const restarts: RestartAsk[] = [];
+	offerStartAgain(
+		{
+			now: async (before) => {
+				before?.();
+				left.push(one.waiting());
+				const restart: RestartAsk = {
+					session,
+					sessionFile: join(fixture.root, "next.jsonl"),
+					restarting: true,
+				};
+				restarts.push(restart);
+				one.emit(RESTART_ASK, restart);
+				return { leaving: true };
+			},
+		},
+		session,
+	);
+	return { left, restarts };
+}
+
+/** How often it said that it starts again first. */
+const saidStarts = (told: readonly string[]) =>
+	told.filter((text) => text.includes("starts again on that one")).length;
 
 // Given 30 s, so one that hangs says so soon: a session first looks at
 // its inbox three seconds after it starts, as it does for a person.
 describe("an ordered carry of a session whose follower can start it again", () => {
 	it("asks the follower, which finds the order back in its inbox as it quits", async () => {
 		const one = await seated();
-		// What lay in the inbox each time the follower ran what it was given.
-		const left: string[][] = [];
-		offerStartAgain(
-			{
-				now: async (before) => {
-					before?.();
-					left.push(one.waiting());
-					return { leaving: true };
-				},
-			},
-			session,
-		);
+		const { left } = followed(one);
 
 		one.steered(ORDER);
 
 		await until(
 			"it to say it starts again first",
-			() => one.told.some((text) => text.includes("starts again on that one")),
+			() => saidStarts(one.told) > 0,
 			10_000,
 		);
 		expect(left[0], "the one order, taken and put back").toHaveLength(1);
@@ -137,5 +173,46 @@ describe("an ordered carry of a session whose follower can start it again", () =
 			existsSync(refusedFileOf(handover(), session)),
 			"and nothing refused, so its node waits on for the start",
 		).toBe(false);
+	}, 30_000);
+
+	it("leaves the order it put back for its start, though it watches its inbox until it has quit", async () => {
+		const one = await seated();
+		const { left } = followed(one);
+		one.steered(ORDER);
+		await until(
+			"it to say it starts again first",
+			() => saidStarts(one.told) > 0,
+			10_000,
+		);
+
+		// Its watcher hears the order put back within milliseconds, and
+		// it looks at its inboxes again every LOOK_MS: five looks go by.
+		await quietFor(LOOK_MS);
+
+		expect(left, "its follower was asked the once").toHaveLength(1);
+		expect(one.waiting(), "and the order lies there for the start").toEqual(
+			left[0],
+		);
+		expect(saidStarts(one.told), "said once").toBe(1);
+	}, 30_000);
+
+	it("takes the order up again itself once its quit didn't hold", async () => {
+		const one = await seated();
+		const { left, restarts } = followed(one);
+		one.steered(ORDER);
+		await until("its follower to be asked", () => left.length > 0, 10_000);
+
+		// As a room's follower says a quit that didn't hold.
+		for (const restart of restarts) restart.restarting = false;
+
+		await until(
+			"its follower to be asked again",
+			() => left.length > 1,
+			10_000,
+		);
+		// Five looks more, in which the second quit is still under way.
+		await quietFor(LOOK_MS);
+		expect(left, "asked once more, by the order taken again").toHaveLength(2);
+		expect(one.waiting(), "the one order, put back again").toHaveLength(1);
 	}, 30_000);
 });

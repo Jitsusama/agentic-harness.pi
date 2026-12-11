@@ -27,6 +27,14 @@ function seat(
 		again?: (nth: number) => StartAgainAnswer | undefined;
 		/** What holds it at each look, counted from one. */
 		holding?: (look: number) => string | undefined;
+		/** Whether anything follows its node's harness; unsaid where left out. */
+		followed?: () => boolean;
+		/** Whether no run is under way; none ever is where left out. */
+		idle?: () => boolean;
+		/** What ending its run does. */
+		aborted?: () => void;
+		/** What happens while it waits for a run to end. */
+		asleep?: () => void;
 	} = {},
 ) {
 	const did: string[] = [];
@@ -38,8 +46,11 @@ function seat(
 	let asks = 0;
 	const ordering = createOrderedCarrying({
 		session: () => "s-ordered",
-		idle: () => true,
-		abort: () => did.push("abort"),
+		idle: () => over.idle?.() ?? true,
+		abort: () => {
+			did.push("abort");
+			over.aborted?.();
+		},
 		holds: async () => {
 			looks += 1;
 			return over.holding?.(looks);
@@ -76,12 +87,21 @@ function seat(
 						return answer;
 					},
 				}),
+		...(over.followed === undefined ? {} : { followed: over.followed }),
 		waitMs: 10_000,
 		lookMs: 1_000,
 		now: () => 0,
-		sleep: async () => undefined,
+		sleep: async () => over.asleep?.(),
 	});
-	return { ordering, did, told, kept, refused, holds: () => holds };
+	return {
+		ordering,
+		did,
+		told,
+		kept,
+		refused,
+		holds: () => holds,
+		looks: () => looks,
+	};
 }
 
 describe("an ordered carry of a seat that can start again first", () => {
@@ -212,6 +232,81 @@ describe("an ordered carry of a seat that can start again first", () => {
 			"carry to penelope, holding 1",
 			"close: an ordered carry to penelope by WCJQSG, for its camera work needs the Mac",
 		]);
+	});
+
+	it("isn't asked where nothing follows its node's harness, its doors held throughout", async () => {
+		const one = seat({ again: () => LEAVING, followed: () => false });
+
+		await one.ordering.order(ORDER, () => undefined);
+
+		expect(one.did, "as a seat with nothing to ask goes").toEqual([
+			"carry to penelope, holding 1",
+			"close: an ordered carry to penelope by WCJQSG, for its camera work needs the Mac",
+		]);
+		expect(one.looks(), "looked at twice, never a third time").toBe(2);
+	});
+
+	it("says, as it puts its order back, that it ended a run to go", async () => {
+		let running = true;
+		const one = seat({
+			again: () => LEAVING,
+			idle: () => !running,
+			aborted: () => {
+				running = false;
+			},
+			// The turn under way ends while the order waits on it.
+			asleep: () => one.ordering.turnEnded(),
+		});
+		const said: unknown[] = [];
+
+		await one.ordering.order(ORDER, (...with_: unknown[]) => {
+			said.push(with_[0]);
+		});
+
+		expect(one.did, "the run is ended, then the seat asked").toEqual([
+			"abort",
+			"again, holding 0",
+		]);
+		expect(said, "so the start that takes it up knows of the run").toEqual([
+			true,
+		]);
+	});
+
+	it("says, as it puts its order back, that it ended no run where it ended none", async () => {
+		const one = seat({ again: () => LEAVING });
+		const said: unknown[] = [];
+
+		await one.ordering.order(ORDER, (...with_: unknown[]) => {
+			said.push(with_[0]);
+		});
+
+		expect(said).toEqual([false]);
+	});
+
+	it("takes up the run it ended to go, where its order taken again is refused", async () => {
+		const one = seat({ holding: () => "it holds a lease" });
+		// As it reads back from the inbox a seat that ended a run put it in.
+		const again = { ...ORDER, endedRun: true as const };
+
+		await one.ordering.order(again, () => undefined);
+
+		expect(one.refused).toEqual(["it holds a lease"]);
+		expect(
+			one.did.filter((act) => act.startsWith("carry on: ")),
+			"told once to carry on where it left off",
+		).toHaveLength(1);
+		expect(one.did.join("\n")).toContain(
+			"ended this run to go, then couldn't: it holds a lease. Nothing was carried; carry on where you left off.",
+		);
+	});
+
+	it("takes up no run where its order taken again ended none", async () => {
+		const one = seat({ holding: () => "it holds a lease" });
+
+		await one.ordering.order(ORDER, () => undefined);
+
+		expect(one.refused).toEqual(["it holds a lease"]);
+		expect(one.did.join("\n")).not.toContain("carry on");
 	});
 
 	it("carries as it would where the ask itself throws", async () => {

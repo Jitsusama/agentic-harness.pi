@@ -75,6 +75,24 @@ describe("an ordered carry put back where it was taken from", () => {
 		});
 	});
 
+	it("reads back that the seat ended a run to go, where it said so", () => {
+		const raw = JSON.stringify({
+			...orderedAsWritten(ORDERED),
+			endedRun: true,
+		});
+
+		expect(steerFrom(raw, "f")?.ordered).toMatchObject({ endedRun: true });
+	});
+
+	it.each([false, "true", 1, null])(
+		"reads no run as ended from %j",
+		(endedRun) => {
+			const raw = JSON.stringify({ ...orderedAsWritten(ORDERED), endedRun });
+
+			expect(steerFrom(raw, "f")?.ordered).toEqual(ORDERED);
+		},
+	);
+
 	it("is taken from the inbox as an order put when it was put back", () => {
 		const before = Date.now();
 		giveSteer(root, OWN, orderedAsWritten(ORDERED));
