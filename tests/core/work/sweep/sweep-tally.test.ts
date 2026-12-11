@@ -274,6 +274,7 @@ const members = (
 	starters: Record<number, string> = {},
 ): Record<string, string> => ({
 	"/proc/self/cgroup": "0::/user.slice/sweep.service\n",
+	"/proc/self/stat": "100 (node) S 95 100 100 0 -1 4194304",
 	"/sys/fs/cgroup/user.slice/sweep.service/cgroup.procs": procs,
 	...Object.fromEntries(
 		Object.entries(starters).map(([pid, stat]) => [`/proc/${pid}/stat`, stat]),
@@ -284,7 +285,7 @@ it("holds its cgroup alone where it is the one process in it", () => {
 	const files = members("100\n");
 
 	expect(
-		aloneInCgroup({ text: (path) => files[path], pid: 100 }),
+		aloneInCgroup({ text: (path) => files[path] }),
 		"a unit that starts the runner itself",
 	).toBe(true);
 });
@@ -299,7 +300,7 @@ it("holds it alone beside the processes that started it", () => {
 	});
 
 	expect(
-		aloneInCgroup({ text: (path) => files[path], pid: 100 }),
+		aloneInCgroup({ text: (path) => files[path] }),
 		"each other member started it",
 	).toBe(true);
 });
@@ -313,33 +314,32 @@ it("does not hold alone a cgroup with a process that didn't start it", () => {
 	});
 
 	expect(
-		aloneInCgroup({ text: (path) => files[path], pid: 100 }),
+		aloneInCgroup({ text: (path) => files[path] }),
 		"a sibling under the same shell",
 	).toBe(false);
 });
 
 it("does not hold alone a cgroup it can't tell, read or find itself in", () => {
-	const none = aloneInCgroup({ text: () => undefined, pid: 100 });
+	const none = aloneInCgroup({ text: () => undefined });
 	expect(none, "no cgroup said").toBe(false);
 	const root = aloneInCgroup({
 		text: (path) => (path === "/proc/self/cgroup" ? "0::/\n" : "100\n"),
-		pid: 100,
 	});
 	expect(root, "the root, which holds every process").toBe(false);
 	const unread = members("100\n");
 	delete unread["/sys/fs/cgroup/user.slice/sweep.service/cgroup.procs"];
 	expect(
-		aloneInCgroup({ text: (path) => unread[path], pid: 100 }),
+		aloneInCgroup({ text: (path) => unread[path] }),
 		"members that can't be read",
 	).toBe(false);
 	const elsewhere = members("90\n");
 	expect(
-		aloneInCgroup({ text: (path) => elsewhere[path], pid: 100 }),
+		aloneInCgroup({ text: (path) => elsewhere[path] }),
 		"a list that doesn't hold this process",
 	).toBe(false);
 	const unknown = members("90\n100\n");
 	expect(
-		aloneInCgroup({ text: (path) => unknown[path], pid: 100 }),
+		aloneInCgroup({ text: (path) => unknown[path] }),
 		"a member whose starter can't be read",
 	).toBe(false);
 });

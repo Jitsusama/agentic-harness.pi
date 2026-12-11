@@ -13,6 +13,7 @@
  */
 
 import { armedAct, looksForArmed } from "../../lib/core/work/sweep-armed.ts";
+import { aloneInCgroup } from "../../lib/core/work/sweep-tally.ts";
 import { askCall, type CallTrouble } from "../../lib/internal/calls/probe.ts";
 import { type CallWatch, watchCall } from "../../lib/internal/calls/watch.ts";
 
@@ -64,6 +65,22 @@ const BY_HAND = "PI_SWEEP_BY_HAND";
 export function runByHand(env: NodeJS.ProcessEnv): boolean {
 	const set = env[BY_HAND] ?? "";
 	return set !== "" && set !== "0";
+}
+
+/**
+ * Whether this run counts where its reads went, by what its cgroup
+ * says it read: the runner as its timer starts it, whose cgroup is
+ * its unit's, and a run by hand only where its cgroup holds it alone
+ * (`alone`). A unit may start the runner by hand to take a backlog,
+ * and its cgroup is as much the run's own; a shell's holds whatever
+ * else the login runs, and would lay those reads on the sweep's
+ * steps.
+ */
+export function talliesReads(
+	env: NodeJS.ProcessEnv,
+	alone: () => boolean = aloneInCgroup,
+): boolean {
+	return !runByHand(env) || alone();
 }
 
 /** What a run is held to, and what its runner says of that. */

@@ -927,6 +927,11 @@ says so: both looks fail open, and the minutes were then all that
 ended a run, as on 8 December one read through two calls. Past its
 80 minutes a run still asks the trees left in its listing their
 status, and a call or an armed act begun then ends that asking.
+It says where its reads went, by step, only where its cgroup holds
+it alone, as a unit's does that starts it by hand to take a
+backlog: every process the kernel lists there is the runner or one
+that started it. From a shell, whose cgroup holds whatever else
+the login runs, it says nothing of its reads.
 Left as they are: a run by hand that a call stands down part way
 leaves the timer's runs their whole rest, so whoever started it
 starts it again; one killed part way loses the statuses it read,

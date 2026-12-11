@@ -211,6 +211,89 @@ function sitsOnAnother(device: string): boolean {
 	}
 }
 
+/**
+ * The folder of this process's cgroup, or nothing where it can't be
+ * told or is the root, which is every process's.
+ */
+function cgroupFolder(
+	text: (path: string) => string | undefined,
+	proc: string,
+	cgroups: string,
+): string | undefined {
+	const line = (text(proc) ?? "")
+		.split("\n")
+		.find((entry) => entry.startsWith("0::/"));
+	const own = line?.slice(3);
+	// The kernel names no cgroup by a path that climbs; one that does
+	// is not this process's, and is joined to nothing.
+	return own === undefined || own === "/" || own.split("/").includes("..")
+		? undefined
+		: join(cgroups, own);
+}
+
+/** The process that started `pid`, as the kernel says, or nothing. */
+function starterOf(
+	text: (path: string) => string | undefined,
+	pid: number,
+): number | undefined {
+	const stat = text(`/proc/${pid}/stat`);
+	// The name a process gives itself may hold spaces and brackets, so
+	// the fields are counted from its last bracket: a state, then this.
+	const fields = stat
+		?.slice(stat.lastIndexOf(")") + 1)
+		.trim()
+		.split(" ");
+	const starter = Number(fields?.[1]);
+	return Number.isInteger(starter) && starter > 0 ? starter : undefined;
+}
+
+/** How far up its starters a process is followed, at most. */
+const STARTERS_MOST = 32;
+
+/**
+ * Whether this process's cgroup holds it alone: every process the
+ * kernel lists there is this one or one that started it, as a unit's
+ * is that starts a script that starts the run. What such a cgroup
+ * has read is then this run's and what it starts, since the ones
+ * above it wait on it. A shell's or a host's holds others, whose
+ * reads would be laid on the run's steps. Asked as a run begins,
+ * before it has started anything. Answers no where the cgroup, its
+ * members or a member's starter can't be read.
+ */
+export function aloneInCgroup({
+	text = kernelText,
+	proc = "/proc/self/cgroup",
+	cgroups = "/sys/fs/cgroup",
+	self = "/proc/self/stat",
+}: {
+	/** A kernel file's text, or nothing where it can't be read. */
+	text?: (path: string) => string | undefined;
+	proc?: string;
+	cgroups?: string;
+	/** This process's own line of the kernel's, which opens with its id. */
+	self?: string;
+} = {}): boolean {
+	const folder = cgroupFolder(text, proc, cgroups);
+	const listed =
+		folder === undefined ? undefined : text(join(folder, "cgroup.procs"));
+	const pid = Number(text(self)?.split(" ")[0]);
+	if (listed === undefined || !Number.isInteger(pid)) return false;
+	const others = new Set(
+		listed
+			.split("\n")
+			.filter((line) => line !== "")
+			.map(Number),
+	);
+	if (!others.delete(pid)) return false;
+	let at: number | undefined = pid;
+	for (let up = 0; up < STARTERS_MOST && others.size > 0; up++) {
+		at = starterOf(text, at);
+		if (at === undefined) break;
+		others.delete(at);
+	}
+	return others.size === 0;
+}
+
 /** A device as io.stat names one: its two numbers. */
 const DEVICE = /^\d{1,10}:\d{1,10}$/u;
 
@@ -242,16 +325,7 @@ export function cgroupReads({
 	proc?: string;
 	cgroups?: string;
 } = {}): { readBytes: () => number | undefined } {
-	const line = (text(proc) ?? "")
-		.split("\n")
-		.find((entry) => entry.startsWith("0::/"));
-	const own = line?.slice(3);
-	// The kernel names no cgroup by a path that climbs; one that does
-	// is not this process's, and is joined to nothing.
-	const folder =
-		own === undefined || own === "/" || own.split("/").includes("..")
-			? undefined
-			: join(cgroups, own);
+	const folder = cgroupFolder(text, proc, cgroups);
 	const sits = new Map<string, boolean>();
 	const onAnother = (device: string): boolean => {
 		const known = sits.get(device) ?? stacked(device);

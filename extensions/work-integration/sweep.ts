@@ -390,7 +390,8 @@ export interface SweepAsks {
 	 * (lib/core/work/sweep-tally.ts): for the runner outside every host
 	 * as its unit starts it, whose cgroup is its own. A host's holds
 	 * every conversation's reads beside the sweep's, and a run by hand
-	 * sits in its starter's.
+	 * sits in its starter's unless a unit of its own started it
+	 * (`talliesReads`, sweep-call.ts).
 	 */
 	readsTallied?: boolean;
 }
