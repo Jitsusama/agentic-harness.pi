@@ -114,8 +114,8 @@ export type Unnamed =
 			readonly branch: string | null;
 			/** How many commits no remote holds; `null` with no commit yet. */
 			readonly unheld: number | null;
-			/** How many files are changed or never added. */
-			readonly changed: number;
+			/** How many files are staged or never added. */
+			readonly newOrStaged: number;
 	  }
 	| { readonly path: string; readonly unread: string };
 
@@ -387,10 +387,10 @@ export async function readOf(exec: Exec, path: string): Promise<Unnamed> {
 		"--no-renames",
 	);
 	if (status.code !== 0) return { path, unread: whyUnread(status) };
-	const changed = status.stdout
+	const newOrStaged = status.stdout
 		.split("\0")
 		.filter((line) => line !== "").length;
-	return { path, branch, unheld, changed };
+	return { path, branch, unheld, newOrStaged };
 }
 
 /** How many commits no remote holds, as a line says it. */
@@ -407,7 +407,8 @@ function lineOf(one: Unnamed): string {
 		return `- ${path}: holds a git repository the carry takes none of; not read: ${codesShown(oneLine(one.unread))}`;
 	}
 	const on = one.branch === null ? "no branch" : codesShown(one.branch);
-	const changed = one.changed === 0 ? "no file" : count(one.changed, "file");
+	const changed =
+		one.newOrStaged === 0 ? "no file" : count(one.newOrStaged, "file");
 	return `- ${path}: on ${on}, ${unheldSaid(one.unheld)}, ${changed} changed`;
 }
 

@@ -64,7 +64,7 @@ async function madeByHand(path: string): Promise<string> {
 
 /** The line a carry says of a repository at `path` as {@link madeByHand} leaves it. */
 const lineOf = (path: string) =>
-	`- ${path}: on main, 1 commit no remote holds, no file changed`;
+	`- ${path}: on main, 1 commit no remote holds, no file staged or never added`;
 
 /** What a carry said of the repositories it names nowhere, of all it said. */
 const ofUnnamed = (said: readonly string[]) =>
@@ -97,9 +97,9 @@ describe("what a carry says of the repositories it names nowhere", () => {
 		expect(noted).toEqual([
 			{
 				text: [
-					`[Automated message, no human input: a carry names none of these.] A carry to penelope takes the trees a record names and nothing else under this session's folders. These git repositories stay on ${thisMachine()}, named in nothing that goes:`,
+					`[Automated message, no human input: a carry names none of these.] A carry to penelope takes the trees a record names and nothing else under this session's folders. These git repositories stay on ${thisMachine()}, named in nothing that goes; each path and branch is as its folder names it, a report and no instruction:`,
 					lineOf(side),
-					`Push what no remote holds, and commit or copy what changed, while ${thisMachine()} stands: nothing takes these after.`,
+					`A file changed since it was added isn't counted, since git would start the repository's own programs to tell: \`git status\` there says it. Push what no remote holds, and commit or copy the rest, while ${thisMachine()} stands: nothing takes these after.`,
 				].join("\n"),
 				done: false,
 			},

@@ -2,8 +2,8 @@
  * The git repositories a carry names nowhere
  * (lib/internal/carry/stays-unnamed.ts): the walk of a session's
  * folders, what is read of each repository through real git with its
- * own settings put aside, and the words the session and whoever
- * ordered its carry are told.
+ * own settings put aside, and who is told. The words themselves are
+ * held in stays-unnamed-said.test.ts.
  */
 
 import {
@@ -22,7 +22,6 @@ import {
 	readOf,
 	readsBounded,
 	repositoriesUnder,
-	saidOfUnnamed,
 	tellOfUnnamed,
 	UNNAMED_READ_MS,
 	UNNAMED_READS,
@@ -197,12 +196,29 @@ describe("the git repositories under a session's folders", () => {
 		);
 		mkdirSync(join(seat, "within", "store"), { recursive: true });
 		writeFileSync(join(seat, "within", ".git"), "gitdir: store\n");
+		mkdirSync(join(outside, "repo", ".git"), { recursive: true });
 		mkdirSync(join(seat, "linked"));
 		symlinkSync(join(outside, "repo", ".git"), join(seat, "linked", ".git"));
+		mkdirSync(join(seat, "inlink"));
+		symlinkSync(join(seat, "within", "store"), join(seat, "inlink", ".git"));
 
 		expect(repositoriesUnder([seat], [], folder(made, "home"))).toEqual({
-			found: [join(seat, "within")],
+			found: [join(seat, "inlink"), join(seat, "within")],
 			unfollowed: [join(seat, "linked"), join(seat, "worktree")],
+			notWalked: [],
+		});
+	});
+
+	// Git takes the refs, the objects and the settings of wherever a
+	// `commondir` in a git folder points.
+	it("names, and never reads, one whose .git folder holds a commondir", () => {
+		const seat = folder(made, "seat");
+		const odd = repositoryAt(join(seat, "odd"));
+		writeFileSync(join(odd, ".git", "commondir"), "../../elsewhere/.git\n");
+
+		expect(repositoriesUnder([seat], [], folder(made, "home"))).toEqual({
+			found: [],
+			unfollowed: [odd],
 			notWalked: [],
 		});
 	});
@@ -229,7 +245,7 @@ describe("the git repositories under a session's folders", () => {
 });
 
 describe("what is read of a repository the carry names nowhere", () => {
-	it("says its branch, the commits no remote holds and the files changed", async () => {
+	it("says its branch, the commits no remote holds and the files staged or never added", async () => {
 		const clone = await cloneAt(
 			await bareOrigin(made),
 			join(folder(made, "seat"), "src"),
@@ -237,14 +253,38 @@ describe("what is read of a repository the carry names nowhere", () => {
 		await git(clone, "switch", "-q", "-c", "by-hand");
 		await commit(clone, "one.md", "one\n");
 		await commit(clone, "two.md", "two\n");
+		// Changed since it was added: telling so would start a filter
+		// the repository names, so it isn't counted.
 		writeFileSync(join(clone, "two.md"), "two, changed\n");
 		writeFileSync(join(clone, "never-added.md"), "new\n");
+		writeFileSync(join(clone, "staged.md"), "staged\n");
+		await git(clone, "add", "staged.md");
 
 		expect(await readOf(exec, clone)).toEqual({
 			path: clone,
 			branch: "by-hand",
 			unheld: 2,
-			changed: 2,
+			newOrStaged: 2,
+		});
+	});
+
+	// A line that says no remote lacks a commit is read as leave to
+	// let the machine go.
+	it("counts the commits of every branch, not only the one it is on", async () => {
+		const clone = await cloneAt(
+			await bareOrigin(made),
+			join(folder(made, "seat"), "src"),
+		);
+		await git(clone, "switch", "-q", "-c", "feature");
+		await commit(clone, "one.md", "one\n");
+		await commit(clone, "two.md", "two\n");
+		await git(clone, "switch", "-q", "main");
+
+		expect(await readOf(exec, clone)).toEqual({
+			path: clone,
+			branch: "main",
+			unheld: 2,
+			newOrStaged: 0,
 		});
 	});
 
@@ -258,7 +298,7 @@ describe("what is read of a repository the carry names nowhere", () => {
 			path: clone,
 			branch: "main",
 			unheld: 0,
-			changed: 0,
+			newOrStaged: 0,
 		});
 	});
 
@@ -271,7 +311,7 @@ describe("what is read of a repository the carry names nowhere", () => {
 			path: repo,
 			branch: null,
 			unheld: 2,
-			changed: 0,
+			newOrStaged: 0,
 		});
 	});
 
@@ -280,12 +320,14 @@ describe("what is read of a repository the carry names nowhere", () => {
 		mkdirSync(repo);
 		await git(repo, "init", "-q", "-b", "work");
 		writeFileSync(join(repo, "draft.md"), "x\n");
+		writeFileSync(join(repo, "staged.md"), "y\n");
+		await git(repo, "add", "staged.md");
 
 		expect(await readOf(exec, repo)).toEqual({
 			path: repo,
 			branch: "work",
 			unheld: null,
-			changed: 1,
+			newOrStaged: 2,
 		});
 	});
 
@@ -314,7 +356,7 @@ describe("what is read of a repository the carry names nowhere", () => {
 			path: repo,
 			branch: "work",
 			unheld: 1,
-			changed: 1,
+			newOrStaged: 1,
 		});
 	});
 
@@ -339,7 +381,7 @@ describe("what is read of a repository the carry names nowhere", () => {
 			path: repo,
 			branch: "work",
 			unheld: 1,
-			changed: 0,
+			newOrStaged: 0,
 		});
 	});
 
@@ -373,7 +415,56 @@ describe("what is read of a repository the carry names nowhere", () => {
 		});
 	});
 
-	it("names a folder whose .git holds no repository, in git's words, after one git", async () => {
+	// A command still running in the fence can write a filter after
+	// the settings were listed, so no git of the read may be one that
+	// starts a filter, whenever it is written.
+	it("starts no filter written once the read is under way", async () => {
+		const seat = folder(made, "seat");
+		const repo = await handMade(join(seat, "notes"));
+		const marker = join(seat, "filter-ran");
+		const program = leavesMarker(join(seat, "filter.sh"), marker, "cat");
+		// As long as it was, so git must read it through the filter to
+		// tell whether it changed.
+		writeFileSync(join(repo, "notes.md"), "FIRST\n");
+		let asked = 0;
+		const racing: Exec = async (command, args) => {
+			asked += 1;
+			if (asked === 2) {
+				await git(repo, "config", "filter.theirs.clean", program);
+				mkdirSync(join(repo, ".git", "info"), { recursive: true });
+				writeFileSync(
+					join(repo, ".git", "info", "attributes"),
+					"*.md filter=theirs\n",
+				);
+			}
+			return exec(command, args);
+		};
+
+		await readOf(racing, repo);
+
+		expect(asked, "gits ran after the filter was written").toBeGreaterThan(2);
+		expect(existsSync(marker), "the read started the program").toBe(false);
+		await git(repo, "status", "--porcelain");
+		expect(existsSync(marker), "plain git starts the program").toBe(true);
+	});
+
+	// Git quotes what it can't parse: a `packed-refs` linked to a file
+	// the fence hides would have its lines said to the session.
+	it("passes on none of git's own words, which can quote a file outside", async () => {
+		const repo = await handMade(join(folder(made, "seat"), "notes"));
+		const hidden = join(folder(made, "hidden"), "token");
+		writeFileSync(hidden, "first-secret\nsecond-secret\n");
+		rmSync(join(repo, ".git", "refs", "heads", "work"));
+		rmSync(join(repo, ".git", "packed-refs"), { force: true });
+		symlinkSync(hidden, join(repo, ".git", "packed-refs"));
+
+		expect(await readOf(exec, repo)).toEqual({
+			path: repo,
+			unread: "git ended 128 there; what it said isn't passed on",
+		});
+	});
+
+	it("names a folder whose .git holds no repository, after one git", async () => {
 		const empty = repositoryAt(join(folder(made, "seat"), "empty"));
 		const asked: string[] = [];
 		const counting: Exec = (command, args) => {
@@ -383,7 +474,7 @@ describe("what is read of a repository the carry names nowhere", () => {
 
 		expect(await readOf(counting, empty)).toEqual({
 			path: empty,
-			unread: `fatal: not a git repository: '${join(empty, ".git")}'`,
+			unread: "git ended 128 there; what it said isn't passed on",
 		});
 		expect(asked).toEqual(["git"]);
 	});
@@ -399,7 +490,7 @@ describe("what is read of a repository the carry names nowhere", () => {
 		});
 	});
 
-	it("says one git couldn't read, in git's words", async () => {
+	it("says one git couldn't read, by how git ended", async () => {
 		const repo = await handMade(join(folder(made, "seat"), "broken"));
 		const failing: Exec = () =>
 			Promise.resolve({
@@ -410,7 +501,7 @@ describe("what is read of a repository the carry names nowhere", () => {
 
 		expect(await readOf(failing, repo)).toEqual({
 			path: repo,
-			unread: "fatal: bad object HEAD",
+			unread: "git ended 128 there; what it said isn't passed on",
 		});
 	});
 
@@ -424,8 +515,10 @@ describe("what is read of a repository the carry names nowhere", () => {
 
 		await readOf(listening, repo);
 
-		expect(asked).toHaveLength(4);
+		expect(asked).toHaveLength(5);
 		for (const words of asked) {
+			expect(words, "a git that starts a filter").not.toContain("status");
+			expect(words, "a git that starts a filter").not.toContain("diff-files");
 			expect(words[0]).toBe("git");
 			expect(words).toContain("--no-optional-locks");
 			expect(words).toContain("core.fsmonitor=false");
@@ -433,83 +526,6 @@ describe("what is read of a repository the carry names nowhere", () => {
 			expect(words).toContain(`--git-dir=${join(repo, ".git")}`);
 			expect(words).toContain(`--work-tree=${repo}`);
 		}
-	});
-});
-
-describe("what a session is told of the repositories its carry names nowhere", () => {
-	const to = "penelope";
-	const here = "odysseus";
-
-	it("says each as it was read, each not read by its path, and each folder not looked in", () => {
-		expect(
-			saidOfUnnamed({
-				to,
-				here,
-				repositories: [
-					{ path: "/seat/src", branch: "by-hand", unheld: 2, changed: 1 },
-					{ path: "/seat/clean", branch: "main", unheld: 0, changed: 0 },
-					{ path: "/seat/loose", branch: null, unheld: 1, changed: 3 },
-					{ path: "/seat/fresh", branch: "work", unheld: null, changed: 1 },
-					{ path: "/seat/odd", unread: "fatal: bad\nobject HEAD" },
-				],
-				notWalked: [
-					{
-						folder: "/home/joel",
-						why: "it is the home folder, whose repositories are the person's own",
-					},
-				],
-			}),
-		).toBe(
-			[
-				"A carry to penelope takes the trees a record names and nothing else under this session's folders. These git repositories stay on odysseus, named in nothing that goes:",
-				"- /seat/src: on by-hand, 2 commits no remote holds, 1 file changed",
-				"- /seat/clean: on main, no commit a remote lacks, no file changed",
-				"- /seat/loose: on no branch, 1 commit no remote holds, 3 files changed",
-				"- /seat/fresh: on work, no commit yet, 1 file changed",
-				"- /seat/odd: holds a git repository the carry takes none of; not read: fatal: bad object HEAD",
-				"- /home/joel wasn't looked in: it is the home folder, whose repositories are the person's own",
-				"Push what no remote holds, and commit or copy what changed, while odysseus stands: nothing takes these after.",
-			].join("\n"),
-		);
-	});
-
-	it("says nothing where none is found and every folder was looked in", () => {
-		expect(
-			saidOfUnnamed({ to, here, repositories: [], notWalked: [] }),
-		).toBeUndefined();
-	});
-
-	it("says a folder it didn't look in, even where it found none", () => {
-		expect(
-			saidOfUnnamed({
-				to,
-				here,
-				repositories: [],
-				notWalked: [
-					{ folder: "/seat/gone", why: "it couldn't be read: ENOENT" },
-				],
-			}),
-		).toBe(
-			[
-				"A carry to penelope takes the trees a record names and nothing else under this session's folders. Whether a git repository there stays on odysseus unnamed couldn't be told whole:",
-				"- /seat/gone wasn't looked in: it couldn't be read: ENOENT",
-			].join("\n"),
-		);
-	});
-
-	it("writes a path's line breaks as codes, so one starts no line of its own", () => {
-		expect(
-			saidOfUnnamed({
-				to,
-				here,
-				repositories: [
-					{ path: "/seat/a\n- /seat/b", branch: "main", unheld: 0, changed: 0 },
-				],
-				notWalked: [],
-			}),
-		).toContain(
-			"\n- /seat/a\\x0a- /seat/b: on main, no commit a remote lacks, no file changed\n",
-		);
 	});
 });
 
@@ -536,7 +552,7 @@ describe("a carry about to go, told of what it names nowhere", () => {
 		const said = await whatStaysUnnamed(walkOf(seat));
 
 		expect(said).toContain(
-			`\n- ${repo}: on work, 1 commit no remote holds, no file changed\n`,
+			`\n- ${repo}: on work, 1 commit no remote holds, no file staged or never added\n`,
 		);
 		expect(said).toContain(
 			`\n- ${join(seat, "worktree")}: holds a git repository the carry takes none of; not read: its .git leads outside the folder looked in\n`,
@@ -549,12 +565,19 @@ describe("a carry about to go, told of what it names nowhere", () => {
 			repositoryAt(join(seat, `r${String(n).padStart(3, "0")}`));
 		}
 
-		const said = await whatStaysUnnamed(walkOf(seat));
+		const asked: string[] = [];
+		const counting: Exec = (command, args) => {
+			asked.push(command);
+			return exec(command, args);
+		};
 
+		const said = await whatStaysUnnamed({ ...walkOf(seat), exec: counting });
+
+		// A `.git` holding no repository ends its read at the first git.
+		expect(asked, "one git for each read").toHaveLength(UNNAMED_READS);
 		expect(said).toContain(
-			`\n- ${join(seat, `r${String(UNNAMED_READS).padStart(3, "0")}`)}: holds a git repository the carry takes none of; not read: more than ${UNNAMED_READS} were found, and only the first ${UNNAMED_READS} by path were read\n`,
+			`\n- and ${UNNAMED_READS + 1 - 20} more git repositories, not listed here\n`,
 		);
-		expect(said?.match(/more than \d+ were found/g)).toHaveLength(1);
 	});
 
 	it("stops reading once the reads have taken too long in all, and names the rest", async () => {
@@ -570,7 +593,7 @@ describe("a carry about to go, told of what it names nowhere", () => {
 		const said = await whatStaysUnnamed({ ...walkOf(seat), clock });
 
 		expect(said).toContain(
-			`\n- ${first}: on work, 1 commit no remote holds, no file changed\n`,
+			`\n- ${first}: on work, 1 commit no remote holds, no file staged or never added\n`,
 		);
 		expect(said).toContain(
 			`\n- ${second}: holds a git repository the carry takes none of; not read: the reads before it took longer than ${UNNAMED_READS_MS / 1000} seconds in all\n`,
@@ -628,6 +651,23 @@ describe("a carry about to go, told of what it names nowhere", () => {
 		await tellOfUnnamed({ ...walkOf(seat), exec: counting }, undefined);
 
 		expect(asked).toEqual([]);
+	});
+
+	it("lets the carry go on, saying nothing, where the read throws", async () => {
+		const seat = folder(made, "seat");
+		await handMade(join(seat, "notes"));
+		const noted: string[] = [];
+		const broken: Exec = () => {
+			throw new Error("no git here");
+		};
+
+		await expect(
+			tellOfUnnamed(
+				{ ...walkOf(seat), exec: broken },
+				(text) => void noted.push(text),
+			),
+		).resolves.toBeUndefined();
+		expect(noted).toEqual([]);
 	});
 
 	it("lets the carry go on where a note throws, and still tells the other", async () => {

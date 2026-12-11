@@ -54,7 +54,7 @@ describe("telling whoever ordered a carry", () => {
 				from: "WORK01",
 				to: ["@ORCH01"],
 				intent: "fyi",
-				text: `WORK01, said by the mesh: 0A1B2C3D, whose carry to penelope you ordered, was told this before it went:\n${SAID}`,
+				text: `WORK01, said by the mesh: 0A1B2C3D, whose carry to penelope you ordered, is told this as its carry begins:\n${SAID}`,
 			}),
 		]);
 	});
