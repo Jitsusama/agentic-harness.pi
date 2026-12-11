@@ -46,6 +46,7 @@ import { basename, isAbsolute, join, relative, sep } from "node:path";
 import type { Exec } from "../../core/exec/index.ts";
 import { bundleTree } from "../../core/work/carry.ts";
 import type { FenceKind } from "../../mesh/presence.ts";
+import type { KeptWant } from "../session/kept-wants.ts";
 import type { CarriedAbove } from "./above.ts";
 import { patchChanges } from "./changes.ts";
 import type { RanBehind } from "./current-code.ts";
@@ -132,6 +133,14 @@ export interface Carrying {
 	 * file names both, so whoever reads it knows which code made it.
 	 */
 	readonly harness?: RanBehind | undefined;
+	/**
+	 * What the session waits on its person for, as its kept file holds
+	 * it here (../session/kept-wants.ts), none where none stands: its
+	 * done file names them, so the machine it lands on keeps them as its
+	 * own. Left out where nothing is known of it, as for a session that
+	 * kept no file, and where it lands is then left as it was.
+	 */
+	readonly wants?: readonly KeptWant[] | undefined;
 	/** The largest file the share takes; `SHARE_TAKES` unless a test names one, which a log then goes gzipped past. */
 	readonly largestFile?: number;
 	/**
@@ -275,6 +284,7 @@ async function carryAll(
 			: { notes: carrying.notes }),
 		...(carrying.above === undefined ? {} : { above: carrying.above }),
 		...(carrying.harness === undefined ? {} : { harness: carrying.harness }),
+		...(carrying.wants === undefined ? {} : { wants: carrying.wants }),
 		// Sized where they are staged, before placing moves them.
 		...sizesIn(stage.folder, [
 			...(sessionFile === undefined ? [] : [sessionFile]),

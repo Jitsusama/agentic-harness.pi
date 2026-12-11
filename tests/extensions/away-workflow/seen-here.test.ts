@@ -11,7 +11,6 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import awayWorkflow from "../../../extensions/away-workflow/index.ts";
-import { keptWantsDir } from "../../../extensions/away-workflow/kept-wants.ts";
 import { approvalUnder } from "../../../lib/guardian/apply.ts";
 import { declareGuard } from "../../../lib/guardian/policy.ts";
 import { setGuardReportSink } from "../../../lib/guardian/report.ts";
@@ -22,6 +21,7 @@ import {
 import { machineAwayPath } from "../../../lib/internal/away/machine.ts";
 import { linesHeard, resetAway } from "../../../lib/internal/away/state.ts";
 import { PERSON_TALKED } from "../../../lib/internal/priority/typed.ts";
+import { keptWantsDir } from "../../../lib/internal/session/kept-wants.ts";
 import {
 	forgetWants,
 	sessionWants,

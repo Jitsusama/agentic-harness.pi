@@ -14,6 +14,7 @@ import {
 	readHandover,
 } from "../../../../lib/internal/carry/handover.ts";
 import { carryRest } from "../../../../lib/internal/carry/rest.ts";
+import type { KeptWant } from "../../../../lib/internal/session/kept-wants.ts";
 import { arrivals, fakeClock, SESSION } from "./support/arriving.ts";
 import {
 	bareOrigin,
@@ -31,14 +32,14 @@ const { carried, arriveAt } = arrivals(made);
 
 const QUEST = "QEST-20261211-WANTS1";
 
-const QUESTION = {
+const QUESTION: KeptWant = {
 	kind: "question",
 	said: "Should the old bar come back tonight?",
 	asked: "Two ways are open.\n\nShould the old bar come back tonight?",
 	since: "2026-12-11T05:06:55.000Z",
 };
 
-const BLOCKED = {
+const BLOCKED: KeptWant = {
 	kind: "blocked",
 	said: "its sign-in ran out",
 	since: "2026-12-10T22:00:00.000Z",
@@ -234,7 +235,8 @@ describe("what a carried session waits on, where it lands", () => {
 
 	it("takes only a question and a block, each held to a want's own length and lines", async () => {
 		const dir = join(folder(made, "state"), "wants");
-		const long = `${"Is this the one? ".repeat(40)}`;
+		// No space falls at the cut, which would be trimmed to a shorter line.
+		const long = "Is-this-the-one?".repeat(40);
 		const { from } = await carriedWaiting([
 			{ kind: "approval", said: "run it", since: QUESTION.since },
 			{ kind: "question", said: 7, since: QUESTION.since },

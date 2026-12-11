@@ -141,7 +141,9 @@ no caller reads by.
   state, kept as entries in the session's log and restored from the
   last one (`state.ts`); and, for a window whose folder was removed
   and made again under it, the folder at its path for what comes
-  next to start in (`remade-folder.ts`).
+  next to start in (`remade-folder.ts`); and the file a session's
+  question and `Blocked:` are kept in, which a carry reads where the
+  session leaves and writes where it lands (`kept-wants.ts`).
 - **`shell/`**: what the agent's shell runs with, offered by the
   extensions that know, and its commands started by pi-spawner, so
   pi never forks itself to start one, a host's in a systemd scope of

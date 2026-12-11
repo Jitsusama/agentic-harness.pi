@@ -36,6 +36,7 @@ import {
 	secondsLeft,
 	type TreeLine,
 } from "./arrive-tree.ts";
+import { keepArrivedWants } from "./arrived-wants.ts";
 import { namedIn, owedFor, waitsUntil } from "./crossing.ts";
 import { notOwnEarlier, type Working } from "./earlier-tree.ts";
 import {
@@ -161,6 +162,16 @@ export interface Arriving extends Placing {
 	 * The arrival is whole without them, and says no line for them.
 	 */
 	readonly aboveLeft?: (why: string) => void;
+	/**
+	 * Where this machine keeps what each session waits on its person for
+	 * (arrived-wants.ts); its state's own folder unless a test names one.
+	 */
+	readonly wantsInto?: string;
+	/**
+	 * Hears why what the session waits on wasn't kept here. The arrival
+	 * is whole without it, and says no line for it.
+	 */
+	readonly wantsLeft?: (why: string) => void;
 	/** Where the work tool cuts trees; its own folder unless a test names one. */
 	readonly trees?: string;
 	/** The work broker's records; its own folder unless a test names one. */
@@ -330,6 +341,10 @@ async function arriveTimed(
 	if (sessionFile === undefined) {
 		say({ kind: "sessions", sessions: [] });
 		return whole;
+	}
+	// Before its log is placed, so no start of it here finds them unkept.
+	if (sessions && asked) {
+		keepArrivedWants(handover, arriving.wantsInto, arriving.wantsLeft);
 	}
 	const placed = await watch.step("place", () =>
 		placeArrived(arriving, handover, sessionFile, brought, whole),

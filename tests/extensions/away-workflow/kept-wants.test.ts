@@ -20,13 +20,15 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	carriedKept,
 	KEPT_FOR_MS,
-	type KeptWant,
 	keptWants,
-	readKept,
 	sweepKept,
 	WANTS_CARRY,
-	writeKept,
 } from "../../../extensions/away-workflow/kept-wants.ts";
+import {
+	type KeptWant,
+	readKept,
+	writeKept,
+} from "../../../lib/internal/session/kept-wants.ts";
 import { ROLLOVER_RECORD } from "../../../lib/internal/session/rollover.ts";
 import type {
 	OwnWants,

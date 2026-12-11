@@ -106,6 +106,18 @@ export interface Handover {
 	 * through {@link sizeIn}, which takes such a one for none.
 	 */
 	readonly sizes?: unknown;
+	/**
+	 * What the session waits on its person for, its question and its
+	 * `Blocked:`, as its kept file held them where it left
+	 * (../session/kept-wants.ts), none where none stood; absent from
+	 * older harnesses, from trees no session held, and for a session
+	 * that kept no file. The machine arriving keeps them as the
+	 * session's own, so its start there says them again. It is not
+	 * judged with the rest, so one that is no want never turns the done
+	 * file away: read it through `carriedWants`, which leaves such a one
+	 * out.
+	 */
+	readonly wants?: unknown;
 }
 
 /**

@@ -56,6 +56,7 @@ import {
 	endingOf,
 	lastLineOf,
 } from "../../lib/internal/session/ending.ts";
+import type { KeptKind } from "../../lib/internal/session/kept-wants.ts";
 import { sessionWants } from "../../lib/internal/session/wants.ts";
 import {
 	type Answering,
@@ -65,7 +66,7 @@ import {
 	heard,
 } from "./answered.ts";
 import { askIn, needsNothing } from "./asking.ts";
-import { type KeptKind, type KeptWants, sweepKept } from "./kept-wants.ts";
+import { type KeptWants, sweepKept } from "./kept-wants.ts";
 
 /** What a `Blocked:` line that names nothing is listed as. */
 const BLOCKED_UNSAID = "Blocked, and it didn't say on what";
