@@ -1281,6 +1281,33 @@ the trees beside a checkout by the roots they hold, saying which
 the next sweep drops, and `release` takes them with the tree, since
 git removes the ignored `.direnv` with it.
 
+## What Stands on Origin
+
+A merge and a close by the review tools end the branch they
+settled, and the sweep reads no remote. So a branch pushed and
+never proposed, and a draft nobody closed, stood on origin for
+good, and no listing of a checkout showed them: on 11 December
+2026 one repository held 136 besides its trunk, 104 of them a week
+or more old.
+
+`tidy` now says them, after what the checkout itself has spent:
+how many stand besides trunk, counted by what became of each one's
+change (under an open change, and how many of those are drafts;
+proposed by none; closed unmerged; merged), with the tips over a
+week old counted apart. Each is a record under the answer's
+handle, named `origin/NAME`, with the verdict a local branch gets:
+one whose change merged or was closed at its tip can go, one a
+week old that nothing proposes is a person's call, and one under
+an open change or under a week old is kept. A change that settled
+at an earlier tip settles nothing, since the branch has moved on.
+
+It is one listing, asked of the host by name through `gh`
+(`lib/core/work/standing-branches.ts`), and it takes nothing: no
+branch is ended here. An origin on another forge is asked nothing
+and said nothing of; a listing that fails, or holds a line that
+names no branch, is said in a line and trusted for nothing, and
+the rest of the answer stands.
+
 ## Carrying a Quest to Another Machine
 
 Joel, 2026-11-07: "how do i take over work from one personal

@@ -73,6 +73,11 @@ describe("tidy, of what stands on origin", () => {
 			"   1 no change proposes; 1 with a tip over a week old",
 		);
 		expect(answer.text).toContain("Nothing has been removed.");
+		// The view counts them; each one's name and verdict is a record,
+		// so the answer says there is more than it lists.
+		expect(answer.text).toContain(
+			"This view lists only some of what was found.",
+		);
 	});
 
 	it("says its host couldn't list them, and still says what the checkout spent", async () => {

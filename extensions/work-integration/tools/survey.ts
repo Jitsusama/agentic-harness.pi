@@ -28,12 +28,17 @@ import {
 } from "../../../lib/core/work/history.ts";
 import { treesToKeep } from "../../../lib/core/work/in-use.ts";
 import { createTreeMemory } from "../../../lib/core/work/memory.ts";
+import { NOT_ON_GITHUB } from "../../../lib/core/work/merged-branch.ts";
 import { createGitRebaser } from "../../../lib/core/work/rebase.ts";
 import {
 	type ReclaimOutcome,
 	reclaimTrees,
 } from "../../../lib/core/work/reclaim.ts";
 import { createGitStacks } from "../../../lib/core/work/stacks.ts";
+import {
+	standingBranches,
+	standingCensus,
+} from "../../../lib/core/work/standing-branches.ts";
 import {
 	GUARD_WORDS,
 	type KeptTree,
@@ -562,6 +567,24 @@ async function surveyRepo(
 		lines.push(keptLine(tree));
 	}
 
+	// What stands on origin besides trunk, counted and never taken: a
+	// branch pushed and never proposed has no ender, and no local listing
+	// shows it. An origin on no host this reads is said nothing of.
+	const standing = await standingBranches(exec, target.path);
+	const onOrigin =
+		typeof standing === "string"
+			? undefined
+			: standingCensus(standing, { trunk, now: Date.now() });
+	if (onOrigin) {
+		lines.push("", ...onOrigin.lines);
+		records.push(...onOrigin.records);
+	} else if (standing !== NOT_ON_GITHUB) {
+		lines.push(
+			"",
+			`${GLYPH.refused} What stands on origin wasn't read: ${standing}`,
+		);
+	}
+
 	// The Nix roots each tree's dev shell holds, since those keep store
 	// paths from the collector for as long as the tree stands, and which
 	// trees lose theirs at the next sweep. Links read, nothing followed,
@@ -639,6 +662,9 @@ async function surveyRepo(
 			view: [headline, ...lines].join("\n"),
 			records,
 			unit: "branches and trees",
+			// Origin's branches are counted in the view and named only in
+			// the records, so the view leaves them out on its own account.
+			...(onOrigin && onOrigin.records.length > 0 ? { elided: true } : {}),
 			narrowing:
 				'Query the stored result by verdict, such as $[?(@.verdict=="can go")].what.',
 			trailer: advice,

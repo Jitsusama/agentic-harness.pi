@@ -1,0 +1,29 @@
+# Every branch of a repository with its tip and the changes naming it
+# as their head, a page of a hundred at a time.
+query StandingBranches($owner: String!, $name: String!, $endCursor: String) {
+	repository(owner: $owner, name: $name) {
+		refs(refPrefix: "refs/heads/", first: 100, after: $endCursor) {
+			pageInfo {
+				hasNextPage
+				endCursor
+			}
+			nodes {
+				name
+				target {
+					... on Commit {
+						committedDate
+						oid
+					}
+				}
+				associatedPullRequests(first: 20) {
+					nodes {
+						number
+						state
+						isDraft
+						headRefOid
+					}
+				}
+			}
+		}
+	}
+}
