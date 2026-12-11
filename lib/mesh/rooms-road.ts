@@ -18,7 +18,8 @@ const ROAD =
 
 /** The call that starts a cell from this machine where it is a room, else nothing. */
 export function startFromARoom(
-	env: NodeJS.ProcessEnv = process.env,
+	env: Readonly<Record<string, string | undefined>> = process.env,
+	_machine?: string,
 ): string | undefined {
 	return workerSocket(env) === undefined ? undefined : ROAD;
 }
@@ -26,7 +27,8 @@ export function startFromARoom(
 /** `refusal` ending with {@link startFromARoom}'s call where this machine is a room. */
 export function withRoomsRoad(
 	refusal: string,
-	env: NodeJS.ProcessEnv = process.env,
+	env: Readonly<Record<string, string | undefined>> = process.env,
+	_spawn: { readonly takesUp?: boolean; readonly machine?: string } = {},
 ): string {
 	const road = startFromARoom(env);
 	return road === undefined ? refusal : `${refusal} ${road}`;
