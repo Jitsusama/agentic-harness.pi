@@ -35,6 +35,7 @@
  */
 
 import type { ContextEvent } from "@earendil-works/pi-coding-agent";
+import { isProgramsLineAsPerson } from "../../mesh/steer-whose.ts";
 import { isRecord } from "../record.ts";
 import { isPersonsOwnText } from "./driven.ts";
 
@@ -90,9 +91,13 @@ export function saidBehind(customType: string): SaidBehind {
 		},
 		beside(messages) {
 			// A message of a recorded time that isn't the person's own words
-			// is another's, made in the same millisecond.
+			// is another's, made in the same millisecond. A program's line
+			// under their name was recorded while it read as theirs, and
+			// keeps what its earlier requests had behind it.
 			const behind = (message: Sent) =>
-				isPersonsLine(message) ? lines.get(message.timestamp) : undefined;
+				isPersonsLine(message) || wasReadAsTheirs(message)
+					? lines.get(message.timestamp)
+					: undefined;
 			if (!messages.some((message) => behind(message) !== undefined))
 				return undefined;
 			const placed: Sent[] = [];
@@ -146,15 +151,28 @@ export function isPersonsLine(message: Sent): boolean {
 
 /** The words of a line of the person's, or none for any other message. */
 export function lineWords(message: Sent): string | undefined {
+	const words = userWords(message);
+	return words !== undefined && isPersonsOwnText(words) ? words : undefined;
+}
+
+/**
+ * Whether a message is a program's line under the person's name, which
+ * read as a line of theirs until 11 December 2026: a session that
+ * recorded a note for one then still sends it there, since the prompt
+ * is never edited. None is recorded for such a line now.
+ */
+function wasReadAsTheirs(message: Sent): boolean {
+	const words = userWords(message);
+	return words !== undefined && isProgramsLineAsPerson(words);
+}
+
+/** A user message's words, its parts joined, or none for another's. */
+function userWords(message: Sent): string | undefined {
 	if (message.role !== "user") return undefined;
 	const { content } = message;
-	const words =
-		typeof content === "string"
-			? content
-			: content
-					.map((part) => (part.type === "text" ? part.text : ""))
-					.join(" ");
-	return isPersonsOwnText(words) ? words : undefined;
+	return typeof content === "string"
+		? content
+		: content.map((part) => (part.type === "text" ? part.text : "")).join(" ");
 }
 
 /** What a session entry records of a line, or none for another entry. */

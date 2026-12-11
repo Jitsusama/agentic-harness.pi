@@ -63,7 +63,7 @@ import {
 } from "node:fs";
 import { mkdir, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { automatedReasonOf } from "../internal/automated.ts";
+import { isAutomatedText } from "../internal/automated.ts";
 import { removeTree } from "../internal/files/remove-tree.ts";
 import { isMachineName } from "../internal/machine/machine.ts";
 import { isMoveTarget } from "../internal/session/move.ts";
@@ -162,13 +162,6 @@ export const ANSWERED_A_LOOK =
 	" answered from outside this window what this session put on their look list";
 
 /**
- * The askers the person's own steers read as, unnamed or by name, in
- * lower case, since the asker keeps the case of the `from` that
- * isFromPerson reads without it.
- */
-const PERSON_ASKERS = new Set(["the person", FROM_PERSON, "joel"]);
-
-/**
  * How the harness's header ends its reason over a steer that is not
  * the person's, the machine's or a peer agent's, as
  * extensions/mesh-workflow/steer.ts frames them.
@@ -177,36 +170,21 @@ export const NOT_THE_PERSONS_STEER =
 	"not by the person, through this session's steer inbox";
 
 /**
- * Whether `text`, as a session is given it, is a steer someone other
- * than the person wrote: the machine's, or a peer agent's asking from
- * outside the window, as extensions/mesh-workflow/steer.ts frames them.
- * They come under the harness's header, whose reason says so; logs
- * hold them from before they did, in frames with no header, which
- * without this read as the person's words.
- */
-export function isOthersSteerText(text: string): boolean {
-	if (automatedReasonOf(text)?.endsWith(NOT_THE_PERSONS_STEER) === true) {
-		return true;
-	}
-	if (text.startsWith(MACHINE_SAYS)) return true;
-	if (!text.startsWith("[")) return false;
-	const at = text.indexOf(ASKING_FROM_OUTSIDE);
-	const closed = text.indexOf("]");
-	if (at < 0 || (closed >= 0 && closed < at)) return false;
-	return !PERSON_ASKERS.has(text.slice(1, at).toLowerCase());
-}
-
-/**
  * Whether a steer is the person's own words starting a turn they wait on:
  * a talk, or a resume with words, written by Joel or by the node on his
  * word. The traffic shaper sends such a turn's request ahead of agents'
  * (lib/internal/priority/typed.ts), so this names the writer outright:
  * an agent's steer, the machine's, a bare act or an answer is none.
+ * Nor are words a program wrote under the person's name, which open
+ * with the harness's header: nobody waits on the turn they start, so
+ * they end no away mode, go ahead of no agent's turn and break into
+ * no run under way.
  */
 export function isPersonsTalk(
 	steer: Pick<Steer, "text" | "act" | "from">,
 ): boolean {
 	if (steer.text.trim() === "") return false;
+	if (isAutomatedText(steer.text)) return false;
 	if (steer.act !== undefined && steer.act !== "resume") return false;
 	const who = steer.from?.toLowerCase();
 	return who === "joel" || who === FROM_PERSON;
