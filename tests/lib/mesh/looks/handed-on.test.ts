@@ -5,20 +5,27 @@
  * as its own.
  */
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { looksAlong } from "../../../../lib/internal/carry/looks-along.ts";
 import { ROLLOVER_RECORD } from "../../../../lib/internal/session/rollover.ts";
 import { sessionAddress } from "../../../../lib/mesh/address.ts";
-import { handLooksOn, rolledAt } from "../../../../lib/mesh/looks/handed-on.ts";
+import {
+	handLooksOn,
+	handOn,
+	rolledAt,
+} from "../../../../lib/mesh/looks/handed-on.ts";
 import {
 	clearLook,
 	type Look,
+	type LookKind,
 	looksIn,
 	openLook,
 	pointAt,
+	takeBackThread,
+	withdrawLook,
 } from "../../../../lib/mesh/looks/looks.ts";
 
 let dir: string;
@@ -30,6 +37,9 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 /** The session whose log rolled over, and the one the fresh log is. */
 const BEFORE = "01a19000-0000-7000-8000-0000000before";
 const AFTER = "01a19111-0000-7000-8000-00000000after";
+
+/** Another session, which neither of them is. */
+const OTHER = "01a19222-0000-7000-8000-00000000other";
 
 /** When the log rolled over. */
 const ROLLED = Date.parse("2026-12-11T09:30:00.000Z");
@@ -58,6 +68,38 @@ const handedOn = (look: Look): Look => ({
 	cell: sessionAddress(AFTER),
 });
 
+/** A look the earlier session points at `target`, signing as `address`. */
+function pointed(
+	kind: LookKind,
+	target: string,
+	address: string,
+	thread?: string,
+): Look {
+	return pointAt(
+		dir,
+		{
+			kind,
+			target,
+			title: "A question",
+			why: "It waits on him.",
+			ask: "Answer it.",
+			happened: "A question waits on him.",
+			matters: "Nothing goes on until he answers.",
+			act: "Answer It",
+			...(thread === undefined ? {} : { thread }),
+		},
+		{ session: BEFORE, address },
+		new Date(ROLLED - 60_000),
+	);
+}
+
+/** What a count of looks handed on and left says. */
+const counted = (handed: number, stayed = 0) => ({ handed, stayed });
+
+/** The file of look `id`, as it reads. */
+const fileOf = (id: string): Record<string, unknown> =>
+	JSON.parse(readFileSync(join(dir, `${id}.json`), "utf8"));
+
 /** Each look in the folder, by its title, as the session it names. */
 const holders = (): Record<string, string> =>
 	Object.fromEntries(looksIn(dir).map((look) => [look.title, look.session]));
@@ -70,7 +112,7 @@ describe("the looks a session pointed at before its log rolled over", () => {
 
 		const handed = await handLooksOn(dir, BEFORE, AFTER, ROLLED);
 
-		expect(handed, "how many it handed on").toBe(2);
+		expect(handed, "how many it handed on").toEqual(counted(2));
 		expect(opened.state).toBe("opened");
 		expect(looksIn(dir)).toEqual([handedOn(waiting), handedOn(opened)]);
 	});
@@ -90,7 +132,7 @@ describe("the looks a session pointed at before its log rolled over", () => {
 		point(1);
 		await handLooksOn(dir, BEFORE, AFTER, ROLLED);
 
-		expect(await handLooksOn(dir, BEFORE, AFTER, ROLLED)).toBe(0);
+		expect(await handLooksOn(dir, BEFORE, AFTER, ROLLED)).toEqual(counted(0));
 		expect(holders()).toEqual({ "Page 1": AFTER });
 	});
 
@@ -100,7 +142,7 @@ describe("the looks a session pointed at before its log rolled over", () => {
 
 		const handed = await handLooksOn(dir, BEFORE, AFTER, ROLLED);
 
-		expect(handed).toBe(0);
+		expect(handed).toEqual(counted(0));
 		expect(holders()).toEqual({ "Page 1": BEFORE });
 	});
 
@@ -111,31 +153,112 @@ describe("the looks a session pointed at before its log rolled over", () => {
 
 		const handed = await handLooksOn(dir, BEFORE, AFTER, ROLLED);
 
-		expect(handed).toBe(1);
+		expect(handed).toEqual(counted(1));
 		expect(holders()).toEqual({ "Page 1": BEFORE, "Page 2": AFTER });
 	});
 
-	it("say so where one can't be written over, which stays as it stood", async () => {
+	it("stay, each tried and counted, where none can be written over, and are handed on once they can", async () => {
 		point(1);
+		point(2);
 		// What a whole write stages in, as a file no write can stage in.
 		rmSync(join(dir, ".writing"), { recursive: true, force: true });
 		writeFileSync(join(dir, ".writing"), "");
 
-		await expect(handLooksOn(dir, BEFORE, AFTER, ROLLED)).rejects.toThrow(
-			/nothing is staged there/,
+		const first = await handLooksOn(dir, BEFORE, AFTER, ROLLED);
+
+		expect(first).toEqual(counted(0, 2));
+		expect(holders()).toEqual({ "Page 1": BEFORE, "Page 2": BEFORE });
+
+		rmSync(join(dir, ".writing"));
+		expect(await handLooksOn(dir, BEFORE, AFTER, ROLLED)).toEqual(counted(2));
+		expect(holders()).toEqual({ "Page 1": AFTER, "Page 2": AFTER });
+	});
+
+	it("name the new session where the earlier one signed as itself, and no other address", async () => {
+		const own = pointed("page", "https://example.com/own", "00BEFORE");
+		expect(own.address, "its own address").toBe(sessionAddress(BEFORE));
+		const quests = point(1);
+
+		await handLooksOn(dir, BEFORE, AFTER, ROLLED);
+
+		expect(fileOf(own.id).address).toBe(sessionAddress(AFTER));
+		expect(fileOf(quests.id).address, "its quest's stays").toBe("AAA000");
+	});
+
+	it("open the new session's window where they opened the earlier one's, and are its to take back so", async () => {
+		const look = pointed("terminal", BEFORE, "AAA000");
+		const other = pointed("terminal", OTHER, "AAA000");
+
+		await handLooksOn(dir, BEFORE, AFTER, ROLLED);
+
+		expect(fileOf(look.id)).toMatchObject({
+			target: AFTER,
+			about: { kind: "terminal", target: AFTER, title: "A question" },
+		});
+		expect(fileOf(other.id).target, "another's window stays").toBe(OTHER);
+		expect(
+			withdrawLook(dir, { session: AFTER }, "terminal", AFTER),
+			"taken back by what it opens",
+		).toBe(true);
+	});
+
+	it("are the new session's to take back as it carries on past a question it parked", async () => {
+		pointed("terminal", BEFORE, "AAA000", "parked question");
+
+		await handLooksOn(dir, BEFORE, AFTER, ROLLED);
+
+		expect(takeBackThread(dir, AFTER, "parked question")).toBe(1);
+	});
+
+	// Parking lays its question with no word of what it is about.
+	it("are its to take back so where parking laid them, which says no more of them", async () => {
+		const parked = pointAt(
+			dir,
+			{
+				kind: "terminal",
+				target: BEFORE,
+				title: "A question waits for you",
+				why: "It parked a question.",
+				ask: "Answer it in its window.",
+				thread: "parked question",
+			},
+			{ session: BEFORE, address: "AAA000" },
+			new Date(ROLLED - 60_000),
 		);
-		expect(holders()).toEqual({ "Page 1": BEFORE });
+
+		expect(await handLooksOn(dir, BEFORE, AFTER, ROLLED)).toEqual(counted(1));
+
+		expect(fileOf(parked.id)).toEqual({
+			...parked,
+			session: AFTER,
+			cell: sessionAddress(AFTER),
+			target: AFTER,
+		});
+		expect(takeBackThread(dir, AFTER, "parked question")).toBe(1);
+	});
+
+	// A file any session may have written: read as saying no showing.
+	it("are handed on though a file says a showing that is no count", async () => {
+		const look = point(1);
+		writeFileSync(
+			join(dir, `${look.id}.json`),
+			JSON.stringify({ ...look, raised: 0 }),
+		);
+
+		expect(await handLooksOn(dir, BEFORE, AFTER, ROLLED)).toEqual(counted(1));
+
+		expect(fileOf(look.id)).toMatchObject({ session: AFTER, raised: 0 });
 	});
 
 	it("leave another session's as it was", async () => {
 		point(1);
-		point(2, "01a19222-0000-7000-8000-00000000other");
+		point(2, OTHER);
 
 		await handLooksOn(dir, BEFORE, AFTER, ROLLED);
 
 		expect(holders()).toEqual({
 			"Page 1": AFTER,
-			"Page 2": "01a19222-0000-7000-8000-00000000other",
+			"Page 2": OTHER,
 		});
 	});
 
@@ -145,7 +268,7 @@ describe("the looks a session pointed at before its log rolled over", () => {
 
 		const handed = await handLooksOn(dir, BEFORE, AFTER, ROLLED);
 
-		expect(handed).toBe(1);
+		expect(handed).toEqual(counted(1));
 		expect(holders(), "that one is still its own").toEqual({
 			"Page 1": AFTER,
 			"Page 2": BEFORE,
@@ -155,10 +278,121 @@ describe("the looks a session pointed at before its log rolled over", () => {
 	it("are none where no folder is, the roll says no time or the session is the same", async () => {
 		point(1);
 
-		expect(await handLooksOn(join(dir, "none"), BEFORE, AFTER, ROLLED)).toBe(0);
-		expect(await handLooksOn(dir, BEFORE, AFTER, Number.NaN)).toBe(0);
-		expect(await handLooksOn(dir, BEFORE, BEFORE, ROLLED)).toBe(0);
+		const none = counted(0);
+		expect(await handLooksOn(join(dir, "none"), BEFORE, AFTER, ROLLED)).toEqual(
+			none,
+		);
+		expect(await handLooksOn(dir, BEFORE, AFTER, Number.NaN)).toEqual(none);
+		expect(await handLooksOn(dir, BEFORE, BEFORE, ROLLED)).toEqual(none);
 		expect(holders()).toEqual({ "Page 1": BEFORE });
+	});
+});
+
+describe("one look handed on", () => {
+	it("is written as its file holds it then, whatever was added since it was listed", () => {
+		const listed = point(1);
+		writeFileSync(
+			join(dir, `${listed.id}.json`),
+			JSON.stringify({ ...listed, kept: "since it was listed" }),
+		);
+
+		expect(handOn(dir, listed, AFTER), "it was written").toBe(true);
+
+		expect(fileOf(listed.id)).toEqual({
+			...handedOn(listed),
+			kept: "since it was listed",
+		});
+	});
+
+	it("is left where he cleared or opened it since it was listed", () => {
+		const cleared = point(1);
+		const opened = point(2);
+		clearLook(dir, cleared.id);
+		openLook(dir, opened.id);
+
+		expect(handOn(dir, cleared, AFTER), "the cleared one").toBe(false);
+		expect(handOn(dir, opened, AFTER), "the opened one").toBe(false);
+
+		expect(fileOf(cleared.id)).toMatchObject({
+			session: BEFORE,
+			state: "cleared",
+		});
+		expect(fileOf(opened.id)).toMatchObject({
+			session: BEFORE,
+			state: "opened",
+		});
+	});
+
+	it.each([
+		["state", "opened"],
+		["raised", 2],
+		["openedAt", "2026-12-11T09:31:00.000Z"],
+		["resolvedAt", "2026-12-11T09:32:00.000Z"],
+		["answeredAt", "2026-12-11T09:33:00.000Z"],
+	])("is left where its file alone says another %s by now", (part, now) => {
+		const listed = point(1);
+		writeFileSync(
+			join(dir, `${listed.id}.json`),
+			JSON.stringify({ ...listed, [part]: now }),
+		);
+
+		expect(handOn(dir, listed, AFTER), "it was written").toBe(false);
+
+		expect(fileOf(listed.id)).toMatchObject({ session: BEFORE, [part]: now });
+	});
+
+	it("keeps what it opens where that is no window, though it reads as the session", () => {
+		const listed = point(1);
+		writeFileSync(
+			join(dir, `${listed.id}.json`),
+			JSON.stringify({ ...listed, target: BEFORE }),
+		);
+
+		expect(handOn(dir, listed, AFTER), "it was written").toBe(true);
+
+		expect(fileOf(listed.id)).toMatchObject({ session: AFTER, target: BEFORE });
+	});
+
+	it("keeps what it says it is about where that is not the earlier window", () => {
+		const listed = pointed("terminal", BEFORE, "AAA000");
+		const about = { kind: "page", target: OTHER, title: "A question" };
+		writeFileSync(
+			join(dir, `${listed.id}.json`),
+			JSON.stringify({ ...listed, about }),
+		);
+
+		expect(handOn(dir, listed, AFTER), "it was written").toBe(true);
+
+		expect(fileOf(listed.id)).toMatchObject({ target: AFTER, about });
+	});
+
+	it("is left where its file holds another look than it is named for", () => {
+		const listed = point(1);
+		const another = JSON.stringify({ ...listed, id: "0000000000000000" });
+		writeFileSync(join(dir, `${listed.id}.json`), another);
+
+		expect(handOn(dir, listed, AFTER), "it was written").toBe(false);
+
+		expect(readFileSync(join(dir, `${listed.id}.json`), "utf8")).toBe(another);
+	});
+
+	it("is left where its file is gone, is no look's, or names another session by now", () => {
+		const gone = point(1);
+		const torn = point(2);
+		const taken = point(3);
+		rmSync(join(dir, `${gone.id}.json`));
+		writeFileSync(join(dir, `${torn.id}.json`), "[1, 2");
+		writeFileSync(
+			join(dir, `${taken.id}.json`),
+			JSON.stringify({ ...taken, session: OTHER }),
+		);
+
+		expect(handOn(dir, gone, AFTER), "the one gone").toBe(false);
+		expect(handOn(dir, torn, AFTER), "the torn one").toBe(false);
+		expect(handOn(dir, taken, AFTER), "the one taken").toBe(false);
+
+		expect(readFileSync(join(dir, `${torn.id}.json`), "utf8")).toBe("[1, 2");
+		expect(fileOf(taken.id).session).toBe(OTHER);
 	});
 });
 
@@ -186,6 +420,15 @@ describe("when a log rolled over", () => {
 
 	it("is when its record was written, the latest where it rolled twice", () => {
 		expect(rolledAt(twice, fresh)).toBe(ROLLED);
+	});
+
+	it("is the time of the roll its earlier session is read from, the latest well formed", () => {
+		const torn = {
+			...record("2026-12-11T10:30:00.000Z"),
+			data: { parentSession: "/logs/torn.jsonl" },
+		};
+
+		expect(rolledAt([...twice, torn], fresh)).toBe(ROLLED);
 	});
 
 	it("is no time for a log made of the fresh one, which copies its record", () => {

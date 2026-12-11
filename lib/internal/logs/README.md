@@ -27,4 +27,9 @@ distiller and the session's own search.
 - **`record.ts`**: a session's record said as data, its log's lines
   unchanged from the first or from after an entry, then each as it
   lands, for the program a history page reads
-  (`scripts/pi-record.ts`).
+  (`scripts/pi-record.ts`). A long record is asked for from its
+  newest: so many of the last entries, or of those before one,
+  found by reading the log back from its end.
+- **`record-lean.ts`**: the little of an entry a history page
+  shows, as a list of what is kept, which a record says in the
+  entry's place where asked to.

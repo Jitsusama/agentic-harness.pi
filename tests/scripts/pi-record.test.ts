@@ -128,6 +128,61 @@ describe("pi-record", () => {
 	);
 
 	it(
+		"says the newest entries asked for, lean, with the earliest of them and that more lies before",
+		RUN_WITHIN,
+		async () => {
+			const whole = {
+				type: "message",
+				id: "e2",
+				timestamp: "2026-12-09T10:00:01.000Z",
+				message: {
+					role: "assistant",
+					content: [{ type: "text", text: "It ran." }],
+					usage: { input: 12, output: 3 },
+				},
+			};
+			writeLog(sessions(), "2026-12-09T10-00-00-000Z_s1.jsonl", [
+				typed("e1", "Run the gate"),
+				whole,
+			]);
+			const run = piRecord();
+			run.child.stdin.end(
+				`${JSON.stringify({ session: "s1", lean: true, last: 1 })}\n`,
+			);
+
+			const ran = await run.whole();
+
+			// What lean leaves out is gone, so the word reached the reader.
+			expect(ran.said).toEqual([
+				{ type: "header", header: HEADER },
+				{ type: "entry", entry: replied("e2", "It ran.") },
+				{ type: "caught-up", last: "e2", first: "e2", earlier: true },
+			]);
+			expect(ran.code).toBe(0);
+			expect(ran.stderr).toBe("");
+		},
+	);
+
+	it(
+		"ends 2 and says nothing where it is asked for what lies before an entry with no count",
+		RUN_WITHIN,
+		async () => {
+			writeLog(sessions(), "2026-12-09T10-00-00-000Z_s1.jsonl", [
+				typed("e1", "Run the gate"),
+			]);
+			const run = piRecord();
+			run.child.stdin.end(
+				`${JSON.stringify({ session: "s1", before: "e1" })}\n`,
+			);
+
+			const ran = await run.whole();
+
+			expect(ran.said).toEqual([]);
+			expect(ran.code).toBe(2);
+		},
+	);
+
+	it(
 		"says each entry as it lands while its asker keeps stdin open, and ends well once it is closed",
 		RUN_WITHIN,
 		async () => {
