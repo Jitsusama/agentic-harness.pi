@@ -414,7 +414,25 @@ describe("missedMove", () => {
 		expect(missedMove(running, current)).toBeUndefined();
 	});
 
-	it("says nothing of a removed version whose folder of versions went too", async () => {
+	// An install kept its versions in `releases/` once (loaded.ts), so a
+	// link can lead on while the folder a session ran from is gone whole.
+	it("says the move off a removed version whose folder of versions went too", async () => {
+		const { current, versions } = await installed();
+		mkdirSync(join(dirname(versions), "releases", "three"), {
+			recursive: true,
+		});
+		rmSync(current);
+		symlinkSync(join("releases", "three"), current);
+		rmSync(versions, { recursive: true });
+
+		expect(missedMove(join(versions, "one"), current)).toEqual({
+			root: current,
+			from: "one",
+			to: "three",
+		});
+	});
+
+	it("says nothing of another install's version gone with its folder of versions", async () => {
 		const { current } = await installed();
 		const other = await installed();
 		rmSync(other.versions, { recursive: true });
