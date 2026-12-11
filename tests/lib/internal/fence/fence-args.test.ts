@@ -1035,6 +1035,21 @@ describe("the fence's arguments", () => {
 		).toBe(true);
 	});
 
+	it("keeps the desktop shell's state read-only, since the shell places and reopens windows by it", () => {
+		const shell = join(place.home, ".local/state/quickshell");
+
+		expect(pairs("--ro-bind")).toContain(shell);
+		expect(pairs("--bind")).not.toContain(shell);
+		// Made first, so a command inside can't make it where it is not.
+		expect(foldersMadeFirst(place.home), "made before the fence").toContain(
+			shell,
+		);
+		expect(
+			fenceRefusesWrite(join(shell, "started-in-boot"), place),
+			"pi's own write tool is let in",
+		).toBe(true);
+	});
+
 	it("keeps the to-dos put before the person read-only, since they are shown and said as written", () => {
 		const waiting = join(place.home, ".local/state/mission/waiting");
 

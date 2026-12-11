@@ -33,6 +33,7 @@ import { sessionFolderOf } from "../../../lib/internal/quest/reopening/carried.t
 import { spreadOf } from "../../../lib/internal/reload/follow.ts";
 import type { AgainAnswer } from "../../../lib/internal/reload/laid.ts";
 import { reloadSlot } from "../../../lib/internal/reload/slot.ts";
+import { startAgainOf } from "../../../lib/internal/reload/start-again.ts";
 import {
 	holdForMove,
 	letMoveGo,
@@ -1498,5 +1499,183 @@ describe("a room's seat choosing its moment", () => {
 
 		expect(room.asked).toEqual([]);
 		expect(room.quits).toEqual([]);
+	});
+});
+
+// An ordered carry asks this of a seat whose node laid another harness
+// than it runs, so that it leaves on the laid one's leaving side.
+describe("a room's seat asked to start again now", () => {
+	/** A seat whose place in the spread never comes while the test runs. */
+	const waiting = (given: Seat = {}) => {
+		const room = seat({ spreadMs: MINUTE, at: 1_000, ...given });
+		const now = (before?: () => void) =>
+			startAgainOf(room.ctx as never)?.now(before) ??
+			Promise.resolve("nothing answers" as const);
+		return { room, now };
+	};
+
+	it("starts again at once, whatever its place in the spread", async () => {
+		const { room, now } = waiting();
+		await quietFor(LOOK_MS, 2);
+		expect(room.asked, "its place has not come").toEqual([]);
+
+		const answer = await now();
+
+		expect(answer).toEqual({ leaving: true });
+		expect(room.quits, "it quits as parked").toHaveLength(1);
+		expect(room.entries.map((entry) => entry.type)).toEqual([RESTARTING_ENTRY]);
+	});
+
+	it("runs what it is given once its node has named its start, before it quits", async () => {
+		const { room, now } = waiting();
+		const seen: unknown[] = [];
+
+		await now(() => {
+			seen.push({ steps: [...room.steps], quits: room.quits.length });
+		});
+
+		expect(seen, "once, named and armed, not yet quit").toEqual([
+			{ steps: ["take back", "arm", "name"], quits: 0 },
+		]);
+		expect(room.quits).toHaveLength(1);
+	});
+
+	it("stays where what it is given throws, taking its naming back", async () => {
+		const { room, now } = waiting();
+
+		const answer = await now(() => {
+			throw new Error("no space left");
+		});
+
+		expect(answer).toEqual({
+			leaving: false,
+			why: "what its start was to find couldn't be left: no space left",
+		});
+		expect(room.quits, "it doesn't quit").toEqual([]);
+		expect(room.steps, "and a later quit is a quit, not a park").toEqual([
+			"take back",
+			"arm",
+			"name",
+			"take back",
+			"disarm",
+		]);
+		expect(room.follower?.leaving(), "nor is it on its way out").toBe(false);
+	});
+
+	it("stays where it runs the harness its node laid", async () => {
+		const { room, now } = waiting({ current: true });
+		let ran = false;
+
+		const answer = await now(() => {
+			ran = true;
+		});
+
+		expect(answer, "with no why: it has nothing to start again for").toEqual({
+			leaving: false,
+		});
+		expect(ran, "what it was given isn't run").toBe(false);
+		expect(room.asked).toEqual([]);
+	});
+
+	it.each([
+		[
+			"its room keeps no conversation across a start",
+			{ env: { PI_ROOM_KEEPS_SESSIONS: undefined } },
+			"its room keeps no conversation across a start",
+		],
+		[
+			"the folder it runs in is gone",
+			{ folderGone: true },
+			"the folder it runs in is gone, where a start made again would begin",
+		],
+		[
+			"it started again for this harness and still runs another",
+			{
+				branch: (laid: string) => [
+					{ type: "custom", customType: RESTARTING_ENTRY, data: { laid } },
+				],
+			},
+			"it started again for the harness laid and still runs another",
+		],
+		[
+			"its node won't start it again",
+			{ answers: [{ ok: false as const, why: "the hold is not this seat's" }] },
+			"its node wouldn't start it again: the hold is not this seat's",
+		],
+	])("stays, saying why, where %s", async (_what, given, why) => {
+		const { room, now } = waiting(given);
+
+		const answer = await now();
+
+		expect(answer).toEqual({ leaving: false, why });
+		expect(room.quits).toEqual([]);
+	});
+
+	it("stays while a start now would lose something, saying what", async () => {
+		const { room, now } = waiting();
+		room.state.typed = "half a thought";
+		room.state.pending = true;
+
+		const answer = await now();
+
+		expect(answer).toEqual({
+			leaving: false,
+			why: "messages wait for it; text is typed and unsent",
+		});
+		expect(room.asked, "its node isn't asked").toEqual([]);
+	});
+
+	it("isn't asked of its node again so soon after a refusal", async () => {
+		const { room, now } = waiting({
+			answers: [{ ok: false, why: "busy" }],
+		});
+		await now();
+
+		const answer = await now();
+
+		expect(answer).toEqual({
+			leaving: false,
+			why: "it was kept from starting again less than 60 s ago",
+		});
+		expect(room.asked, "asked the once").toHaveLength(1);
+	});
+
+	it("asked again as it leaves, runs what it is given and says it is leaving", async () => {
+		const { room, now } = waiting();
+		await now();
+		let ran = 0;
+
+		const answer = await now(() => {
+			ran += 1;
+		});
+
+		expect(answer).toEqual({ leaving: true });
+		expect(ran, "so what the first ask left is left again").toBe(1);
+		expect(room.asked, "its node is asked the once").toHaveLength(1);
+		expect(room.quits).toHaveLength(1);
+	});
+
+	it("says it is leaving though its quit then doesn't hold, and why not after", async () => {
+		const { room, now } = waiting();
+		room.state.quitHolds = false;
+
+		const first = await now();
+		const second = await now();
+
+		expect(first, "the quit was asked").toEqual({ leaving: true });
+		expect(second).toEqual({
+			leaving: false,
+			why: "it was kept from starting again less than 60 s ago",
+		});
+	});
+
+	it("is answered by nothing where nothing follows, or follows no more", async () => {
+		const off = waiting({ env: { MYCELIUM_WORKER_SOCKET: undefined } });
+		expect(await off.now()).toBe("nothing answers");
+
+		const on = waiting();
+		stopFollowingLaid(on.room.ctx as never);
+
+		expect(await on.now()).toBe("nothing answers");
 	});
 });

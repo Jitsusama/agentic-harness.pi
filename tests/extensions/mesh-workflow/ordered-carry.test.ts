@@ -15,9 +15,9 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { leasesHolding } from "../../../extensions/mesh-workflow/leases/holding.ts";
 import {
 	createOrderedCarrying,
-	leasesHolding,
 	type OrderedCarry,
 	type OrderedCarrying,
 	refuseInHandover,

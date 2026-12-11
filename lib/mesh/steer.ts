@@ -86,6 +86,7 @@ import {
 	isFromPerson,
 	nodeNamed,
 	type OrderedCarry,
+	type OrderedSteer,
 	orderedFrom,
 } from "./steer-who.ts";
 import { isTalkId } from "./talk.ts";
@@ -313,12 +314,12 @@ export function inboxOf(root: string, address: string): string {
 /**
  * Write a steer into an address's inbox whole, as the launcher does,
  * named by the millisecond it was written and random hex; answers the
- * file's name.
+ * file's name. An ordered carry is given as it lies there unread.
  */
 export function giveSteer(
 	root: string,
 	address: string,
-	steer: Omit<Steer, "file">,
+	steer: Omit<Steer, "file"> | OrderedSteer,
 ): string {
 	const name = `${Date.now()}-${randomBytes(4).toString("hex")}${READY}`;
 	writeWhole(join(inboxOf(root, address), name), JSON.stringify(steer));
