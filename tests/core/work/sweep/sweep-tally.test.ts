@@ -7,6 +7,7 @@
 import { expect, it } from "vitest";
 import type { Exec } from "../../../../lib/core/exec/index.ts";
 import {
+	aloneInCgroup,
 	cgroupReads,
 	createTally,
 	stepOf,
@@ -265,4 +266,80 @@ it("says nothing was read where the cgroup can't be found or its counts can't be
 		stacked,
 	});
 	expect(climbing.readBytes()).toBeUndefined();
+});
+
+/** A cgroup's members and who started each, as the kernel would say. */
+const members = (
+	procs: string,
+	starters: Record<number, string> = {},
+): Record<string, string> => ({
+	"/proc/self/cgroup": "0::/user.slice/sweep.service\n",
+	"/sys/fs/cgroup/user.slice/sweep.service/cgroup.procs": procs,
+	...Object.fromEntries(
+		Object.entries(starters).map(([pid, stat]) => [`/proc/${pid}/stat`, stat]),
+	),
+});
+
+it("holds its cgroup alone where it is the one process in it", () => {
+	const files = members("100\n");
+
+	expect(
+		aloneInCgroup({ text: (path) => files[path], pid: 100 }),
+		"a unit that starts the runner itself",
+	).toBe(true);
+});
+
+it("holds it alone beside the processes that started it", () => {
+	// A unit that starts a script that starts the runner: the name a
+	// process gives itself may hold spaces and brackets.
+	const files = members("90\n95\n100\n", {
+		100: "100 (node) S 95 100 100 0 -1 4194304",
+		95: "95 (a b) c) S 90 95 95 0 -1 4194304",
+		90: "90 (sh) S 1 90 90 0 -1 4194304",
+	});
+
+	expect(
+		aloneInCgroup({ text: (path) => files[path], pid: 100 }),
+		"each other member started it",
+	).toBe(true);
+});
+
+it("does not hold alone a cgroup with a process that didn't start it", () => {
+	// A shell's cgroup, or a host's: what else runs there reads too.
+	const files = members("90\n100\n777\n", {
+		100: "100 (node) S 90 100 100 0 -1 4194304",
+		90: "90 (bash) S 1 90 90 0 -1 4194304",
+		777: "777 (rg) R 90 777 90 0 -1 4194304",
+	});
+
+	expect(
+		aloneInCgroup({ text: (path) => files[path], pid: 100 }),
+		"a sibling under the same shell",
+	).toBe(false);
+});
+
+it("does not hold alone a cgroup it can't tell, read or find itself in", () => {
+	const none = aloneInCgroup({ text: () => undefined, pid: 100 });
+	expect(none, "no cgroup said").toBe(false);
+	const root = aloneInCgroup({
+		text: (path) => (path === "/proc/self/cgroup" ? "0::/\n" : "100\n"),
+		pid: 100,
+	});
+	expect(root, "the root, which holds every process").toBe(false);
+	const unread = members("100\n");
+	delete unread["/sys/fs/cgroup/user.slice/sweep.service/cgroup.procs"];
+	expect(
+		aloneInCgroup({ text: (path) => unread[path], pid: 100 }),
+		"members that can't be read",
+	).toBe(false);
+	const elsewhere = members("90\n");
+	expect(
+		aloneInCgroup({ text: (path) => elsewhere[path], pid: 100 }),
+		"a list that doesn't hold this process",
+	).toBe(false);
+	const unknown = members("90\n100\n");
+	expect(
+		aloneInCgroup({ text: (path) => unknown[path], pid: 100 }),
+		"a member whose starter can't be read",
+	).toBe(false);
 });

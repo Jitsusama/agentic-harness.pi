@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { sweepAndLog } from "../../../extensions/work-integration/sweep.ts";
+import { talliesReads } from "../../../extensions/work-integration/sweep-call.ts";
 import type { Exec } from "../../../lib/core/exec/index.ts";
 
 const stand = vi.hoisted(() => ({
@@ -105,6 +106,25 @@ it("hands the sweep a reader of what it has read only where its reads are tallie
 		true,
 		false,
 	]);
+});
+
+// One machine's nightly unit starts the runner as a run by hand, to
+// take a backlog, and its line said nothing of its reads for a night.
+it("tallies a run by hand's reads where its cgroup is its own", () => {
+	const byHand = { PI_SWEEP_BY_HAND: "1" };
+
+	expect(
+		talliesReads({}, () => false),
+		"the timer's run, as before",
+	).toBe(true);
+	expect(
+		talliesReads(byHand, () => true),
+		"by hand, in a unit of its own",
+	).toBe(true);
+	expect(
+		talliesReads(byHand, () => false),
+		"by hand, in its starter's cgroup",
+	).toBe(false);
 });
 
 it("writes on a failed sweep's line what it had read by step and share", async () => {
