@@ -33,6 +33,9 @@ const ROADS = ".local/state/rooms";
 /** Where the to-dos put before the person lie, in a home folder. */
 const TO_DOS = ".local/state/mission/waiting";
 
+/** Where the desktop shell keeps its own state, in a home folder. */
+const SHELL = ".local/state/quickshell";
+
 describe.skipIf(bwrap === undefined)(
 	"what a fenced command can move above what the fence closes",
 	() => {
@@ -71,6 +74,8 @@ describe.skipIf(bwrap === undefined)(
 			writeFileSync(join(home, TO_DOS, "QEST-1.json"), "{}");
 			mkdirSync(join(home, ROADS));
 			writeFileSync(join(home, ROADS, "push-from-room"), "#!/bin/sh\n");
+			mkdirSync(join(home, SHELL));
+			writeFileSync(join(home, SHELL, "started-in-boot"), "one\n");
 			mkdirSync(join(home, ".local/state/mission/verdicts"));
 			writeFileSync(
 				join(home, ".local/state/mission/verdicts/verdicts.json"),
@@ -90,6 +95,21 @@ describe.skipIf(bwrap === undefined)(
 				false,
 			);
 			expect(readFileSync(record, "utf8")).toBe("{}");
+		});
+
+		it("writes, removes and moves nothing of the desktop shell's state, and still reads it", () => {
+			const shell = join(home, SHELL);
+			const mark = join(shell, "started-in-boot");
+			const state = join(home, ".local/state");
+
+			expect(fenced(`echo two > ${mark}`), "the mark written").toBe(false);
+			expect(fenced(`rm ${mark}`), "the mark removed").toBe(false);
+			expect(fenced(`touch ${shell}/beside`), "a file made").toBe(false);
+			expect(fenced(`mv ${shell} ${state}/moved`), "the folder moved").toBe(
+				false,
+			);
+			expect(fenced(`cat ${mark}`), "the mark read").toBe(true);
+			expect(readFileSync(mark, "utf8")).toBe("one\n");
 		});
 
 		it("writes, removes and moves none of the to-dos put before the person, and still reads them", () => {
