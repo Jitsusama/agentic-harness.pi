@@ -372,8 +372,14 @@ set on getting round it does (see what it doesn't do):
   `config view` with any flag but `--minify` and `--output`, every
   `config` write but `use-context`, `kuberc` with anything after
   it but `view` alone (its preferences are read by every later
-  call and can name a server for the token), and the flags that
-  have its kustomize start a program, spelled with `-` or `_`.
+  call and can name a server for the token), an output whose
+  template is a file (`go-template-file`, `templatefile`,
+  `jsonpath-file`, `custom-columns-file`: kubectl reads the file
+  as the keeper and prints one that is no template as it stands),
+  and the flags that have its kustomize start a program, spelled
+  with `-` or `_`. An output whose template is in the call's own
+  words passes, and a thing that bears one of those four names is
+  asked for with its kind, as `cm/templatefile`.
   A preferences file laid before that refusal, or written some
   other way, stays in force: nothing here reads it.
 - **Reads a call every way its flags allow.** `--flag word` either

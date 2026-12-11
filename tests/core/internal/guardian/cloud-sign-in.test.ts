@@ -395,6 +395,9 @@ describe("kubectl", () => {
 			refused("kubectl get ns -o go-template --template={{.kind}}"),
 		).toBeUndefined();
 		expect(refused("kubectl get cm go-template-files")).toBeUndefined();
+		// A thing that bears an output's name is asked for with its kind.
+		expect(refused("kubectl get cm/templatefile")).toBeUndefined();
+		expect(refused("kubectl get cm -l app=templatefile")).toBeUndefined();
 	});
 
 	it.each([

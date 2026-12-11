@@ -18,7 +18,9 @@
  * has the tool start something local as the keeper (an editor, an
  * interactive shell, a component's installer, git, ssh with a flag of
  * the caller's, a program kustomize is told to run), one that prints
- * its requests with the token in them, and one that serves the
+ * its requests with the token in them, one that has the tool read a
+ * file of the keeper's and print it (a kubectl output whose template
+ * is a file), and one that serves the
  * account's reach on a local port (`kubectl proxy`). These are the
  * ways known here. It is a list, so it holds only what it names: a way
  * it misses passes, and what closes those is a door that puts the
@@ -136,6 +138,25 @@ function writesKuberc(path: readonly string[]): boolean {
 		);
 	});
 }
+
+/**
+ * kubectl's outputs that take their template from a file of this
+ * machine, as a word may hold one: alone, where it stands beside
+ * its flag, or after `-o` or `--output`, run on or past a `=`, the
+ * `-o` at the end of a run of short flags too. kubectl reads the file as the keeper, past what its
+ * caller may read, and one that is no template is printed as it
+ * stands, once for each thing listed: a listing would print any
+ * file the keeper can read. The name is matched in any case, since
+ * a refusal of a spelling kubectl would itself turn down costs
+ * nothing. An output whose template is in the call's own words
+ * (`go-template=`, `jsonpath=`, `custom-columns=`) does the same
+ * work and passes. A thing that bears one of the four names is
+ * refused with them where it stands as a word alone, since nothing
+ * here knows which words a flag holds; named with its kind, as
+ * `cm/templatefile`, it passes.
+ */
+const KUBE_OUTPUT_FROM_FILE =
+	/^(?:(?:-[a-z]*o|--output)=?)?(?:go-template-file|templatefile|jsonpath-file|custom-columns-file)(?:=|$)/i;
 
 /** `gcloud auth` commands that print a token of the sign-in's. */
 const AUTH_PRINTS = new Set([
@@ -281,6 +302,12 @@ function kubectlHandsOver(parts: ReadingParts): string | undefined {
 	}
 	if (parts.flags.some((flag) => KUSTOMIZE_RUNS.test(flag))) {
 		return "this flag has kubectl's kustomize start a program on this machine";
+	}
+	// Looked for among every word of the call's own: a flag's value
+	// stands beside it as a word of the path.
+	const words = [...parts.flags, ...parts.path];
+	if (words.some((word) => KUBE_OUTPUT_FROM_FILE.test(word))) {
+		return "this output reads a file of this machine as the keeper and prints it; say the template in the call itself, with `-o go-template=`, `-o jsonpath=` or `-o custom-columns=`";
 	}
 	if (writesKuberc(parts.path)) {
 		return "`kubectl kuberc` writes change the preferences every later call is read by, and can name a server for the token";
