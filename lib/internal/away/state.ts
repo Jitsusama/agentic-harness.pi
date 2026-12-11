@@ -317,9 +317,12 @@ export function hereAloneFrom(): string | undefined {
 	return state().hereFrom;
 }
 
-/** Whether the person is away. */
-export function isAway(): boolean {
-	return state().since !== undefined;
+/**
+ * Whether the person is away: for the conversation `ref` names, or
+ * the ambient one where it names none.
+ */
+export function isAway(ref?: SessionRef): boolean {
+	return state(ref).since !== undefined;
 }
 
 /**

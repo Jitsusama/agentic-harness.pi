@@ -169,11 +169,16 @@ function unsaid(
 /**
  * Wire a standing context into a session: restore its ledger on start,
  * contribute to every prompt, and reset what was said at compaction.
+ * `current` is handed the context of the run that is starting, for a
+ * state kept for each conversation: a host begins runs for many in
+ * one process. It listens for summaries until its runtime shuts down,
+ * since pi's bus outlives a reload and a copy left on it would tell
+ * every later summary the state it last said.
  */
 export function registerStandingContext(
 	pi: ExtensionAPI,
 	wording: StandingContextWording,
-	current: () => string | null,
+	current: (ctx: ExtensionContext) => string | null,
 ): void {
 	const entry = `${wording.customType}-ledger`;
 	let ledger: StandingContextLedger = {};
@@ -183,8 +188,8 @@ export function registerStandingContext(
 	});
 
 	const section = sectionName(wording.customType);
-	pi.on("before_agent_start", async (event) => {
-		const turn = standingContextTurn(wording, ledger, current());
+	pi.on("before_agent_start", async (event, ctx: ExtensionContext) => {
+		const turn = standingContextTurn(wording, ledger, current(ctx));
 		// pi holds a run a host carries on's message in memory for the next
 		// prompt, where a stop before it drops it, so that prompt says the
 		// change and records it said; the carried run keeps the section.
@@ -203,7 +208,7 @@ export function registerStandingContext(
 	// that drops the message does not drop what it said. Only a state
 	// that differs from the frozen text needs it: the frozen text is in
 	// the system prompt, which no compaction touches.
-	pi.events.on(SUMMARY_CONTRIBUTIONS, (data: unknown) => {
+	const unlisten = pi.events.on(SUMMARY_CONTRIBUTIONS, (data: unknown) => {
 		if (!isSummaryContributions(data)) return;
 		if (ledger.frozen === undefined) return;
 		if (ledger.delivered === undefined || ledger.delivered === ledger.frozen) {
@@ -211,6 +216,9 @@ export function registerStandingContext(
 		}
 		data.appendix.push(`\n\n${wording.changed(ledger.delivered)}`);
 		recordContribution(data, wording.customType, { said: ledger.delivered });
+	});
+	pi.on("session_shutdown", () => {
+		unlisten();
 	});
 
 	pi.on("session_compact", async (event, ctx: ExtensionContext) => {

@@ -41,7 +41,11 @@ function activate(mode?: string) {
 		...(mode === undefined ? {} : { mode }),
 		cwd: "/work/live",
 		isIdle: () => true,
-		sessionManager: { getBranch: () => entries, getSessionId: () => "live" },
+		sessionManager: {
+			getBranch: () => entries,
+			getEntries: () => entries,
+			getSessionId: () => "live",
+		},
 		ui: {
 			setStatus: () => {},
 			notify: () => {},
