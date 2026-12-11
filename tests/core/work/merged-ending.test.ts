@@ -195,7 +195,7 @@ describe("the branch of a change that has just merged", () => {
 		expect(ended).toEqual({
 			remote: true,
 			local: false,
-			said: `Its branch ${BRANCH} went from origin, and stays in this checkout, where a tree has it out or trunk as fetched lacks it.`,
+			said: `Its branch ${BRANCH} went from origin, and stays in this checkout, where a tree has it out, a branch is stacked on it or trunk as fetched lacks it.`,
 		});
 		expect(await stands(origin, `refs/heads/${BRANCH}`), "remote").toBe(false);
 		expect(await stands(checkout, `refs/heads/${BRANCH}`), "local").toBe(true);
