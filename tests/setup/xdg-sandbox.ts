@@ -74,6 +74,9 @@ process.env.PI_SESSIONS_KITTY = "off";
 delete process.env.NIRI_SOCKET;
 // Nor may a reopen wake, or close, a window of the developer's.
 process.env.PI_SETTLE = "off";
+// Nor may a create on a room ask the developer's node to share a quest
+// a test made up.
+process.env.PI_QUEST_SHARE = "off";
 // Nor may the sandbox the developer's session runs in reach what a
 // test spawns, whose environment a strict parent's would change.
 delete process.env.PI_SANDBOX;
