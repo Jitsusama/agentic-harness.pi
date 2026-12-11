@@ -58,15 +58,20 @@ interface Crossing {
  * only as words, or nothing when its look crosses: the launcher reads it
  * back by {@link lookFrom}, which drops one show_person would otherwise
  * keep, so the session is told rather than the look lost unsaid
- * (council 000001 on #2677, A).
+ * (council 000001 on #2677, A). A terminal refused says the id of `own`,
+ * the session saying it.
  */
 export function crossingRefusal(
 	look: Crossing,
-	_own?: string,
+	own?: string,
 ): string | undefined {
 	const refused = outsideTargetRefusal(look.kind, look.target);
-	if (refused)
-		return `${refused} A look from this machine reaches the person only so.`;
+	if (refused) {
+		// The door is in the words: a session is told its id nowhere else.
+		const mine =
+			look.kind === "terminal" && own ? ` This session's own is ${own}.` : "";
+		return `${refused} A look from this machine reaches the person only so.${mine}`;
+	}
 	const parts = {
 		kind: look.kind,
 		target: look.target,

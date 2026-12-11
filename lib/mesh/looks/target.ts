@@ -5,6 +5,7 @@
  */
 
 import { isSessionId } from "../../core/session/roster.ts";
+import { sessionAddress } from "../address.ts";
 
 /**
  * Why show_person refuses `target` for a look of `kind`, or nothing
@@ -24,26 +25,33 @@ export function targetRefusal(
 	return undefined;
 }
 
-/** The session saying a look: its id, and each address it answers to. */
+/** The session saying a look: its id, and the address it signs with. */
 export interface Sayer {
 	readonly session: string;
-	readonly addresses: readonly string[];
+	readonly signature: string;
 }
 
 /**
  * What a look of `kind` at `target` opens when `sayer` says it: a
- * terminal named by one of the sayer's own mesh addresses is its own
- * session's, by its id, and anything else is as it was named. A session
- * is told its address on every line of the mesh and its id on none, so
- * a look at its own terminal named the one thing it knew and was
- * refused (10 December).
+ * terminal named by one of the sayer's own mesh addresses, the one it
+ * signs with or its session's own, is its own session's, by its id,
+ * and anything else is as it was named. A session is told its address
+ * on every line of the mesh and its id on none, so a look at its own
+ * terminal named the one thing it knew and was refused (10 December).
+ * The id is the tool's to hold.
  */
 export function ownTerminal(
-	_kind: string,
+	kind: string,
 	target: string,
-	_sayer: Sayer,
+	sayer: Sayer,
 ): string {
-	return target;
+	if (kind !== "terminal") return target;
+	const named = target.trim().replace(/^@/, "").toUpperCase();
+	if (named === "") return target;
+	const own = [sayer.signature, sessionAddress(sayer.session)];
+	return own.some((address) => address.toUpperCase() === named)
+		? sayer.session
+		: target;
 }
 
 /**

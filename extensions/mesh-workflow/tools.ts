@@ -45,6 +45,7 @@ import {
 	proposedIn,
 	proposedKey,
 } from "../../lib/mesh/looks/own-changes.ts";
+import { ownTerminal } from "../../lib/mesh/looks/target.ts";
 import { INTENTS } from "../../lib/mesh/message.ts";
 import { findSenseWatcher } from "../../lib/mesh/sense-watch.ts";
 import { commandTray, WAIT_MOST_SECONDS } from "../../lib/mesh/sensed.ts";
@@ -472,7 +473,7 @@ export function registerTools(
 			}),
 			target: Type.String({
 				description:
-					"What opens: the URL, the file's absolute path, or the session's id",
+					"What opens: the URL, the file's absolute path, or the session's id; for this session's own terminal, its mesh address",
 			}),
 			title: Type.Optional(
 				Type.String({ description: "What it is, in a few words" }),
@@ -527,15 +528,16 @@ export function registerTools(
 				);
 			}
 			const quest = at.presences.of(at.peer.session)?.quest;
+			const { kind } = params;
+			const target = ownTerminal(kind, params.target, at.peer);
 			if (params.withdraw === true) {
 				const pointer = {
 					session: at.peer.session,
 					...(quest ? { quest } : {}),
 				};
-				const { kind, target } = params;
 				const standing = looksToWithdraw(at.looks, pointer, kind, target);
 				const took = withdrawLook(at.looks, pointer, kind, target);
-				lowerLook(params.kind, params.target);
+				lowerLook(kind, target);
 				const note = took ? await looksTakenBack(at, standing) : "";
 				return answer(
 					took
@@ -545,8 +547,8 @@ export function registerTools(
 				);
 			}
 			const pointing: Pointing = {
-				kind: params.kind,
-				target: params.target,
+				kind,
+				target,
 				title: params.title ?? "",
 				why: "",
 				ask: "",
@@ -562,7 +564,7 @@ export function registerTools(
 			};
 			const refused =
 				refusalOf(pointing) ??
-				(looksCross() ? crossingRefusal(pointing) : undefined);
+				(looksCross() ? crossingRefusal(pointing, at.peer.session) : undefined);
 			if (refused) return answer(`⊘ ${refused} Nothing was added.`);
 			// Whatever kind it is said as: a page look at the change opens it
 			// all the same.
@@ -593,7 +595,6 @@ export function registerTools(
 				...(quest ? { quest } : {}),
 			};
 			// One that stood before this pointing is said again, not opened.
-			const { kind, target } = params;
 			const stood = looksToWithdraw(at.looks, pointer, kind, target);
 			const look = pointAt(at.looks, pointing, pointer, now);
 			const again = stood.some((one) => one.id === look.id);
