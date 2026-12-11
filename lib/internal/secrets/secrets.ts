@@ -14,6 +14,7 @@
  * named by the variable.
  */
 
+import { withoutEchoedWords } from "./echoed-words.ts";
 import {
 	hidden,
 	looksLikeSecret,
@@ -122,14 +123,16 @@ const SHAPES: readonly SecretShape[] = [
  * flag, or a script the command holds (`python3 -c`, `node -e`, a
  * heredoc, or one piped to an interpreter) reading its whole environment. A command run under env,
  * as `env FOO=1 cargo test`, prints only what it prints, and so does a
- * search for `process.env`. It errs towards a dump, since a dump read as
- * ordinary output shows every value no shape knows.
+ * search for `process.env`. So does a word `echo` or `printf` only prints,
+ * as `echo "env rc=$?"`, where nothing can then run it. It errs towards a
+ * dump, since a dump read as ordinary output shows every value no shape
+ * knows.
  */
 export function dumpsEnvironment(command: string): boolean {
-	if (ENVIRONMENT_DUMPS.some((dump) => dump.test(command))) return true;
+	const run = withoutEchoedWords(command);
+	if (ENVIRONMENT_DUMPS.some((dump) => dump.test(run))) return true;
 	return (
-		INLINE_SCRIPT.test(command) &&
-		WHOLE_ENVIRONMENT.some((read) => read.test(command))
+		INLINE_SCRIPT.test(run) && WHOLE_ENVIRONMENT.some((read) => read.test(run))
 	);
 }
 
