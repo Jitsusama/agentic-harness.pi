@@ -1075,10 +1075,16 @@ describe("the fence's arguments", () => {
 			expect(whole, typed).toContain(
 				`--tmpfs ${folder} --remount-ro ${folder}`,
 			);
+			const bound = whole.indexOf(`--ro-bind ${portal} ${portal}`);
+			expect(bound, "the state is bound").toBeGreaterThan(-1);
 			expect(
 				whole.indexOf(`--tmpfs ${folder}`),
 				"after the state is bound, so the bind doesn't cover it",
-			).toBeGreaterThan(whole.indexOf(`--ro-bind ${portal} ${portal}`));
+			).toBeGreaterThan(bound);
+			expect(
+				fenceRefusesRead(join(folder, "home"), place),
+				"pi's own read tool is refused it too",
+			).toBe(true);
 			// Made first: the portal makes it outside, at his first line,
 			// and a folder made after a command began isn't emptied in it.
 			expect(foldersMadeFirst(place.home), "made before the fence").toContain(
@@ -1087,6 +1093,30 @@ describe("the fence's arguments", () => {
 		}
 		expect(pairs("--tmpfs"), "its buffers and places stay").not.toContain(
 			portal,
+		);
+		expect(
+			fenceRefusesRead(join(portal, "last/home"), place),
+			"pi's own read tool reads where it was",
+		).toBe(false);
+	});
+
+	// The rule is where a hidden folder lies, so what it takes in is
+	// pinned whole: the host's raw heap snapshots ride it beside the
+	// portal's two, each made outside every fence at a first write.
+	it("makes first each hidden folder within a deeper read-only path, those three, and no hidden file", () => {
+		const made = foldersMadeFirst(place.home);
+		const within = [
+			".local/state/pi/agentic-harness.pi/host-service/heap-snapshots/.raw",
+			".local/state/portal/history",
+			".local/state/portal/searches",
+		].map((path) => join(place.home, path));
+
+		expect(
+			made.filter((path) => fenceRefusesRead(join(path, "one"), place)),
+			"the hidden among them",
+		).toEqual(within);
+		expect(made, "a hidden file is made by nobody").not.toContain(
+			join(place.home, ".pi/agent/vault.json"),
 		);
 	});
 

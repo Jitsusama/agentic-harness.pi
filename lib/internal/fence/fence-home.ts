@@ -267,7 +267,13 @@ export function cachesWithin(home: string): string[] {
  * program outside every fence makes there as it first writes, as the
  * person's portal does for what he types at its line. A hidden folder
  * not there as a command starts isn't emptied for it, so one made
- * while the command runs would be read from then on.
+ * while the command runs would be read from then on. The rule is where
+ * a folder lies, so the host's raw heap snapshots ride it beside the
+ * portal's two, made at a first write outside every fence as well. A
+ * hidden folder under a top-level read-only entry (a key ring's, a
+ * cloud tool's) is left out and stays open to the same late making:
+ * nothing was read of what each of those programs takes an empty
+ * folder found there to mean.
  */
 const HIDDEN_WITHIN = FENCE_HIDDEN.home.filter(
 	(hidden) =>

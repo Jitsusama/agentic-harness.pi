@@ -7,7 +7,7 @@
  * where no bubblewrap can make a namespace, as inside another sandbox.
  */
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
 	existsSync,
 	lstatSync,
@@ -24,6 +24,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fenceArgs } from "../../../../lib/internal/fence/fence.ts";
 import { pinnedAbove } from "../../../../lib/internal/fence/fence-pins.ts";
+import { makeFoldersFirst } from "../../../../lib/internal/sandbox/sandbox.ts";
 import { workingBwrap } from "./support/working-bwrap.ts";
 
 const bwrap = workingBwrap();
@@ -126,11 +127,11 @@ describe.skipIf(bwrap === undefined)(
 
 		it("writes, links, removes and moves nothing of the person's portal's state, and still reads it", () => {
 			const portal = join(home, PORTAL);
-			const history = join(portal, "last");
+			const place = join(portal, "last");
 			const state = join(home, ".local/state");
 
-			expect(fenced(`echo two >> ${history}`), "its place written").toBe(false);
-			expect(fenced(`rm ${history}`), "its place removed").toBe(false);
+			expect(fenced(`echo two >> ${place}`), "its place written").toBe(false);
+			expect(fenced(`rm ${place}`), "its place removed").toBe(false);
 			expect(
 				fenced(`ln -s ${home}/.ssh/id ${portal}/laid`),
 				"a link laid for it to write or read through",
@@ -145,8 +146,8 @@ describe.skipIf(bwrap === undefined)(
 				"a link laid in the folder's place",
 			).toBe(false);
 			expect(lstatSync(portal).isDirectory(), "still a folder").toBe(true);
-			expect(fenced(`cat ${history}`), "its place read").toBe(true);
-			expect(readFileSync(history, "utf8")).toBe("one\n");
+			expect(fenced(`cat ${place}`), "its place read").toBe(true);
+			expect(readFileSync(place, "utf8")).toBe("one\n");
 			// What he typed at its line is emptied, and written by nothing.
 			const typed = join(portal, "history");
 			expect(fenced(`cat ${typed}/home`), "a line he typed read").toBe(false);
@@ -155,6 +156,45 @@ describe.skipIf(bwrap === undefined)(
 			);
 			expect(fenced(`echo x > ${typed}/home`), "a line laid there").toBe(false);
 			expect(readFileSync(join(typed, "home"), "utf8")).toBe("a line typed\n");
+		});
+
+		// The case the folders are made first for: a command already
+		// running as the portal first writes. A folder absent as a
+		// command starts isn't emptied in it, so without the making the
+		// command reads every word from then on.
+		it("keeps what he seeks at the portal from a command begun before the portal first wrote it", async () => {
+			const sought = join(home, PORTAL, "searches");
+			const go = join(home, ".local/state/other/go");
+			expect(existsSync(sought), "not there before a fence").toBe(false);
+
+			makeFoldersFirst(home);
+			const running = spawn(
+				bwrap ?? "bwrap",
+				[
+					"--unshare-user",
+					...fenceArgs({
+						home,
+						runtimeDir: undefined,
+						scratch: { root: scratches, own },
+					}),
+					"sh",
+					"-c",
+					`i=0; until [ -e ${go} ] || [ $i -gt 400 ]; do i=$((i+1)); sleep 0.05; done; [ -e ${go} ] || exit 0; cat ${sought}/home`,
+				],
+				{ stdio: "ignore" },
+			);
+			const ended = new Promise<number | null>((resolve) => {
+				running.on("close", resolve);
+			});
+			// As the portal does at his first search, outside every fence.
+			mkdirSync(sought, { recursive: true });
+			writeFileSync(join(sought, "home"), "a word sought\n");
+			writeFileSync(go, "");
+
+			expect(await ended, "what he sought read").not.toBe(0);
+			expect(readFileSync(join(sought, "home"), "utf8")).toBe(
+				"a word sought\n",
+			);
 		});
 
 		it("writes, removes and moves nothing of the desktop shell's cache, still reads it, and still writes the caches beside it", () => {
