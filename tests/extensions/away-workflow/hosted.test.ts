@@ -97,16 +97,18 @@ afterEach(async () => {
 function activate(id: string, log: readonly unknown[] = []) {
 	const pi = fakePi();
 	const keys: ((data: string) => unknown)[] = [];
+	const written = () => [
+		...log,
+		...pi.recorded.entries.map((entry) => ({ type: "custom", ...entry })),
+	];
 	const ctx = {
 		cwd: `/${id}`,
 		hasUI: false,
 		isIdle: () => true,
 		sessionManager: {
 			getSessionId: () => id,
-			getBranch: () => [
-				...log,
-				...pi.recorded.entries.map((entry) => ({ type: "custom", ...entry })),
-			],
+			getBranch: written,
+			getEntries: written,
 		},
 		ui: {
 			notify: vi.fn(),

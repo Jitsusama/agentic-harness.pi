@@ -186,6 +186,7 @@ import {
 	stopNotice,
 } from "./reach.ts";
 import { takeBackAsked, takeBackSubject } from "./take-back.ts";
+import { tellOfAway } from "./told.ts";
 import { AWAY_COMMAND_DESCRIPTION, AWAY_TOOL } from "./tool-words.ts";
 import { wakersOf } from "./wakers.ts";
 
@@ -219,6 +220,9 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 	const memory = freshMemory();
 	const reached = freshReach();
 	const carrying = freshCarryOn();
+	// Whether they are away, kept said to the model through every way
+	// it can change, a compaction among them.
+	tellOfAway(pi);
 	// What this session waits on the person for, said on the bus for the
 	// mesh to show in its presence: calls held, a run ended blocked, a run
 	// ended asking. The same ones across a reload, which comes just when

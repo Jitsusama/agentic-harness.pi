@@ -236,7 +236,11 @@ function activate({
 		hasUI,
 		cwd,
 		isIdle: () => !session.busy,
-		sessionManager: { getBranch: () => entries, getSessionId: () => sessionId },
+		sessionManager: {
+			getBranch: () => entries,
+			getEntries: () => entries,
+			getSessionId: () => sessionId,
+		},
 		ui: {
 			setStatus: () => {},
 			notify: (text: string) => notices.push(text),
