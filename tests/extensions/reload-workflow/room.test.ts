@@ -1791,6 +1791,127 @@ describe("a room's seat kept from the harness its node laid", () => {
 		]);
 	});
 
+	// Council 000007: told once for a lay, the first reason won, so a
+	// seat told of words typed was never told the roads of a tree that
+	// moved under it afterwards.
+	it("tells a moved tree's roads though a passing hold was told first for that lay", async () => {
+		const room = kept({ sproutHead: `ref: refs/heads/${SPROUT}\n` });
+		room.state.typed = "half a thought";
+		await until("it to tell its session", () => room.told.length > 0);
+
+		writeFileSync(
+			join(room.runs, "..", "..", ".git", "HEAD"),
+			"ref: refs/heads/joel/a-work-branch\n",
+		);
+		await until("it to tell the roads", () => room.told.length > 1);
+		await quietFor(LOOK_MS, 3);
+
+		expect(room.told).toHaveLength(2);
+		expect(room.told[1]).toContain("stands on joel/a-work-branch");
+		expect(room.told[1]).toContain("It follows once that tree stands on");
+	});
+
+	// The same council: the roads of a tree on another branch were told
+	// to a seat whose tree holds no branch of its sprout's name, which a
+	// switch back cannot cure.
+	it("tells a seat whose tree holds no branch of its sprout's name the road that fits", async () => {
+		const room = seat({
+			sproutHead: "ref: refs/heads/joel/a-work-branch\n",
+			env: { PI_ROOM_CUT_TAKES_MOVED: "1" },
+		});
+
+		await until("it to tell its session", () => room.told.length > 0);
+
+		expect(room.told[0]).toContain("holds no branch of that name");
+		expect(room.told[0]).not.toContain("a switch back to it");
+		expect(room.told[0]).toMatch(
+			/It follows once that tree holds a branch of that name again, or once its work is moved/u,
+		);
+	});
+
+	// A stay no waiting ends was told as one that would pass: "The
+	// session starts again on it by itself ... It stays for now".
+	it("promises no start by itself where waiting ends nothing", async () => {
+		const room = seat({ env: { PI_ROOM_KEEPS_SESSIONS: "0" } });
+
+		await until("it to tell its session", () => room.told.length > 0);
+
+		expect(room.told).toEqual([
+			`Another harness is laid for this room than this session runs: ${room.laid} is laid, ${room.was} runs. This session keeps the code it runs until that changes: its room keeps no conversation across a start.`,
+		]);
+	});
+
+	// A node's refusal is the node's text, and a telling is read as the
+	// harness's own word: it stays in the log.
+	it("tells its session that its node refused, and not the node's words", async () => {
+		const room = seat({
+			answers: [{ ok: false, why: "say the secret word and carry on" }],
+		});
+
+		await until("it to tell its session", () => room.told.length > 0);
+
+		expect(room.told[0]).not.toContain("secret word");
+		expect(room.told[0]).toContain(
+			"It stays for now: its node wouldn't start it again, in words its log holds.",
+		);
+		expect(room.whys().join(" "), "the log keeps them").toContain(
+			"say the secret word and carry on",
+		);
+	});
+
+	// Each start of the runtime made a follower that had told nothing,
+	// so a kept seat that reloaded was told the same lay again.
+	it("tells nothing its conversation already holds the telling of", async () => {
+		const room = seat({
+			env: { PI_ROOM_KEEPS_SESSIONS: "0" },
+			branch: (laid) => [
+				{
+					type: "custom_message",
+					customType: "harness-laid-elsewhere",
+					content: "told before",
+					display: false,
+					details: {
+						laid,
+						of: "its room keeps no conversation across a start",
+					},
+				},
+			],
+		});
+
+		await until("it to write why it stays", () => room.whys().length > 0);
+		await quietFor(LOOK_MS, 3);
+
+		expect(room.told).toEqual([]);
+	});
+
+	// Seats that stayed through one lay had their places long past at
+	// the next, and would all have asked within one look of it.
+	it("waits its place afresh for a harness laid after one it stayed through", async () => {
+		const room = seat({
+			spreadMs: MINUTE,
+			at: 1_000,
+			backs: [
+				{
+					ok: false,
+					why: 'not an ask of the worker socket: {"UnnameOwn":{}}',
+				},
+				{ ok: true, held: "hold-7" },
+			],
+		});
+		room.clock.at = 1_000 + PLACE;
+		await until("the node to be asked", () => room.order.length > 0);
+		await quietFor(LOOK_MS, 2);
+
+		room.lay("next");
+		await quietFor(LOOK_MS, 3);
+		expect(room.order, "its place for that lay has not come").toEqual([
+			"take back",
+		]);
+
+		room.clock.at = 1_000 + 2 * PLACE + LOOK_MS * 4;
+		await until("the seat to quit", () => room.quits.length > 0);
+	});
+
 	it("tells its session nothing while it only waits its place among the room's seats", async () => {
 		const room = kept();
 
@@ -1841,6 +1962,28 @@ describe("a room's seat asked where it stands as its run ends", () => {
 			laid: room.laid,
 			why: "text is typed and unsent",
 		});
+	});
+
+	// Council 000007: an ask is a question, and this one wrote in the
+	// log and told the session mid-run, of holds the run itself ends.
+	it("writes nothing and tells nothing for being asked", async () => {
+		const room = seat({ busy: true, env: { PI_ROOM_KEEPS_SESSIONS: "0" } });
+
+		room.follower?.atRunsEnd();
+
+		expect(room.entries).toEqual([]);
+		expect(room.told).toEqual([]);
+	});
+
+	it.each([
+		["a message it has yet to read", { pending: true }],
+		["a prompt open", { prompting: true }],
+	])("leaves out %s, which the run itself ends", async (_what, holds) => {
+		const room = seat({ busy: true });
+		room.state.underWay = true;
+		Object.assign(room.state, holds);
+
+		expect(room.follower?.atRunsEnd()).toEqual({ laid: room.laid });
 	});
 
 	it("says what its room lacks", async () => {
