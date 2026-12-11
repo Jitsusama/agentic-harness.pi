@@ -28,6 +28,8 @@ describe("a line that asks why something was not posted", () => {
 		"why the hell haven't the three reviews been posted yet",
 		"why did you still not send those",
 		"so why hasn't that review been submitted?",
+		"why did you not post it yet",
+		"why were the reviews not posted on the pull request already?",
 	])("says to post, in %j", (typed) => {
 		expect(asksToPost(typed), typed).toBe(true);
 	});
@@ -73,6 +75,16 @@ describe("a line that asks why something was not posted", () => {
 		"why did the build not get published",
 		"why isn't the draft posted to the channel for me to read first",
 		"why did you not post it before I read it",
+		// The question, then a word to hold or turn.
+		"why did you not post it, wait",
+		"why did you not post it yet, hold off",
+		"why did you not post it stop",
+		"why did you not post it yet, leave it for now",
+		"why did you not post these cancel that",
+		"why were the reviews not posted keep them back",
+		"so why did you not post it when you were told to hold",
+		"why did you not post nothing",
+		"why did you not send the approval back",
 		// No question of why, a quote, and a no on another line.
 		"it was not posted",
 		"why not? it was posted",
