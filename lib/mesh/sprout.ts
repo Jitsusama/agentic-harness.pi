@@ -215,8 +215,9 @@ function patienceFor(sprouting: Sprouting): number {
 
 /**
  * The arguments `mycelium sprout` is run with: its answer as JSON, each
- * named value joined to its flag by `=`, and the words after `--`, so
- * no value a model writes that opens with a dash starts an option. A
+ * named value joined to its flag by `=`, each need under a flag of its
+ * own, and the words after `--`, so no value a model writes that opens
+ * with a dash starts an option. A
  * worker's session names no cell it comes from, and it alone names the
  * start, where it names a machine.
  */
@@ -234,6 +235,7 @@ export function sproutArguments(sprouting: Sprouting): string[] {
 		...named("--on", sprouting.on),
 		...(sprouting.worker ? [] : named("--from", sprouting.from)),
 		...named("--once", nameOf(sprouting)),
+		...(sprouting.needs ?? []).flatMap((need) => named("--need", need)),
 		"--",
 		sprouting.words.trim(),
 	];

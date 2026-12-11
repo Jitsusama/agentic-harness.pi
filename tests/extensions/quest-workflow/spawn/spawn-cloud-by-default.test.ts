@@ -33,7 +33,10 @@ describe("a spawn naming neither a machine nor a need", () => {
 			await machineByDefault(
 				undefined,
 				[],
-				{ ...plain, noCloud: (why) => told.push(why) },
+				{
+					...plain,
+					noCloud: (why, machine) => told.push(`${machine}: ${why}`),
+				},
 				place,
 			),
 		).toBe("optimus");
@@ -41,7 +44,9 @@ describe("a spawn naming neither a machine nor a need", () => {
 			[{ kind: "cloud" }],
 			[],
 		]);
-		expect(told, "the node's line, whole").toEqual([nowhere]);
+		expect(told, "the machine it fell to and the node's line, whole").toEqual([
+			`optimus: ${nowhere}`,
+		]);
 	});
 
 	it("asks with no needs for an idle session it would reopen, which stays where it is", async () => {

@@ -693,6 +693,7 @@ describe("the fence a whole spawn tells the realm's node", () => {
 	async function nodeHere(
 		startsWith?: string | "gone",
 		placedOn: string = here,
+		noCloud?: string,
 	): Promise<unknown[]> {
 		const asked: unknown[] = [];
 		mkdirSync(join(tmpRoot, "mycelium"));
@@ -703,6 +704,10 @@ describe("the fence a whole spawn tells the realm's node", () => {
 				asked.push(ask);
 				const starting =
 					typeof ask === "object" && ask !== null && "Start" in ask;
+				if (noCloud !== undefined && line.includes('"needs":["cloud"]')) {
+					client.write(`${JSON.stringify({ Err: noCloud })}\n`);
+					return;
+				}
 				if (starting && startsWith !== undefined) {
 					client.write(`${startsWith}\n`);
 					return;
@@ -740,7 +745,7 @@ describe("the fence a whole spawn tells the realm's node", () => {
 		const result = succeeded(await run({ action: "spawn-tab", id }));
 
 		expect(asked[0], "the placement ask claims none").toEqual({
-			Place: { needs: [], fence: { kind: "none", from: "default" } },
+			Place: { needs: ["cloud"], fence: { kind: "none", from: "default" } },
 		});
 		expect(spawned, "no window but the one joined to it").toContain("mycelium");
 		expect(asked[1], "the held start claims the stage's fence").toMatchObject({
@@ -752,6 +757,29 @@ describe("the fence a whole spawn tells the realm's node", () => {
 		expect(result.details, "and its answer claims what runs").toMatchObject({
 			fence: { kind: "fence", from: "default" },
 		});
+	});
+
+	// A realm with no cloud machine still starts its work, and its answer
+	// says the machine it fell to beside the node's line, so a start that
+	// fell to the person's own machine reads as that in the one answer.
+	it("says the node's line and the machine where no cloud machine takes it", async () => {
+		const { id, run } = await quest("Alpha");
+		joinSpawns("the test lets spawns join");
+		const nowhere = "nowhere: no provider offers a machine";
+		const asked = await nodeHere(undefined, here, nowhere);
+
+		const result = succeeded(await run({ action: "spawn-tab", id }));
+
+		expect(
+			asked.slice(0, 2),
+			"for a cloud machine, then with no needs",
+		).toMatchObject([
+			{ Place: { needs: ["cloud"] } },
+			{ Place: { needs: [] } },
+		]);
+		expect(result.message, "the exact words a count reads").toContain(
+			`No cloud machine took it (${nowhere}), so it starts as plain work on ${here}.`,
+		);
 	});
 
 	// Council 000126, A: a held start naming no session left a restart's
@@ -782,7 +810,7 @@ describe("the fence a whole spawn tells the realm's node", () => {
 
 		expect(asked[0], "the placement ask claims strict").toEqual({
 			Place: {
-				needs: [],
+				needs: ["cloud"],
 				fence: { kind: "strict", from: "default" },
 			},
 		});

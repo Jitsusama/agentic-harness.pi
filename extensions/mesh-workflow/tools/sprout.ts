@@ -74,11 +74,54 @@ export async function sproutFrom(
 		...(name ? { once: name } : {}),
 		...(seat.worker ? { worker: true } : {}),
 	};
-	const answered = await sprout(sprouting, cwd, run, signal);
+	// A node weighs how new a machine's kit is only for work that needs a
+	// cloud machine, so a start it places says the need. A worker's start
+	// is pinned to its own machine or the one beside it, and placed by
+	// nothing.
+	const placed = !seat.worker && !params.machine?.trim();
+	const first = await sprout(
+		placed ? { ...sprouting, needs: [CLOUD] } : sprouting,
+		cwd,
+		run,
+		signal,
+	);
+	// Where no cloud machine takes it, it is asked again as plain work:
+	// nothing the caller asked for is refused for a need it never named.
+	// An ask that may have started is never asked twice.
+	const noCloud =
+		placed && !first.ok && !first.mayLand ? first.reason : undefined;
+	const answered =
+		noCloud === undefined ? first : await sprout(sprouting, cwd, run, signal);
 	if (!answered.ok) return unstarted(answered);
 	if ("sprouted" in answered) return began(answered.sprouted, name);
 	// A worker's ask names no cell to tie to, and its seat has no launcher.
-	return started(answered.started, seat.worker ? undefined : address, seat);
+	const said = started(
+		answered.started,
+		seat.worker ? undefined : address,
+		seat,
+	);
+	return noCloud === undefined
+		? said
+		: sayingNoCloud(said, noCloud, answered.started.machine);
+}
+
+/** The need a start the node places says, in the node's word. */
+const CLOUD = "cloud";
+
+/**
+ * A start's answer saying that no cloud machine took it, with the
+ * node's reasons whole, since it has no one sentence for it, and the
+ * machine it fell to, so one that fell to the person's own reads as
+ * that in the one answer. A spawn's answer says the same words.
+ */
+function sayingNoCloud(said: Answer, why: string, machine: string): Answer {
+	return {
+		...said,
+		content: said.content.map((part) => ({
+			...part,
+			text: `${part.text} No cloud machine took it (${why}), so it starts as plain work on ${machine}.`,
+		})),
+	};
 }
 
 /**

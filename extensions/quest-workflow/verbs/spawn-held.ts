@@ -731,15 +731,21 @@ export interface StaysAsked {
 	 * Told the node's reasons, whole, where no cloud machine took a spawn
 	 * naming neither a machine nor a need and it was placed as plain work.
 	 */
-	readonly noCloud?: (why: string) => void;
+	readonly noCloud?: (why: string, machine: string) => void;
 }
 
 /**
  * The machine a spawn starts on once `machineFor` chose `machine` for
  * `needs`: that one, or with neither, wherever the node places work that
- * needs nothing, this machine included, so it starts as a held cell of
- * the node rather than in a bare window or a pi host (Joel, 1 December:
- * agents "need to be running in mycelium, not stranded pi hosts"). A
+ * needs a cloud machine, so it starts as a held cell of the node rather
+ * than in a bare window or a pi host (Joel, 1 December: agents "need to
+ * be running in mycelium, not stranded pi hosts"). It says the need
+ * because a node weighs how new a machine's kit is only for work that
+ * needs a cloud machine: asked with no needs it placed a start on
+ * whichever had headroom, an old one among them (10 December). Where no
+ * cloud machine takes it, it goes wherever the node places work that
+ * needs nothing, this machine included, and `noCloud` is told why: a
+ * realm with no cloud machine still starts its work. A
  * session that resumes here, a host or a command the call named go as
  * they say, and a node that doesn't answer leaves it to a window here. An
  * idle session it reopens, placed here, reopens as before rather than
@@ -761,12 +767,21 @@ export async function machineByDefault(
 	if (asked.resumes || asked.host?.trim() || asked.command?.trim()) {
 		return undefined;
 	}
+	// An idle session to reopen stays where the node places plain work,
+	// this machine included: asked for a cloud machine it could never be
+	// reopened here.
+	const cloud = asked.reopens ? undefined : await place([CLOUD], asked.fence);
+	if (cloud?.ok) return cloud.machine;
 	const answer = await place([], asked.fence);
 	if (!answer.ok) return undefined;
+	if (cloud !== undefined) asked.noCloud?.(cloud.reason, answer.machine);
 	return asked.reopens && isThisMachine(answer.machine, name)
 		? undefined
 		: answer.machine;
 }
+
+/** The need a spawn naming neither a machine nor a need says. */
+const CLOUD: Need = { kind: "cloud" };
 
 /** The machine a spawn starts on, and what it was chosen for. */
 export type Chosen =

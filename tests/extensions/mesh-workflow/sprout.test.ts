@@ -459,7 +459,7 @@ describe("mesh_sprout", () => {
 		]);
 		expect(said(answer)).toMatch(/^Sprouted on skiff in /u);
 		expect(said(answer)).toContain(
-			`No cloud machine took it (${nowhere}), so it was asked again as plain work.`,
+			`No cloud machine took it (${nowhere}), so it starts as plain work on skiff.`,
 		);
 	});
 

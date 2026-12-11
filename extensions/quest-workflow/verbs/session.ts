@@ -142,6 +142,8 @@ interface SpawnSaid {
 	model?: string;
 	/** The sentence of its note limiting a verdict the person never set. */
 	limit?: string;
+	/** Where no cloud machine took it: the node's reasons, whole, and the machine it fell to. */
+	noCloud?: { readonly why: string; readonly machine: string };
 }
 
 /**
@@ -157,7 +159,7 @@ export async function spawn(
 ): Promise<QuestResult> {
 	const said: SpawnSaid = {};
 	const result = withLimit(
-		withModel(
+		withNoCloud(
 			withLeftIdle(
 				withFence(
 					await spawnNaming(state, ctx, params, said, signing),
@@ -168,6 +170,7 @@ export async function spawn(
 				said.planned === true,
 			),
 			said.model,
+			said.noCloud,
 		),
 		said.limit,
 		said.planned === true || params.dryRun === true,
@@ -248,13 +251,26 @@ export function withFence(
 	};
 }
 
-/** A spawn's answer saying the model it named, when it named one. */
-function withModel(
+/**
+ * A spawn's answer saying the model it named, when it named one, and
+ * the node's reasons where no cloud machine took a spawn that named
+ * neither a machine nor a need: whole, since the node has no one
+ * sentence for it.
+ */
+function withNoCloud(
 	result: QuestResult,
 	model: string | undefined,
+	noCloud: SpawnSaid["noCloud"],
 ): QuestResult {
-	if (!result.ok || model === undefined) return result;
-	return { ...result, message: `${result.message} ${model}` };
+	if (!result.ok) return result;
+	const named = model === undefined ? "" : ` ${model}`;
+	const placed =
+		noCloud === undefined
+			? ""
+			: ` No cloud machine took it (${noCloud.why}), so it starts as plain work on ${noCloud.machine}.`;
+	return named || placed
+		? { ...result, message: `${result.message}${named}${placed}` }
+		: result;
 }
 
 /**
@@ -468,6 +484,9 @@ async function spawnNaming(
 		...(params.command ? { command: params.command } : {}),
 		...(params.dryRun ? { dryRun: true } : {}),
 		fence: placementClaim,
+		noCloud: (why, machine) => {
+			said.noCloud = { why, machine };
+		},
 	});
 	const landsHere = machine === undefined || isThisMachine(machine);
 	// A named model was found among this machine's providers, not the
