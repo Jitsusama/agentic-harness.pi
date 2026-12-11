@@ -111,6 +111,10 @@ export type { OrderedCarry } from "../../lib/mesh/steer-who.ts";
  */
 export const ORDERED_WAIT_MS = 10 * 60_000;
 
+/** Said after how far behind a session is, where no follower was left to ask. */
+const NOTHING_FOLLOWS =
+	"nothing follows its install any more to reload it first";
+
 /** How often a waiting ordered carry looks at whether the run has ended. */
 const ORDERED_LOOK_MS = 500;
 
@@ -333,6 +337,7 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 	const waitMs = host.waitMs ?? ORDERED_WAIT_MS;
 	const lookMs = host.lookMs ?? ORDERED_LOOK_MS;
 	const refuseMs = host.refuseMs ?? REFUSE_WRITE_MS;
+	const behind = host.behind ?? (() => behindItsInstall(packageRoot()));
 	const carryOf = (ordered: OrderedCarry) => {
 		const session = host.session();
 		return wordsOf(ordered, session && sessionAddress(session));
@@ -495,6 +500,9 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 		back?: (ended: boolean) => void,
 	): Promise<void> => {
 		taken.held = host.hold(ordered.to);
+		// What this look leaves to its follower to say (orderedHolds), kept
+		// as read now should nothing follow by the time it would be asked.
+		const lagged = host.followed?.() === true ? behind() : undefined;
 		const before = await host.holds(false, ordered);
 		if (before !== undefined) return refuse(taken, ordered, before);
 		if (!host.idle()) {
@@ -533,6 +541,8 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 			taken.held = host.hold(ordered.to);
 			const since = await host.holds(true, ordered);
 			if (since !== undefined) return refuse(taken, ordered, since);
+		} else if (lagged !== undefined) {
+			return refuse(taken, ordered, `${lagged}; ${NOTHING_FOLLOWS}`);
 		}
 		// A fleet or a round is carried with it, not stopped, and one known
 		// only by a label cut short can't be told a wait, so neither is named.

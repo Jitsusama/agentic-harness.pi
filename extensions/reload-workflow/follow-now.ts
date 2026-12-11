@@ -44,8 +44,9 @@ const LEAVES = { leaving: true, by: "reload" } as const;
 
 /** What answers an ask to reload the session now, through `hands`. */
 export function reloadNow(hands: ReloadHands): StartAgain {
-	// A carry was told the session leaves; believed while a reload is
-	// on its way, so one that didn't land gives the session back.
+	// A carry was told the session leaves; believed while that reload is
+	// on its way, so one that didn't land gives the session back, and a
+	// later one of the follower's own says nothing to a carry.
 	let told = false;
 	const stays = (why?: string): StartAgainAnswer => {
 		const behind = hands.tooFarBehind();
@@ -92,6 +93,10 @@ export function reloadNow(hands: ReloadHands): StartAgain {
 				return stays(messageOf(error));
 			}
 		},
-		leaves: () => told && hands.onItsWay(),
+		leaves: () => {
+			// One that landed or failed is no longer what a carry was told of.
+			if (told && !hands.onItsWay()) told = false;
+			return told;
+		},
 	};
 }
