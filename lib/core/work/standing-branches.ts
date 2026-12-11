@@ -23,6 +23,8 @@ export interface StandingChange {
 	readonly draft: boolean;
 	/** The commit the change's head stood at when its host last saw it. */
 	readonly head: string;
+	/** The branch it asked to be merged into. */
+	readonly base: string;
 }
 
 /** One branch standing on origin. */
@@ -32,6 +34,15 @@ export interface StandingBranch {
 	/** When its tip was committed, as its host says it. */
 	readonly committed: string;
 	readonly changes: readonly StandingChange[];
+	/** How many more changes name it than its host listed, where any do. */
+	readonly unlisted?: number;
+}
+
+/** What a host lists of a repository: its own trunk and every branch. */
+export interface StandingListing {
+	/** The branch its host calls the default, where it has one. */
+	readonly trunk?: string;
+	readonly branches: readonly StandingBranch[];
 }
 
 /** One branch of the census, as tidy's stored listing holds it. */
@@ -39,6 +50,8 @@ export interface StandingRecord {
 	readonly what: string;
 	readonly verdict: "can go" | "decide" | "kept";
 	readonly why: string;
+	/** The commit the branch stood at when it was judged. */
+	readonly tip: string;
 }
 
 /** The census: its lines for a reader, and a record for each branch. */
@@ -92,15 +105,15 @@ function judged(
 	const what = `origin/${branch.name}`;
 	if (was.kind === "open") {
 		const why = `#${was.by.number} is open on it${was.by.draft ? ", a draft" : ""}${rested ? `, and its tip is ${days} days old` : ""}`;
-		return { record: { what, verdict: "kept", why }, rested };
+		return { record: { what, verdict: "kept", why, tip: "" }, rested };
 	}
 	if (was.kind === "merged") {
 		const why = `#${was.by.number} merged it`;
-		return { record: { what, verdict: "can go", why }, rested };
+		return { record: { what, verdict: "can go", why, tip: "" }, rested };
 	}
 	if (was.kind === "closed") {
 		const why = `#${was.by.number} was closed unmerged at this tip, which its host keeps`;
-		return { record: { what, verdict: "can go", why }, rested };
+		return { record: { what, verdict: "can go", why, tip: "" }, rested };
 	}
 	const moved = was.earlier
 		? `, which moved on since #${was.earlier.number}`
@@ -117,6 +130,7 @@ function judged(
 			// fresh one is somebody's work under way.
 			verdict: rested ? "decide" : "kept",
 			why: `no change proposes its tip${moved}, and ${old}`,
+			tip: "",
 		},
 		rested,
 	};
@@ -127,10 +141,10 @@ function judged(
  * branch's change, with the tips over a week old at `now` counted apart.
  */
 export function standingCensus(
-	branches: readonly StandingBranch[],
+	listing: StandingListing,
 	at: { readonly trunk: string; readonly now: number },
 ): StandingCensus {
-	const standing = branches
+	const standing = listing.branches
 		.filter((branch) => branch.name !== at.trunk)
 		.map((branch) => {
 			const was = became(branch);
@@ -205,6 +219,7 @@ function changeIn(value: unknown): StandingChange | undefined {
 		state: STATES[state as keyof typeof STATES],
 		draft: isDraft,
 		head: headRefOid,
+		base: "",
 	};
 }
 
@@ -248,7 +263,7 @@ function branchIn(line: string): StandingBranch | undefined {
 export async function standingBranches(
 	exec: Exec,
 	checkout: string,
-): Promise<readonly StandingBranch[] | string> {
+): Promise<StandingListing | string> {
 	const origin = await exec("git", [
 		"-C",
 		checkout,
@@ -287,5 +302,5 @@ export async function standingBranches(
 		if (branch === undefined) return UNREADABLE;
 		branches.push(branch);
 	}
-	return branches;
+	return { branches };
 }

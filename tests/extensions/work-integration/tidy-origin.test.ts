@@ -4,7 +4,13 @@
  * of no host where the origin isn't one it reads.
  */
 
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
 import { delimiter, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { git } from "../../support/git-fixture.ts";
@@ -19,17 +25,27 @@ const listed = (name: string, pulls: readonly Record<string, unknown>[] = []) =>
 	JSON.stringify({
 		name,
 		target: { committedDate: "2026-12-01T00:00:00Z", oid: "c".repeat(40) },
-		associatedPullRequests: { nodes: pulls },
+		associatedPullRequests: { totalCount: pulls.length, nodes: pulls },
 	});
+
+/** The line of the host's listing that names its own trunk. */
+const TRUNK = '{"trunk":"main"}';
+
+/** Where the stand-in for the host's command writes what it was asked. */
+const askedFile = () => join(scratchDir(), "asked");
 
 /**
  * Put a `gh` first on the PATH that answers `lines` and ends `code`,
  * writing each call's arguments to a file, and name a GitHub origin.
  */
-async function hostAnswering(lines: readonly string[], code = 0) {
+async function hostAnswering(
+	lines: readonly string[],
+	code = 0,
+	origin = "https://github.com/owner/repo.git",
+) {
 	const bin = join(scratchDir(), "bin");
 	mkdirSync(bin, { recursive: true });
-	const asked = join(scratchDir(), "asked");
+	const asked = askedFile();
 	const answer = join(scratchDir(), "answer");
 	writeFileSync(answer, lines.map((line) => `${line}\n`).join(""));
 	const gh = join(bin, "gh");
@@ -39,18 +55,13 @@ async function hostAnswering(lines: readonly string[], code = 0) {
 	);
 	chmodSync(gh, 0o755);
 	vi.stubEnv("PATH", `${bin}${delimiter}${process.env.PATH ?? ""}`);
-	await git(
-		checkout(),
-		"remote",
-		"add",
-		"origin",
-		"https://github.com/owner/repo.git",
-	);
+	await git(checkout(), "remote", "add", "origin", origin);
 }
 
 describe("tidy, of what stands on origin", () => {
 	it("counts the branches its host lists besides trunk, taking none", async () => {
 		await hostAnswering([
+			TRUNK,
 			listed("main"),
 			listed("left/behind"),
 			listed("under/review", [
@@ -59,6 +70,8 @@ describe("tidy, of what stands on origin", () => {
 					state: "OPEN",
 					isDraft: true,
 					headRefOid: "c".repeat(40),
+					baseRefName: "main",
+					isCrossRepository: false,
 				},
 			]),
 		]);
@@ -73,6 +86,20 @@ describe("tidy, of what stands on origin", () => {
 			"   1 no change proposes; 1 with a tip over a week old",
 		);
 		expect(answer.text).toContain("Nothing has been removed.");
+		// In the answer's closing words, which a cut list never loses, with
+		// what a reader may do about an origin's branch said beside it.
+		expect(answer.text.indexOf("On origin, 2 branches")).toBeGreaterThan(
+			answer.text.indexOf("Nothing has been removed."),
+		);
+		expect(answer.text).toContain(
+			"git branch -d reaches none of origin's, and tidy takes none",
+		);
+		// Taking none: its host was asked once, for a listing and no more.
+		const asked = readFileSync(askedFile(), "utf8").trim().split("\n");
+		expect(asked).toHaveLength(1);
+		expect(asked[0]).toMatch(
+			/^api graphql --hostname github\.com --paginate -f query=/,
+		);
 		// The view counts them; each one's name and verdict is a record,
 		// so the answer says there is more than it lists.
 		expect(answer.text).toContain(
@@ -89,11 +116,37 @@ describe("tidy, of what stands on origin", () => {
 			"What stands on origin wasn't read: gh couldn't list its origin's branches (exit 4)",
 		);
 		expect(answer.text).toContain("has been spent yet, against main.");
+		expect(answer.text).not.toContain("reaches none of origin's");
 	});
 
-	it("says nothing of an origin that is on no host it reads", async () => {
+	it("leaves out the trunk its host names where tidy was asked of another", async () => {
+		await hostAnswering([
+			'{"trunk":"develop"}',
+			listed("develop"),
+			listed("lone"),
+		]);
+
 		const answer = await work({ action: "tidy", tree: checkout() });
 
-		expect(answer.text).not.toContain("origin");
+		expect(answer.text).toContain(
+			"On origin, 1 branch stands besides develop.",
+		);
+	});
+
+	it("says nothing of a checkout with no origin", async () => {
+		const answer = await work({ action: "tidy", tree: checkout() });
+
+		expect(answer.text).not.toContain("On origin");
+		expect(answer.text).not.toContain("wasn't read");
+	});
+
+	it("says nothing of an origin on a host it doesn't read, and asks that host nothing", async () => {
+		await hostAnswering([TRUNK], 0, "https://forge.example/owner/repo.git");
+
+		const answer = await work({ action: "tidy", tree: checkout() });
+
+		expect(answer.text).not.toContain("On origin");
+		expect(answer.text).not.toContain("wasn't read");
+		expect(existsSync(askedFile()), "the host's command was run").toBe(false);
 	});
 });
