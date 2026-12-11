@@ -216,7 +216,6 @@ function forget(where: Place): void {
 
 const TABLES = [
 	"SELECT * FROM turns ORDER BY digest",
-	"SELECT * FROM sightings ORDER BY digest, session_id",
 	"SELECT * FROM tool_calls ORDER BY digest",
 	"SELECT * FROM inner_calls ORDER BY digest",
 	"SELECT * FROM dropped_calls ORDER BY digest",
