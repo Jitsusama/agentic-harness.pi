@@ -61,6 +61,7 @@ import { loadReviewConfig } from "./config.ts";
 import { type Answer, messageOf, refuse } from "./tools/shared.ts";
 import {
 	asItStands,
+	hasTypedHere,
 	type Marked,
 	type TypedGrant,
 	typedAsk,
@@ -338,8 +339,14 @@ export async function postingFor(
 	const draft = asItStands(asking.draft, proposal.headCommit);
 	const typed = typedGrant(session, change, draft);
 	if ("done" in typed) return { may: true, granted: typed };
-	// Shown a draft, the person is at this window, whatever started it.
-	const untyped = ask === undefined && typed.lacks === "showing" ? nobodys : "";
+	// Said of a draft shown too, while they have typed nothing here: a
+	// draft is shown in a window the person may never open, and a
+	// refusal that leaves this out reads as a wait for a word nobody
+	// was asked for. Beside a line of theirs it would say nobody typed.
+	const untyped =
+		ask === undefined && (typed.lacks === "showing" || !hasTypedHere(session))
+			? nobodys
+			: "";
 	const beyond = readBeyond(session, change, proposal.url) ? ` ${BEYOND}` : "";
 	const ended = seatEnded(session, change, proposal);
 	return {

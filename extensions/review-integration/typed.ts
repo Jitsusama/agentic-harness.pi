@@ -526,6 +526,11 @@ export function asItStands(state: Marked, head?: string): DraftAsShown {
 	};
 }
 
+/** Whether the person has typed a line in `ctx`'s window, whatever it said. */
+export function hasTypedHere(ctx: ExtensionContext): boolean {
+	return heard(ctx).last !== undefined;
+}
+
 /**
  * The draft of this id holds something in `ctx`'s session: a line
  * typed from here on may be about it.

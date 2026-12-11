@@ -53,6 +53,7 @@ import {
 	LANDS_A_REVIEW,
 	saysAReviewIsPosted,
 } from "./says-to-post-a-review.ts";
+import { asksWhyNotPosted } from "./why-not-posted.ts";
 
 /** A word that says to post, as a person says it to another. */
 const SAYS_TO_POST = new RegExp(
@@ -87,7 +88,8 @@ function saysNotToPost(line: string): boolean {
 
 /**
  * Whether what the person typed says to post: "post them", "yes post
- * it", "send those", "go ahead". The word alone is heard, as a whole
+ * it", "send those", "go ahead", or asks why something was not posted
+ * (why-not-posted.ts). The word alone is heard, as a whole
  * word and outside a quoted line, so that a line typed about something
  * else opens nothing; and nothing is heard where any line says not to
  * ("don't post them yet"), whatever else is said beside it, since a
@@ -99,8 +101,11 @@ export function asksToPost(typed: string): boolean {
 	const lines = typed
 		.split("\n")
 		.filter((line) => !line.trim().startsWith(">"));
+	// The no of a question why something was not posted turns nothing
+	// down: that question, read whole, holds no other.
 	return (
-		lines.some((line) => SAYS_TO_POST.test(line)) && !lines.some(saysNotToPost)
+		lines.some((line) => SAYS_TO_POST.test(line) || asksWhyNotPosted(line)) &&
+		!lines.some((line) => saysNotToPost(line) && !asksWhyNotPosted(line))
 	);
 }
 
