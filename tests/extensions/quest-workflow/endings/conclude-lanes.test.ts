@@ -130,11 +130,29 @@ describe("concluding a quest on a room", () => {
 });
 
 describe("a session's lanes at its quest's end", () => {
-	it("ends, as their starter, a lane whose cell is seen here with no quest loaded", async () => {
+	it("leaves a lane whose cell is seen here with no quest loaded, and names it", async () => {
 		const lane = { machine: "room-one", held: "aaaa1111", address: "LANE01" };
+		const { socket, asked } = await worker(() => sprouted([lane]));
+
+		const said = await sproutedLanesAtEnd(join(root, "quests"), {
+			env: { [WORKER_SOCKET_VARIABLE]: socket },
+			present: () => [{ addresses: ["LANE01"] }],
+		});
+
+		expect(asked).toEqual([{ SproutedOwn: {} }]);
+		expect(said).toContain("LANE01");
+		expect(said).not.toContain("Ended");
+	});
+
+	it("reads a lane's quest among this machine's quests: ended where it is concluded, left where it is open", async () => {
+		const done = await loadedQuest();
+		await done.conclude();
+		const open = await loadedQuest();
+		const over = { machine: "room-one", held: "aaaa1111", address: "LANE01" };
+		const busy = { machine: "room-one", held: "bbbb2222", address: "LANE02" };
 		const { socket, asked } = await worker((request) =>
 			JSON.stringify(request) === JSON.stringify({ SproutedOwn: {} })
-				? sprouted([lane])
+				? sprouted([over, busy])
 				: {
 						Ok: {
 							Ended: {
@@ -148,14 +166,36 @@ describe("a session's lanes at its quest's end", () => {
 
 		const said = await sproutedLanesAtEnd(join(root, "quests"), {
 			env: { [WORKER_SOCKET_VARIABLE]: socket },
-			present: () => [{ addresses: ["LANE01"] }],
+			present: () => [
+				{ addresses: ["LANE01"], quest: done.state.questId ?? "" },
+				{ addresses: ["LANE02"], quest: open.state.questId ?? "" },
+			],
 		});
 
 		expect(asked).toEqual([
 			{ SproutedOwn: {} },
 			{ EndStarted: { held: "aaaa1111" } },
 		]);
-		expect(said).toContain("Ended");
+		expect(said).toContain(open.state.questId ?? "no quest");
+	});
+
+	it("asks no end once the call that concludes was stopped", async () => {
+		const lane = { machine: "room-one", held: "aaaa1111", address: "LANE01" };
+		const done = await loadedQuest();
+		await done.conclude();
+		const { socket, asked } = await worker(() => sprouted([lane]));
+		const stopped = new AbortController();
+		stopped.abort();
+
+		const said = await sproutedLanesAtEnd(join(root, "quests"), {
+			env: { [WORKER_SOCKET_VARIABLE]: socket },
+			present: () => [
+				{ addresses: ["LANE01"], quest: done.state.questId ?? "" },
+			],
+			signal: stopped.signal,
+		});
+
+		expect(asked).toEqual([{ SproutedOwn: {} }]);
 		expect(said).toContain("LANE01");
 	});
 

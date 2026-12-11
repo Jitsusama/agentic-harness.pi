@@ -34,6 +34,8 @@ export interface LanesAtEnd {
 	readonly env?: NodeJS.ProcessEnv;
 	/** The cells this machine knows to be present. */
 	readonly present?: () => readonly LanesCell[];
+	/** The call's own signal: once it stops, no further end is asked. */
+	readonly signal?: AbortSignal;
 }
 
 /**

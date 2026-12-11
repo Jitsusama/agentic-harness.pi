@@ -36,6 +36,8 @@ export interface SproutedLane {
 /** How a sprouted lane's cell stands when its starter's quest ends. */
 export type LaneStands =
 	| { readonly as: "spent" }
+	| { readonly as: "idle" }
+	| { readonly as: "ending"; readonly quest: string }
 	| { readonly as: "working"; readonly quest: string }
 	| { readonly as: "untold"; readonly why: string };
 
@@ -47,12 +49,24 @@ export interface LanesOutcome {
 	readonly refused: readonly { lane: SproutedLane; why: string }[];
 	readonly working: readonly { lane: SproutedLane; quest: string }[];
 	readonly untold: readonly { lane: SproutedLane; why: string }[];
+	/** Lanes whose cell has no quest loaded: left, since nothing says their work is over. */
+	readonly idle?: readonly SproutedLane[];
+	/** Lanes mid-turn on an ended quest: left to end themselves. */
+	readonly ending?: readonly { lane: SproutedLane; quest: string }[];
+	/** Lanes whose end was asked and never answered: they may still end. */
+	readonly unanswered?: readonly SproutedLane[];
+	/** Lanes never asked of, since the end ran out of time or was stopped. */
+	readonly unasked?: readonly SproutedLane[];
 }
 
 /** A cell as a presence says it, as far as a lane's standing reads it. */
 export interface LanesCell {
 	readonly addresses: readonly string[];
 	readonly quest?: string;
+	/** Whether it is mid-turn. */
+	readonly busy?: boolean;
+	/** Whether it is another node's word of a cell past it, which says nothing of its work. */
+	readonly relayed?: boolean;
 }
 
 /** What ending a session's sprouted lanes asks and reads. */
@@ -63,6 +77,8 @@ export interface LanesAsking {
 	readonly present: () => readonly LanesCell[];
 	/** Whether a quest is ended, or nothing where it can't be read here. */
 	readonly questEnded: (quest: string) => boolean | undefined;
+	/** Whether to go on asking ends: false once out of time or stopped. */
+	readonly goOn?: () => boolean;
 }
 
 /** A machine's name, as a node says one. */
