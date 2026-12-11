@@ -52,7 +52,7 @@ export interface OwnLinesOfSession {
 	/** The quest it had loaded at its last line in the span, if any. */
 	readonly quest?: string;
 	/** The machine it runs on. */
-	readonly machine: string;
+	readonly machine?: string;
 	/** Lines the person said to it: typed, from the launcher, a look's answer or a skill. */
 	readonly said: number;
 	/** Lines handed to pi as it started, which nobody at the machine typed. */
@@ -69,6 +69,10 @@ export interface OwnLinesCounted {
 	readonly said: number;
 	/** Lines handed to a pi as it started, which nobody typed. */
 	readonly started: number;
+	/** How many sessions the person said a line to. Not yet counted. */
+	readonly saidTo?: number;
+	/** How many sessions were handed a line as they started. Not yet counted. */
+	readonly startedIn?: number;
 	/** The sessions they went to, the one said most first. */
 	readonly sessions: readonly OwnLinesOfSession[];
 	/** When the record's first line was read, where it holds any. */
@@ -80,6 +84,9 @@ export interface OwnLinesCounted {
 	/** Files passed over, each by its day with why. */
 	readonly passedOver: readonly string[];
 }
+
+/** The most sessions, and the most files passed over, that are named. Not yet held to. */
+export const LISTED_MOST = 20;
 
 /** A day's file of one machine, as the record's writer names it. */
 const DAYS_FILE = /^(\d{4}-\d{2}-\d{2})-from-.+\.jsonl$/;

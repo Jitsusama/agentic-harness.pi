@@ -70,8 +70,10 @@ async function answer(params: Record<string, unknown>): Promise<string> {
 }
 
 describe("the count of the person's lines, asked by a session", () => {
-	it("is a tool loaded on demand, so it costs no session its words unasked", () => {
+	it("is a tool loaded on demand, named to every session by one short line", () => {
 		expect(tool()).toMatchObject({ exposure: "deferred" });
+		// The line is in every session's list of what it can load.
+		expect(tool().promptSnippet?.length).toBeLessThanOrEqual(100);
 	});
 
 	it("counts the lines of this machine's record between two times", async () => {
@@ -82,10 +84,11 @@ describe("the count of the person's lines, asked by a session", () => {
 		const text = await answer({ from: at(NOON), to: at(NOON + 2 * MINUTE) });
 
 		expect(text).toContain(
-			`Between ${at(NOON)} and ${at(NOON + 2 * MINUTE)} the person said 2 lines to 1 session on this machine.`,
+			`By the record kept on this machine, between ${at(NOON)} and ${at(NOON + 2 * MINUTE)} the person said 2 lines to 1 session.`,
 		);
-		expect(text).toContain(`- ${sessionAddress(ALPHA)} on no quest (saturn)`);
+		expect(text).toContain(`- ${sessionAddress(ALPHA)} on no quest: 2 lines`);
 		expect(text).not.toContain(SECRET);
+		expect(text).not.toContain("saturn");
 	});
 
 	it("counts up to now where no end is given", async () => {
@@ -95,7 +98,7 @@ describe("the count of the person's lines, asked by a session", () => {
 		const text = await answer({ from: at(NOON) });
 
 		expect(text).toContain(
-			`Between ${at(NOON)} and ${at(NOON + 10 * MINUTE)} the person said 2 lines`,
+			`between ${at(NOON)} and ${at(NOON + 10 * MINUTE)} the person said 2 lines`,
 		);
 	});
 
@@ -104,7 +107,7 @@ describe("the count of the person's lines, asked by a session", () => {
 
 		const text = await answer({ from: "2026-12-11T06:59:00-05:00" });
 
-		expect(text).toContain(`Between ${at(NOON - MINUTE)} and`);
+		expect(text).toContain(`between ${at(NOON - MINUTE)} and`);
 		expect(text).toContain("the person said 1 line to 1 session");
 	});
 
@@ -116,6 +119,21 @@ describe("the count of the person's lines, asked by a session", () => {
 		);
 		expect(await answer({ from: at(NOON), to: "later" })).toBe(
 			"`to` is no time: say it as an ISO time with its offset, such as 2026-12-11T05:21:09Z.",
+		);
+	});
+
+	it("takes no time that says no offset, which a machine would read in its own zone", async () => {
+		expect(await answer({ from: "2026-12-11T12:00:00" })).toBe(
+			"`from` is no time: say it as an ISO time with its offset, such as 2026-12-11T05:21:09Z.",
+		);
+		expect(await answer({ from: "2026-12-11" })).toBe(
+			"`from` is no time: say it as an ISO time with its offset, such as 2026-12-11T05:21:09Z.",
+		);
+	});
+
+	it("says a start after now is that, where no end was given to blame", async () => {
+		expect(await answer({ from: at(NOON + 60 * MINUTE) })).toBe(
+			"`from` is after now, so there is no span to count yet: check its offset.",
 		);
 	});
 
