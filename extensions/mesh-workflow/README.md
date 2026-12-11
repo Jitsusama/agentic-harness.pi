@@ -164,12 +164,24 @@ Pieces, so a change to one piece touches that piece's note.
   characters. Laying one replaces it whole, never adds to it,
   and says it whole in the group, so every member hears it again
   each time its version moves; each machine a member is on keeps
-  what it heard, and a join there answers with it whole, before
-  the group's last ten messages. The first to lay one keeps it.
-  Only its keeper replaces it while that keeper is on the mesh,
-  so it stays one text rather than the group's talk again; the
-  answer names the keeper to send a change to. Once the keeper
-  is gone, the next peer to lay one keeps it. Loaded on demand.
+  what it heard, and a join there answers with it whole, once,
+  before the group's last ten messages: said to be its keeper's
+  words and not the harness's, with what a terminal would hide
+  left out, and whether its keeper is still on the mesh. A peer
+  already in the group, and one brought into it, is told its
+  version and keeper and reads it with the tool. The first to
+  lay one keeps it. Only its keeper, under any of its addresses,
+  replaces it while that keeper is on the mesh, so it stays one
+  text rather than the group's talk again; the answer names the
+  keeper to send a change to. Once the keeper's session has
+  ended, the next peer to lay one keeps it, and each machine
+  takes that laying where it was laid later than the one it
+  keeps, whatever its version. Two peers that laid the same
+  version end as one everywhere: the keeper whose address sorts
+  first. It is said before it is kept, so a saying that fails
+  keeps nothing. A bearing is kept only for a group the hearer
+  is in that keeps one, and never from a peer it stopped.
+  Loaded on demand.
 - `mesh_stop`: stop a peer reaching this one, or with `lift`,
   lift that stop. The stopped peer is told, with why.
 - `mesh_end`: for an orchestrator, end a session of its
@@ -408,8 +420,16 @@ its allowance.
   it or heard it laid: a peer joining on a machine where nobody
   was in the group is handed none, and nothing asks the keeper
   for it. A peer its work puts in a group, which never joins,
-  is handed none either. Two machines that each missed the
-  other's laying can keep different versions.
+  is handed none either, though a join names it. Two machines
+  that each missed the other's laying can keep different
+  versions, and a keeper laying from a machine that is behind
+  lays a version the others drop: nothing heals that but its
+  next laying from a machine that heard the last. Two sessions
+  laying at once on one machine take no lock, so the later
+  write stands there. A peer that writes a bearing's opening by
+  hand, in its own name, at the kept version, replaces it where
+  its address sorts first: the tool lays no such thing, and
+  nothing stops a message that does.
 - On a cloud room a session still writes the node's store beside
   its messages: its read markers, its leases, the runs, landings
   and led areas it keeps, each group's bearing, and its presence

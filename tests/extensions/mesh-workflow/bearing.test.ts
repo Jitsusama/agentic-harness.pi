@@ -18,6 +18,7 @@ import {
 	peer,
 	sentOut,
 	startSession,
+	stopping,
 } from "./support/mesh.ts";
 
 type Tools = Awaited<ReturnType<typeof startSession>>["tools"];
@@ -249,6 +250,23 @@ describe("a bearing on the mesh", () => {
 			to: ["#harness", "#mine"],
 			text: bearingSaid(heardLater),
 		});
+
+		await vi.waitFor(() => expect(sent).toHaveLength(1));
+		expect(kept("#harness")).toBeUndefined();
+	});
+
+	it("is not kept from a peer this one stopped", async () => {
+		peer("s-stopped", ["ZZZZZZ"], ["#harness"]);
+		const { sent, tools } = await startSession();
+		await tools.get("mesh_join")?.execute("call-1", { group: "#harness" });
+		await stopping(tools, { peer: "ZZZZZZ", why: "it floods the group" });
+
+		fromElsewhere({
+			from: "ZZZZZZ",
+			to: ["#harness"],
+			text: bearingSaid(heardLater),
+		});
+		fromElsewhere({ from: "P9R1KI", to: ["#harness"], text: "After it." });
 
 		await vi.waitFor(() => expect(sent).toHaveLength(1));
 		expect(kept("#harness")).toBeUndefined();

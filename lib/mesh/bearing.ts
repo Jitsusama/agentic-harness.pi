@@ -11,7 +11,13 @@
  * a version, who keeps it, when it was laid and its words whole. It is
  * replaced, never added to, and by its keeper alone, since a note any
  * member rewrites is the group's talk again. A keeper no longer on the
- * mesh keeps nothing: any member then lays the next and keeps it.
+ * mesh keeps nothing: any member then lays the next and keeps it, and
+ * every machine takes that laying where it was laid later than the one
+ * it keeps, whatever its version, since the two count from different
+ * machines. Where two peers on the mesh each laid the same version,
+ * as two that lay a group's first at once do, every machine keeps the
+ * one whose keeper's address sorts first, so all end on one. A peer
+ * known by more than one address is one keeper under any of them.
  *
  * It is a file on each machine, one a group, under the mesh's own
  * state, with no record at the node. Laying one says it whole in the
@@ -131,28 +137,39 @@ function keep(folder: string, bearing: Bearing): void {
  */
 export type KeeperStands = (kept: string, next: string) => boolean;
 
-/** Not built yet: every keeper stands. */
+/**
+ * {@link KeeperStands} read from the peers on the mesh, each with every
+ * address it answers to: a keeper stands while one of them answers to
+ * its address and not to the layer's too, which is the keeper itself
+ * under another address.
+ */
 export function keeperStands(
-	_present: readonly { readonly addresses: readonly string[] }[],
+	present: readonly { readonly addresses: readonly string[] }[],
 ): KeeperStands {
-	return () => true;
+	return (kept, next) =>
+		present.some(
+			(one) => one.addresses.includes(kept) && !one.addresses.includes(next),
+		);
 }
 
 /**
- * Whether `next` replaces `kept`: where none is kept, and where it is a
- * later version from the same keeper, or from another once the keeper
- * is no longer on the mesh (`live`).
+ * Whether `next` replaces `kept`. Where none is kept it does. From the
+ * same keeper, a later version does. From another, once the keeper no
+ * longer stands, a later laying does, whatever its version; while the
+ * keeper stands, only the same version from a keeper whose address
+ * sorts first, so two layings at once end as one everywhere.
  */
 function replaces(
 	kept: Bearing | undefined,
-	next: Pick<Bearing, "version" | "keeper">,
-	live: KeeperStands,
+	next: Pick<Bearing, "version" | "keeper" | "when">,
+	stands: KeeperStands,
 ): boolean {
 	if (kept === undefined) return true;
-	return (
-		next.version > kept.version &&
-		(next.keeper === kept.keeper || !live(kept.keeper, next.keeper))
-	);
+	if (next.keeper === kept.keeper) return next.version > kept.version;
+	if (!stands(kept.keeper, next.keeper)) {
+		return Date.parse(next.when) > Date.parse(kept.when);
+	}
+	return next.version === kept.version && next.keeper < kept.keeper;
 }
 
 /** What laying a bearing came to. */
@@ -164,28 +181,34 @@ export type Laid =
 /**
  * Lay `group`'s bearing as `by`, with `text` its words whole: the first
  * where none is kept here, else the next version, kept by `by` from now
- * on. Where another peer keeps it and is on the mesh (`live`), nothing
+ * on. Where another peer keeps it and still stands (`stands`), nothing
  * is written and what is kept is answered, for the caller to say whom
- * to ask.
+ * to ask. It is laid no earlier than a millisecond after the one it
+ * replaces, so a clock behind that one's never lays a bearing other
+ * machines would read as the older. `said` is called with it before it
+ * is kept, for the caller to say it in the group: where that throws,
+ * nothing is kept and the throw is the caller's.
  */
 export function layBearing(
 	folder: string,
 	bearing: { group: string; by: string; text: string },
 	now: Date,
-	live: KeeperStands,
-	_said?: (bearing: Bearing) => void,
+	stands: KeeperStands,
+	said?: (bearing: Bearing) => void,
 ): Laid {
 	const kept = bearingKept(folder, bearing.group);
+	const after = kept === undefined ? 0 : Date.parse(kept.when) + 1;
 	const next: Bearing = {
 		group: bearing.group,
 		version: (kept?.version ?? 0) + 1,
 		keeper: bearing.by,
-		when: now.toISOString(),
+		when: new Date(Math.max(now.getTime(), after)).toISOString(),
 		text: bearing.text,
 	};
-	if (kept !== undefined && !replaces(kept, next, live)) {
+	if (kept !== undefined && !replaces(kept, next, stands)) {
 		return { keptBy: kept };
 	}
+	said?.(next);
 	keep(folder, next);
 	return { laid: next };
 }
@@ -203,16 +226,18 @@ export function bearingSaid(bearing: Bearing): string {
 /**
  * A bearing's opening as a message's words begin with it. A node that
  * carries a message from another machine says where it was said in
- * square brackets before its words, so one such note may stand first.
+ * square brackets before its words, and one carried on again, or an
+ * answer, has a second such note, so up to four may stand first. A
+ * version has at most fifteen digits, which a number holds whole.
  */
 const SAID =
-	/^(?:\[[^\]\n]{1,200}\] )?BEARING of (#[a-z0-9/-]{1,95}), version ([1-9][0-9]{0,8}), kept by ([A-Za-z0-9]{6,8}), laid (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z), replacing every earlier one:\s([\s\S]+)$/;
+	/^(?:\[[^\]\n]{1,200}\] ){0,4}BEARING of (#[a-z0-9/-]{1,95}), version ([1-9][0-9]{0,14}), kept by ([A-Za-z0-9]{6,8}), laid (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z), replacing every earlier one:\s([\s\S]+)$/;
 
 /**
  * The bearing `message` lays, or nothing: its words open as a bearing
- * is said, it went to the group it names, as an fyi from this realm,
- * and the keeper it names is the peer that sent it, so no peer lays a
- * bearing in another's name.
+ * is said, it went to the group it names, which is one that keeps a
+ * bearing, as an fyi from this realm, and the keeper it names is the
+ * peer that sent it, so no peer lays a bearing in another's name.
  */
 export function bearingHeard(message: Message): Bearing | undefined {
 	if (message.intent !== "fyi" || message.fromRealm !== undefined) {
@@ -229,22 +254,24 @@ export function bearingHeard(message: Message): Bearing | undefined {
 		string,
 	];
 	if (keeper !== message.from || !message.to.includes(group)) return undefined;
+	if (!keepsBearing(group)) return undefined;
 	return whole({ group, version: Number(version), keeper, when, text }, group);
 }
 
 /**
  * Keep the bearing `message` lays, where it lays one that replaces what
- * this machine keeps; whether it was kept.
+ * this machine keeps and is of a group the hearer is in (`hears`, every
+ * group where left out); whether it was kept.
  */
 export function keepHeard(
 	folder: string,
 	message: Message,
-	live: KeeperStands,
-	_hears?: (group: string) => boolean,
+	stands: KeeperStands,
+	hears: (group: string) => boolean = () => true,
 ): boolean {
 	const heard = bearingHeard(message);
-	if (heard === undefined) return false;
-	if (!replaces(bearingKept(folder, heard.group), heard, live)) return false;
+	if (heard === undefined || !hears(heard.group)) return false;
+	if (!replaces(bearingKept(folder, heard.group), heard, stands)) return false;
 	try {
 		keep(folder, heard);
 	} catch {

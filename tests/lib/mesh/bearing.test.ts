@@ -346,7 +346,15 @@ describe("keeping what was heard", () => {
 
 		const kept = keepHeard(
 			folder,
-			said({ version: 2, keeper: "OTHERS", text: "Carried on." }, "OTHERS"),
+			said(
+				{
+					version: 2,
+					keeper: "OTHERS",
+					when: "2026-12-11T13:00:00.000Z",
+					text: "Carried on.",
+				},
+				"OTHERS",
+			),
 			nobody,
 		);
 

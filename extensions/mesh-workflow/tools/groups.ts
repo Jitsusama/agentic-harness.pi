@@ -27,7 +27,7 @@ import {
 	titleWork,
 } from "../../../lib/mesh/presence.ts";
 import { stoppedBy } from "../../../lib/mesh/stop.ts";
-import { handedOnJoining } from "./bearing.ts";
+import { bearingNamed, handedOnJoining } from "./bearing.ts";
 import { type Answer, answer, type Local, peers } from "./local.ts";
 import { reach } from "./reach.ts";
 import { lastedText, wantingOf } from "./said.ts";
@@ -78,7 +78,12 @@ export async function join(
 					`Joined ${group}, but set it aside at once, so it hears nothing there yet.`
 				: `In ${group}.`;
 	const invited = groupsNamed(params.invite ?? "");
-	const lately = `${joinedNow || already ? handedOnJoining(at.bearings, group) : ""}${joinedNow ? await saidLately(at, group) : ""}`;
+	// Handed whole once, as it joins; a peer in the group already, by its
+	// work or an earlier join, is told there is one and how to read it.
+	const named = bearingNamed(at.bearings, group);
+	const lately = joinedNow
+		? `${handedOnJoining(at.bearings, group, standing.present)}${await saidLately(at, group)}`
+		: named && `\n${named}`;
 	if (invited.length === 0) {
 		return answer(
 			`${said} ${standsText(at.peer)} ${membersText(standing, at.peer, group)} ${LISTED_IN_GROUPS}${lately}`,
@@ -137,7 +142,7 @@ export async function join(
 		from: at.peer.signature,
 		to: sendable,
 		intent: "fyi",
-		text: `${at.peer.signature} brings this peer into ${group}${why ? `: ${why}` : "."} It is in ${group} from now on, hearing what is said there, until it leaves with mesh_leave.`,
+		text: `${at.peer.signature} brings this peer into ${group}${why ? `: ${why}` : "."} It is in ${group} from now on, hearing what is said there, until it leaves with mesh_leave.${named && ` ${named}`}`,
 		...senderIdentity(),
 		invite: group,
 	});

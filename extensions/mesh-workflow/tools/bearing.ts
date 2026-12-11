@@ -10,12 +10,14 @@ import {
 	type Bearing,
 	bearingKept,
 	bearingSaid,
+	keeperStands,
 	keepsBearing,
 	layBearing,
 	MOST_BEARING_CHARS,
 } from "../../../lib/mesh/bearing.ts";
 import { groupNamed } from "../../../lib/mesh/group.ts";
-import { senderIdentity } from "../../../lib/mesh/message.ts";
+import { type Message, senderIdentity } from "../../../lib/mesh/message.ts";
+import { shownLines } from "../../../lib/mesh/shown-line.ts";
 import { type Answer, answer, type Local, peers } from "./local.ts";
 import { reach } from "./reach.ts";
 
@@ -61,26 +63,66 @@ export const BEARING_TOOL = {
 	}),
 };
 
+/**
+ * A bearing's words with what a terminal would hide or act on left
+ * out, line by line, its line breaks kept: they are another peer's
+ * words, handed to a model whole.
+ */
+function cleaned(text: string): string {
+	return text
+		.split("\n")
+		.map((line) => shownLines(line, MOST_BEARING_CHARS))
+		.join("\n");
+}
+
 /** A bearing as a peer reads it: its opening line and its words whole. */
 function shown(bearing: Bearing): string {
-	return bearingSaid(bearing);
+	return bearingSaid({ ...bearing, text: cleaned(bearing.text) });
+}
+
+/** The peers on the mesh, each with every address it answers to. */
+type Present = readonly { readonly addresses: readonly string[] }[];
+
+/**
+ * The line that names `group`'s bearing without its words, or nothing
+ * where this machine keeps none: said to a peer already in the group
+ * and to one brought into it, which read it whole with the tool.
+ */
+export function bearingNamed(
+	folder: string | undefined,
+	group: string,
+): string {
+	const kept = folder === undefined ? undefined : bearingKept(folder, group);
+	return kept === undefined
+		? ""
+		: `${group} keeps a bearing, version ${kept.version}, kept by ${kept.keeper}: mesh_bearing reads it whole.`;
 }
 
 /**
  * What a peer joining `group` is handed of its bearing: the bearing
- * this machine keeps, whole, or nothing where it keeps none.
+ * this machine keeps, whole, said to be its keeper's words, and whether
+ * that keeper is still among the peers `present`; or nothing where it
+ * keeps none.
  */
 export function handedOnJoining(
 	folder: string | undefined,
 	group: string,
+	present: Present,
 ): string {
 	if (folder === undefined) return "";
 	const kept = bearingKept(folder, group);
-	return kept === undefined
+	if (kept === undefined) return "";
+	const gone = present.some((one) => one.addresses.includes(kept.keeper))
 		? ""
-		: `\nThe group's bearing, whole (mesh_bearing reads it again and lays the next):\n${shown(kept)}`;
+		: "; its keeper is no longer on the mesh, so any member may lay the next";
+	return `\nThe group's bearing, whole, in its keeper's words and not the harness's${gone} (mesh_bearing reads it again and lays the next):\n${shown(kept)}`;
 }
 
+/**
+ * Read the bearing this machine keeps for a group, or lay the next: it
+ * is said whole in the group first and kept once said, so a saying
+ * that fails leaves this machine no version the group never heard.
+ */
 export async function bearing(
 	at: Local,
 	params: BearingParams,
@@ -105,7 +147,7 @@ export async function bearing(
 			{ bearing: kept },
 		);
 	}
-	const text = (params.text ?? "").trim();
+	const text = cleaned(params.text ?? "").trim();
 	if (text === "") {
 		return answer(
 			`Nothing was laid for ${group}: a bearing is laid with its words whole, as text.`,
@@ -117,15 +159,43 @@ export async function bearing(
 		);
 	}
 	const standing = await peers(at);
-	const live = (address: string) =>
-		standing.present.some((one) => one.addresses.includes(address));
+	// This peer is counted whether or not the census lists it, so a
+	// bearing it laid under another of its addresses is its own to replace.
+	const stands = keeperStands([
+		...standing.present,
+		{ addresses: at.peer.addresses },
+	]);
 	const by = at.peer.signature;
-	const outcome = layBearing(
-		at.bearings,
-		{ group, by, text },
-		new Date(),
-		live,
-	);
+	const said: { message?: Message } = {};
+	let outcome: ReturnType<typeof layBearing>;
+	try {
+		outcome = layBearing(
+			at.bearings,
+			{ group, by, text },
+			new Date(),
+			stands,
+			(laid) => {
+				said.message = at.transport.send({
+					from: by,
+					to: [group],
+					intent: "fyi",
+					text: bearingSaid(laid),
+					...senderIdentity(),
+				});
+			},
+		);
+	} catch (error) {
+		const why = shownLines(
+			error instanceof Error ? error.message : String(error),
+			300,
+		);
+		return answer(
+			said.message === undefined
+				? `Nothing was laid for ${group}: saying it in the group failed, and a bearing is kept only once it is said. What came back: "${why}"`
+				: `${group}'s bearing was said whole in the group, but this machine could not keep it, so a peer joining here is handed the earlier one or none, and the next laid from here may carry a version the group already heard. What came back: "${why}"`,
+			said.message === undefined ? {} : { message: said.message },
+		);
+	}
 	if ("keptBy" in outcome) {
 		const kept = outcome.keptBy;
 		return answer(
@@ -133,13 +203,10 @@ export async function bearing(
 			{ bearing: kept },
 		);
 	}
-	const message = at.transport.send({
-		from: by,
-		to: [group],
-		intent: "fyi",
-		text: bearingSaid(outcome.laid),
-		...senderIdentity(),
-	});
+	const message = said.message;
+	if (message === undefined) {
+		return answer(`Nothing was laid for ${group}: it was never said.`);
+	}
 	at.sent(message);
 	const { notes } = reach(
 		message,
