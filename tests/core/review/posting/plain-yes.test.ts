@@ -32,6 +32,8 @@ describe("a plain yes", () => {
 		"**yes**",
 		"yes, you have my word",
 		"ok, do both",
+		"yes, both",
+		"yes, all three please",
 		"yes\nplease do",
 	])("is %j", (line) => {
 		expect(saysPlainYes(line), line).toBe(true);

@@ -481,13 +481,19 @@ const NUMBER =
 	/(?<![\w/#-])#(\d+)\b(?!\s+(?:priority|reason|rule|goal|thing|concern|choice|pick|problem|cause|spot|place|item)\b)/g;
 
 /**
- * A change named by its repository and number with no owner before
- * them: "world#32". On 11 December the person was handed a line to
- * type that ended "and merge World#2716337", and it asked for no
- * merge: the name was read as no name, so the word stood before
- * nothing it could be said of.
+ * A word and a number with no owner before them: "world#32". On
+ * 11 December the person was handed a line to type that ended "and
+ * merge World#2716337", and it asked for no merge: the name was read
+ * as no name, so the word stood before nothing it could be said of.
+ * It names a change only where the word is the repository of the
+ * change asked of; "PR#32" says a change by its number; and any
+ * other word is left as the words it is ("as issue#40 says"), since
+ * read as another repository's change it took the line from this one.
  */
 const BARE = /(?<![\w/#.-])([\w.-]+)#(\d+)\b/g;
+
+/** A word before a number that says a change, and names no repository. */
+const A_CHANGE = /^(?:prs?|pulls?|mrs?|cls?|changes?)$/;
 
 /** A run of marks that opens or closes a fence. */
 const FENCE = /`{3,}|~{3,}/g;
@@ -498,8 +504,8 @@ interface OwnLine {
 	named: ReturnType<typeof namedOn>["named"];
 	/** Each change it speaks of by its number alone. */
 	numbers: string[];
-	/** Each change it speaks of by its repository and number, no owner. */
-	bare: { repo: string; number: string }[];
+	/** Each change of the asked repository it names with no owner, by number. */
+	bare: string[];
 	/** Its words, each name blanked. */
 	said: string;
 	/** Its words, each change it speaks of said as "it". */
@@ -513,7 +519,7 @@ interface OwnLine {
  * own mark at least as long, so one pasted inside a longer one closes
  * nothing.
  */
-function ownLines(typed: string): OwnLine[] {
+function ownLines(typed: string, repo?: string): OwnLine[] {
 	const lines: OwnLine[] = [];
 	let fence: string | undefined;
 	for (const line of typed.split("\n")) {
@@ -539,24 +545,39 @@ function ownLines(typed: string): OwnLine[] {
 		if (text.startsWith(">")) continue;
 		const spoken = line.replace(POINTED_TO, (_all, points: string) => points);
 		const { named, said } = namedOn(spoken);
+		const numbers = [...said.matchAll(NUMBER)].flatMap(([, number]) =>
+			number === undefined ? [] : [number],
+		);
+		const bare: string[] = [];
+		const less = said
+			.replace(NUMBER, " ")
+			.replace(BARE, (all: string, word: string, number: string) => {
+				const kind = bareKind(word, repo);
+				if (kind === "name") bare.push(number);
+				if (kind === "number") numbers.push(number);
+				return kind === undefined ? all : " ";
+			});
 		lines.push({
 			named,
-			numbers: [...said.matchAll(NUMBER)].flatMap(([, number]) =>
-				number === undefined ? [] : [number],
-			),
-			bare: [...said.matchAll(BARE)].flatMap(([, repo, number]) =>
-				repo === undefined || number === undefined
-					? []
-					: [{ repo: repo.toLowerCase(), number }],
-			),
-			said: said.replace(NUMBER, " ").replace(BARE, " "),
+			numbers,
+			bare,
+			said: less,
 			asIt: spoken
 				.replace(NAMED, " it ")
 				.replace(NUMBER, " it ")
-				.replace(BARE, " it "),
+				.replace(BARE, (all: string, word: string) =>
+					bareKind(word, repo) === undefined ? all : " it ",
+				),
 		});
 	}
 	return lines;
+}
+
+/** What the word before a bare number is: `repo`'s name, a change's, or words. */
+function bareKind(word: string, repo?: string): "name" | "number" | undefined {
+	const said = word.toLowerCase();
+	if (said === repo) return "name";
+	return A_CHANGE.test(said) ? "number" : undefined;
 }
 
 /**
@@ -604,14 +625,12 @@ function heard(
 	act: Act,
 	change: Change,
 ): "asks" | "not" | undefined {
-	const lines = ownLines(typed);
 	const [, repo, number] = /([^/#]+)#(\d+)$/.exec(change.label) ?? [];
+	const lines = ownLines(typed, repo?.toLowerCase());
 	const about = (line: OwnLine) =>
 		line.named.some((one) => isNamed(one, change)) ||
-		(number !== undefined && line.numbers.includes(number)) ||
-		line.bare.some(
-			(one) => one.number === number && one.repo === repo?.toLowerCase(),
-		);
+		(number !== undefined &&
+			(line.numbers.includes(number) || line.bare.includes(number)));
 	// What names other changes alone speaks of those, every line of it.
 	if (lines.some(names) && !lines.some(about)) return undefined;
 	const itsWord = ASKS[act];

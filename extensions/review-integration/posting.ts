@@ -196,7 +196,7 @@ const HELD: Record<Act, string> = {
 
 /** What a refusal adds once the person's yes, typed here, does the act. */
 const YES_DOES =
-	"The person was told so in this session's window, and a plain yes they type there is their word for it: say to them once, in a line, what is held; try first any merge, close or comment you also mean to make of it, so one yes answers for each; and carry on with what doesn't wait on it.";
+	"The person was told so in this session's window, and a plain yes typed there as their next line is their word for it; any other line of theirs ends the wait, and the act is then theirs to ask for. Say to them once, in a line, what is held; try first any merge, close or comment you also mean to make of it, so one yes answers for each; and carry on with what doesn't wait on it.";
 
 /**
  * Keep `act` on `change` as held for the person's word (wanted.ts),
@@ -216,9 +216,9 @@ function heldForYes(
 	if (noteWanted(session, key, what, Date.now())) {
 		const more = takesItsOwnYes(act)
 			? ""
-			: ", for this and for anything else done to it short of a merge, a close or a comment";
+			: ", and anything else done to it short of a merge, a close or a comment";
 		session.ui.notify(
-			`Held for your word: ${what}. A yes typed here is enough${more}.`,
+			`Held for your word: ${what}. A yes as your next line here does it${more}.`,
 			"info",
 		);
 	}
@@ -562,8 +562,12 @@ function actingAs(
 		problem.startsWith("review.posting.own"),
 	);
 	const why = [acting.why, ...unread].join(" ");
-	// Held from here for their yes, which they are told of.
-	const held = heldForYes(session, act, spelled(change, proposal));
+	// Held from here for their yes, which they are told of; but for
+	// what their own newest line on it says not to do.
+	const held =
+		ask !== undefined && "not" in ask
+			? ""
+			: heldForYes(session, act, spelled(change, proposal));
 	return { may: false, why: `${why}${held}` };
 }
 

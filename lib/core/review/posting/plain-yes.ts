@@ -11,31 +11,38 @@
  * him so, or has shown him a draft, a line that says yes and nothing
  * else is that word.
  *
- * A yes is read narrowly, since it stands for whatever was held: the
- * line holds a word of assent and nothing but words that go with
- * one, so "yes, but wait for the checks" is no plain yes and is left
- * to be read as any other line. A no is read broadly, since a no
- * that is missed lets an act go against his word and one wrongly
- * heard costs him one more line.
+ * A yes is read narrowly, since it stands for whatever was held: a
+ * word of assent ("yes", "ok", "sure") or a short saying of one ("do
+ * it", "go ahead", "you have my word") and nothing else, so "yes, but
+ * wait for the checks" is no plain yes and is left to be read as any
+ * other line. Our security desk and our council read the first cut
+ * the same day: a word of thanks or of leave-taking ("ok thanks",
+ * "sounds good", "fine", "go away") was a yes to a merge held since
+ * the morning. So a word that only acknowledges is none. A no is
+ * read broadly, since a no that is missed lets an act go against his
+ * word and one wrongly heard costs him one more line.
  */
 
 import type { Act } from "./asked-acts.ts";
 
-/** The most words a plain yes or a short no runs to. */
+/** The most words a short no runs to. */
 const WORDS_MOST = 8;
 
 /** A word that assents by itself. */
-const ASSENTS = new Set(
-	"yes yep yeah yup y ok okay k sure alright agreed approved confirmed granted proceed lgtm do go fine approve agree confirm word good works ship".split(
-		" ",
-	),
-);
+const WORD =
+	"yes|yep|yeah|yup|ok|okay|sure|alright|absolutely|definitely|approved|confirmed|granted|proceed";
 
-/** A word that goes with assent and says nothing else. */
-const BESIDE = new Set(
-	"it so that this them those these all both each every one two three four five of the ahead for please pls now then and thanks thank you have my i on with by me its is sounds make right away too absolutely definitely just approval permission blessing go-ahead".split(
-		" ",
-	),
+/** A short saying of assent. */
+const SAYING =
+	"go ahead|go for it|go|do it|do so|do that|do this|do them|do both|do all(?: of (?:it|them|those|these)| (?:two|three|four|five))?|do (?:it|them|that) all|please do|you have my (?:word|approval|permission|blessing|go-ahead)";
+
+/** How many of what waits a yes is said of: "yes, both". */
+const HOW_MANY =
+	"both|all|both of them|all of (?:it|them|those|these)|all (?:two|three|four|five)";
+
+/** A line that is assent from end to end. */
+const PLAIN_YES = new RegExp(
+	`^(?:(?:${WORD}|${SAYING}|please|pls|and) )*(?:${WORD}|${SAYING})(?: (?:${HOW_MANY}))?(?: (?:please|pls))?$`,
 );
 
 /** A line as its words: lower case, its points and marks of emphasis left out. */
@@ -59,29 +66,21 @@ function ownLines(typed: string): string[] {
 /**
  * Whether what the person typed is a yes and nothing else: "yes",
  * "do it", "go ahead", "you have my word", "ok, do all three". Every
- * line of it is one, each word a word of assent or one that goes
- * with it, and none asks anything.
+ * line of it is one, and none asks anything.
  */
 export function saysPlainYes(typed: string): boolean {
 	const lines = ownLines(typed);
 	return (
 		lines.length > 0 &&
-		lines.every((line) => {
-			if (line.includes("?")) return false;
-			const words = wordsOf(line);
-			return (
-				words.length > 0 &&
-				words.length <= WORDS_MOST &&
-				words.some((word) => ASSENTS.has(word)) &&
-				words.every((word) => ASSENTS.has(word) || BESIDE.has(word))
-			);
-		})
+		lines.every(
+			(line) => !line.includes("?") && PLAIN_YES.test(wordsOf(line).join(" ")),
+		)
 	);
 }
 
 /** A line that opens with a no or a wait. */
 const OPENS_NO =
-	/^(?:no|nope|nah|stop|wait|hold|pause|cancel|abort|scrap|quit|enough|never\s?mind|not\s+(?:yet|now)|don'?t|do\s+not)\b/;
+	/^(?:no|nope|nah|stop|wait|hold|pause|cancel|abort|scrap|quit|enough|never\s?mind|not\s+(?:yet|now)|don'?t|do\s+not|leave\s+(?:it|that|them)|skip\s+(?:it|that|them)|forget\s+(?:it|that))\b/;
 
 /** A no or a wait, wherever a short line holds one. */
 const HOLDS_NO =

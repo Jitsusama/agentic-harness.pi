@@ -106,6 +106,7 @@ import { handedOn } from "../../lib/core/review/posting/handed.ts";
 import {
 	saysPlainNo,
 	saysPlainYes,
+	takesItsOwnYes,
 	yesKey,
 } from "../../lib/core/review/posting/plain-yes.ts";
 import {
@@ -224,6 +225,8 @@ interface Line {
 interface Typed {
 	readonly text: string;
 	readonly at: number;
+	/** Set where it is the words of a start they asked, typed in no window. */
+	readonly start?: true;
 	/**
 	 * The change each act went on first, where the line spoke of one
 	 * change and named none: it goes on no other.
@@ -476,14 +479,11 @@ export function hearTypedWords(pi: ExtensionAPI): void {
 		const lines = linesOf(state);
 		lines.push({ text, at: Date.now() });
 		if (lines.length > LINES_MOST) lines.shift();
-		// A yes is their word for what a tool held for it; a no ends that.
+		// A yes is their word for what a tool held for it (wanted.ts); a
+		// line read into the run a yes began ends it only by a no.
 		const plain = saysPlainYes(text);
-		answerWanted(
-			ctx,
-			plain ? "yes" : saysPlainNo(text) ? "no" : "other",
-			{ text, at: Date.now() },
-			Date.now() - TYPED_FOR_MS,
-		);
+		const ends = event.streamingBehavior === undefined || saysPlainNo(text);
+		answerWanted(ctx, plain, { text, at: Date.now() }, ends);
 		state.last = {
 			text,
 			asks: asksToPost(text),
@@ -574,18 +574,18 @@ export function typedAsk(
 	| { spent: string; on: string }
 	| undefined {
 	const since = Date.now() - TYPED_FOR_MS;
-	const lines = linesOf(heard(ctx)).filter((line) => line.at > since);
+	// A start's words are theirs on a node's word: they land or post nothing.
+	const lines = linesOf(heard(ctx)).filter(
+		(line) => line.at > since && !(line.start && takesItsOwnYes(act)),
+	);
 	const ask = actAskedFor(
 		lines.map((line) => line.text),
 		act,
 		change,
 	);
 	const key = (change.url ?? change.label).toLowerCase();
-	// Their yes to this act, held here for want of a line (wanted.ts),
-	// is their word for it, unless a line since says not to.
-	const not = ask !== undefined && "not" in ask ? ask.not : undefined;
-	const notAt = [...lines].reverse().find((line) => line.text === not)?.at;
-	const yes = yesTo(ctx, yesKey(act, key), Math.max(since, notAt ?? 0));
+	// Their yes to this act, held here for want of a line (wanted.ts).
+	const yes = yesTo(ctx, yesKey(act, key), Date.now());
 	if (yes !== undefined) return { line: yes };
 	if (ask === undefined || !("line" in ask) || !speaksOfOne(ask.line, act)) {
 		return ask;

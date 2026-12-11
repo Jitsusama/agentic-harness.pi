@@ -795,7 +795,7 @@ function keep(
 export function noteStartedAsk(
 	session: ExtensionContext,
 	text: string,
-): { line?: { text: string; at: number } } | undefined {
+): { line?: { text: string; at: number; start: true } } | undefined {
 	const started = takeStartedAsk(session, text);
 	if (started === undefined) return undefined;
 	const state = asked(session);
@@ -811,7 +811,7 @@ export function noteStartedAsk(
 	// Where a cell asked the start for a line it says they typed, the
 	// start's words are the cell's, and no line of the person's.
 	return started.typed === undefined
-		? { line: { text: started.text.trim(), at: started.at } }
+		? { line: { text: started.text.trim(), at: started.at, start: true } }
 		: {};
 }
 
