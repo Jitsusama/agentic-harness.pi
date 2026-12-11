@@ -36,7 +36,10 @@ export interface Sprouting {
 	readonly words: string;
 	/** The repository's folder it works in; mycelium finds one otherwise. */
 	readonly folder?: string;
-	/** The machine it starts on, by its node's name; this one otherwise. */
+	/**
+	 * The machine it starts on, by its node's name; otherwise this one,
+	 * or wherever the node places what it `needs`.
+	 */
 	readonly on?: string;
 	/** The cell it comes from, by address, which its quest is tied to. */
 	readonly from?: string;

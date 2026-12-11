@@ -728,13 +728,16 @@ export interface StaysAsked {
 	/** The fence it declares, which the node places it by. */
 	readonly fence?: FenceDeclaration;
 	/**
-	 * Told the node's reasons, whole, where no cloud machine took a spawn
-	 * naming neither a machine nor a need and it was placed as plain work.
+	 * Told why, as it shows, where no cloud machine took a spawn naming
+	 * neither a machine nor a need and it was placed as plain work: the
+	 * node's reasons, or why the spawn can't use the one the node chose.
 	 */
 	readonly noCloud?: (why: string, machine: string) => void;
 	/**
 	 * Why this spawn can't use `machine`, a cloud machine the node chose
-	 * for it, or nothing where it can.
+	 * for it, or nothing where it can. One it can't use counts as none:
+	 * the need was the harness's own, so it refuses nothing the caller
+	 * asked for.
 	 */
 	readonly cloudRefuses?: (machine: string) => string | undefined;
 }
@@ -776,10 +779,21 @@ export async function machineByDefault(
 	// this machine included: asked for a cloud machine it could never be
 	// reopened here.
 	const cloud = asked.reopens ? undefined : await place([CLOUD], asked.fence);
-	if (cloud?.ok) return cloud.machine;
+	const unusable = cloud?.ok ? asked.cloudRefuses?.(cloud.machine) : undefined;
+	if (cloud?.ok && unusable === undefined) return cloud.machine;
+	// No node was there to ask, so asking again is the same wait for the
+	// same nothing.
+	if (cloud !== undefined && !cloud.ok && cloud.unreached) return undefined;
 	const answer = await place([], asked.fence);
 	if (!answer.ok) return undefined;
-	if (cloud !== undefined) asked.noCloud?.(cloud.reason, answer.machine);
+	const why = cloud?.ok ? unusable : cloud?.reason;
+	// The node's line may relay another machine's words, so it is said
+	// as it shows.
+	if (why !== undefined)
+		asked.noCloud?.(
+			shownLines(why, MOST_PLACE_SAID) || NOTHING_SHOWN,
+			answer.machine,
+		);
 	return asked.reopens && isThisMachine(answer.machine, name)
 		? undefined
 		: answer.machine;
