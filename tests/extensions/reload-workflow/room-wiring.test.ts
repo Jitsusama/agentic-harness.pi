@@ -244,6 +244,7 @@ describe("a room's seat, from its start to its quit", () => {
 			);
 			vi.stubEnv("MYCELIUM_WORKER_SOCKET", join(nodeDir, "worker.sock"));
 			vi.stubEnv("PI_ROOM_KEEPS_SESSIONS", "1");
+			vi.stubEnv("PI_ROOM_BEGINS_WHERE_HELD", "1");
 			const room = seat();
 			await room.fire("session_start", { reason: "startup" });
 
@@ -290,6 +291,7 @@ describe("a room's seat, from its start to its quit", () => {
 			const heard = await node(() => ['{"Err":"the asker runs in no hold"}']);
 			vi.stubEnv("MYCELIUM_WORKER_SOCKET", join(nodeDir, "worker.sock"));
 			vi.stubEnv("PI_ROOM_KEEPS_SESSIONS", "1");
+			vi.stubEnv("PI_ROOM_BEGINS_WHERE_HELD", "1");
 			const room = seat();
 			await room.fire("session_start", { reason: "startup" });
 
@@ -307,6 +309,7 @@ describe("a room's seat, from its start to its quit", () => {
 		const heard = await node(taking);
 		vi.stubEnv("MYCELIUM_WORKER_SOCKET", join(nodeDir, "worker.sock"));
 		vi.stubEnv("PI_ROOM_KEEPS_SESSIONS", "1");
+		vi.stubEnv("PI_ROOM_BEGINS_WHERE_HELD", "1");
 		const room = seat();
 		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
 		await room.fire("session_start", { reason: "startup" });
@@ -331,6 +334,7 @@ describe("a room's seat, from its start to its quit", () => {
 			const heard = await node(taking);
 			vi.stubEnv("MYCELIUM_WORKER_SOCKET", join(nodeDir, "worker.sock"));
 			vi.stubEnv("PI_ROOM_KEEPS_SESSIONS", "1");
+			vi.stubEnv("PI_ROOM_BEGINS_WHERE_HELD", "1");
 			const room = seat();
 			await room.fire("session_start", { reason: "startup" });
 
@@ -360,6 +364,7 @@ describe("a room's seat, from its start to its quit", () => {
 			});
 			vi.stubEnv("MYCELIUM_WORKER_SOCKET", join(nodeDir, "worker.sock"));
 			vi.stubEnv("PI_ROOM_KEEPS_SESSIONS", "1");
+			vi.stubEnv("PI_ROOM_BEGINS_WHERE_HELD", "1");
 			const room = seat();
 			await room.fire("session_start", { reason: "startup" });
 			await room.fire("agent_settled");
@@ -390,6 +395,7 @@ describe("a room's seat, from its start to its quit", () => {
 			const heard = await node(taking);
 			vi.stubEnv("MYCELIUM_WORKER_SOCKET", join(nodeDir, "worker.sock"));
 			vi.stubEnv("PI_ROOM_KEEPS_SESSIONS", "1");
+			vi.stubEnv("PI_ROOM_BEGINS_WHERE_HELD", "1");
 			const room = seat(false);
 			await room.fire("session_start", { reason: "startup" });
 
@@ -428,6 +434,7 @@ describe("a room's seat, from its start to its quit", () => {
 			const heard = await node(taking);
 			vi.stubEnv("MYCELIUM_WORKER_SOCKET", join(nodeDir, "worker.sock"));
 			vi.stubEnv("PI_ROOM_KEEPS_SESSIONS", "1");
+			vi.stubEnv("PI_ROOM_BEGINS_WHERE_HELD", "1");
 			const room = seat();
 			room.typed.text = "half a thought";
 
@@ -460,6 +467,7 @@ describe("a room's seat, from its start to its quit", () => {
 			await node(taking);
 			vi.stubEnv("MYCELIUM_WORKER_SOCKET", join(nodeDir, "worker.sock"));
 			vi.stubEnv("PI_ROOM_KEEPS_SESSIONS", "1");
+			vi.stubEnv("PI_ROOM_BEGINS_WHERE_HELD", "1");
 			const room = seat();
 			await room.fire("session_start", { reason: "startup" });
 			await room.fire("agent_start");
@@ -508,6 +516,7 @@ describe("a room's seat, from its start to its quit", () => {
 			await node(taking);
 			vi.stubEnv("MYCELIUM_WORKER_SOCKET", join(nodeDir, "worker.sock"));
 			vi.stubEnv("PI_ROOM_KEEPS_SESSIONS", "1");
+			vi.stubEnv("PI_ROOM_BEGINS_WHERE_HELD", "1");
 			const room = seat();
 			await room.fire("session_start", { reason: "startup" });
 			await room.fire("agent_start");
@@ -528,6 +537,7 @@ describe("a room's seat, from its start to its quit", () => {
 			await node(taking);
 			vi.stubEnv("MYCELIUM_WORKER_SOCKET", join(nodeDir, "worker.sock"));
 			vi.stubEnv("PI_ROOM_KEEPS_SESSIONS", "1");
+			vi.stubEnv("PI_ROOM_BEGINS_WHERE_HELD", "1");
 			const room = seat();
 			await room.fire("session_start", { reason: "startup" });
 			await room.fire("agent_start");

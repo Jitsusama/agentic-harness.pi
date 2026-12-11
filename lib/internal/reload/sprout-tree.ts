@@ -122,6 +122,23 @@ export function treeMoved(
 	return undefined;
 }
 
+/**
+ * Whether `folder` lies in a tree cut under a sprout's name: a tree
+ * stands beneath the folder named for its sprout, on the way to it.
+ * Its room's cut names such a tree as where a start made again
+ * begins; a sprout's folder with no tree beneath names none.
+ */
+export function inSproutsTree(folder: string | undefined): boolean {
+	if (folder === undefined || !isAbsolute(folder)) return false;
+	const parts = folder.split(sep);
+	const at = parts.findIndex((part) => NAMED_FOR_A_SPROUT.test(part));
+	if (at < 0) return false;
+	for (let depth = at + 1; depth <= parts.length; depth++) {
+		if (keptAt(parts.slice(0, depth).join(sep)) !== undefined) return true;
+	}
+	return false;
+}
+
 /** A branch's name as it is said: so far and no further, or that none is. */
 function said(branch: string | undefined): string {
 	if (branch === undefined) return "no branch";

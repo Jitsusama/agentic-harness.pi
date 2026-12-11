@@ -235,6 +235,26 @@ loads the install and the install is `main`.
     where the tree no longer holds the branch of its sprout's name,
     which that cut refuses still. Not seen: a start that brought a
     name of its own, whose folder no shape tells from any other.
+  - A seat asks only where something says a start made again would
+    begin in the folder its conversation was made in
+    (`lib/internal/reload/begins-held.ts`). A room begins such a
+    start where its cut names, else where its hold was started when
+    that is a tree's folder, else in the worker's home; pi keeps a
+    conversation under the folder it was made in, so begun elsewhere
+    it asks, before any extension loads, whether to fork it, and
+    nobody is at that terminal. On 11 December a seat started again
+    so sat there deaf and nothing said so. A seat can't see its hold
+    from inside its fence, so it goes by three things: its room set
+    `PI_ROOM_BEGINS_WHERE_HELD=1`, which says such a start begins
+    where the conversation was made or ends without starting pi; a
+    carry brought it, and its launcher asks where it begins (below);
+    or it runs in the tree cut under its sprout's name, where that
+    cut begins it. Any other seat keeps the code it runs, and its
+    entry and its session are told that it follows once its room
+    says so: a hold begun in the folder all trees lie in, a sprout
+    begun under the worker's home and a cut that made no tree all
+    come back in the worker's home. Not held: a seat that parks,
+    whose wake begins the same way.
   - A seat a carry brought asks all the same where its launcher set
     `PI_ROOM_BEGINS_CARRIED=1`, which says a start made again begins
     in the folder the seat arrived in: the launcher asks

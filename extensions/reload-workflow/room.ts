@@ -49,6 +49,10 @@ import {
 	askedWithin,
 } from "../../lib/internal/reload/begins-asked.ts";
 import {
+	BEGINS_ROADS,
+	beginsElsewhere,
+} from "../../lib/internal/reload/begins-held.ts";
+import {
 	FOLLOW_ENV,
 	SPREAD_MS,
 	spreadOf,
@@ -571,6 +575,15 @@ export function followLaid(
 			const moved = treeMoved(runsIn, env);
 			if (moved !== undefined) {
 				return keeps(moved, { folder: runsIn }, { roads: roadsOf(moved) });
+			}
+			// One nothing vouches for: its start may begin in another
+			// folder, at pi's own question, which nobody answers.
+			const elsewhere = beginsElsewhere(
+				{ folder: runsIn, record: lies, reads: startReads },
+				env,
+			);
+			if (elsewhere !== undefined) {
+				return keeps(elsewhere, { folder: runsIn }, { roads: BEGINS_ROADS });
 			}
 			if (startedFor(ctx.sessionManager.getBranch(), laid)) {
 				const why =

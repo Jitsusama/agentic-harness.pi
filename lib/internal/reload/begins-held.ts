@@ -24,6 +24,10 @@
  * Not held: a seat that parks, whose wake begins the same way.
  */
 
+import { realpathSync } from "node:fs";
+import { dirname } from "node:path";
+import { inSproutsTree } from "./sprout-tree.ts";
+
 /**
  * Set to `1` by a room whose start made again begins in the folder
  * its conversation was made in, or ends without starting pi.
@@ -57,6 +61,18 @@ export function beginsElsewhere(
 	seat: Begun,
 	env: NodeJS.ProcessEnv = process.env,
 ): string | undefined {
-	// Not yet judged: every seat is taken as begun where it was made.
-	return env === undefined || seat === undefined ? BEGINS_UNTOLD : undefined;
+	if (env[BEGINS_WHERE_HELD_ENV] === "1") return undefined;
+	if (liesBeneath(seat.record, seat.reads)) return undefined;
+	return inSproutsTree(seat.folder) ? undefined : BEGINS_UNTOLD;
+}
+
+/** Whether `record` lies in a folder of its own, as a carry lays one. */
+function liesBeneath(record: string | undefined, reads: string): boolean {
+	if (record === undefined) return false;
+	try {
+		return realpathSync(dirname(record)) !== realpathSync(reads);
+	} catch {
+		// A folder that isn't there says nothing of how it arrived.
+		return false;
+	}
 }
