@@ -116,7 +116,10 @@ import { isRecord } from "../../lib/internal/record.ts";
 import { isPersonsOwnText } from "../../lib/internal/session/driven.ts";
 import { startPrompts } from "../../lib/internal/session/first-prompt.ts";
 import { firstPromptSlot } from "../../lib/internal/session/first-prompt-slot.ts";
-import { isOthersSteerText } from "../../lib/mesh/steer.ts";
+import {
+	isOthersSteerText,
+	isProgramsLineAsPerson,
+} from "../../lib/mesh/steer-whose.ts";
 import { SETTLED_OPENS } from "../../lib/mesh/waiting.ts";
 import {
 	forgetAsks,
@@ -294,10 +297,12 @@ function isOwnMeshTurn(message: {
  * peer's or the machine's steer, under the harness's header or in
  * the frame older logs hold, or what a start left it. Any other
  * turn the harness starts itself is nobody's, and continues what
- * came before.
+ * came before; so does a program's line under the person's name, as
+ * a launcher's to a session it reopens, which asks for nothing new.
  */
 function isOthersWords(text: string): boolean {
-	return startWordsOf(text) !== undefined || isOthersSteerText(text);
+	if (startWordsOf(text) !== undefined) return true;
+	return isOthersSteerText(text) && !isProgramsLineAsPerson(text);
 }
 
 /** What a call was answered with, or a message holds, as words. */

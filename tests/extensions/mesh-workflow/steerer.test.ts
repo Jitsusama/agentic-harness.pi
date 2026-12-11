@@ -449,6 +449,23 @@ describe("a talk the steerer hands a session", () => {
 		expect(steered).toBe(1);
 	});
 
+	it("says no talk of the person's for a program's line under their name", async () => {
+		const steer = {
+			text: "[Automated message, no human input: the machine restarted, and this session was reopened.] Carry on.",
+			from: "joel",
+		};
+		const idle = await handed(steer, true);
+		const busy = await handed(steer, false);
+
+		expect(idle.sent, "the session is still handed the words").toHaveLength(1);
+		expect(idle.emitted.map(([name]) => name)).not.toContain(PERSON_TALKED);
+		// It waits for a run under way to end, as the machine's words do.
+		expect(busy.sent.map(([, options]) => options)).toEqual([
+			{ deliverAs: "followUp" },
+		]);
+		expect(busy.emitted.map(([name]) => name)).not.toContain(PERSON_TALKED);
+	});
+
 	// The launcher writes no time: its file's name says when it was put.
 	it("says Joel's launcher talk was said when its file was named, given no time", async () => {
 		// A minute before it is taken, so the time it was taken can't pass.
