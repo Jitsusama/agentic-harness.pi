@@ -16,13 +16,14 @@ import { type FSWatcher, watch } from "node:fs";
 import { withSession } from "../../lib/core/session/index.ts";
 import { automatedHeader } from "../../lib/internal/automated.ts";
 import { coalescing } from "../../lib/internal/process/single-flight.ts";
-import { answerWant } from "../../lib/internal/session/wants.ts";
+import { answerWant, SEEN } from "../../lib/internal/session/wants.ts";
 import {
 	answerLateLook,
 	answerLook,
 	type Look,
 	type LookResolution,
 	looksIn,
+	seeLook,
 } from "../../lib/mesh/looks/looks.ts";
 import {
 	ANSWERED_A_LOOK,
@@ -323,8 +324,10 @@ export interface Answering {
  * was this session's and left his list unanswered, the agent hears the
  * pick too, since nothing else will act on it. An answer naming a
  * showing (`raised`) is held to the one the look's record says, and
- * answers nothing, late or not, where they differ. Answers whether the
- * agent heard it.
+ * answers nothing, late or not, where they differ. Word that he saw a
+ * look that asks nothing back opens it, as his launcher does, and is
+ * said to nobody. Answers whether the answer was taken: the agent heard
+ * it, or the look was opened.
  */
 export function answerLookSteered(
 	steer: Steer,
@@ -349,6 +352,18 @@ export function answerLookSteered(
 	if (ours && raised !== undefined && look.raised !== raised) {
 		return shownAgain();
 	}
+	// Word that he saw a look that asks nothing back, from a reader of
+	// his list with no hand on the look's file: opened as the launcher
+	// opens one, so the looks clock takes it off his list. The agent
+	// hears nothing, as it hears nothing of one opened at the launcher.
+	if (
+		ours &&
+		given !== undefined &&
+		"value" in given &&
+		given.value === SEEN &&
+		seeLook(looks, look.id, undefined, raised)
+	)
+		return true;
 	// The take reads the look again and holds the answer to its showing
 	// there too: a pointing from another session can land after the
 	// listing above, and its look is not this pick's to answer.

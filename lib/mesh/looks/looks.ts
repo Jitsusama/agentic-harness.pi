@@ -1023,6 +1023,29 @@ export function openLook(
 }
 
 /**
+ * Mark the standing look `id` opened on word that the person saw it,
+ * where it asks nothing back: what {@link openLook} does for the
+ * launcher that lists it, for a reader of his list with no hand on
+ * the look's file. Held to the showing the word names, as an answer
+ * is. Answers the look as it stands now, or nothing when it is gone,
+ * no longer stands, was shown again since, or wants a pick or his
+ * words, which seeing it does not give.
+ */
+export function seeLook(
+	dir: string,
+	id: string,
+	now: Date = new Date(),
+	showing?: number,
+): Look | undefined {
+	const look = lookNow(dir, id);
+	if (!look || !stands(look) || !showsStill(look, showing)) return undefined;
+	if ((look.choices?.length ?? 0) > 0 || look.wants?.words === true) {
+		return undefined;
+	}
+	return openLook(dir, id, now);
+}
+
+/**
  * Write `look` back resolved, `how`, with what else it now says, while
  * its file still holds it as read (see {@link rewriteLook}); answers it
  * so written, or nothing when it had changed.
