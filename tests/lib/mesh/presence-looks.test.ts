@@ -264,3 +264,46 @@ describe("the looks a presence read from disk says", () => {
 		expect(looksSaid(many).looks).toHaveLength(MOST_LOOKS_SAID);
 	});
 });
+
+describe("a file's look whose whole file a quest's record keeps", () => {
+	const copy = {
+		quest: "QEST-20261211-AB12CD",
+		path: "attachments/looks/0123456789ab-plan.md",
+		sha256: "a".repeat(64),
+	};
+
+	it("says where the whole file lies, as its want would", () => {
+		const said = looksToSay([
+			look({ kind: "file", target: "/work/plan.md", ...{ copy } }),
+		]);
+
+		expect(said?.[0]).toMatchObject({ kind: "file", copy });
+	});
+
+	it("reads the place back, and none that leaves its quest's folder", () => {
+		const one = {
+			id: "look-1",
+			at: LAID,
+			state: "waiting",
+			asks: false,
+			kind: "file",
+			target: "/work/plan.md",
+			title: "The plan",
+		};
+
+		const read = looksSaid([
+			{ ...one, copy },
+			{ ...one, id: "look-2", copy: { ...copy, path: "../other/plan.md" } },
+			{ ...one, id: "look-3", copy: "attachments/looks/plan.md" },
+		]).looks;
+
+		expect(read?.map((said) => said.id)).toEqual([
+			"look-1",
+			"look-2",
+			"look-3",
+		]);
+		expect(
+			read?.map((said) => ("copy" in said ? said.copy : undefined)),
+		).toEqual([copy, undefined, undefined]);
+	});
+});

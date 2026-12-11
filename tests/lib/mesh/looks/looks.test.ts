@@ -15,6 +15,7 @@ import {
 	ANSWER_CHARACTERS,
 	answerLook,
 	expireLooks,
+	keepLookCopy,
 	type LookState,
 	leaveSeenLooks,
 	looksDue,
@@ -1077,5 +1078,37 @@ describe("whether a look's quest has ended", () => {
 		expect(kept, "bytes still held after reading the READMEs").toBeLessThan(
 			(quests * bodyBytes) / 4,
 		);
+	});
+});
+
+describe("a look told where its whole file is kept", () => {
+	const plan = {
+		kind: "file" as const,
+		target: "/work/plan.md",
+		title: "The plan",
+		why: "The plan is written; it is what the work follows.",
+		ask: "Nothing, just to see.",
+	};
+	const copy = {
+		quest: "QEST-20261211-AB12CD",
+		path: "attachments/looks/0123456789ab-plan.md",
+		sha256: "a".repeat(64),
+	};
+
+	it("keeps the place on its record, and the rest as it was", () => {
+		const look = pointAt(dir, plan, who, new Date("2026-12-11T08:00:00Z"));
+
+		const kept = keepLookCopy(dir, look, copy);
+
+		expect(kept).toEqual({ ...look, copy });
+		expect(looksIn(dir)).toEqual([{ ...look, copy }]);
+	});
+
+	it("keeps nothing on a look he opened since it was read", () => {
+		const look = pointAt(dir, plan, who, new Date("2026-12-11T08:00:00Z"));
+		mark(look.id, "opened");
+
+		expect(keepLookCopy(dir, look, copy), "what it wrote").toBe(undefined);
+		expect(looksIn(dir)[0], "the record").not.toHaveProperty("copy");
 	});
 });

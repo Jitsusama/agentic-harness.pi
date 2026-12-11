@@ -418,3 +418,55 @@ describe("what a session is told of a look's file, said as it is", () => {
 		expect(look, "the look said").toBe(undefined);
 	});
 });
+
+describe("a file's look whose whole file is kept for his look list", () => {
+	/** Where the raise said the whole file of `look` is kept. */
+	function keptOf(look: Look, how: Keeping | undefined = keeping()) {
+		const kept: unknown[] = [];
+		const wants = createWants();
+		wants.bind(createEventBus());
+		raisedSaid(
+			look,
+			() => undefined,
+			() => true,
+			how,
+			wants,
+			(copy: unknown) => kept.push(copy),
+		);
+		return kept;
+	}
+
+	it("keeps a copy of a file whose words go whole, and says where", () => {
+		const text = "Two lines.\nNo more.\n";
+		const at = made("note.md", text);
+
+		const kept = keptOf(lookAt(at));
+
+		const sha256 = createHash("sha256").update(text).digest("hex");
+		expect(kept).toEqual([
+			{
+				quest: QUEST,
+				path: `attachments/looks/${sha256.slice(0, 12)}-note.md`,
+				sha256,
+			},
+		]);
+		expect(
+			existsSync(join(root, QUEST, "attachments/looks")),
+			"the folder of copies",
+		).toBe(true);
+	});
+
+	it("says where a longer file is kept, once", () => {
+		const kept = keptOf(lookAt(made("plan.md", LONG)));
+
+		expect(kept).toHaveLength(1);
+		expect(kept[0]).toMatchObject({ quest: QUEST });
+	});
+
+	it("says nothing where the whole is kept nowhere", () => {
+		const at = made("note.md", "Two lines.\nNo more.\n");
+
+		expect(keptOf(lookAt(at), keeping({ quest: undefined }))).toEqual([]);
+		expect(keptOf(lookAt(at), undefined)).toEqual([]);
+	});
+});
