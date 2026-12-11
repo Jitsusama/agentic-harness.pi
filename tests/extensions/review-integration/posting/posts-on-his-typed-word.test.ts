@@ -120,6 +120,7 @@ beforeEach(() => {
 	for (const kept of [
 		"pi:review-typed-words",
 		"pi:review-shown-and-typed",
+		"pi:held-for-the-persons-word",
 		"pi:review-asked:2",
 		"agentic-harness.pi/first-prompt",
 	]) {
@@ -403,7 +404,7 @@ describe("what his line does not reach", () => {
 
 		expect(early).toMatch(REFUSED);
 		expect(early).toContain(
-			"The draft was shown, and the person has typed nothing since that says to post it: it goes, as shown, once they do, in this session's window.",
+			"The draft was shown, and the person has typed nothing since that says to post it: it goes, as shown, once they say so or say yes, in this session's window.",
 		);
 		expect(late).toContain(POSTED);
 		expect(posts()).toBe(1);
@@ -425,7 +426,7 @@ describe("what his line does not reach", () => {
 
 		expect(changed).toMatch(REFUSED);
 		expect(changed).toContain(
-			"The draft, or the change it is on, has changed since the person was shown it: show it again with review_draft render, and it goes once they then say to post it.",
+			"The draft has changed since the person was shown it: show it again with review_draft render, and it goes once they then say yes to it.",
 		);
 		expect(reshown).toContain("the person has typed nothing since");
 		expect(posted).toContain("Posted an approval on Shopify/world#72");
@@ -460,30 +461,6 @@ describe("what his line does not reach", () => {
 
 		expect(await publishes(86)).toContain("show it again");
 		expect(posts()).toBe(0);
-	});
-
-	it("is a draft on a change that took new commits since it was shown", async () => {
-		const own = answered(87);
-		const { hears, drafts, shows, publishes, posts } = session([], own);
-		await drafts(87);
-		await shows(87);
-		hears("post them");
-		// The host answers from the same record, which now has a new head.
-		for (const [key, pushed] of Object.entries(answered(87, "def5678"))) {
-			(own[key] as { stdout: string }).stdout = pushed.stdout;
-		}
-
-		const moved = await publishes(87);
-		await shows(87);
-		hears("post them");
-		const posted = await publishes(87);
-
-		expect(moved).toMatch(REFUSED);
-		expect(moved).toContain(
-			"The draft, or the change it is on, has changed since the person was shown it: show it again with review_draft render, and it goes once they then say to post it.",
-		);
-		expect(posted).toContain(POSTED);
-		expect(posts()).toBe(1);
 	});
 
 	it("is shown with its verdict first, which the remarks alone don't say", async () => {

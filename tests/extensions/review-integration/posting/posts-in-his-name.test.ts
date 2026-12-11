@@ -52,14 +52,19 @@ const listing = (authors: unknown) => {
 
 afterEach(() => rmSync(packageConfigPath(), { force: true }));
 
-/** A context whose every gate would be drawn, and throws if one is. */
+/**
+ * A context whose every gate would be drawn, and throws if one is. A
+ * notice is no gate: a refusal for want of the person's word tells
+ * them what is held.
+ */
 const GATED = {
 	...HEADLESS,
 	hasUI: true,
 	ui: new Proxy(
 		{},
 		{
-			get: () => {
+			get: (_ui, key) => {
+				if (key === "notify") return () => undefined;
 				throw new Error("a gate was drawn");
 			},
 		},
