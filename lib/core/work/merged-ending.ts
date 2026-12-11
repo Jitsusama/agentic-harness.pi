@@ -58,13 +58,13 @@ export interface BranchEnding {
 export const BRANCH_END_MS = 20_000;
 
 /** How much of a commit is said, as people read one. */
-const SAID_OF_A_COMMIT = 12;
+export const SAID_OF_A_COMMIT = 12;
 
 /** The most of git's own words one line carries. */
 const MOST_OF_GITS_WORDS = 160;
 
 /** Where the branch stood on its remote as this act came to it. */
-type Remote =
+export type Remote =
 	| { readonly kind: "went"; readonly at: string }
 	| { readonly kind: "gone" }
 	| { readonly kind: "moved"; readonly to: string }
@@ -76,11 +76,11 @@ type Remote =
  */
 type Local = "went" | "kept" | "absent" | "unjudged";
 
-const messageOf = (error: unknown): string =>
+export const messageOf = (error: unknown): string =>
 	error instanceof Error ? error.message : String(error);
 
 /** Git's words on one line, cut where they run long. */
-function wordsOf(out: { stdout: string; stderr: string }): string {
+export function wordsOf(out: { stdout: string; stderr: string }): string {
 	const words = `${out.stderr} ${out.stdout}`.replace(/\s+/g, " ").trim();
 	return words.length > MOST_OF_GITS_WORDS
 		? `${words.slice(0, MOST_OF_GITS_WORDS)}...`
@@ -108,7 +108,7 @@ async function within<T>(
 }
 
 /** Whether git would take `name` as a branch this code may delete. */
-function deletable(name: string, base: string): boolean {
+export function deletable(name: string, base: string): boolean {
 	return (
 		safeBranchName(name) === name &&
 		fullRefRefusal(name) === undefined &&
@@ -122,7 +122,7 @@ function deletable(name: string, base: string): boolean {
  * named for the merge may be a fork's or another repository's, and a
  * branch of the same name there is somebody else's.
  */
-function namesRepo(url: string, repo: string): boolean {
+export function namesRepo(url: string, repo: string): boolean {
 	const at = url
 		.trim()
 		.toLowerCase()
@@ -141,7 +141,7 @@ function namesRepo(url: string, repo: string): boolean {
  * narrows it to the one commit that merged, so a push that landed after
  * the merge is refused by the remote rather than lost.
  */
-async function endOnRemote(
+export async function endOnRemote(
 	git: (...args: string[]) => ReturnType<Exec>,
 	branch: string,
 	head: string,
@@ -248,13 +248,16 @@ function saidOf(branch: string, remote: Remote, local: Local): string {
  * from before, is kept beyond this change (a staging or a release
  * line), and a first change from such a branch is not told from a
  * topic's. Each thing asked of the host is waited on for `patience`
- * milliseconds, and counts as unread past that.
+ * milliseconds, and counts as unread past that. `ended` is how the
+ * change ended, for the one line that names it: a change closed
+ * unmerged is held to all of this too (closed-ending.ts).
  */
-async function leftAlone(
+export async function leftAlone(
 	exec: Exec,
 	checkout: string | undefined,
 	change: MergedChange,
 	patience: number,
+	ended: "merged" | "closed" = "merged",
 ): Promise<{ why: string } | { checkout: string; head: string }> {
 	if (!deletable(change.branch, change.base)) {
 		return { why: "its name is not one this tool deletes" };
@@ -268,7 +271,7 @@ async function leftAlone(
 		return { why: "no checkout of its repository was named" };
 	}
 	if (change.head === undefined) {
-		return { why: "the head it merged at wasn't read" };
+		return { why: `the head it ${ended} at wasn't read` };
 	}
 	const url = (...how: string[]) =>
 		exec("git", ["-C", checkout, "remote", "get-url", ...how, "origin"]);
