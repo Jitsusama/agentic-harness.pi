@@ -841,9 +841,8 @@ it("carries on to a provider what the sweep says of a tree's sessions, at its ju
 	);
 });
 
-it("counts a release told its tree's sessions ended that says the tree stands as answered, not as a tree it couldn't take", async () => {
+it("counts a release that says the tree stands as answered, not as a tree it couldn't take", async () => {
 	seen.releasing = true;
-	seen.says = { ended: true };
 	const world = module(
 		"world",
 		`() => [${providerSource(
@@ -861,13 +860,11 @@ it("counts a release told its tree's sessions ended that says the tree stands as
 	});
 });
 
-it("counts a release that says the tree stands, untold of its sessions, as a tree it couldn't take", async () => {
-	seen.releasing = true;
+it("counts a judging that throws so as one it couldn't make all the same", async () => {
 	const world = module(
 		"world",
 		`() => [${providerSource(
 			"world-dev-tree",
-			undefined,
 			'async () => { throw Object.assign(new Error("it stands"), { treeStands: true }); }',
 		)}]`,
 	);

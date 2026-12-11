@@ -402,24 +402,33 @@ describe("a provider's snapshot a live session holds", () => {
 		expect(records.get(newer)?.going, "the one behind it").toBeUndefined();
 	});
 
-	// Its record's mark dropped the session that holds it, so cleared
-	// it would read as nobody's.
-	it("is refused all the same when its provider fails saying the tree stands", async () => {
+	it("is kept, its record naming its session again, when its provider fails saying the tree stands, and the run takes no more", async () => {
 		const setup = await setUp();
-		const path = heldSnapshot(setup, "stuck");
+		const older = heldSnapshot(setup, "stuck", 3 * DAY_MS);
+		heldSnapshot(setup, "behind");
+		const byPath = (records: ReturnType<typeof setup.memory.recall>) =>
+			[...records].sort((one, two) => (one.path < two.path ? -1 : 1));
+		const before = byPath(setup.memory.recall());
+		let asked = 0;
 
 		const outcome = await sweep(
 			setup,
 			elsewhere(undefined, async () => {
+				asked += 1;
 				throw Object.assign(new Error("it stands"), { treeStands: true });
 			}),
 		);
 
-		expect(outcome.refused).toEqual([{ path, why: "it stands" }]);
+		expect(outcome.refused).toEqual([]);
+		expect(outcome.kept).toContainEqual({
+			path: older,
+			why: "its release left it standing: it stands",
+		});
+		expect(asked, "the releases asked").toBe(1);
 		expect(
-			setup.memory.recall().map((one) => one.going === undefined),
-			"whether its record's mark went",
-		).toEqual([false]);
+			byPath(setup.memory.recall()),
+			"the records, as before the mark",
+		).toEqual(before);
 	});
 
 	it("refuses its own session while it is being removed, as any other", async () => {

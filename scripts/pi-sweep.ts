@@ -730,10 +730,9 @@ function watched(
 			return answer;
 		} catch (error) {
 			if (late) calls.hung.add(provider.id);
-			// A release told its tree's sessions ended that says the tree
-			// stands took nothing by design: the sweep keeps the tree, and
-			// its provider answered.
-			else if (options?.ended === true && saysTreeStands(error)) {
+			// A release that says the tree stands took nothing by design:
+			// the sweep keeps the tree, and its provider answered.
+			else if (kind === "take" && saysTreeStands(error)) {
 				note(calls.answered, provider.id, kind);
 			} else note(calls.threw, provider.id, kind);
 			throw error;

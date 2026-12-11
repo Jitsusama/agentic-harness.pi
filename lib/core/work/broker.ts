@@ -143,20 +143,22 @@ export interface TreeEndedOptions extends TreeCallOptions {
 	 * moment, or one the nodes heard of only after they were asked.
 	 *
 	 * Left unsaid of a snapshot a live session holds and left unasked,
-	 * and of a stopped removal being finished, whose records name its
-	 * sessions no more.
+	 * and of a stopped removal being finished, which is released as it
+	 * was before this word: a provider that would rather have the tree
+	 * judged again says the tree stands ({@link saysTreeStands}).
 	 */
 	ended?: boolean;
 }
 
 /**
  * Whether a release failed saying its tree stands: an error with
- * `treeStands` set true, as a provider throws from a release that
- * removed nothing of the tree, so that it is whole as a tree still,
- * where what it meant to do first, as putting the tree's work aside,
- * couldn't be done or left something else keeping the tree. Read off
- * the error itself, since a provider loaded from another install
- * shares no class with this one.
+ * `treeStands` set true, as a provider throws where the tree is whole
+ * as a tree still, nothing of it removed by this release or by any
+ * before it, as where what it meant to do first, putting the tree's
+ * work aside, couldn't be done. A provider that can't know what an
+ * earlier release of the tree took must not say it of a removal it is
+ * finishing. Read off the error itself, since a provider loaded from
+ * another install shares no class with this one.
  */
 export function saysTreeStands(error: unknown): boolean {
 	return (
@@ -179,12 +181,12 @@ export interface TreeProvider extends TreeProviderInfo {
 	 * Give up whatever backs this tree. Providers decide whether
 	 * that means deleting it, leaving it, or nothing at all. One that
 	 * throws leaves a sweep's removal stopped, to be finished by this
-	 * release again before anybody has the tree, unless it was told the
-	 * tree's sessions ended and the error says the tree stands
-	 * ({@link saysTreeStands}): then the tree is kept as it stood, its
-	 * record as before, and judged again by the next sweep. The word is
-	 * read of no other release: one finishing a stopped removal can't
-	 * know what an earlier one took.
+	 * release again before anybody has the tree, unless the error says
+	 * the tree stands ({@link saysTreeStands}): then the sweep keeps
+	 * the tree as it stood, its records naming whom they named before
+	 * the removal began, and judges it again on its next run. Only a
+	 * sweep reads that word; a session finishing a stopped removal as
+	 * it asks for the tree is refused as by any failure.
 	 */
 	release(held: HeldTree, options?: TreeEndedOptions): Promise<void>;
 	/**

@@ -22,7 +22,9 @@ import {
 	ENDED,
 	elsewhere,
 	exec,
+	listedByKey,
 	machineWithUs,
+	RUNNING,
 	settleFolder,
 	setUp,
 } from "../support/sweep-live.ts";
@@ -260,6 +262,8 @@ describe("an ended tree another provider cut", () => {
 			identity: { ...record.identity, key: "b-twin" },
 			sessions: [SESSION, "joined"],
 		});
+		// The record that names only the first session is listed first.
+		listedByKey(setup);
 		const twin: ClaimSaid = {
 			claim: "b-record.json",
 			tree,
@@ -368,14 +372,16 @@ describe("a release that fails saying the tree stands", () => {
 		expect(told).toEqual([...BOTH, ...BOTH]);
 	});
 
-	// What an earlier release took, this one can't know of.
-	it("is refused, its removal left stopped, where the release was finishing a removal that stopped", async () => {
+	// Nothing of it went by either release, its provider says, so it
+	// is no stopped removal to finish unjudged for good.
+	it("is kept as it stood before its first mark where the release was finishing a removal that stopped", async () => {
 		const setup = await setUp();
 		const tree = endedTree(setup);
+		const [before] = setup.memory.recall();
 		const told: Told[] = [];
 		const provider = telling(told, {
 			releasing: (ended) => {
-				if (ended === true) throw new Error("dev failed part way");
+				if (ended === true) throw new Error("the run was cut off");
 				throw standing("it holds work");
 			},
 		});
@@ -384,10 +390,39 @@ describe("a release that fails saying the tree stands", () => {
 		const second = await sweep(setup, provider, node([line(tree)]));
 
 		expect(told).toEqual([...BOTH, { at: "release", ended: undefined }]);
-		expect(second.refused).toEqual([{ path: tree, why: "it holds work" }]);
-		expect(
-			setup.memory.recall().map((one) => one.going === undefined),
-			"whether its record's mark went",
-		).toEqual([false]);
+		expect(second.refused).toEqual([]);
+		expect(second.kept).toContainEqual({
+			path: tree,
+			why: "its release left it standing: it holds work",
+		});
+		expect(setup.memory.recall(), "its record, as before its marks").toEqual([
+			before,
+		]);
+	});
+
+	// Only code from before marks joins a marked tree, and it is kept
+	// beside whom the mark replaced, as a removal left stopped keeps it.
+	it("keeps whoever joined its record since the mark beside whom it named before", async () => {
+		const setup = await setUp();
+		const tree = endedTree(setup);
+		const provider = telling([], {
+			releasing: () => {
+				const [marked] = setup.memory.recall();
+				if (marked === undefined) throw new Error("its record went");
+				setup.memory.remember({
+					...marked,
+					owners: [...(marked.owners ?? []), RUNNING],
+					sessions: ["joined"],
+				});
+				throw standing("its work was not put aside");
+			},
+		});
+
+		await sweep(setup, provider, node([line(tree)]));
+
+		expect(setup.memory.recall()).toMatchObject([
+			{ owners: [ENDED, RUNNING], sessions: [SESSION, "joined"] },
+		]);
+		expect(setup.memory.recall().map((one) => one.going)).toEqual([undefined]);
 	});
 });

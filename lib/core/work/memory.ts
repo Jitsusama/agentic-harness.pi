@@ -328,8 +328,8 @@ export interface TreeMemory {
 	 * its mark: nothing of it is half gone, so it is the tree it was,
 	 * judged through every gate by the next run, where a mark left
 	 * stopped would have it released again unjudged by every sweep and
-	 * every ask. Only a removal the caller began may be ended so: one
-	 * it is finishing may be part gone by an earlier release.
+	 * every ask. That nothing of it went, by this release or by one
+	 * before it, is its provider's to know before it says so.
 	 *
 	 * Answers whether the marked records were `forgotten`, left `stopped`
 	 * or `cleared` of their marks, or none was marked.
@@ -712,7 +712,7 @@ function markedGoing(
 	// Whom an earlier mark replaced stands: marked over, as a stopped
 	// removal is to be finished, the record names only that remover.
 	const was = before?.was ?? {
-		owners: [...(tree.owners ?? [])],
+		owners: Array.isArray(tree.owners) ? [...tree.owners] : [],
 		...(Array.isArray(sessions) ? { sessions: [...sessions] } : {}),
 	};
 	const going: GoingMark =
@@ -2420,17 +2420,25 @@ export function createTreeMemory(
 					// As it stood before the mark: named so, its remover
 					// would read as working in it while its run lasts, and
 					// its sessions, gone, could never be told ended again.
+					// Whoever joined since the mark is kept beside them, as
+					// a removal left stopped keeps one.
 					unmark(
 						trees.map((one) => {
 							const was = one.going?.was;
-							if (was === undefined) return one;
-							const { sessions: _, ...rest } = one;
+							if (was === undefined || !Array.isArray(was.owners)) {
+								return one;
+							}
+							const { sessions: since, ...rest } = one;
+							const sessions = [
+								...new Set([
+									...(Array.isArray(was.sessions) ? was.sessions : []),
+									...(Array.isArray(since) ? since : []),
+								]),
+							];
 							return {
 								...rest,
-								owners: [...was.owners],
-								...(was.sessions === undefined
-									? {}
-									: { sessions: [...was.sessions] }),
+								owners: [...was.owners, ...joinedSinceMark(one)],
+								...(sessions.length === 0 ? {} : { sessions }),
 							};
 						}),
 						(held) => this.remember(held),

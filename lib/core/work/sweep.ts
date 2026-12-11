@@ -2496,18 +2496,20 @@ async function takeIdleProvided(
 		});
 		return true;
 	}
-	const refusedBefore = outcome.refused.length;
+	// A provider whose removal fails would fail the next the same way,
+	// whether it left the tree part gone or standing.
+	const failedBefore = outcome.refused.length + outcome.kept.length;
 	await releaseMarked(deps, lock, tree, provider, outcome, taken);
-	return outcome.refused.length === refusedBefore;
+	return outcome.refused.length + outcome.kept.length === failedBefore;
 }
 
 /**
  * Remove through its `provider` a `tree` already marked going under
  * `lock`, and end the mark however the removal went, saying `taken` of
  * one that went. The provider is told the tree's sessions `ended` only
- * for a tree the sweep's word still says so of. A release so told that
- * fails saying the tree stands has the marks cleared, and the tree
- * kept as it stood before them.
+ * for a tree the sweep's word still says so of. A release that fails
+ * saying the tree stands has the marks cleared, and the tree kept as
+ * it stood before them, whoever held it then holding it again.
  */
 async function releaseMarked(
 	deps: SweepDeps,
@@ -2540,10 +2542,7 @@ async function releaseMarked(
 			failed !== undefined,
 			lock,
 			provider,
-			// Only of a removal begun here, told its sessions ended: one
-			// being finished may be part gone by an earlier release, and
-			// a held snapshot's is its session's to ask for again.
-			ended && saysTreeStands(failed),
+			saysTreeStands(failed),
 		);
 	} catch (error) {
 		unended = `; its record still says a sweep is removing it, since ending that failed: ${messageOf(error)}`;
