@@ -26,6 +26,7 @@ import {
 	keptCopy,
 	LOOKS_KEPT,
 } from "../../../extensions/mesh-workflow/look-copy.ts";
+import { LOOK_COPY_ATTACHMENT } from "../../../lib/core/internal/quest/record.ts";
 
 const QUEST = "QEST-20261211-AB12CD";
 const PLAN = "# The plan\n\nEvery line of it, to its end.\n";
@@ -155,6 +156,10 @@ describe("a look's file that lies outside every quest", () => {
 
 		expect(keptFiles()).toEqual([keptName(".the_plan___x_.md")]);
 		expect(why(kept), "why it was not kept").toBe(undefined);
+		expect(
+			LOOK_COPY_ATTACHMENT.test("copy" in kept ? kept.copy.path : ""),
+			"named as the record's audit knows a look's copy",
+		).toBe(true);
 	});
 
 	it("is copied byte for byte where it is a picture", () => {

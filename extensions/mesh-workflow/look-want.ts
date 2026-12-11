@@ -23,6 +23,7 @@
  * a launcher can draw it as a look.
  */
 
+import { resolve } from "node:path";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { sessionCell } from "../../lib/core/session/index.ts";
 import { questsDir } from "../../lib/internal/paths.ts";
@@ -42,6 +43,7 @@ import {
 	type WantChoice,
 	type Wants,
 } from "../../lib/internal/session/wants.ts";
+import type { LookCopy } from "../../lib/mesh/looks/copy.ts";
 import type { Look } from "../../lib/mesh/looks/looks.ts";
 import {
 	outsideTargetRefusal,
@@ -54,7 +56,7 @@ import {
 	lookFileOf,
 } from "../../lib/mesh/looks/text.ts";
 import { workerSocket } from "../../lib/mesh/worker-socket.ts";
-import { type Keeping, type Kept, keptCopy } from "./look-copy.ts";
+import { type Keeping, type Kept, keptCopy, LOOKS_KEPT } from "./look-copy.ts";
 
 /**
  * Whether a look also goes as a want: on a machine whose node serves its
@@ -283,11 +285,17 @@ export function raisedBy(
  */
 const SCRUB_MARGIN_CHARS = 8_192;
 
-/** `read` as a look carries it: scrubbed, then cut. */
-function scrubbedHead(read: LookText): LookText {
+/**
+ * `read` as a look carries it: scrubbed, then cut, and whether the
+ * scrub marked anything out of it.
+ */
+function scrubbedHead(read: LookText): { text: LookText; marked: boolean } {
 	const scrubbed = scrubSecrets(read.text).text;
 	const text = headOfText(scrubbed, LOOK_TEXT_CHARS);
-	return { text, cut: read.cut || text.length < scrubbed.length };
+	return {
+		text: { text, cut: read.cut || text.length < scrubbed.length },
+		marked: scrubbed !== read.text,
+	};
 }
 
 /**
@@ -297,6 +305,8 @@ function scrubbedHead(read: LookText): LookText {
  */
 interface Carried {
 	readonly text?: LookText;
+	/** Set where what reads as a secret was marked out of its words. */
+	readonly marked?: true;
 	/** Why no words go, where none do. */
 	readonly wordless?: string;
 	readonly bytes?: number;
@@ -319,18 +329,31 @@ function carriedBy(
 	if (!mayRead(look.target)) {
 		return { wordless: "this session may not read the file" };
 	}
-	const file = lookFileOf(look.target, LOOK_TEXT_CHARS + SCRUB_MARGIN_CHARS);
+	// Folded as the session's own tools fold it, which is the path
+	// `mayRead` judged: a link and then `..` would be opened elsewhere.
+	const at = resolve(look.target);
+	const file = lookFileOf(at, LOOK_TEXT_CHARS + SCRUB_MARGIN_CHARS);
 	if (file === undefined) {
 		return { wordless: "no file is there that can be read" };
 	}
-	const { bytes } = file;
-	if (bytes === 0) return { wordless: "the file is empty", bytes };
-	const text = file.text === undefined ? undefined : scrubbedHead(file.text);
+	if (file.bytes === 0 && file.text === undefined) {
+		return { wordless: "the file is empty", bytes: 0 };
+	}
+	// A size read as nothing beside words that were read says nothing.
+	const bytes = file.bytes === 0 ? undefined : file.bytes;
+	const sized = bytes === undefined ? {} : { bytes };
+	const head = file.text === undefined ? undefined : scrubbedHead(file.text);
+	const text = head?.text;
 	// Words that go whole need no copy to be read whole.
-	if (text?.cut === false) return { text, bytes };
-	const kept =
-		keeping === undefined ? undefined : keptCopy(look.target, keeping);
-	const more = { bytes, ...(kept === undefined ? {} : { kept }) };
+	if (text?.cut === false) {
+		return {
+			text,
+			...sized,
+			...(head?.marked === true ? { marked: true } : {}),
+		};
+	}
+	const kept = keeping === undefined ? undefined : keptCopy(at, keeping);
+	const more = { ...sized, ...(kept === undefined ? {} : { kept }) };
 	return text === undefined
 		? { wordless: "the file is not text", binary: true, ...more }
 		: { text, ...more };
@@ -349,6 +372,19 @@ function carriedParts(carried: Carried | undefined) {
 	};
 }
 
+/**
+ * Where the whole of a look's file is, said to its session as far as
+ * this machine can know it: written here, and on the person's machine
+ * only once the quest's share has taken it there, which a machine
+ * that holds the quest only to read never sees happen.
+ */
+function liesSaid(copy: LookCopy): string {
+	const written = copy.path.startsWith(`${LOOKS_KEPT}/`)
+		? "A copy of the whole file is written to"
+		: "The whole file lies in";
+	return ` ${written} the record of ${copy.quest} here, at ${copy.path}. It reaches the person's machine by that quest's share, where this machine holds the quest to write, and their row opens it whole only once it has.`;
+}
+
 /** What only an address by https opens on another machine. */
 const HTTPS = /^https:\/\//;
 
@@ -361,32 +397,35 @@ const HTTPS = /^https:\/\//;
  */
 function carriedSaid(look: Look, carried: Carried | undefined): string {
 	if (carried === undefined) {
-		const web = look.kind === "pr" || look.kind === "page";
+		// A diff named by no path is named by an address, as these are.
+		const web = ["pr", "page", "diff"].includes(look.kind);
 		return web && !HTTPS.test(look.target)
 			? " Its address is not https, which is all a launcher on another machine opens: their row leads only to this session's window."
 			: "";
 	}
 	const { text, kept } = carried;
-	const lies =
-		kept !== undefined && "copy" in kept
-			? ` The whole file is in the record of ${kept.copy.quest} at ${kept.copy.path}, which each machine that holds that quest has.`
-			: "";
+	const lies = kept !== undefined && "copy" in kept ? liesSaid(kept.copy) : "";
 	const unkept =
 		kept !== undefined && "none" in kept
 			? ` The whole file is kept in no quest's record, since ${kept.none}.`
 			: "";
 	if (text !== undefined && !text.cut) {
-		return " Its words go with it whole, so a launcher on another machine opens a copy.";
+		return carried.marked === true
+			? " Its words go with it, with what reads as a secret marked out, so a launcher on another machine opens a copy of those."
+			: " Its words go with it whole, so a launcher on another machine opens a copy.";
 	}
 	if (text !== undefined) {
 		const most = LOOK_TEXT_CHARS.toLocaleString("en-CA");
-		const rest =
-			lies ||
-			`${unkept} To show the rest, point at a file within the quest's folder, or at shorter files.`;
-		return ` Only its first ${most} characters go with it, of ${carried.bytes} bytes.${rest}`;
+		const of = carried.bytes === undefined ? "" : `, of ${carried.bytes} bytes`;
+		// A file shut out for what it holds is not one to lay in a quest.
+		const shut = kept !== undefined && "none" in kept && kept.shut === true;
+		const rest = lies
+			? `${lies} Until then it opens the words that went.`
+			: `${unkept} To show the rest, point at ${shut ? "" : "a file within the quest's folder, or at "}shorter files.`;
+		return ` Only its first ${most} characters go with it${of}.${rest}`;
 	}
-	const rest =
-		lies || `${unkept} Their row leads only to this session's window.`;
+	const leads = "heir row leads only to this session's window.";
+	const rest = lies ? `${lies} Until then t${leads}` : `${unkept} T${leads}`;
 	return ` None of its words go with it, since ${carried.wordless}.${rest}`;
 }
 

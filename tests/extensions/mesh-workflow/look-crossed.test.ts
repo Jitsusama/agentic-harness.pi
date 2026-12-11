@@ -232,7 +232,7 @@ describe("a file's look with no words to go", () => {
 		expect(look?.binary, "not text").toBe(true);
 		expect(look?.copy?.path, "where it lies").toBe("attachments/chart.png");
 		expect(said).toContain(
-			`in the record of ${QUEST} at attachments/chart.png`,
+			`The whole file lies in the record of ${QUEST} here, at attachments/chart.png`,
 		);
 	});
 

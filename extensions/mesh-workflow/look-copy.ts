@@ -33,11 +33,12 @@ import {
 	readSync,
 	realpathSync,
 } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import {
 	ATTACHMENT_LIMITS,
 	attachmentProblem,
 	isImageAttachment,
+	type QuestRecordPath,
 	questRecordPath,
 } from "../../lib/core/internal/quest/record.ts";
 import { atomicWriteFile, withQuestLock } from "../../lib/internal/quest/io.ts";
@@ -54,7 +55,13 @@ const NAME_CHARS = 80;
 const HASH_CHARS = 12;
 
 /** A look's file kept in a quest's record, or why it is not. */
-export type Kept = { readonly copy: LookCopy } | { readonly none: string };
+export type Kept =
+	| { readonly copy: LookCopy }
+	| {
+			readonly none: string;
+			/** Set where no file of these bytes belongs in a quest's folder. */
+			readonly shut?: true;
+	  };
 
 /** What decides where a look's file is kept. */
 export interface Keeping {
@@ -101,6 +108,26 @@ function wholeOf(path: string, most: number): Buffer | undefined {
 	}
 }
 
+/**
+ * Whether a file of these bytes lying at `lies` is one a quest's
+ * record holds and carries: its README, a document, a day of its
+ * Journey, or an attachment within the limits. A stray is not, nor
+ * the log, which no share takes.
+ */
+function inRecord(lies: QuestRecordPath, whole: Buffer): boolean {
+	if (lies.place !== "attachment") {
+		return ["readme", "document", "journey"].includes(lies.place);
+	}
+	return (
+		attachmentProblem({
+			rel: lies.rel,
+			kind: "file",
+			size: whole.length,
+			head: whole.subarray(0, ATTACHMENT_LIMITS.sniffBytes),
+		}) === undefined
+	);
+}
+
 /** `path` with every link in it followed, or itself where that fails. */
 function real(path: string): string {
 	try {
@@ -129,7 +156,10 @@ function megabytes(bytes: number): string {
  * session may read `target`.
  */
 export function keptCopy(target: string, keeping: Keeping): Kept {
-	const source = real(target);
+	// Folded as the session's own tools fold it, which is the path a
+	// fence judges: a link and then `..` would be opened elsewhere.
+	const given = resolve(target);
+	const source = real(given);
 	const whole = wholeOf(source, ATTACHMENT_LIMITS.imageBytes);
 	if (whole === undefined) {
 		return {
@@ -140,7 +170,7 @@ export function keptCopy(target: string, keeping: Keeping): Kept {
 	const root = real(keeping.root);
 	// Where it already lies in a quest's record, that is where it is.
 	const lies = questRecordPath(root, source);
-	if (lies !== undefined && !hidden(lies.rel)) {
+	if (lies !== undefined && !hidden(lies.rel) && inRecord(lies, whole)) {
 		const copy = copyFrom({ quest: lies.quest, path: lies.rel, sha256 });
 		if (copy !== undefined) return { copy };
 	}
@@ -151,7 +181,12 @@ export function keptCopy(target: string, keeping: Keeping): Kept {
 	if (!existsSync(folder)) {
 		return { none: "this session's quest has no folder on this machine" };
 	}
-	const path = `${LOOKS_KEPT}/${nameOf(target, sha256)}`;
+	const path = `${LOOKS_KEPT}/${nameOf(given, sha256)}`;
+	// Judged before anything is written under a folder it names.
+	const copy = copyFrom({ quest: keeping.quest, path, sha256 });
+	if (copy === undefined) {
+		return { none: "its quest's id is not one a look can say" };
+	}
 	const problem = attachmentProblem({
 		rel: path,
 		kind: "file",
@@ -165,10 +200,13 @@ export function keptCopy(target: string, keeping: Keeping): Kept {
 	}
 	// A quest's record is carried to other machines and backed up.
 	if (text !== undefined && scrubSecrets(text).text !== text) {
-		return { none: "it holds what reads as a secret" };
+		return { none: "it holds what reads as a secret", shut: true };
 	}
-	if (!keeping.mayCopy(target) || !keeping.mayCopy(source)) {
-		return { none: "a fence hides it, and a quest's record is read in one" };
+	if (!keeping.mayCopy(given) || !keeping.mayCopy(source)) {
+		return {
+			none: "a fence hides it, and a quest's record is read in one",
+			shut: true,
+		};
 	}
 	const place = join(folder, path);
 	if (!keeping.mayWrite(place)) {
@@ -190,10 +228,7 @@ export function keptCopy(target: string, keeping: Keeping): Kept {
 	} catch (error) {
 		return { none: `its copy could not be written (${reasonOf(error)})` };
 	}
-	const copy = copyFrom({ quest: keeping.quest, path, sha256 });
-	return copy === undefined
-		? { none: "its quest's id is not one a look can say" }
-		: { copy };
+	return { copy };
 }
 
 /** Whether any part of `path` is a hidden name, as machinery's are. */
