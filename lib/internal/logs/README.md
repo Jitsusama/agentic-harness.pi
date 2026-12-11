@@ -24,3 +24,7 @@ distiller and the session's own search.
 - **`recall-lines.ts`**: the lines sessions on this machine wrote
   that answer such a recall, read from their logs for the program a
   node runs (`scripts/pi-recall.ts`).
+- **`record.ts`**: a session's record said as data, its log's lines
+  unchanged from the first or from after an entry, then each as it
+  lands, for the program a history page reads
+  (`scripts/pi-record.ts`).

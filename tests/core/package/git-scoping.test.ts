@@ -19,6 +19,9 @@
  * would only fire on the paths a test happens to exercise, which is the
  * gap that let the original bug through.
  *
+ * A call on a bare store, which has no folder to run in, scopes itself
+ * by naming the store with `--git-dir=`, and counts as scoped.
+ *
  * Ported from agentic-harness.pi's own gate over `lib/review`, which
  * this package's `review` now is; `work`, which shells out to git the
  * same way, moved here alongside it and is covered too.
@@ -39,6 +42,15 @@ const SCOPED_LIBS = ["lib/core/review", "lib/core/work"];
  * inside yet, which is the whole reason it is being run.
  */
 const REPO_FREE = new Set(["clone", "init", "--version", "version"]);
+
+/**
+ * The lists a call spreads in first as its scope, which reading text
+ * can't follow. Each was read at every caller to be `-C` and a folder
+ * or `--git-dir=` and a store: `at` and `inStore` in the carry's
+ * reads of what a store and a tree both hold. A new one fails until
+ * it is read and named here.
+ */
+const SCOPE_SPREADS = ["...at,", "...inStore,"];
 
 /** Every TypeScript file under a directory, walked without a dependency. */
 function sourcesUnder(dir: string): string[] {
@@ -82,6 +94,13 @@ function invocations(text: string, file: string): Invocation[] {
 /** Whether this call says which repo it runs in. */
 function scoped(argv: string): boolean {
 	if (argv.includes('"-C"') || argv.includes("'-C'")) return true;
+	// A bare store has no folder to run in, so its call names it outright.
+	if (argv.includes("--git-dir=")) return true;
+	// A scope handed in as a list and spread in first, read by hand.
+	if (
+		SCOPE_SPREADS.some((spread) => argv.slice(1).trimStart().startsWith(spread))
+	)
+		return true;
 	// A subcommand that has no repo to be scoped to.
 	return [...REPO_FREE].some((free) => argv.includes(`"${free}"`));
 }
@@ -116,6 +135,14 @@ describe("git invocations name the repo they mean", () => {
 		const dropped = `["diff", \`\${base}...\${head}\`]`;
 
 		expect(scoped(dropped), "a git call with no -C is unscoped").toBe(false);
+		expect(
+			scoped('[...rest, "rev-list"]'),
+			"a list spread in first that nobody read is no scope",
+		).toBe(false);
+		expect(
+			scoped('["--git-dir=/a/store", "symbolic-ref"]'),
+			"a call naming its store is scoped",
+		).toBe(true);
 		expect(
 			scoped(`["-C", root, "diff", "a...b"]`),
 			"a git call with -C is scoped",
