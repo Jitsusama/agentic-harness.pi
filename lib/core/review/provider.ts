@@ -326,6 +326,13 @@ export interface AuthoringFacet {
 	setDraft?(ref: ChangeRef, draft: boolean): Promise<void>;
 	close(ref: ChangeRef, comment?: string): Promise<void>;
 	reopen?(ref: ChangeRef): Promise<void>;
+	/**
+	 * The ref on the repo's remote this host keeps the change's head
+	 * under whatever becomes of its branch, where it keeps one: what
+	 * lets a close take the branch of a change that never merged, and a
+	 * reopen put it back.
+	 */
+	keptHead?(ref: ChangeRef): string | undefined;
 	merge(ref: ChangeRef, request: MergeRequest): Promise<MergeOutcome>;
 	/**
 	 * Ask these people or teams to review. It throws, naming who was

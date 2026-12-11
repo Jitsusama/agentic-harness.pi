@@ -69,14 +69,17 @@ export function messageOf(error: unknown): string {
  * Every tool here can be handed a reference whose shape belongs to no system
  * in particular, so every one of them can fail against the wrong backend. The
  * context is optional because a failure can happen before anything is bound,
- * and a bare message is still better than swallowing it.
+ * and a bare message is still better than swallowing it. `after` is
+ * a line of what the act did before it failed, said behind the failure.
  */
 export function refuseFailure(
 	error: unknown,
 	context: FailureContext | undefined,
+	after?: string,
 ): Answer {
 	const message = messageOf(error);
-	return refuse(context ? explainFailure(message, context) : message);
+	const failure = context ? explainFailure(message, context) : message;
+	return refuse(after === undefined ? failure : `${failure} ${after}`);
 }
 
 /** What the tools accept for naming a target. */

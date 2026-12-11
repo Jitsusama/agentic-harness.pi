@@ -221,7 +221,9 @@ export interface AuthoringCapabilities {
 	refusesWhileEnqueued: boolean;
 	/**
 	 * Whether a merged change's branch is the merge's to take from its
-	 * remote, by a push from a checkout of the repo.
+	 * remote, by a push from a checkout of the repo; and a closed
+	 * change's the close's, where the host keeps its head besides
+	 * (`keptHead` on the authoring facet).
 	 *
 	 * Left out rather than required: it is true only where the host
 	 * keeps a change's branch as a plain git branch that whoever may

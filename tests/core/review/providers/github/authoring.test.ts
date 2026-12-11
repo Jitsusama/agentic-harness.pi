@@ -263,6 +263,16 @@ describe("closing, reopening and drafting", () => {
 		expect(sent.state).toBe("open");
 	});
 
+	it("names the ref a pull request's head is kept under, whatever becomes of its branch", () => {
+		const { exec } = fakeExec([]);
+		const kept = githubAuthoring(exec).keptHead;
+
+		expect(kept?.(ref)).toBe("refs/pull/7/head");
+		// An id that is no number names no ref: it would go to git as given.
+		expect(kept?.({ ...ref, id: "7/../../heads/main" })).toBeUndefined();
+		expect(kept?.({ ...ref, id: "0" })).toBeUndefined();
+	});
+
 	it("moves a change to ready through its own route", async () => {
 		// Not a field on the pull request: GitHub only flips this through
 		// GraphQL, which is why setDraft is not part of edit. GraphQL wants
