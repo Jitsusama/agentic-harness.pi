@@ -151,6 +151,32 @@ function followed(one: Awaited<ReturnType<typeof seated>>) {
 	return { left, restarts };
 }
 
+/**
+ * A follower quitting already by its own look, as a room's is once it
+ * has said on the bus that the seat restarts: asked then, it runs what
+ * it was given and answers that it is leaving, saying nothing more.
+ */
+function quitting(one: Awaited<ReturnType<typeof seated>>) {
+	const left: string[][] = [];
+	const restart: RestartAsk = {
+		session,
+		sessionFile: join(fixture.root, "next.jsonl"),
+		restarting: true,
+	};
+	one.emit(RESTART_ASK, restart);
+	offerStartAgain(
+		{
+			now: async (before) => {
+				before?.();
+				left.push(one.waiting());
+				return { leaving: true };
+			},
+		},
+		session,
+	);
+	return { left };
+}
+
 /** How often it said that it starts again first. */
 const saidStarts = (told: readonly string[]) =>
 	told.filter((text) => text.includes("starts again on that one")).length;
@@ -192,6 +218,26 @@ describe("an ordered carry of a session whose follower can start it again", () =
 
 		// Its watcher hears the order put back within milliseconds, and
 		// it looks at its inboxes again every LOOK_MS: five looks go by.
+		await quietFor(LOOK_MS);
+
+		expect(left, "its follower was asked the once").toHaveLength(1);
+		expect(one.waiting(), "and the order lies there for the start").toEqual(
+			left[0],
+		);
+		expect(saidStarts(one.told), "said once").toBe(1);
+	}, 30_000);
+
+	it("leaves the order for its start where its follower was quitting already as the order came", async () => {
+		const one = await seated();
+		const { left } = quitting(one);
+		one.steered(ORDER);
+		await until(
+			"it to say it starts again first",
+			() => saidStarts(one.told) > 0,
+			10_000,
+		);
+
+		// Five looks go by, the quit asked before the order still under way.
 		await quietFor(LOOK_MS);
 
 		expect(left, "its follower was asked the once").toHaveLength(1);
