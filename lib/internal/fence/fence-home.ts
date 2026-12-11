@@ -9,6 +9,7 @@
  */
 
 import { isAbsolute, join, relative, sep } from "node:path";
+import { FENCE_HIDDEN } from "./fence-hidden.ts";
 import {
 	NAMED_HOME_DEPTH,
 	namedRepositoryHomes,
@@ -164,6 +165,30 @@ export const READ_ONLY = [
 	// elsewhere, is not followed. What a command laid there before this
 	// entry stays; the folder is cleared once from outside the fence.
 	".cache/quickshell",
+	// The state the person's portal keeps: where it last was, what it
+	// has seen, its buffers and the history of what was typed at its
+	// line. The portal writes and reads it as the person, outside any
+	// fence, so a fenced command that could write there changed what
+	// the portal opens to, and one that laid a link there, at a file's
+	// name or in the folder's place, had the portal write through it,
+	// or copy what a fence hides to where a fence reads (the security
+	// desk's read, 11 December). The portal's own files refuse a link
+	// at their names now; the folder's own name is closed only here.
+	// The portal alone writes it, from outside the fence, so an honest
+	// fenced session loses nothing; a portal started inside a fence is
+	// refused its writes and keeps nothing between windows. Made first
+	// where it is absent, so a command inside makes none, nor a link in
+	// its place: an empty folder, the person's alone, on a machine no
+	// portal has run on. As a folder: a link here has its holder, the
+	// home's whole state, bound read-only in its place, and what it
+	// leads to left as it was. Kept only at this name: a state folder
+	// that is itself a link, or one XDG_STATE_HOME names elsewhere, is
+	// not followed. What a command laid there before this entry stays
+	// until the folder is looked over once from outside a fence, and a
+	// link at its name is said once a process (`tellHolderKept`). What
+	// he typed at its line and sought there is hidden besides, in two
+	// folders of it (`HIDDEN_WITHIN`).
+	".local/state/portal",
 	".pi/agent",
 	".node_modules",
 	".node_libraries",
@@ -238,15 +263,38 @@ export function cachesWithin(home: string): string[] {
 }
 
 /**
+ * The hidden folders that lie within a deeper read-only path: what a
+ * program outside every fence makes there as it first writes, as the
+ * person's portal does for what he types at its line. A hidden folder
+ * not there as a command starts isn't emptied for it, so one made
+ * while the command runs would be read from then on. The rule is where
+ * a folder lies, so the host's raw heap snapshots ride it beside the
+ * portal's two, made at a first write outside every fence as well. A
+ * hidden folder under a top-level read-only entry (a key ring's, a
+ * cloud tool's) is left out and stays open to the same late making:
+ * nothing was read of what each of those programs takes an empty
+ * folder found there to mean.
+ */
+const HIDDEN_WITHIN = FENCE_HIDDEN.home.filter(
+	(hidden) =>
+		hidden.endsWith("/") &&
+		READ_ONLY.some(
+			(path) => path.includes("/") && hidden.startsWith(`${path}/`),
+		),
+);
+
+/**
  * The folders made before the fence, in the home folder `home`, where
- * their top entry is there: each deeper read-only path, and each folder
- * among the caches. Inside, nothing could make one, so a read-only path
- * not yet there could otherwise be made by a command, and aws fails
- * rather than skip a cache it can't write.
+ * their top entry is there: each deeper read-only path, each hidden
+ * folder within one, and each folder among the caches. Inside, nothing
+ * could make one, so a read-only path not yet there could otherwise be
+ * made by a command, a hidden folder made outside meanwhile would be
+ * read, and aws fails rather than skip a cache it can't write.
  */
 export function foldersMadeFirst(home: string): string[] {
 	return [
 		...READ_ONLY.filter((path) => path.includes("/")),
+		...HIDDEN_WITHIN,
 		...CACHES_WITHIN.filter((cache) => cache.endsWith("/")),
 	].map((path) => join(home, path.replace(/\/$/, "")));
 }

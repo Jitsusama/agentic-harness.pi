@@ -876,8 +876,9 @@ function offLinux(
 
 /**
  * Makes each folder the fence keeps within a home entry, where that
- * entry is there: the deeper read-only paths and the caches within
- * read-only entries, which nothing inside could make.
+ * entry is there: the deeper read-only paths, the hidden folders
+ * within them and the caches within read-only entries, which nothing
+ * inside could make.
  */
 export function makeFoldersFirst(home: string): void {
 	for (const path of foldersMadeFirst(home)) {
@@ -888,7 +889,10 @@ export function makeFoldersFirst(home: string): void {
 		} catch {
 			// A folder that can't be made is left unbound: a cache's program
 			// fails to write it inside as it would have anyway, and pi's file
-			// tools still refuse a read-only path that isn't there.
+			// tools still refuse a read-only path, and a hidden one, that
+			// isn't there. A hidden folder not made is emptied for no command
+			// already running when a program outside makes it; where a file
+			// stands at its name that program can make none either.
 		}
 	}
 }

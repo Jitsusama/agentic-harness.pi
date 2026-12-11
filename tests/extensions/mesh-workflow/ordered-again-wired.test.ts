@@ -177,6 +177,28 @@ function quitting(one: Awaited<ReturnType<typeof seated>>) {
 	return { left, restart };
 }
 
+/**
+ * A follower that reloads its session, as one following an install
+ * does (reload-workflow's follow.ts): it runs what it was given and
+ * answers that it is leaving, saying on no bus that it restarts, and
+ * says for itself that it leaves from then, for as long as `leaves`.
+ */
+function reloading(one: Awaited<ReturnType<typeof seated>>) {
+	const left: string[][] = [];
+	const going = { leaves: false };
+	const answers = {
+		now: async (before?: () => void) => {
+			before?.();
+			left.push(one.waiting());
+			going.leaves = true;
+			return { leaving: true, by: "reload" } as const;
+		},
+		leaves: () => going.leaves,
+	};
+	offerStartAgain(answers, session);
+	return { left, going };
+}
+
 /** How often it said that it starts again first. */
 const saidStarts = (told: readonly string[]) =>
 	told.filter((text) => text.includes("starts again on that one")).length;
@@ -269,6 +291,45 @@ describe("an ordered carry of a session whose follower can start it again", () =
 			afresh.left,
 			"asked once more, by the order taken again",
 		).toHaveLength(1);
+		expect(one.waiting(), "the one order, put back again").toHaveLength(1);
+	}, 30_000);
+
+	it("leaves the order for the runtime its reload starts, its follower saying that it leaves", async () => {
+		const one = await seated();
+		const { left } = reloading(one);
+		one.steered(ORDER);
+		await until("its follower to be asked", () => left.length > 0, 10_000);
+
+		// Five looks go by, the reload asked for still under way.
+		await quietFor(LOOK_MS);
+
+		expect(left, "its follower was asked the once").toHaveLength(1);
+		expect(one.waiting(), "and the order lies there for that runtime").toEqual(
+			left[0],
+		);
+		expect(
+			one.told.filter((text) => text.includes("it reloads onto")),
+			"said once that it reloads first",
+		).toHaveLength(1);
+	}, 30_000);
+
+	it("takes the order up again itself once its reload didn't land", async () => {
+		const one = await seated();
+		const { left, going } = reloading(one);
+		one.steered(ORDER);
+		await until("its follower to be asked", () => left.length > 0, 10_000);
+
+		// As a follower whose host failed its reload says.
+		going.leaves = false;
+
+		await until(
+			"its follower to be asked again",
+			() => left.length > 1,
+			10_000,
+		);
+		// Five looks more, in which the second reload is still under way.
+		await quietFor(LOOK_MS);
+		expect(left, "asked once more, by the order taken again").toHaveLength(2);
 		expect(one.waiting(), "the one order, put back again").toHaveLength(1);
 	}, 30_000);
 

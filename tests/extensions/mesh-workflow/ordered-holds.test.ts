@@ -20,6 +20,10 @@ import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it } from "vitest";
 import { holdsOf } from "../../../extensions/mesh-workflow/moving.ts";
 import { orderedHolds } from "../../../extensions/mesh-workflow/ordered-carry.ts";
+import {
+	offerStartAgain,
+	withdrawStartAgain,
+} from "../../../lib/internal/reload/start-again.ts";
 import { RUN_UNDER_WAY } from "../../../lib/internal/session/free.ts";
 import { announceJobHost, type JobHold } from "../../../lib/jobs/index.ts";
 import { type Board, createBoard } from "../../../lib/mesh/lease.ts";
@@ -131,6 +135,7 @@ describe("what holds a session from an ordered carry, named at once", () => {
 describe("what holds a session from an ordered carry, from code its install left", () => {
 	const installs: string[] = [];
 	afterEach(() => {
+		withdrawStartAgain();
 		for (const install of installs.splice(0)) {
 			rmSync(install, { recursive: true, force: true });
 		}
@@ -170,6 +175,19 @@ describe("what holds a session from an ordered carry, from code its install left
 		expectNamesEach(said, [
 			"it runs harness 03c16f4cfe6b, which its install left 60 minutes ago",
 		]);
+	});
+
+	it("names no harness where its follower can be asked to reload it first", async () => {
+		const { old, board } = staleInstall();
+		const at = sessionHeld({ running: true });
+		offerStartAgain({ now: async () => ({ leaving: false }) });
+
+		const said = await orderedHolds(
+			{ ...at, board, session: SESSION, root: old },
+			false,
+		);
+
+		expect(said, "the carry asks it once its run has ended").toBeUndefined();
 	});
 
 	it("names no harness once its run has ended, since the carry judged it before ending the run", async () => {

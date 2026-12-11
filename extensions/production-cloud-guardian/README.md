@@ -370,8 +370,12 @@ set on getting round it does (see what it doesn't do):
   or `scp` handed a flag for this machine's own ssh. For kubectl:
   `edit` and `--edit`, `proxy`, `--server` and `-s`, a
   `config view` with any flag but `--minify` and `--output`, every
-  `config` write but `use-context`, and the flags that have its
-  kustomize start a program, spelled with `-` or `_`.
+  `config` write but `use-context`, `kuberc` with anything after
+  it but `view` alone (its preferences are read by every later
+  call and can name a server for the token), and the flags that
+  have its kustomize start a program, spelled with `-` or `_`.
+  A preferences file laid before that refusal, or written some
+  other way, stays in force: nothing here reads it.
 - **Reads a call every way its flags allow.** `--flag word` either
   holds the word or stands beside it, and only the program knows
   which, so `kubectl --match-server-version delete ns x` and
@@ -433,7 +437,9 @@ What the wrapper keeps, since the judge can't:
 
 - **The environment.** The program runs with none of its caller's:
   `CLOUDSDK_*`, `KUBECONFIG`, `BOTO_CONFIG`, `HTTPS_PROXY` and
-  `EDITOR` each do what a refused flag does. `PAGER` is set to
+  `EDITOR` each do what a refused flag does. A wrapper that sets
+  `KUBECTL_KUBERC` to `false` has kubectl read no preferences
+  file at all, which closes what the list can't. `PAGER` is set to
   `cat`, not left unset, and the program is given no terminal of
   its caller's: with no pager named, gcloud and gsutil show their
   help through `less`, which starts a shell. The judge runs in the

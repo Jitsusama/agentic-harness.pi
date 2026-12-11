@@ -126,7 +126,6 @@ export function stopFollowingLaid(ctx: ExtensionContext): void {
 	const cell = sessionCell<Unwatch>(ROOM_CELL, ctx);
 	cell.get()?.();
 	cell.clear();
-	withdrawStartAgain(ctx);
 }
 
 /** Why a seat whose runtime has gone stays, said to an ask of it. */
@@ -548,7 +547,12 @@ export function followLaid(
 	const look = setInterval(() => consider(), lookMs);
 	look.unref?.();
 	const stop = () => clearInterval(look);
-	sessionCell<Unwatch>(ROOM_CELL, ctx).set(stop);
+	// Stopped from outside, it answers no ask either. Only what this
+	// follower left is withdrawn: off a room another's lies in the cell.
+	sessionCell<Unwatch>(ROOM_CELL, ctx).set(() => {
+		stop();
+		withdrawStartAgain(ctx);
+	});
 	offerStartAgain({ now: startNow }, ctx);
 	consider();
 	return { consider, leaving: () => leaving };

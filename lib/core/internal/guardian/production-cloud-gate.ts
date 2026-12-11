@@ -181,7 +181,7 @@ const READS: Readonly<Record<string, RegExp>> = {
 	tofu: /^(plan|show|output|validate|fmt|version|providers|graph|state|init|workspace|console)$/,
 	pulumi: /^(preview|whoami|version|about|logs|stack)$/,
 	kubectl:
-		/^(get|describe|logs|top|explain|api-resources|api-versions|version|config|auth|cluster-info|diff)$/,
+		/^(get|describe|logs|top|explain|api-resources|api-versions|version|config|auth|cluster-info|diff|kuberc)$/,
 	helm: /^(list|ls|status|get|history|show|template|version|search|env)$/,
 	crane:
 		/^(ls|manifest|config|digest|export|pull|catalog|blob|validate|version)$/,
@@ -200,6 +200,8 @@ const SECOND_READS: Readonly<Record<string, Readonly<Record<string, RegExp>>>> =
 		kubectl: {
 			config: /^(view|get-contexts|get-clusters|get-users|current-context)$/,
 			auth: /^(can-i|whoami)$/,
+			// A look at kubectl's own preferences, which reaches no cluster.
+			kuberc: /^view$/,
 		},
 		helm: { get: /^(notes|metadata|hooks)$/ },
 	};
