@@ -11,7 +11,12 @@ import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { askAboutLooks } from "../../../extensions/mesh-workflow/peer/looks.ts";
-import { type Look, looksIn, pointAt } from "../../../lib/mesh/looks/looks.ts";
+import {
+	type Look,
+	looksIn,
+	pointAt,
+	UNHEARD_CELL_MS,
+} from "../../../lib/mesh/looks/looks.ts";
 import type { Presence } from "../../../lib/mesh/presence.ts";
 import { looksToSay } from "../../../lib/mesh/presence-looks.ts";
 import { presence } from "../../lib/mesh/presence/support/presences.ts";
@@ -172,6 +177,25 @@ describe("a look of a session carried to another machine", () => {
 		expect(states()).toEqual({ "Notes 1": "waiting" });
 	});
 
+	it("stays where the census can't say its session lives there", async () => {
+		const look = pointed("S2");
+
+		await turn([elsewhere("S2", [look])], [], []);
+
+		expect(states()).toEqual({ "Notes 1": "waiting" });
+	});
+
+	it("leaves once its session ended on the machine it went to", async () => {
+		pointed("S2");
+		const ended = elsewhere("S2", [], { ended: new Date().toISOString() });
+
+		await turn([ended], [], [ended]);
+
+		expect(states()).toEqual({
+			"Notes 1": "resolved, its session ended",
+		});
+	});
+
 	it("is never the asking session's own", async () => {
 		const look = pointed("S1");
 		pointed("S2", 2);
@@ -179,5 +203,42 @@ describe("a look of a session carried to another machine", () => {
 		await turn([elsewhere("S1", [look]), elsewhere("S2", [])]);
 
 		expect(states()).toEqual({ "Notes 1": "waiting", "Notes 2": "waiting" });
+	});
+});
+
+describe("a look just written where its session arrives", () => {
+	it("stays though the presence from the machine it left says its session ended", async () => {
+		pointed("S2");
+		const at = new Date(Date.now() - 60_000).toISOString();
+		const left = elsewhere("S2", [], { at, ended: at });
+
+		await turn([left], [], [left]);
+
+		expect(states(), "it ended there before the look was written here").toEqual(
+			{ "Notes 1": "waiting" },
+		);
+	});
+
+	it("stays ten minutes from its writing here, with nothing heard of its session", async () => {
+		const long = new Date(Date.now() - UNHEARD_CELL_MS - 60_000);
+		pointAt(
+			dir,
+			{
+				kind: "file",
+				target: "/notes-1.md",
+				title: "Notes 1",
+				why: "The plan changed overnight.",
+				ask: "Keep it or drop it.",
+			},
+			{ session: "S2", address: "AAA222" },
+			long,
+		);
+
+		await turn([presence({ session: "S9" })]);
+
+		expect(
+			states(),
+			"pointed long ago, and written here as it arrived",
+		).toEqual({ "Notes 1": "waiting" });
 	});
 });

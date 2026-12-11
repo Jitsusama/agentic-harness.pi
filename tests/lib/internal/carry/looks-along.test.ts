@@ -62,6 +62,10 @@ function pointed(dir: string, pull: number, session = SESSION): Look {
 	return pointAt(dir, asking(pull), { session, quest: QUEST }, at);
 }
 
+/** What every line of a look not kept ends by saying. */
+const STAYS =
+	"A look not kept here is not on his list here, and his pick of it on the machine it left reaches no session that holds it, until the session points at it again.";
+
 /** The file at `file`, as its bytes say it. */
 const written = (file: string): Record<string, unknown> =>
 	JSON.parse(readFileSync(file, "utf8"));
@@ -275,7 +279,28 @@ describe("a carried session's standing looks, where it lands", () => {
 		expect(left).toHaveLength(1);
 		expect(left[0]).toMatch(
 			new RegExp(
-				`^The looks its done file says session ${SESSION} has standing on its person's list couldn't be kept here \\(.+\\)\\. A look not kept here still stands on the machine it left, where a pick of his reaches no session that holds it, until the session points at it again\\.$`,
+				`^Of the 1 look its done file says session ${SESSION} has standing on its person's list, 0 are kept here and 1 is not: 1 couldn't be written \\(.+\\)\\. ${STAYS}$`,
+			),
+		);
+	});
+
+	it("keep each that can be written where one can't, and say which way each went", async () => {
+		const { there, here } = folders();
+		const [first, second, third] = [1, 2, 3].map((pull) =>
+			pointed(there, pull),
+		);
+		// A folder stands where the second's file would be written.
+		mkdirSync(join(here, `${second?.id}.json`), { recursive: true });
+		const { from } = await carriedLooking([third, second, first]);
+		const left: string[] = [];
+
+		await arriveKeeping(from, here, left);
+
+		expect(looksIn(here)).toEqual([third, first]);
+		expect(left).toHaveLength(1);
+		expect(left[0]).toMatch(
+			new RegExp(
+				`^Of the 3 looks its done file says session ${SESSION} has standing on its person's list, 2 are kept here and 1 is not: 1 couldn't be written \\(.+\\)\\. ${STAYS}$`,
 			),
 		);
 	});
@@ -324,7 +349,7 @@ describe("a carried session's standing looks, where it lands", () => {
 
 		expect(standingIn(here)).toEqual([`${mine.id} waiting`]);
 		expect(left).toEqual([
-			`Of the 6 looks its done file says session ${SESSION} has standing on its person's list, 1 is kept here and 5 are not: 5 read as no standing look of its own that a list here could open. A look not kept here still stands on the machine it left, where a pick of his reaches no session that holds it, until the session points at it again.`,
+			`Of the 6 looks its done file says session ${SESSION} has standing on its person's list, 1 is kept here and 5 are not: 5 read as no standing look of its own that a list here could open. ${STAYS}`,
 		]);
 	});
 
@@ -338,6 +363,9 @@ describe("a carried session's standing looks, where it lands", () => {
 			{ ...pointed(there, 4), id: "below/named" },
 			{ ...pointed(there, 5), id: "n".repeat(201) },
 			{ ...pointed(there, 6), id: " padded " },
+			// On a disk that folds case this names another look's file.
+			{ ...pointed(there, 7), id: "ABCDEF0123456789" },
+			{ ...pointed(there, 8), id: "0123456789abcdef0" },
 		]);
 
 		await arriveKeeping(from, here);
@@ -374,6 +402,9 @@ describe("a carried session's standing looks, where it lands", () => {
 		const kept = pointed(there, 1);
 		const { from } = await carriedLooking([
 			{ ...pointed(there, 2), title: "Two\nlines" },
+			{ ...pointed(there, 6), title: "No\u200bwidth" },
+			{ ...pointed(there, 7), why: "Tagged\u{e0041}." },
+			{ ...pointed(there, 8), ask: "Chosen\ufe0f again." },
 			{ ...pointed(there, 3), why: "cleared\u001b[2J" },
 			{ ...pointed(there, 4), ask: "turned \u202eback" },
 			{
@@ -514,8 +545,27 @@ describe("a carried session's standing looks, where it lands", () => {
 
 		expect(looksIn(here)).toEqual([theirs]);
 		expect(left).toEqual([
-			`Of the 1 look its done file says session ${SESSION} has standing on its person's list, 0 are kept here and 1 is not: 1 stood here already for another session under the same name. A look not kept here still stands on the machine it left, where a pick of his reaches no session that holds it, until the session points at it again.`,
+			`Of the 1 look its done file says session ${SESSION} has standing on its person's list, 0 are kept here and 1 is not: 1 stood here already for another session under the same name. ${STAYS}`,
 		]);
+	});
+
+	it("are written over another session's look that no longer stands there under the same name", async () => {
+		// A look's name is its quest's at what it opens, so an earlier
+		// session of the quest leaves one of the same name behind.
+		const { there, here } = folders();
+		const mine = pointed(there, 1);
+		rewritten(here, mine, {
+			session: "01a19111-earlier",
+			state: "resolved",
+			how: "its session ended",
+		});
+		const { from } = await carriedLooking([mine]);
+		const left: string[] = [];
+
+		await arriveKeeping(from, here, left);
+
+		expect(looksIn(here)).toEqual([mine]);
+		expect(left).toEqual([]);
 	});
 
 	it("are written over what an earlier stay of the session left there under the same name", async () => {
