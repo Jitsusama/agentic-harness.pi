@@ -20,9 +20,14 @@
  * the session's work waits on.
  */
 
+import { thisMachine } from "../../../lib/internal/machine/machine.ts";
 import type { SeedLog } from "../../../lib/internal/quest/sessions/kept-seed.ts";
 import { isRecord } from "../../../lib/internal/record.ts";
-import { type ShareAsking, shareMade } from "../verbs/shared-where-made.ts";
+import {
+	ABOVE_MISSED,
+	type ShareAsking,
+	shareMade,
+} from "../verbs/shared-where-made.ts";
 
 /** How a start asks: as a create does, and what a start adds. */
 export interface StartAsking extends ShareAsking {
@@ -36,17 +41,19 @@ export interface StartAsking extends ShareAsking {
 export const SHARE_HEARD = "quest-share-heard";
 
 /**
- * Whether `entries` say `session` heard `quest` shared from its room.
+ * Whether `entries` say `session` heard `quest` shared from `room`.
  * Another session's entry says nothing of this one: a fork carries its
- * parent's log and is asked for by itself.
+ * parent's log and is asked for by itself. Nor does an entry of another
+ * room: a session carried there keeps its id and its log, and that
+ * room's node has been asked nothing.
  */
 export function heardShared(
 	entries: readonly unknown[],
 	session: string,
 	quest: string,
-	_room?: string,
+	room: string,
 ): boolean {
-	if (session === "") return false;
+	if (session === "" || room === "") return false;
 	return entries.some(
 		(entry) =>
 			isRecord(entry) &&
@@ -54,22 +61,23 @@ export function heardShared(
 			entry.customType === SHARE_HEARD &&
 			isRecord(entry.data) &&
 			entry.data.session === session &&
-			entry.data.quest === quest,
+			entry.data.quest === quest &&
+			entry.data.room === room,
 	);
 }
 
-/** One line for the host's log, which nobody reads in the conversation. */
-function logged(quest: string, what: string): void {
-	process.stderr.write(
-		`[quest-workflow] a session started on ${quest} ${what}\n`,
-	);
+/** A host's log: standard error, which a screen draws over. */
+function toStandardError(line: string): void {
+	process.stderr.write(`${line}\n`);
 }
 
 /**
  * Asks this room's node to share `quest`, which a session has started
  * on, after the quests the store at `questsRoot` holds above it, unless
- * `log` says its session heard it shared. Never throws; off a room, and
- * where the switch is off, it asks nothing and keeps nothing.
+ * `log` says its session heard it shared from this room. Never throws;
+ * off a room, and where the switch is off, it asks nothing and keeps
+ * nothing. What it has to say is one line, through `how.say` or to
+ * standard error; a session that ended meanwhile is told nothing.
  */
 export async function shareAtStart(
 	questsRoot: string,
@@ -77,46 +85,77 @@ export async function shareAtStart(
 	log: SeedLog,
 	how: StartAsking = {},
 ): Promise<void> {
+	const said = (what: string): void => {
+		if (how.signal?.aborted) return;
+		try {
+			(how.say ?? toStandardError)(
+				`[quest-workflow] a session started on ${quest} ${what}`,
+			);
+		} catch {
+			// Nowhere left to say it, and the start waits on none of it.
+		}
+	};
 	try {
-		if (heardShared(log.entries, log.session, quest)) return;
+		const room = how.room ?? thisMachine(how.env);
+		if (heardShared(log.entries, log.session, quest, room)) return;
 		const came = await shareMade(questsRoot, quest, how);
 		const shared = came.details.shared;
 		// Nothing asked, or a room from before a session could ask: the
 		// next start asks again, and a line each time would say nothing.
 		if (shared === undefined || shared === "not-yet") return;
 		if (shared !== "shared") {
-			logged(quest, `asked for it to be shared from this room: ${came.said}`);
+			said(`asked for it to be shared from this room: ${came.said}`);
 			return;
 		}
-		// A session with no id of its own has no word to keep it under.
-		if (log.session === "") return;
+		// Heard shared with a quest above it refused: kept as heard, that
+		// one would never be asked for again.
+		if (came.said.includes(ABOVE_MISSED)) {
+			said(
+				`heard it shared from this room but not every quest above it, so its next start asks again: ${came.said}`,
+			);
+			return;
+		}
+		// A session with no id of its own has no word to keep it under,
+		// and one that ended while it asked has no log to keep it in.
+		if (log.session === "" || how.signal?.aborted) return;
 		try {
-			log.write(SHARE_HEARD, { session: log.session, quest });
+			log.write(SHARE_HEARD, { session: log.session, quest, room });
 		} catch (error) {
 			const why = error instanceof Error ? error.message : String(error);
-			logged(
-				quest,
+			said(
 				`heard it shared from this room and could not keep that in its log, so its next start asks again: ${why}`,
 			);
 		}
 	} catch (error) {
 		// The start asked for nothing its session's work waits on.
 		const why = error instanceof Error ? error.message : String(error);
-		logged(quest, `could not ask for it to be shared from this room: ${why}`);
+		said(`could not ask for it to be shared from this room: ${why}`);
 	}
 }
 
 /**
  * Has a start that put its session on `quest` ask for it, off the
  * start's own path: the node's answer holds nothing the start says.
+ * What it answers ends the asking, for the session's end to call: an
+ * ask under way is stopped, and nothing is kept or said after it.
  */
 export function shareOnceStarted(
 	questsRoot: string,
 	quest: string | null,
 	log: SeedLog,
-): void {
-	if (!quest) return;
-	setImmediate(() => {
-		void shareAtStart(questsRoot, quest, log);
-	}).unref();
+	how: StartAsking = {},
+): () => void {
+	if (!quest) return () => undefined;
+	const ending = new AbortController();
+	const turn = setImmediate(() => {
+		void shareAtStart(questsRoot, quest, log, {
+			...how,
+			signal: ending.signal,
+		});
+	});
+	turn.unref();
+	return () => {
+		ending.abort();
+		clearImmediate(turn);
+	};
 }

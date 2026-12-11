@@ -175,6 +175,8 @@ export function followSessionLife(
 	/** What a spawn left this session to say, sent once start is done. */
 	let firstWords: (() => void) | undefined;
 	let stopHostStamp: (() => void) | undefined;
+	/** Ends the start's ask that its room share its quest. */
+	let stopShare: (() => void) | undefined;
 	let running: string | undefined;
 	// A session parking quits to give back its memory, and its record
 	// says it parked, so a boot that ends while it sleeps offers it back.
@@ -291,12 +293,22 @@ export function followSessionLife(
 				// shared by the first start on it; a sprout's own start asks
 				// as it makes its quest. Only a session a person could want
 				// back asks, never a run that reads and ends.
+				stopShare?.();
+				stopShare = undefined;
 				if (ctx.hasUI || hosted())
-					shareOnceStarted(state.questsRoot, state.questId, {
-						session: currentSessionId(ctx, undefined) ?? "",
-						entries: logOf(ctx),
-						write: (type, data) => pi.appendEntry(type, data),
-					});
+					stopShare = shareOnceStarted(
+						state.questsRoot,
+						state.questId,
+						{
+							session: currentSessionId(ctx, undefined) ?? "",
+							entries: logOf(ctx),
+							write: (type, data) => pi.appendEntry(type, data),
+						},
+						// A screen draws over standard error; a host's is its log.
+						ctx.hasUI && !hosted()
+							? { say: (line) => ctx.ui.notify(line, "warning") }
+							: {},
+					);
 			}
 			return source === "sprout";
 		});
@@ -336,6 +348,8 @@ export function followSessionLife(
 		budgets.forget();
 		stopHostStamp?.();
 		stopHostStamp = undefined;
+		stopShare?.();
+		stopShare = undefined;
 		const sid = currentSessionId(ctx, undefined);
 		// Stop beating before stamping: a tick that landed afterwards
 		// would touch the file again and re-date a session that has
