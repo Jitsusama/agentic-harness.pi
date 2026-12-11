@@ -212,6 +212,23 @@ describe("a session starting on what it kept", () => {
 		expect(onDisk(), "one it took up, ended").toEqual([standing[0]]);
 	});
 
+	it("says an answer nobody read as an answer again", () => {
+		const answer: KeptWant = {
+			kind: "question",
+			said: "Answered you: green.",
+			since,
+			answered: true,
+		};
+		writeKept("sess-1", [answer], dir);
+		const { wants, said } = kept();
+
+		wants.restore(() => false);
+
+		expect(said).toEqual([
+			["question", "Answered you: green.", since, undefined, "an answer"],
+		]);
+	});
+
 	// A start can settle a want before it says any again (their words,
 	// taken as the session wakes).
 	it("ends in its file what is settled before the start has said it again", () => {

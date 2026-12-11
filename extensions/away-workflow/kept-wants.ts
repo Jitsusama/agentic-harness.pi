@@ -331,12 +331,20 @@ export function keptWants(wants: OwnWants, store: KeptStore): KeptWants {
 	};
 	return {
 		say(kind, said, now = new Date(), asked = undefined, heldCall = false) {
+			// An ask in the place of an answer nobody read is a want begun
+			// anew: a launcher knows a want by its kind and when it began,
+			// so one that kept the answer's start would be the answer still.
+			session();
+			if (isKept(kind) && held.get(kind)?.answered === true) {
+				wants.settle(kind);
+				held.delete(kind);
+			}
 			wants.say(kind, said, now, asked, heldCall);
 			keep(kind, said, now, asked, false);
 		},
 		sayAnswered(said, asked) {
 			const now = new Date();
-			wants.say("question", said, now, asked);
+			wants.say("question", said, now, asked, false, true);
 			keep("question", said, now, asked, true);
 		},
 		settle(kind) {
@@ -365,7 +373,14 @@ export function keptWants(wants: OwnWants, store: KeptStore): KeptWants {
 			if (session() === undefined) return;
 			for (const kept of held.values()) {
 				if (stands(kept.kind)) continue;
-				wants.say(kept.kind, kept.said, new Date(kept.since), kept.asked);
+				wants.say(
+					kept.kind,
+					kept.said,
+					new Date(kept.since),
+					kept.asked,
+					false,
+					kept.answered === true,
+				);
 			}
 			if (held.size > 0) save();
 		},

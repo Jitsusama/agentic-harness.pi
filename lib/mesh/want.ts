@@ -74,6 +74,14 @@ export interface Want {
 	 * Absent from older harnesses, whose held calls read as any approval.
 	 */
 	readonly held?: true;
+	/**
+	 * Set where it is a reply that answered a line of the person's which
+	 * no window showed them, which asks only to be read, rather than a
+	 * question waiting on their answer. Absent from older harnesses,
+	 * whose answers read as any question, their line opening "Answered
+	 * you:".
+	 */
+	readonly answer?: true;
 }
 
 /**
@@ -116,6 +124,7 @@ export function wantFrom(value: unknown): Want | undefined {
 		...(asked === undefined ? {} : { asked }),
 		...(ask ? { ask } : {}),
 		...(one.held === true ? { held: true as const } : {}),
+		...(one.answer === true ? { answer: true as const } : {}),
 	};
 }
 

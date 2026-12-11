@@ -97,6 +97,12 @@ export type WantEvent =
 			 * an approval open at a screen does.
 			 */
 			readonly held?: true;
+			/**
+			 * Set where it is a reply that answered a line of the person's
+			 * which no window showed them: it asks only to be read, where
+			 * a question waits on their answer.
+			 */
+			readonly answer?: true;
 	  }
 	| { readonly kind: WantKind; readonly said: null };
 
@@ -434,7 +440,9 @@ export interface Wants {
 	 * beneath every raising that does not, and over those that do.
 	 * `held` says it is a call held while the person is away, which the
 	 * want says for as long as that raising is the one it says: it is
-	 * raised beneath every raising somebody can answer now.
+	 * raised beneath every raising somebody can answer now. `answer`
+	 * says it is a reply that answered the person, which asks only to
+	 * be read.
 	 */
 	raise(
 		kind: WantKind,
@@ -443,6 +451,7 @@ export interface Wants {
 		ask?: AskedWant,
 		asked?: string,
 		held?: boolean,
+		answer?: boolean,
 	): () => void;
 	/**
 	 * Change what the raising `lower` lowers says, where it stands, keeping
@@ -491,6 +500,8 @@ interface Raising {
 	readonly ask?: AskedWant;
 	/** Whether it is a call held while the person is away. */
 	readonly held: boolean;
+	/** Whether it is a reply that answered the person, only to be read. */
+	readonly answer: boolean;
 	/** Whether its ask only shows the person something. */
 	readonly shows: boolean;
 	/** Which raising it is, among all its session's wants raised. */
@@ -520,6 +531,7 @@ interface Said {
 	readonly asked?: string;
 	readonly ask?: AskedWant;
 	readonly held?: boolean;
+	readonly answer?: boolean;
 	readonly raised?: number;
 }
 
@@ -534,6 +546,7 @@ function sameSaid(one: Said | undefined, other: Said | undefined): boolean {
 		one?.said === other?.said &&
 		one?.asked === other?.asked &&
 		(one?.held ?? false) === (other?.held ?? false) &&
+		(one?.answer ?? false) === (other?.answer ?? false) &&
 		one?.ask === other?.ask &&
 		// An ask is said with its raising, so two raisings of one ask differ.
 		(one?.ask === undefined || one?.raised === other?.raised)
@@ -611,6 +624,7 @@ export function createWants(from = Date.now()): Wants {
 			...(now.asked === undefined ? {} : { asked: now.asked }),
 			...(now.ask ? { ask: choicesOf(now.ask, now.raised) } : {}),
 			...(now.held ? { held: true as const } : {}),
+			...(now.answer ? { answer: true as const } : {}),
 		});
 	};
 	const end = (kind: WantKind) => {
@@ -642,6 +656,7 @@ export function createWants(from = Date.now()): Wants {
 		asked: string | undefined,
 		beneath: boolean,
 		held: boolean,
+		answer: boolean,
 	): (() => void) => {
 		const line = lineOf(said);
 		const whole = wholeOf(asked, line);
@@ -657,6 +672,7 @@ export function createWants(from = Date.now()): Wants {
 			...(whole === undefined ? {} : { asked: whole }),
 			...(ask === undefined ? {} : { ask }),
 			held,
+			answer,
 			shows: onlyShows(kind, ask),
 			raised: ++raisings,
 		};
@@ -717,9 +733,10 @@ export function createWants(from = Date.now()): Wants {
 			ask = undefined,
 			asked = undefined,
 			held = false,
-		) => raise(kind, said, now, ask, asked, false, held),
+			answer = false,
+		) => raise(kind, said, now, ask, asked, false, held, answer),
 		raiseBeneath: (kind, said) =>
-			raise(kind, said, new Date(), undefined, undefined, true, false),
+			raise(kind, said, new Date(), undefined, undefined, true, false, false),
 		saidNow(lower) {
 			const place = places.get(lower);
 			return (
@@ -790,8 +807,9 @@ export function sessionWants(): Wants {
 export interface OwnWants {
 	/**
 	 * Say this kind is wanted, keeping when it was first wanted, with the
-	 * whole of what it asks when that says more than its line, and
-	 * whether it is a call held while the person is away.
+	 * whole of what it asks when that says more than its line, whether
+	 * it is a call held while the person is away, and whether it is a
+	 * reply that answered them, which asks only to be read.
 	 */
 	say(
 		kind: WantKind,
@@ -799,6 +817,7 @@ export interface OwnWants {
 		now?: Date,
 		asked?: string,
 		held?: boolean,
+		answer?: boolean,
 	): void;
 	/** This caller no longer wants this kind. */
 	settle(kind: WantKind): void;
@@ -874,21 +893,37 @@ export function forgetWants(): void {
 
 /** One raising per kind on these wants, replaced as what it says changes. */
 export function createOwnWants(wants: Wants): OwnWants {
-	const raised = new Map<WantKind, { lower: () => void; held: boolean }>();
+	const raised = new Map<
+		WantKind,
+		{ lower: () => void; held: boolean; answer: boolean }
+	>();
 	return {
-		say(kind, said, now, asked, held = false) {
+		say(kind, said, now, asked, held = false, answer = false) {
 			// Said in place where it still stands, so it keeps its place under
 			// any newer raising; else raised anew before the old is lowered,
 			// so the want never ends between the two and keeps its start. A
-			// raising is held or not for as long as it stands, so one whose
-			// answer to that changes is raised anew too.
+			// raising is held or not, and an answer to be read or not, for as
+			// long as it stands, so one whose answer to either changes is
+			// raised anew too.
 			const before = raised.get(kind);
-			if (before?.held === held && wants.resay?.(before.lower, said, asked)) {
+			if (
+				before?.held === held &&
+				before.answer === answer &&
+				wants.resay?.(before.lower, said, asked)
+			) {
 				return;
 			}
-			const lower = wants.raise(kind, said, now, undefined, asked, held);
+			const lower = wants.raise(
+				kind,
+				said,
+				now,
+				undefined,
+				asked,
+				held,
+				answer,
+			);
 			before?.lower();
-			raised.set(kind, { lower, held });
+			raised.set(kind, { lower, held, answer });
 		},
 		settle(kind) {
 			raised.get(kind)?.lower();
