@@ -34,6 +34,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isRecord } from "../../internal/record.ts";
 import { rolledFrom } from "../../internal/session/rollover.ts";
+import { isRaising } from "../../internal/session/wants.ts";
 import { writeWhole } from "../../internal/write-whole.ts";
 import { sessionAddress } from "../address.ts";
 import { type Look, standingLooksListed } from "./looks.ts";
@@ -69,15 +70,25 @@ export function rolledAt(branch: readonly unknown[], header: unknown): number {
 	return Number.NaN;
 }
 
-/** What of a look says it is as it was listed: whose it is and how it stands. */
+/**
+ * What of a look's file says it is as it was listed: which look it
+ * holds, whose it is and how it stands.
+ */
 const AS_LISTED = [
+	"id",
 	"session",
 	"state",
-	"raised",
 	"openedAt",
 	"resolvedAt",
 	"answeredAt",
 ] as const;
+
+/**
+ * The showing a look's file says, as a listing reads it: a count, or
+ * none where it says none or one that is no count.
+ */
+const showing = (said: unknown): number | undefined =>
+	isRaising(said) ? said : undefined;
 
 /**
  * What `still`, a look at a window, opens once it is `to`'s: the new
@@ -107,7 +118,9 @@ function opening(
  * opened, answered or cleared it meanwhile, or another session took
  * its place), since a write from the listing would undo that; the
  * read and the write are not one step, so it narrows that and no
- * more. Throws where the file can't be written.
+ * more. A showing is held to the listing as the listing reads one, so
+ * a file that says one that is no count is still as listed, and is
+ * written with what it says. Throws where the file can't be written.
  */
 export function handOn(dir: string, listed: Look, to: string): boolean {
 	const file = join(dir, `${listed.id}.json`);
@@ -120,6 +133,7 @@ export function handOn(dir: string, listed: Look, to: string): boolean {
 	}
 	if (!isRecord(still)) return false;
 	if (!AS_LISTED.every((part) => still[part] === listed[part])) return false;
+	if (showing(still.raised) !== listed.raised) return false;
 	const from = listed.session;
 	const own = {
 		...still,

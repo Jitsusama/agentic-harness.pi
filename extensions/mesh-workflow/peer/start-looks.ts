@@ -17,7 +17,7 @@ import { questEnded } from "../../../lib/mesh/presence.ts";
 import { seatsSaying } from "../../../lib/mesh/presence-person.ts";
 import { looksSays, sayListedLooks } from "../looks-clock.ts";
 import { markOwnerRunning } from "../wait.ts";
-import { keepLooksFor, LOOKS_CHECK_MS } from "./looks.ts";
+import { keepLooksFor, LOOKS_CHECK_MS, tellLooksStayed } from "./looks.ts";
 import type { MeshState } from "./mesh.ts";
 import { askAboutThisQuests } from "./own-landed.ts";
 import { sweepWaits } from "./waits-swept.ts";
@@ -25,12 +25,15 @@ import { sweepWaits } from "./waits-swept.ts";
 /**
  * Set the clock anew for `peer`, where this machine keeps looks.
  * `handing` is what its start still hands it, the looks from before a
- * rollover: the first word of its looks waits on it, and no tick does.
+ * rollover, answering how many stayed behind: the first word of its
+ * looks waits on it, and no tick does. The session is told of those
+ * that stayed only where this clock still stands by then, so one that
+ * ended meanwhile, or another started in its place, is told nothing.
  */
 export function keepLooksClock(
 	m: MeshState,
 	peer: Peer,
-	handing?: Promise<void>,
+	handing?: Promise<number>,
 ): void {
 	clearInterval(m.looksClock);
 	const looksDir = m.paths.looks;
@@ -108,8 +111,9 @@ export function keepLooksClock(
 		const first = async () => {
 			// Waited on outside the ticks' one flight, so a handing on that
 			// never ends passes no tick over.
-			await handing;
+			const stayed = (await handing) ?? 0;
 			if (m.looksClock !== clock) return;
+			tellLooksStayed(m.pi, stayed);
 			const before = looksSays(peer);
 			await keeping(looksDir, async () => {
 				const listed = await looksListed(looksDir);

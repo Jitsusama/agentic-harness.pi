@@ -215,8 +215,8 @@ describe("the clock a start sets over a session's looks", () => {
 	it("says them only once what the start hands it has been handed", async () => {
 		const { m, peer, told } = mesh();
 		let handed = (): void => undefined;
-		const handing = new Promise<void>((resolve) => {
-			handed = resolve;
+		const handing = new Promise<number>((resolve) => {
+			handed = () => resolve(0);
 		});
 
 		keepLooksClock(m, peer, handing);
@@ -306,7 +306,7 @@ describe("the clock a start sets over a session's looks", () => {
 	it("says them at a tick though what the start hands it is never handed", async () => {
 		vi.useFakeTimers();
 		const { m, peer, told } = mesh();
-		keepLooksClock(m, peer, new Promise<void>(() => undefined));
+		keepLooksClock(m, peer, new Promise<number>(() => undefined));
 		await vi.advanceTimersByTimeAsync(1);
 		pointAt(dir, shows, { session: "S1" }, new Date());
 

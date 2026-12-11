@@ -130,39 +130,32 @@ export function carryOwnChanges(
 	}
 }
 
-/** The message a session is told with that looks from before its rollover stay behind. */
-const LOOKS_NOT_HANDED_ON = "mesh-looks-not-handed-on";
-
 /**
  * Hand the looks a session pointed at before its log rolled over on
  * to the fresh log's session, `log` being that log's branch and
  * header, so it holds them as its own: to say, take back, replace and
  * bring along when it is carried. A fork of the fresh log is handed
  * none. A look that can't be written over stays the earlier
- * session's, as every look did before, and the session is told how
- * many did, once a start. It never rejects, so a start need not wait
- * on it.
+ * session's, as every look did before: answers how many did, for the
+ * start to tell the session once it knows itself still standing, and
+ * none where the folder can't be listed. It never rejects, so a start
+ * need not wait on it.
  */
 export async function carryLooks(
 	m: MeshState,
 	previous: string,
 	session: string,
 	log: { readonly branch: readonly unknown[]; readonly header: unknown },
-): Promise<void> {
-	if (!m.paths.looks) return;
+): Promise<number> {
+	if (!m.paths.looks) return 0;
 	try {
 		const rolled = rolledAt(log.branch, log.header);
 		const dir = m.paths.looks;
-		const { stayed } = await handLooksOn(dir, previous, session, rolled);
-		if (stayed === 0) return;
-		m.pi.sendMessage({
-			customType: LOOKS_NOT_HANDED_ON,
-			content: `${stayed} of the looks this session pointed at before its log rolled over could not be made its own, so it can't take them back, replace them or bring them along when it is carried. They are tried again when it next starts.`,
-			display: true,
-		});
+		return (await handLooksOn(dir, previous, session, rolled)).stayed;
 	} catch {
-		// The folder unreadable, or the session ended before it could be
-		// told: the looks stay the earlier session's until its next start.
+		// The folder unreadable: the looks stay the earlier session's
+		// until its next start.
+		return 0;
 	}
 }
 
