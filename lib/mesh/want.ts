@@ -135,6 +135,9 @@ export function isWantKind(value: unknown): value is WantKind {
 /**
  * The want a presence says first: the one standing longest that asks
  * the person something they can answer now; else the one standing
+ * longest that is an answer for them to read, which a launcher sounds
+ * softer, so said first it would have the session's one want sound so
+ * while an ask raised after it waited; else the one standing
  * longest that is a call held until they are back; else, where every
  * one only shows them something, the one of those standing longest. A
  * presence says one want, and a launcher takes a session whose want
@@ -144,8 +147,10 @@ export function isWantKind(value: unknown): value is WantKind {
  */
 export function shownFirst(wants: Iterable<Want>): Want | undefined {
 	const asking = [...wants].filter((one) => !onlyShows(one.kind, one.ask));
+	const open = asking.filter((one) => one.held !== true);
 	return (
-		longestStanding(asking.filter((one) => one.held !== true)) ??
+		longestStanding(open.filter((one) => one.answer !== true)) ??
+		longestStanding(open) ??
 		longestStanding(asking) ??
 		longestStanding(wants)
 	);

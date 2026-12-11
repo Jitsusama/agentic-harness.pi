@@ -522,7 +522,19 @@ interface Raising {
  */
 interface Standing {
 	readonly since: string;
+	/**
+	 * When an ask was raised over answers nobody had read: the want is
+	 * begun anew then, since a launcher knows a want by its kind and its
+	 * start and would take the ask for the answer it had already said.
+	 * Gone once only answers stand again, which are as they first were.
+	 */
+	anew?: string;
 	readonly raisings: Raising[];
+}
+
+/** When `want` began, as it is said: anew, where an ask stands over answers. */
+function beganOf(want: Standing): string {
+	return want.anew ?? want.since;
 }
 
 /** What a standing want says now. */
@@ -533,6 +545,11 @@ interface Said {
 	readonly held?: boolean;
 	readonly answer?: boolean;
 	readonly raised?: number;
+}
+
+/** Whether a raising is an answer to be read, which asks nothing. */
+function isAnswer(raising: Raising): boolean {
+	return raising.answer;
 }
 
 /** What `want` says: its topmost raising, the last in its order. */
@@ -619,7 +636,7 @@ export function createWants(from = Date.now()): Wants {
 		if (now === undefined) return;
 		say({
 			kind,
-			since: want.since,
+			since: beganOf(want),
 			said: now.said,
 			...(now.asked === undefined ? {} : { asked: now.asked }),
 			...(now.ask ? { ask: choicesOf(now.ask, now.raised) } : {}),
@@ -680,6 +697,8 @@ export function createWants(from = Date.now()): Wants {
 		// A held call goes there too: nobody can answer it until back, so
 		// over an approval somebody can answer now it would make the whole
 		// want read as held (its council, three reviewers).
+		const unread = want.raisings.length > 0 && want.raisings.every(isAnswer);
+		if (unread && !answer) want.anew = now.toISOString();
 		const beneathIt = want.raisings.filter((one) => one.shows).length;
 		if (beneath || raising.shows || held) {
 			want.raisings.splice(beneathIt, 0, raising);
@@ -701,6 +720,7 @@ export function createWants(from = Date.now()): Wants {
 				end(kind);
 				return;
 			}
+			if (want.raisings.every(isAnswer)) delete want.anew;
 			// Its panel is gone, so its choices answer nothing any more, and
 			// the want says what the raisings still up say.
 			if (!sameSaid(was, saidBy(want))) sayStanding(kind, want);
@@ -749,7 +769,7 @@ export function createWants(from = Date.now()): Wants {
 		stands: (kind) => standing.has(kind),
 		answer(id, given, raised = undefined) {
 			for (const [kind, want] of standing) {
-				if (wantId(kind, want.since) !== id) continue;
+				if (wantId(kind, beganOf(want)) !== id) continue;
 				const said = saidBy(want);
 				// One naming a raising answers the ask its writer read, so
 				// no ask raised since, or said again from beneath, takes it.

@@ -113,7 +113,8 @@ function keptFrom(data: unknown): KeptWant | undefined {
 		said,
 		...(typeof asked === "string" ? { asked } : {}),
 		since,
-		...(answered === true ? { answered } : {}),
+		// Only a question is kept as an answer: a block is never only read.
+		...(answered === true && kind === "question" ? { answered } : {}),
 	};
 }
 
