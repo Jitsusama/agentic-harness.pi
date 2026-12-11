@@ -241,6 +241,26 @@ describe("a fenced session's reads of a hidden key", () => {
 	});
 });
 
+describe("a fenced session's read of a World tree's saved work", () => {
+	it("says what it is and who brings it back, and names no secret ask", () => {
+		const aside = join(
+			home,
+			".local/state/pi/shopify-world-tree-provider/aside",
+		);
+		const about = join(aside, "20261211T060000Z-w-example/about.txt");
+		mkdirSync(dirname(about), { recursive: true });
+		writeFileSync(about, "how to bring it back\n");
+
+		const refused = refusal("read", { path: about }, { PI_SANDBOX: "fence" });
+
+		expect(refused, "the read is refused").toContain("didn't run");
+		expect(refused, "what it is, and that it isn't lost").toContain(
+			"Nothing of it is lost: the person, or a session outside the fence, brings it back",
+		);
+		expect(refused, "no key lies there to ask for").not.toContain("secret_run");
+	});
+});
+
 describe("a fenced session's searches", () => {
 	// On 24 November an agent's grep on a Mac opened a file Santa watches:
 	// rg and fd run in pi's own process, so a search of a folder holding

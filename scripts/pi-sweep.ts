@@ -117,6 +117,7 @@ import {
 } from "../extensions/work-integration/sweep.ts";
 import {
 	ON_A_CALL,
+	readsAsked,
 	runByHand,
 	standsDownNow,
 	sweepCallWatch,
@@ -434,7 +435,7 @@ export async function sweepOutside({
 		swept: (paths, branchesGone, asides) =>
 			forgetTrees(questsRoot, paths, branchesGone, asides),
 		fencedGit: true,
-		readsTallied: !runByHand(env),
+		...readsAsked(env, { told: (why) => tell(`sweep ${why}`) }),
 		...(restsAfterASweep(env) ? { restMs: SWEEP_REST_MS } : {}),
 		rested: (why) =>
 			tell(
