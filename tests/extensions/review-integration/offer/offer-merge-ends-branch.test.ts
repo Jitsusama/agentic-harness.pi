@@ -13,7 +13,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runCommandsWith } from "../../../../extensions/review-integration/commands.ts";
 import {
 	type AuthoringCapabilities,
@@ -34,6 +34,10 @@ import {
 	HEADLESS,
 	toolNamed,
 } from "../../support/review-extension.ts";
+
+// Each case runs some twenty real git commands, more than the default
+// five seconds allow on a busy machine.
+vi.setConfig({ testTimeout: 20_000 });
 
 const BRANCH = "lane/tidy-the-shelf";
 const URL = "https://forge.example/acme/tern/pull/7";
@@ -126,19 +130,32 @@ function proposal(): Change {
 	};
 }
 
+/** What a forge here does beyond landing a merge and listing nothing. */
+interface Forge {
+	/** Merged changes it lists besides this one, by base and by head. */
+	readonly merged?: Change[];
+	/** Its listing fails. */
+	readonly listingFails?: true;
+	/** It can't read the change again once it has merged. */
+	readonly unreadAfter?: true;
+}
+
 /**
  * A forge that lands a merge by moving the remote's trunk to the
  * change's head, or only queues it, and lists `open` as the open
  * changes whatever is asked, or can list none; `asked` keeps each
- * filter it was asked by. It says a merged branch is the merge's to
- * end unless `ends` is false.
+ * filter it was asked by. Asked for merged changes it lists `merged`,
+ * and by head this change too, as a real forge would. It says a merged
+ * branch is the merge's to end unless `ends` is false.
  */
 function forge(
 	how: "merges" | "queues" = "merges",
 	open: Change[] | "unlisted" = [],
 	ends = true,
+	more: Forge = {},
 ) {
 	const asked: ChangeFilter[] = [];
+	let landed = false;
 	const provider = stubProvider({
 		id: "plain-forge",
 		priority: 50,
@@ -155,14 +172,22 @@ function forge(
 		facets: {
 			conversation: signedInAs("somebody"),
 			changes: {
-				fetch: async () => proposal(),
+				fetch: async () => {
+					if (landed && more.unreadAfter) throw new Error("HTTP 502");
+					return proposal();
+				},
 				diff: unused("diff a change"),
 				...(open === "unlisted"
 					? {}
 					: {
 							list: async (_repo: unknown, filter: ChangeFilter) => {
 								asked.push(filter);
-								return open;
+								if (more.listingFails) throw new Error("HTTP 502");
+								if (filter.state !== "merged") return open;
+								const others = more.merged ?? [];
+								return filter.head
+									? [{ ...proposal(), state: "merged" as const }, ...others]
+									: others;
 							},
 						}),
 			},
@@ -173,6 +198,7 @@ function forge(
 				merge: async () => {
 					if (how === "queues") return { kind: "enqueued" as const };
 					git("--git-dir", origin, "update-ref", "refs/heads/main", head);
+					landed = true;
 					return { kind: "merged" as const, commit: head };
 				},
 			},
@@ -243,7 +269,7 @@ describe("merging a change through the tool", () => {
 
 		expect(said).toContain("acme/tern#7 merged");
 		expect(said).toContain(
-			`Its branch ${BRANCH} went from origin and from this checkout.`,
+			`Its branch ${BRANCH} (${head.slice(0, 12)}) went from origin and from this checkout.`,
 		);
 		expect(details).toMatchObject({
 			merged: true,
@@ -251,10 +277,14 @@ describe("merging a change through the tool", () => {
 		});
 		expect(stands(origin, `refs/heads/${BRANCH}`), "remote").toBe(false);
 		expect(stands(checkout, `refs/heads/${BRANCH}`), "local").toBe(false);
-		// Both ways a change can stand on the branch were asked after.
+		// Both ways a change can stand on the branch were asked after, and
+		// both ways it can have outlived a change: this one, listed as
+		// merged from it, is no other.
 		expect(asked).toEqual([
 			{ state: "open", base: BRANCH },
 			{ state: "open", head: BRANCH },
+			{ state: "merged", base: BRANCH, limit: 1 },
+			{ state: "merged", head: BRANCH, limit: 2 },
 		]);
 	});
 
@@ -290,6 +320,69 @@ describe("merging a change through the tool", () => {
 		expect(stands(origin, `refs/heads/${BRANCH}`), "remote").toBe(true);
 	});
 
+	// A branch promoted into trunk again and again, or one changes merge
+	// into, is nobody's to end with one merge.
+	it("leaves a branch another merged change was based on, since it is kept beyond this change", async () => {
+		proposedHere();
+		const { provider } = forge("merges", [], true, {
+			merged: [
+				{
+					...proposal(),
+					state: "merged",
+					base: BRANCH,
+					head: "lane/an-earlier-one",
+					url: "https://forge.example/acme/tern/pull/3",
+				},
+			],
+		});
+		registerReviewProvider(provider);
+
+		const { said, details } = await merged();
+
+		expect(said).toContain(
+			`Its branch ${BRANCH} stays, since another merged change was based on it or proposed it, so it is taken for one kept beyond this change.`,
+		);
+		expect(details).toMatchObject({
+			branchEnded: { remote: false, local: false },
+		});
+		expect(stands(origin, `refs/heads/${BRANCH}`), "remote").toBe(true);
+		expect(stands(checkout, `refs/heads/${BRANCH}`), "local").toBe(true);
+	});
+
+	it("leaves the branch where the forge's listing fails", async () => {
+		proposedHere();
+		const { provider } = forge("merges", [], true, { listingFails: true });
+		registerReviewProvider(provider);
+
+		const { said } = await merged();
+
+		expect(said).toContain("acme/tern#7 merged");
+		expect(said).toContain(
+			`Its branch ${BRANCH} stays, since whether an open change is based on it couldn't be read.`,
+		);
+		expect(stands(origin, `refs/heads/${BRANCH}`), "remote").toBe(true);
+	});
+
+	// Silence is for a forge that ends no branch: here one stays, and
+	// the answer is what tells its reader to come back for it.
+	it("says the branch stays where the change can't be read again to name it", async () => {
+		proposedHere();
+		const { provider } = forge("merges", [], true, { unreadAfter: true });
+		registerReviewProvider(provider);
+
+		const { said, details } = await merged();
+
+		expect(said).toContain("acme/tern#7 merged");
+		expect(said).toContain(
+			"Its branch stays, since the change couldn't be read again to name it.",
+		);
+		expect(details).toMatchObject({
+			merged: true,
+			branchEnded: { remote: false, local: false },
+		});
+		expect(stands(origin, `refs/heads/${BRANCH}`), "remote").toBe(true);
+	});
+
 	it("leaves the branch where the forge can't list what stands on it", async () => {
 		proposedHere();
 		const { provider } = forge("merges", "unlisted");
@@ -303,7 +396,7 @@ describe("merging a change through the tool", () => {
 		expect(stands(origin, `refs/heads/${BRANCH}`), "remote").toBe(true);
 	});
 
-	it("ends nothing, and says nothing of it, where the forge doesn't say a merged branch is the merge's to end", async () => {
+	it("ends nothing, and says nothing of it, where the forge says a merged branch is not the merge's to end", async () => {
 		proposedHere();
 		const { provider } = forge("merges", [], false);
 		registerReviewProvider(provider);

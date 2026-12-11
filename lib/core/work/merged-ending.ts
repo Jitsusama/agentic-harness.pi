@@ -30,6 +30,12 @@ export interface MergedChange {
 	 * or nothing where that couldn't be read.
 	 */
 	readonly holding: () => Promise<number | undefined>;
+	/**
+	 * Whether its host shows the branch kept beyond this change: another
+	 * merged change was based on it or proposed it. Nothing where that
+	 * couldn't be read.
+	 */
+	readonly kept: () => Promise<boolean | undefined>;
 }
 
 /** What became of a merged change's branch, with the one line said of it. */
@@ -257,6 +263,7 @@ export async function endMergedBranch(
 	exec: Exec,
 	checkout: string | undefined,
 	change: MergedChange,
+	_patience: number = BRANCH_END_MS,
 ): Promise<BranchEnding> {
 	const stays = (why: string): BranchEnding => ({
 		remote: false,

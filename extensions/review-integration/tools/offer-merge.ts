@@ -198,6 +198,7 @@ async function endBranchOf(
 				return undefined;
 			}
 		},
+		kept: async () => false,
 	});
 }
 

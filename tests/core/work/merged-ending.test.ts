@@ -92,9 +92,35 @@ async function merged(over: Partial<MergedChange> = {}): Promise<MergedChange> {
 		repo: "acme/tern",
 		proposedHere: true,
 		holding: async () => 0,
+		kept: async () => false,
 		...over,
 	};
 }
+
+/**
+ * Real git, but for the first call whose arguments hold `word`, which
+ * `instead` answers: a remote that fails, or one that moves between two
+ * of this code's own commands.
+ */
+function butFor(word: string, instead: Exec): Exec {
+	let met = false;
+	return async (command, args) => {
+		if (!met && args.includes(word)) {
+			met = true;
+			return instead(command, args);
+		}
+		return exec(command, args);
+	};
+}
+
+/** A command that failed, saying `words`. */
+const failing =
+	(words: string): Exec =>
+	async () => ({ code: 1, stdout: "", stderr: words });
+
+/** How a commit is said in a line. */
+const short = (commit: string | undefined): string =>
+	(commit ?? "").slice(0, 12);
 
 /** Whether `ref` stands in the repository at `at`. */
 async function stands(at: string, ref: string): Promise<boolean> {
@@ -118,7 +144,7 @@ describe("the branch of a change that has just merged", () => {
 		expect(ended).toEqual({
 			remote: true,
 			local: true,
-			said: `Its branch ${BRANCH} went from origin and from this checkout.`,
+			said: `Its branch ${BRANCH} (${short(change.head)}) went from origin and from this checkout.`,
 		});
 		expect(await stands(origin, `refs/heads/${BRANCH}`), "remote").toBe(false);
 		expect(await stands(checkout, `refs/heads/${BRANCH}`), "local").toBe(false);
@@ -195,23 +221,209 @@ describe("the branch of a change that has just merged", () => {
 		expect(ended).toEqual({
 			remote: true,
 			local: false,
-			said: `Its branch ${BRANCH} went from origin, and stays in this checkout, where a tree has it out, a branch is stacked on it or trunk as fetched lacks it.`,
+			said: `Its branch ${BRANCH} (${short(change.head)}) went from origin, and stays in this checkout, where a tree has it out, a branch is stacked on it or trunk as fetched lacks it.`,
 		});
 		expect(await stands(origin, `refs/heads/${BRANCH}`), "remote").toBe(false);
 		expect(await stands(checkout, `refs/heads/${BRANCH}`), "local").toBe(true);
 	});
 
-	it("is said gone already where the remote took it itself", async () => {
+	// Said as it is found, not as gone: a change from a fork names a
+	// branch its base repository never held.
+	it("is said as not on origin where the remote took it itself, and the checkout's view of it goes too", async () => {
 		const change = await merged();
 		await git(origin, "branch", "-q", "-D", BRANCH);
+		expect(
+			await stands(checkout, `refs/remotes/origin/${BRANCH}`),
+			"the checkout's view of the remote's, before",
+		).toBe(true);
 
 		const ended = await endMergedBranch(exec, checkout, change);
 
 		expect(ended).toEqual({
 			remote: false,
 			local: true,
-			said: `Its branch ${BRANCH} was gone from origin already, and went from this checkout.`,
+			said: `Its branch ${BRANCH} is not on origin, and went from this checkout.`,
 		});
+		expect(
+			await stands(checkout, `refs/remotes/origin/${BRANCH}`),
+			"the checkout's view of the remote's",
+		).toBe(false);
+	});
+
+	it("stays where another merged change was based on it or proposed it, since it is kept beyond this change", async () => {
+		const change = await merged({ kept: async () => true });
+
+		const ended = await endMergedBranch(exec, checkout, change);
+
+		expect(ended).toEqual({
+			remote: false,
+			local: false,
+			said: `Its branch ${BRANCH} stays, since another merged change was based on it or proposed it, so it is taken for one kept beyond this change.`,
+		});
+		expect(await stands(origin, `refs/heads/${BRANCH}`), "remote").toBe(true);
+		expect(await stands(checkout, `refs/heads/${BRANCH}`), "local").toBe(true);
+	});
+
+	it("stays where whether it is kept beyond this change couldn't be read", async () => {
+		const change = await merged({ kept: async () => undefined });
+
+		const ended = await endMergedBranch(exec, checkout, change);
+
+		expect(ended.said).toBe(
+			`Its branch ${BRANCH} stays, since whether it is kept beyond this change couldn't be read.`,
+		);
+		expect(await stands(origin, `refs/heads/${BRANCH}`), "remote").toBe(true);
+	});
+
+	it("stays where its forge doesn't answer in the time one command has, rather than hold the merge's answer", async () => {
+		const change = await merged({ holding: () => new Promise(() => {}) });
+		const began = Date.now();
+
+		const ended = await endMergedBranch(exec, checkout, change, 50);
+
+		expect(ended.said).toBe(
+			`Its branch ${BRANCH} stays, since whether an open change is based on it couldn't be read.`,
+		);
+		expect(Date.now() - began, "milliseconds waited").toBeLessThan(4000);
+		expect(await stands(origin, `refs/heads/${BRANCH}`), "remote").toBe(true);
+	});
+
+	it("stays where the checkout pushes origin somewhere else than it fetches from", async () => {
+		const change = await merged();
+		await git(
+			checkout,
+			"config",
+			"remote.origin.pushurl",
+			join(root, "acme", "heron"),
+		);
+
+		const ended = await endMergedBranch(exec, checkout, change);
+
+		expect(ended.said).toBe(
+			`Its branch ${BRANCH} stays, since the checkout pushes origin somewhere other than acme/tern.`,
+		);
+		expect(await stands(origin, `refs/heads/${BRANCH}`), "remote").toBe(true);
+		expect(await stands(checkout, `refs/heads/${BRANCH}`), "local").toBe(true);
+	});
+
+	it("says an origin that can't be read as that, not as another repository's", async () => {
+		const change = await merged();
+		await git(checkout, "remote", "remove", "origin");
+
+		const ended = await endMergedBranch(exec, checkout, change);
+
+		expect(ended.said).toContain(
+			`Its branch ${BRANCH} stays, since the checkout's origin couldn't be read (`,
+		);
+		expect(ended.said).not.toContain("is not acme/tern");
+	});
+
+	// The lease is what refuses here: read at the head that merged, the
+	// branch moves before the delete reaches the remote. A bare delete
+	// would take the commit pushed in between.
+	it("loses no commit pushed between its read of the remote and its delete", async () => {
+		const change = await merged();
+		let moved = "";
+		const racing = butFor("ls-remote", async (command, args) => {
+			const read = await exec(command, args);
+			await git(origin, "checkout", "-q", BRANCH);
+			writeFileSync(join(origin, "later.md"), "more\n");
+			await git(origin, "add", ".");
+			await git(origin, "commit", "-qm", "pushed as the delete was sent");
+			moved = (await git(origin, "rev-parse", "HEAD")).trim();
+			await git(origin, "checkout", "-q", change.base);
+			return read;
+		});
+
+		const ended = await endMergedBranch(racing, checkout, change);
+
+		expect(ended.remote, "said as gone from the remote").toBe(false);
+		expect(
+			(await git(origin, "rev-parse", `refs/heads/${BRANCH}`)).trim(),
+		).toBe(moved);
+		// Not said as the remote's refusal alone: a guard here, or the
+		// clock, ends a delete the same way.
+		expect(ended.said).toContain(
+			`Its branch ${BRANCH} may still be on origin, where the delete didn't go through (`,
+		);
+	});
+
+	it("stays on a remote that can't be read, said with what git said", async () => {
+		const change = await merged();
+
+		const ended = await endMergedBranch(
+			butFor("ls-remote", failing("fatal: unable to access the remote")),
+			checkout,
+			change,
+		);
+
+		expect(ended.remote).toBe(false);
+		expect(ended.said).toContain(
+			`Its branch ${BRANCH} stays on origin, which couldn't be read (fatal: unable to access the remote)`,
+		);
+		expect(await stands(origin, `refs/heads/${BRANCH}`), "remote").toBe(true);
+	});
+
+	// A host's commonest landing: trunk holds the change as one new
+	// commit, so the branch's own commits are on no branch once it goes.
+	it("goes from the remote after a squash, named with the commit it stood at, and stays in the checkout", async () => {
+		const head = await pushedWork();
+		await git(origin, "merge", "-q", "--squash", BRANCH);
+		await git(origin, "commit", "-qm", "tidy the shelf (squashed)");
+		const base = (
+			await git(origin, "rev-parse", "--abbrev-ref", "HEAD")
+		).trim();
+
+		const ended = await endMergedBranch(exec, checkout, {
+			branch: BRANCH,
+			head,
+			base,
+			repo: "acme/tern",
+			proposedHere: true,
+			holding: async () => 0,
+			kept: async () => false,
+		});
+
+		expect(ended).toEqual({
+			remote: true,
+			local: false,
+			said: `Its branch ${BRANCH} (${short(head)}) went from origin, and stays in this checkout, where a tree has it out, a branch is stacked on it or trunk as fetched lacks it.`,
+		});
+		expect(await stands(origin, `refs/heads/${BRANCH}`), "remote").toBe(false);
+		expect(await stands(checkout, `refs/heads/${BRANCH}`), "local").toBe(true);
+	});
+
+	it("says trunk couldn't be fetched where it couldn't, rather than that trunk lacks the branch", async () => {
+		const change = await merged();
+
+		const ended = await endMergedBranch(
+			butFor("fetch", failing("fatal: unable to access the remote")),
+			checkout,
+			change,
+		);
+
+		expect(ended).toEqual({
+			remote: true,
+			local: false,
+			said: `Its branch ${BRANCH} (${short(change.head)}) went from origin, and stays in this checkout, since trunk couldn't be fetched to judge it by.`,
+		});
+		expect(await stands(checkout, `refs/heads/${BRANCH}`), "local").toBe(true);
+	});
+
+	it("still says what the remote took where git fails after it", async () => {
+		const change = await merged();
+		const breaking = butFor("rev-parse", async () => {
+			throw new Error("spawn git EAGAIN");
+		});
+
+		const ended = await endMergedBranch(breaking, checkout, change);
+
+		expect(ended.remote, "said as gone from the remote").toBe(true);
+		expect(ended.local).toBe(false);
+		expect(ended.said).toContain(
+			"went from origin, and stays in this checkout",
+		);
+		expect(await stands(origin, `refs/heads/${BRANCH}`), "remote").toBe(false);
 	});
 
 	it("stays where the checkout's origin is another repository's", async () => {
