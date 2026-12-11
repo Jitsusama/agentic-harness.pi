@@ -13,8 +13,9 @@
  * answer says why, and the carry judges by what it read itself
  * whether the session is too far behind to go as it is.
  *
- * Only a session the carry found past that bar is reloaded for it,
- * which the ask says: inside it the carry goes on the code it runs,
+ * Only a session the carry found past that bar, or couldn't place
+ * against it, is reloaded for it, which the ask says: inside it the
+ * carry goes on the code it runs,
  * and a reload there would spend the turn of a machine the carry is
  * easing, and could fail a carry that was fit to go. A reload already
  * on its way is waited for all the same, whatever the ask says.
@@ -67,7 +68,7 @@ export function reloadNow(hands: ReloadHands): StartAgain {
 			told = true;
 			return Promise.resolve(LEAVES);
 		}
-		// Inside the bar, as its carry read it: it goes as it is.
+		// Read as inside the bar by its carry: it goes as it is.
 		if (behind === undefined) return Promise.resolve(stays());
 		const held = hands.held();
 		if (held !== undefined) return Promise.resolve(stays(held));
