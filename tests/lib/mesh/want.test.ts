@@ -214,6 +214,38 @@ describe("a want", () => {
 		expect(shownFirst([held]), "only it stands").toBe(held);
 	});
 
+	// Its council: an answer to be read asks nothing somebody can
+	// answer, so said first it would have a session's one want sound
+	// softer while a gate or a block raised after it waited behind.
+	it("says first one that asks, though an answer to be read stood longer", () => {
+		const answer = {
+			id: wantId("question", "2026-12-11T02:49:00.000Z"),
+			kind: "question" as const,
+			since: "2026-12-11T02:49:00.000Z",
+			said: "Answered you: green.",
+			answer: true as const,
+		};
+		const approval = {
+			id: wantId("approval", "2026-12-11T02:55:00.000Z"),
+			kind: "approval" as const,
+			since: "2026-12-11T02:55:00.000Z",
+			said: "Open PR #1",
+		};
+		const held = { ...approval, held: true as const };
+		const look = {
+			id: wantId("approval", "2026-12-11T02:40:00.000Z"),
+			kind: "approval" as const,
+			since: "2026-12-11T02:40:00.000Z",
+			said: "Look: the page",
+			ask: { choices: [{ value: "seen", label: "Just See" }] },
+		};
+
+		expect(shownFirst([answer, approval])).toBe(approval);
+		expect(shownFirst([answer, held]), "over a held call").toBe(answer);
+		expect(shownFirst([look, answer]), "over a look").toBe(answer);
+		expect(shownFirst([answer]), "only it stands").toBe(answer);
+	});
+
 	it("is a secret ask sent home when read from outside, and never the person's to see as a want", () => {
 		const read = wantFrom({
 			kind: "secret-ask",

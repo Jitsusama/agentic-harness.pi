@@ -229,6 +229,23 @@ describe("a session starting on what it kept", () => {
 		]);
 	});
 
+	// Only a question is ever kept as an answer; a file saying it of a
+	// block is not this code's, and a block is never only to be read.
+	it("says a block as a block, whatever its file says of an answer", () => {
+		const block = {
+			kind: "blocked",
+			said: "No disk left.",
+			since,
+			answered: true,
+		} as KeptWant;
+		writeKept("sess-1", [block], dir);
+		const { wants, said } = kept();
+
+		wants.restore(() => false);
+
+		expect(said).toEqual([["blocked", "No disk left.", since, undefined]]);
+	});
+
 	// A start can settle a want before it says any again (their words,
 	// taken as the session wakes).
 	it("ends in its file what is settled before the start has said it again", () => {
