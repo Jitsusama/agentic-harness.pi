@@ -174,7 +174,7 @@ function quitting(one: Awaited<ReturnType<typeof seated>>) {
 		},
 		session,
 	);
-	return { left };
+	return { left, restart };
 }
 
 /** How often it said that it starts again first. */
@@ -245,6 +245,31 @@ describe("an ordered carry of a session whose follower can start it again", () =
 			left[0],
 		);
 		expect(saidStarts(one.told), "said once").toBe(1);
+	}, 30_000);
+
+	it("takes the order up again once a quit asked before it came didn't hold", async () => {
+		const one = await seated();
+		const { left, restart } = quitting(one);
+		one.steered(ORDER);
+		await until("its follower to be asked", () => left.length > 0, 10_000);
+
+		// From here its follower answers as one that quits afresh, and the
+		// quit asked first is said not to have held.
+		const afresh = followed(one);
+		restart.restarting = false;
+
+		await until(
+			"its follower to be asked again",
+			() => afresh.left.length > 0,
+			10_000,
+		);
+		// Five looks more, in which the second quit is still under way.
+		await quietFor(LOOK_MS);
+		expect(
+			afresh.left,
+			"asked once more, by the order taken again",
+		).toHaveLength(1);
+		expect(one.waiting(), "the one order, put back again").toHaveLength(1);
 	}, 30_000);
 
 	it("looks at what holds it twice, as ever, where nothing follows its harness", async () => {

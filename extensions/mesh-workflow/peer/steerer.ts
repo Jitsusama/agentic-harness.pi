@@ -224,11 +224,12 @@ export function createSteerer(m: MeshState) {
 	let lookBegins: (() => void) | undefined;
 	let left: Promise<void> = Promise.resolve();
 	// Set as an order is put back in its inbox for the start that follows
-	// (ordered-carry.ts), with the restart last heard asked by then. The
-	// seat's follower says on the bus that it restarts just after, and
-	// from then its inboxes are left as they lie, the order in them:
-	// they are watched until the process has quit, and an order taken in
-	// that time would be asked again, or end with it.
+	// (ordered-carry.ts), with the restart last heard asked by then,
+	// unless that one says the seat restarts already. The seat's follower
+	// says on the bus that it restarts, just after or before by its own
+	// look, and while it does its inboxes are left as they lie, the order
+	// in them: they are watched until the process has quit, and an order
+	// taken in that time would be asked again, or end with it.
 	let putBack: { readonly heard: RestartAsk | undefined } | undefined;
 	const leavesForStart = (): boolean => {
 		if (putBack === undefined) return false;
@@ -308,7 +309,10 @@ export function createSteerer(m: MeshState) {
 					void m.ordering.order(takenFrom(ordered, inbox), (endedRun) => {
 						const written = orderedAsWritten(ordered, endedRun);
 						giveSteer(root, basename(inbox), written);
-						putBack = { heard: m.restartAsked };
+						const heard = m.restartAsked;
+						// One quitting already keeps none to tell a later ask from.
+						const quits = heard?.restarting === true;
+						putBack = { heard: quits ? undefined : heard };
 					});
 					return;
 				}
