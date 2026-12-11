@@ -8,6 +8,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import doneChimeWidget from "../../../extensions/done-chime-widget/index.ts";
 import { LOOKED_AWAY_MS } from "../../../extensions/done-chime-widget/when.ts";
 import { goAway, resetAway } from "../../../lib/internal/away/state.ts";
+import {
+	forgetNoPerson,
+	learnNoPerson,
+} from "../../../lib/internal/session/no-person.ts";
 
 /** What would have been said out loud. */
 const rung = vi.hoisted(() => [] as string[]);
@@ -68,6 +72,7 @@ beforeEach(() => {
 afterEach(() => {
 	vi.useRealTimers();
 	resetAway();
+	forgetNoPerson();
 });
 
 describe("the done chime", () => {
@@ -150,6 +155,18 @@ describe("the done chime", () => {
 		await session.typed();
 		passes(LOOKED_AWAY_MS);
 		await session.settled(true);
+		expect(rung).toEqual([]);
+	});
+
+	it("stays quiet in a session started with no person", async () => {
+		await learnNoPerson(
+			{ MYCELIUM_WORKER_SOCKET: "/run/mycelium/worker.sock" },
+			async () => true,
+		);
+		const session = loaded();
+		await session.typed();
+		passes(LOOKED_AWAY_MS);
+		await session.settled();
 		expect(rung).toEqual([]);
 	});
 

@@ -30,6 +30,10 @@ import type {
 import { Type } from "@sinclair/typebox";
 import { decide, isAway } from "../../lib/internal/away/state.ts";
 import { runtimeDir, stateDir } from "../../lib/internal/paths.ts";
+import {
+	noPersonHere,
+	noPersonSaid,
+} from "../../lib/internal/session/no-person.ts";
 import type { WantAsk } from "../../lib/internal/session/wants.ts";
 import { renderMarkdown } from "../../lib/ui/content-renderer.ts";
 import { count } from "../../lib/ui/count.ts";
@@ -366,6 +370,9 @@ export default function ask(pi: ExtensionAPI) {
 		parameters: AskParams,
 
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+			// Ahead of an absence: a recommendation taken there is kept for
+			// a return, and a session started with no person has none.
+			if (noPersonHere()) return errorResult(noPersonSaid("asked"));
 			if (isAway() && params.questions.length > 0) {
 				const questions: Question[] = params.questions.map((q, i) => ({
 					...q,

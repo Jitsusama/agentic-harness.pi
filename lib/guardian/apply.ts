@@ -9,6 +9,7 @@
 import { createHash } from "node:crypto";
 import { sessionSlot } from "../core/session/index.ts";
 import { hold, isAway } from "../internal/away/state.ts";
+import { noPersonGate, noPersonHere } from "../internal/session/no-person.ts";
 import { guardMode } from "./policy.ts";
 import { OVERRIDE_HINT, reportGuard } from "./report.ts";
 import type { GuardianResult } from "./types.ts";
@@ -265,12 +266,24 @@ export function asksUnder(
  *   holds it when the person goes away meanwhile (see `unanswered.ts`).
  * - go: approve without asking.
  * - held: the person is away, so refuse with the reason, which says
- *   the call is held for their return and what happens then.
+ *   the call is held for their return and what happens then. In a
+ *   session started with no person nothing is held, since nobody
+ *   returns to it: the reason says so, to take no other way round,
+ *   and who to tell.
  */
 export type Approval =
 	| { readonly kind: "ask"; readonly asked: AskInTime }
 	| { readonly kind: "go" }
-	| { readonly kind: "held"; readonly reason: string };
+	| {
+			readonly kind: "held";
+			readonly reason: string;
+			/**
+			 * Refused for want of any person, and kept for no return: a
+			 * gate that lets a session with no screen through, as a
+			 * commit's does, lets this through there too.
+			 */
+			readonly nobody?: true;
+	  };
 
 const GO: Approval = { kind: "go" };
 
@@ -303,6 +316,9 @@ export function approvalUnder(
 	body?: () => string,
 ): Approval {
 	if (!asksUnder(guard, title, body)) return GO;
+	if (noPersonHere()) {
+		return { kind: "held", reason: noPersonGate(title), nobody: true };
+	}
 	if (!isAway()) {
 		return {
 			kind: "ask",

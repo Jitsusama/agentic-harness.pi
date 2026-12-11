@@ -66,6 +66,7 @@ import { outsideTargetRefusal } from "../../mesh/looks/target.ts";
 import { headOfText, readsAsLookText } from "../../mesh/looks/text.ts";
 import { oneLine as folded } from "../../mesh/one-line.ts";
 import { scrubSecrets } from "../secrets/secrets.ts";
+import { noPersonHere } from "./no-person.ts";
 
 /** Said on the bus when a want starts, changes or ends. */
 export const SESSION_WANTS = "session:wants:v1";
@@ -669,7 +670,12 @@ function offers(ask: WantAsk, given: GivenAnswer): boolean {
 export function createWants(from = Date.now()): Wants {
 	const standing = new Map<WantKind, Standing>();
 	let bus: EventBus | undefined;
-	const say = (event: WantEvent) => bus?.emit(SESSION_WANTS, event);
+	// A session started with no person says no want, since none reads
+	// it; one ending is still said, for a want from before that was learnt.
+	const say = (event: WantEvent) => {
+		if (event.said !== null && noPersonHere()) return;
+		bus?.emit(SESSION_WANTS, event);
+	};
 	const sayStanding = (kind: WantKind, want: Standing) => {
 		const now = saidBy(want);
 		if (now === undefined) return;

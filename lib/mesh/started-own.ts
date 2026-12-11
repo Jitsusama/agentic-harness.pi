@@ -184,15 +184,84 @@ export async function personAskedStart(
 	againMs: number = STARTED_AGAIN_MS,
 	goingMs: number = STARTED_GOING_MS,
 ): Promise<PersonAsked | undefined> {
+	const kept = await keptStart(socket, withinMs, againMs, goingMs);
+	return personAskedIn(typeof kept === "string" ? undefined : kept.said);
+}
+
+/**
+ * What a node said of a start once its line is kept; or that the
+ * start was still `going` when its time was up; or that the node was
+ * `silent`, giving no answer that reads.
+ */
+type Kept = { readonly said: unknown } | "going" | "silent";
+
+/**
+ * What the node at `socket` says of this process's start once its
+ * line is kept, or once `says` finds in it what was asked for; else
+ * which way no such answer came in time.
+ */
+async function keptStart(
+	socket: string,
+	withinMs: number,
+	againMs: number,
+	goingMs: number,
+	says: (answer: unknown) => boolean = () => false,
+): Promise<Kept> {
 	const began = Date.now();
 	const going = began + Math.min(goingMs, withinMs);
 	for (;;) {
 		const left = began + withinMs - Date.now();
-		if (left <= 0) return undefined;
+		if (left <= 0) return "going";
 		const answer = await askStarted(socket, left);
-		if (!answer.ok) return undefined;
-		if (!stillGoing(answer.said)) return personAskedIn(answer.said);
-		if (Date.now() + againMs > going) return undefined;
+		if (!answer.ok) return "silent";
+		if (says(answer.said) || !stillGoing(answer.said)) {
+			return { said: answer.said };
+		}
+		if (Date.now() + againMs > going) return "going";
 		await delay(againMs);
 	}
+}
+
+/**
+ * Whether what a node answered `StartedOwn` says the start has no
+ * person: `unattended`, a word of its own beside who asked and never
+ * inside it, said only as `true`. A node leaves it out of every other
+ * start, so a node from before it said this says a person may be
+ * there, as every start was read before.
+ *
+ * What it is worth: the node's word about a start it counted, as who
+ * asked is. A session says nothing of this for itself, since one that
+ * could would silence its own asks, or claim a person it hasn't.
+ */
+export function unattendedIn(answer: unknown): boolean {
+	const done = isRecord(answer) ? answer.Ok : undefined;
+	const started = isRecord(done) ? done.StartedOwn : undefined;
+	return isRecord(started) && started.unattended === true;
+}
+
+/**
+ * Ask the node at `socket` whether the start of the hold this process
+ * runs in has no person. A start still going is asked of again as
+ * {@link personAskedStart} asks, unless it says the word already; an
+ * answer that doesn't say so, and a start still going when its time
+ * is up, is a start like any other. A node that gives no answer says
+ * nothing, which is not a start with a person: the asker may ask
+ * again. No one answer is waited on past the time a start still
+ * going is given, since every session's start waits on this.
+ */
+export async function startUnattended(
+	socket: string,
+	withinMs: number = STARTED_GOING_MS,
+	againMs: number = STARTED_AGAIN_MS,
+	goingMs: number = STARTED_GOING_MS,
+): Promise<boolean | undefined> {
+	const kept = await keptStart(
+		socket,
+		withinMs,
+		againMs,
+		goingMs,
+		unattendedIn,
+	);
+	if (kept === "silent") return undefined;
+	return kept !== "going" && unattendedIn(kept.said);
 }

@@ -50,6 +50,7 @@ import {
 	takeAsk,
 } from "../../lib/internal/secrets/secret-ask.ts";
 import { waitForAnswer } from "../../lib/internal/secrets/secret-wait.ts";
+import { noPersonRefusal } from "../../lib/internal/session/no-person.ts";
 import { sessionWants } from "../../lib/internal/session/wants.ts";
 import { endsWithItsPrompts, runOrHandOff } from "../../lib/jobs/hand-off.ts";
 import { questAddress, sessionAddress } from "../../lib/mesh/address.ts";
@@ -184,6 +185,10 @@ export default function secretRunWorkflow(pi: ExtensionAPI) {
 			),
 		}),
 		async execute(toolCallId, params, signal, onUpdate, ctx) {
+			// Its ask is a want, which a session with no person says to
+			// nobody: refused here, before a wait nothing can answer.
+			const none = noPersonRefusal("asked");
+			if (none) return said(none, true);
 			const asked = params as SecretRunParams;
 			const session = sessionKeyOf(ctx);
 			const env = sessionEnv(session);
