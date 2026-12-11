@@ -38,6 +38,12 @@ afterEach(disposeAll);
 /** A minute, in milliseconds. */
 const MINUTE = 60_000;
 
+/** What a worktree's status reads off disk here, in bytes. */
+const STATUS_READS = 3 * 1024 * 1024;
+
+/** What a take of another provider's tree reads off disk here, in bytes. */
+const TAKE_READS = 5 * 1024 * 1024;
+
 /**
  * Three ended worktrees, each changed so every run keeps it and each
  * status a minute long, beside three spent trees of another provider
@@ -60,6 +66,8 @@ async function bothShares(share: number | "none" = MINUTE) {
 	);
 	for (const tree of spent) settleFolder(tree);
 	let clock = 0;
+	// What the machine says the run has read off disk so far.
+	let read = 0;
 	const led = join(dirname(setup.lockPath), SHARE_LED);
 	const run = async (
 		during: {
@@ -71,6 +79,8 @@ async function bothShares(share: number | "none" = MINUTE) {
 			holdersAsked?: () => void;
 			/** Whether its moment is over as it begins. */
 			over?: boolean;
+			/** Whether the machine says what the run has read off disk. */
+			counted?: boolean;
 		} = {},
 	) => {
 		const began = clock;
@@ -87,6 +97,7 @@ async function bothShares(share: number | "none" = MINUTE) {
 				if (asked.length === 0) during.firstStatus?.();
 				asked.push(tree);
 				clock += MINUTE;
+				read += STATUS_READS;
 			}
 			return answer;
 		};
@@ -110,10 +121,12 @@ async function bothShares(share: number | "none" = MINUTE) {
 				elsewhere(undefined, async (held) => {
 					if (takes++ === 0) during.firstTake?.();
 					clock += MINUTE;
+					read += TAKE_READS;
 					rmSync(held.path, { recursive: true, force: true });
 				}),
 			],
 			awake: () => clock,
+			...(during.counted ? { readBytes: () => read } : {}),
 			stopsJudgingAt: during.over ? began : began + 2 * MINUTE,
 			asksWithinMs: 2 * MINUTE,
 			...(share === "none" ? {} : { othersFirstWithinMs: share }),
@@ -279,6 +292,40 @@ describe("the two shares of a bounded sweep's ended trees", () => {
 			branches: 0,
 			heldAgain: 0,
 		});
+	});
+
+	it("says what each step and each share read off disk, where the machine keeps count", async () => {
+		// On 11 December a run at home read 4085 MB in no step it named:
+		// its line timed the steps, and counted reads only around git.
+		const { run } = await bothShares();
+		await run();
+
+		const { outcome } = await run({ counted: true });
+
+		expect(outcome.readBytes, "what each read").toEqual({
+			before: 0,
+			held: 0,
+			listed: 0,
+			orphans: 0,
+			stopped: 0,
+			readied: 0,
+			othersFirst: TAKE_READS,
+			ended: STATUS_READS,
+			branches: 0,
+			heldAgain: 0,
+			idle: 0,
+			afterIdle: 0,
+		});
+		expect(outcome.afterIdleMs, "the pass after the idle phase").toBe(0);
+	});
+
+	it("says nothing of reads where the machine keeps no count", async () => {
+		const { run } = await bothShares();
+
+		const { outcome } = await run();
+
+		expect(outcome.readBytes, "what each read").toBeUndefined();
+		expect(outcome.afterIdleMs, "the pass after the idle phase").toBe(0);
 	});
 
 	it.each([
