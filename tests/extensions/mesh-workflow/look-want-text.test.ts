@@ -92,6 +92,7 @@ describe("the text a file's look carries as a want", () => {
 			target: look.target,
 			title: "The room's report",
 			text: report,
+			bytes: Buffer.byteLength(report),
 		});
 		expect(wantFrom(said)?.ask?.choices.length, "its choices stand").toBe(2);
 	});
