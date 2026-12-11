@@ -27,6 +27,21 @@ function answering(ran: Ran): { run: RunProgram; args: (readonly string[])[] } {
 	};
 }
 
+/** A runner that answers each of `rans` in turn, keeping what it was given. */
+function inTurn(rans: readonly Ran[]): {
+	run: RunProgram;
+	args: (readonly string[])[];
+} {
+	const args: (readonly string[])[] = [];
+	return {
+		args,
+		run: async (_program, given) => {
+			args.push(given);
+			return rans[args.length - 1] ?? { code: 1, stdout: "", stderr: "" };
+		},
+	};
+}
+
 const STARTED = JSON.stringify({
 	Ok: {
 		Started: {
@@ -460,6 +475,64 @@ describe("mesh_sprout", () => {
 		expect(said(answer)).toMatch(/^Sprouted on skiff in /u);
 		expect(said(answer)).toContain(
 			`No cloud machine took it (${nowhere}), so it starts as plain work on skiff.`,
+		);
+	});
+
+	// Council 000025, B: any failure that might not have started was
+	// asked again, so a mycelium that failed in words of its own, or
+	// answered what this harness can't read, was run twice and its second
+	// failure said as no cloud machine taking it.
+	it.each<[string, Ran]>([
+		[
+			"in mycelium's own words",
+			{ code: 1, stdout: "", stderr: "mycelium: no node answers here\n" },
+		],
+		[
+			"with an answer this harness can't read",
+			{ code: 1, stdout: '{"Ok":7}\n', stderr: "" },
+		],
+	])(
+		"asks once where the ask for a cloud machine failed %s, which no node ruled",
+		async (_how, ran) => {
+			const { run, args } = answering(ran);
+			const answer = await sproutFrom({ words: "tea" }, "/", "42P0R4", run);
+			expect(args).toHaveLength(1);
+			expect(said(answer)).toMatch(/^⊘ Nothing was sprouted: /u);
+			expect(said(answer)).not.toMatch(/cloud machine/u);
+		},
+	);
+
+	it("asks again as plain work where this mycelium takes no need on a sprout, and says that", async () => {
+		const usage =
+			"error: unexpected argument '--need' found\n\nUsage: mycelium sprout [OPTIONS] [WORDS]...\n\nFor more information, try '--help'.\n";
+		const { run, args } = inTurn([
+			{ code: 2, stdout: "", stderr: usage },
+			{ code: 0, stdout: STARTED, stderr: "" },
+		]);
+		const answer = await sproutFrom({ words: "tea" }, "/", "42P0R4", run);
+		expect(args.map((given) => given.includes("--need=cloud"))).toEqual([
+			true,
+			false,
+		]);
+		expect(said(answer)).toContain(
+			"This machine's mycelium takes no need on a sprout, so it was asked as plain work and starts on skiff.",
+		);
+		expect(said(answer)).not.toMatch(/No cloud machine took it/u);
+	});
+
+	it("says both reasons where neither ask starts it", async () => {
+		const nowhere = "nowhere: no provider offers a machine";
+		const full = "nowhere: no seat is free on optimus";
+		const refusing = (why: string): Ran => ({
+			code: 1,
+			stdout: `${JSON.stringify({ Err: why })}\n`,
+			stderr: "",
+		});
+		const { run, args } = inTurn([refusing(nowhere), refusing(full)]);
+		const answer = await sproutFrom({ words: "tea" }, "/", "42P0R4", run);
+		expect(args).toHaveLength(2);
+		expect(said(answer)).toBe(
+			`⊘ Nothing was sprouted: ${full}. Asked first for a cloud machine, the node said: ${nowhere}`,
 		);
 	});
 

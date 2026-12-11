@@ -732,6 +732,11 @@ export interface StaysAsked {
 	 * naming neither a machine nor a need and it was placed as plain work.
 	 */
 	readonly noCloud?: (why: string, machine: string) => void;
+	/**
+	 * Why this spawn can't use `machine`, a cloud machine the node chose
+	 * for it, or nothing where it can.
+	 */
+	readonly cloudRefuses?: (machine: string) => string | undefined;
 }
 
 /**

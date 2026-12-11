@@ -757,6 +757,11 @@ describe("the fence a whole spawn tells the realm's node", () => {
 		expect(result.details, "and its answer claims what runs").toMatchObject({
 			fence: { kind: "fence", from: "default" },
 		});
+		// Council 000025, H: a spawn that named nothing landed on a cloud
+		// machine with no word of why it was there.
+		expect(result.message, "and says why it is where it is").toContain(
+			`The node chose ${here} for cloud, which a spawn naming neither a machine nor a need asks for.`,
+		);
 	});
 
 	// A realm with no cloud machine still starts its work, and its answer
@@ -770,15 +775,37 @@ describe("the fence a whole spawn tells the realm's node", () => {
 
 		const result = succeeded(await run({ action: "spawn-tab", id }));
 
+		const fence = { kind: "none", from: "default" };
 		expect(
 			asked.slice(0, 2),
-			"for a cloud machine, then with no needs",
-		).toMatchObject([
-			{ Place: { needs: ["cloud"] } },
-			{ Place: { needs: [] } },
+			"for a cloud machine, then with no needs, each with its fence",
+		).toEqual([
+			{ Place: { needs: ["cloud"], fence } },
+			{ Place: { needs: [], fence } },
 		]);
 		expect(result.message, "the exact words a count reads").toContain(
 			`No cloud machine took it (${nowhere}), so it starts as plain work on ${here}.`,
+		);
+		expect(
+			result.message,
+			"and no cloud machine is said to hold it",
+		).not.toContain("for cloud");
+	});
+
+	// Council 000025, F: a dry run said «so it starts», of a start it
+	// never made.
+	it("says a plan as a plan where no cloud machine would take it", async () => {
+		const { id, run } = await quest("Alpha");
+		joinSpawns("the test lets spawns join");
+		const nowhere = "nowhere: no provider offers a machine";
+		await nodeHere(undefined, here, nowhere);
+
+		const result = succeeded(
+			await run({ action: "spawn-tab", id, dryRun: true }),
+		);
+
+		expect(result.message).toContain(
+			`No cloud machine would take it (${nowhere}), so it would start as plain work on ${here}.`,
 		);
 	});
 
