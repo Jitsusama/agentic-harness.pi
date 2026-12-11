@@ -60,7 +60,10 @@ interface Crossing {
  * keep, so the session is told rather than the look lost unsaid
  * (council 000001 on #2677, A).
  */
-export function crossingRefusal(look: Crossing): string | undefined {
+export function crossingRefusal(
+	look: Crossing,
+	_own?: string,
+): string | undefined {
 	const refused = outsideTargetRefusal(look.kind, look.target);
 	if (refused)
 		return `${refused} A look from this machine reaches the person only so.`;

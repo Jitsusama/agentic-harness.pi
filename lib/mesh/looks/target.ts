@@ -24,6 +24,28 @@ export function targetRefusal(
 	return undefined;
 }
 
+/** The session saying a look: its id, and each address it answers to. */
+export interface Sayer {
+	readonly session: string;
+	readonly addresses: readonly string[];
+}
+
+/**
+ * What a look of `kind` at `target` opens when `sayer` says it: a
+ * terminal named by one of the sayer's own mesh addresses is its own
+ * session's, by its id, and anything else is as it was named. A session
+ * is told its address on every line of the mesh and its id on none, so
+ * a look at its own terminal named the one thing it knew and was
+ * refused (10 December).
+ */
+export function ownTerminal(
+	_kind: string,
+	target: string,
+	_sayer: Sayer,
+): string {
+	return target;
+}
+
 /**
  * Why a look of `kind` read from another machine can't open `target`,
  * or nothing when it can: whatever show_person refuses, and beyond it

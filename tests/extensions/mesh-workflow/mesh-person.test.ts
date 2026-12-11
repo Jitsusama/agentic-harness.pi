@@ -13,6 +13,7 @@ import {
 	sessionWants,
 	wantsShown,
 } from "../../../lib/internal/session/wants.ts";
+import { sessionAddress } from "../../../lib/mesh/address.ts";
 import { looksIn } from "../../../lib/mesh/looks/looks.ts";
 import {
 	keepProposed,
@@ -200,6 +201,52 @@ describe("the person's look list, from show_person", () => {
 			const marked = await show({ ...pr, title: "The bar \u200d narrowed" });
 			expect(marked?.content[0]?.text).toContain("no control or format marks");
 			expect(looksIn(join(fixture.root, "looks")), "none was kept").toEqual([]);
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+
+	// 10 December: a session on a room named its own mesh address for a
+	// look at its terminal, the one name it is told, and was refused with
+	// no id in hand; the tool held the id all along.
+	it("takes a terminal named by the session's own address as its own, on a room too", async () => {
+		onQuest();
+		fixture.paths = { ...fixture.paths, looks: join(fixture.root, "looks") };
+		const { tools } = await startSession();
+		vi.stubEnv(WORKER_SOCKET_VARIABLE, "/run/mycelium/worker.sock");
+		try {
+			const show = (params: Record<string, unknown>) =>
+				tools.get("show_person")?.execute("call-s", params);
+			const mine = {
+				...pr,
+				kind: "terminal",
+				choices: undefined,
+				follows: undefined,
+				act: "Just See",
+			};
+
+			const other = await show({ ...mine, target: "WJATIN" });
+			expect(
+				other?.content[0]?.text,
+				"another's address is refused, saying this session's own id",
+			).toContain(
+				`A terminal opens by its session's id. A look from this machine reaches the person only so. This session's own is ${session}.`,
+			);
+
+			await show({ ...mine, target: sessionAddress(session) });
+			expect(
+				looksIn(join(fixture.root, "looks")).map((look) => look.target),
+				"kept under the session's id",
+			).toEqual([session]);
+
+			const back = await show({
+				kind: "terminal",
+				target: sessionAddress(session),
+				withdraw: true,
+			});
+			expect(back?.content[0]?.text, "and taken back by it").toContain(
+				"Taken back",
+			);
 		} finally {
 			vi.unstubAllEnvs();
 		}
