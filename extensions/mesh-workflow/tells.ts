@@ -117,7 +117,8 @@ export type OrderedBy = Pick<OrderedCarry, "by" | "to" | "itself">;
 
 /**
  * Tell the peer that ordered this session's carry what the carry says
- * before it goes, whole, in the lines the session itself was told;
+ * as it begins, whole, in the lines the session itself is told, so
+ * the words claim nothing of a carry that is refused after;
  * nothing, as `tellOrchestrator`. Nothing too for a carry no peer
  * ordered: one the session asked of itself, one a machine's node
  * chose, or one whose `by` is no peer's address.
@@ -140,7 +141,7 @@ export function tellOrderer(
 		transport,
 		everyone,
 		"fyi",
-		`${own}, whose carry to ${oneLine(ordered.to)} you ordered, was told this before it went:\n${said}`,
+		`${own}, whose carry to ${oneLine(ordered.to)} you ordered, is told this as its carry begins:\n${said}`,
 	);
 }
 

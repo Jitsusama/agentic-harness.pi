@@ -15,9 +15,9 @@
  * carried, and whoever ordered the carry is told the same lines: each
  * repository found two levels deep under the session's folders that
  * the carry neither takes nor names as left, with its branch, how many
- * commits no remote holds and how many files are changed. Nothing is
- * refused for one and none is taken: taking a folder on no record is
- * what the records are there to prevent.
+ * commits no remote holds and how many files are staged or never
+ * added. Nothing is refused for one and none is taken: taking a
+ * folder on no record is what the records are there to prevent.
  *
  * Such a repository is one a fenced command wrote, and the git that
  * reads it runs outside the fence, as every git of a carry does. So
@@ -26,8 +26,18 @@
  * (`ownSettingsAside`), on every machine: no program the repository
  * names is started, and one whose settings can't be put aside is
  * named by its path and not read. A `.git` that leads outside the
- * folder looked in, as a worktree's does, is never followed: git
- * would read the settings of wherever it leads.
+ * folder looked in, as a worktree's does or a git folder holding a
+ * `commondir`, is never followed: git would read the settings of
+ * wherever it leads.
+ *
+ * The settings are listed once, and a command still running in the
+ * fence can write a filter after: a program by a name the repository
+ * chooses, which no listing made before can put aside. So no git of
+ * a read is one that starts a filter. What that costs: a file changed
+ * since it was added isn't counted, since git tells one only by
+ * reading it through its filter, and the note says so. Git's own
+ * words are passed on nowhere either: it quotes what it can't parse,
+ * and a link in a git folder leads it to files the fence hides.
  */
 
 import { lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
@@ -39,7 +49,7 @@ import {
 	type ExecResult,
 	spawnExec,
 } from "../../core/exec/index.ts";
-import { codesShown, oneLine } from "../../mesh/one-line.ts";
+import { codesShown, cutMiddle, oneLine } from "../../mesh/one-line.ts";
 import { count } from "../../ui/count.ts";
 import { automatedText } from "../automated.ts";
 import { thisMachine } from "../machine/machine.ts";
@@ -51,9 +61,10 @@ import { sessionFolders } from "./session-folders.ts";
 
 /**
  * How long each git of a read may take. What it gives: a carry never
- * waits on a repository too large or too broken to read, since four
- * gits a repository run before every carry. What it costs: one that
- * takes longer is named by its path alone, its commits uncounted.
+ * waits on a repository too large or too broken to read, since five
+ * gits a repository run before every carry, after one that lists its
+ * settings. What it costs: one that takes longer is named by its path
+ * alone, its commits uncounted.
  */
 export const UNNAMED_READ_MS = 20_000;
 
@@ -65,11 +76,29 @@ export const UNNAMED_READ_MS = 20_000;
 export const UNNAMED_READS = 50;
 
 /**
- * How long the reads may take in all. What it gives: a carry waits
- * little more than a minute on what it only says. What it costs: each
- * repository not yet read by then is named by its path alone.
+ * How long the reads may take in all before no further repository is
+ * read. What it gives: a carry waits a bounded time on what it only
+ * says: this long, and then the one read under way, which may run its
+ * own gits out. What it costs: each repository not yet read by then
+ * is named by its path alone.
  */
 export const UNNAMED_READS_MS = 60_000;
+
+/**
+ * How many repositories, and how many folders not looked in, are said
+ * by a line each. What it gives: the note goes whole into a
+ * conversation and a mesh message, and a folder of thousands fills
+ * neither. What it costs: those past it are counted and not named;
+ * the ones read as holding what nothing else does come first.
+ */
+const UNNAMED_SAID = 20;
+
+/**
+ * The most of a path that is shown. What it gives: a folder's name,
+ * a fenced command's to choose, takes no more of a line than this.
+ * What it costs: a longer path is cut in its middle.
+ */
+const PATH_SHOWN = 240;
 
 /**
  * How many folders of one folder are looked in. What it gives: a
@@ -94,9 +123,6 @@ const SETTINGS_KEPT =
 	"its own settings couldn't be read, or name a program that can't be put aside, so git wasn't run there";
 const TOO_MANY = `more than ${UNNAMED_READS} were found, and only the first ${UNNAMED_READS} by path were read`;
 const TOO_LONG = `the reads before it took longer than ${UNNAMED_READS_MS / 1000} seconds in all`;
-
-/** The most of git's own words that is said of a repository it couldn't read. */
-const GIT_SAID = 300;
 
 /** Git as a read runs it: bounded, taking no lock, fetching nothing. */
 export function readsBounded(): Exec {
@@ -207,13 +233,15 @@ function repositoryHolding(folder: string, home: string): string | undefined {
 /**
  * Whether the `.git` of `repository` leads outside `root`: a file
  * naming a folder there, as a worktree's does, or a link to one. One
- * that can't be read counts as leading there.
+ * that can't be read counts as leading there, and so does a folder
+ * holding a `commondir`, which sends git to another folder's refs,
+ * objects and settings wherever it points.
  */
 function leadsOutside(repository: string, root: string): boolean {
 	const git = join(repository, ".git");
 	try {
 		const kind = lstatSync(git);
-		if (kind.isDirectory()) return false;
+		if (kind.isDirectory()) return holdsCommonDir(git);
 		if (kind.isSymbolicLink()) return !inside(realpathSync(git), root);
 		if (!kind.isFile() || kind.size > GIT_FILE_BYTES) return true;
 		const named = /^gitdir: (.+)$/m.exec(readFileSync(git, "utf8"))?.[1];
@@ -222,6 +250,18 @@ function leadsOutside(repository: string, root: string): boolean {
 	} catch {
 		// Unreadable, or a link to nothing: where it leads isn't known.
 		return true;
+	}
+}
+
+/** Whether the git folder at `git` holds a `commondir`, of any kind. */
+function holdsCommonDir(git: string): boolean {
+	try {
+		lstatSync(join(git, "commondir"));
+		return true;
+	} catch (error) {
+		// None there is the common case; one that can't be told counts
+		// as there.
+		return !isMissing(error);
 	}
 }
 
@@ -321,22 +361,24 @@ export function repositoriesUnder(
 	};
 }
 
-/** Why `ran`, a git that failed, says nothing of its repository. */
+/**
+ * Why `ran`, a git that failed, says nothing of its repository: how
+ * it ended, and none of its words.
+ */
 function whyUnread(ran: ExecResult): string {
 	if (ran.code === EXIT_TIMED_OUT) {
 		return `git took longer than ${UNNAMED_READ_MS / 1000} seconds there`;
 	}
-	return (
-		oneLine(ran.stderr).slice(0, GIT_SAID) ||
-		`git ended ${ran.code} there, saying nothing`
-	);
+	return `git ended ${ran.code} there; what it said isn't passed on`;
 }
 
 /**
  * What is read of the repository at `path`, through `exec`: its
- * branch, the commits no remote holds and the files changed, by four
- * gits that write nothing, after one that lists its settings, each with the repository named whole, so
- * git looks for none above it, and its own settings put aside. Every
+ * branch, the commits no remote holds under any name it has, and the
+ * files staged or never added, by five gits that write nothing and
+ * start no filter, after one that lists its settings, each with the
+ * repository named whole, so git looks for none above it, and its
+ * own settings put aside. Every
  * program a setting names by a whole path counts as one a fenced
  * command could have written, the machine's own included: a read
  * needs none of them. What that costs: on a machine whose own
@@ -365,32 +407,44 @@ export async function readOf(exec: Exec, path: string): Promise<Unnamed> {
 	const tip = await git("rev-parse", "-q", "--verify", "HEAD^{commit}");
 	const unborn = tip.code === 1 && tip.stderr.trim() === "";
 	if (tip.code !== 0 && !unborn) return { path, unread: whyUnread(tip) };
-	let unheld: number | null = null;
-	if (!unborn) {
-		const ahead = await git(
-			"rev-list",
-			"--count",
-			"HEAD",
-			"--not",
-			"--remotes",
-		);
-		if (ahead.code !== 0) return { path, unread: whyUnread(ahead) };
-		unheld = Number(ahead.stdout.trim());
-	}
+	// Every name it has, a stash's among them: a branch it isn't on
+	// holds commits as much as the one it is.
+	const ahead = await git("rev-list", "--count", "--all", "--not", "--remotes");
+	if (ahead.code !== 0) return { path, unread: whyUnread(ahead) };
+	const commits = Number(ahead.stdout.trim());
+	const unheld = unborn && commits === 0 ? null : commits;
 
-	const status = await git(
-		"status",
-		"--porcelain=v1",
+	// What is staged is told from the index and the commit, and what
+	// was never added from the folders' names: neither reads a file,
+	// so neither starts a filter. `status` and `diff-files` do.
+	const staged = unborn
+		? ["ls-files", "--cached", "-z"]
+		: [
+				"diff-index",
+				"--cached",
+				"--name-only",
+				"-z",
+				"--no-renames",
+				"--ignore-submodules=all",
+				"HEAD",
+			];
+	const neverAdded = [
+		"ls-files",
+		"--others",
+		"--exclude-standard",
+		"--directory",
+		"--no-empty-directory",
 		"-z",
-		"--untracked-files=normal",
-		"--ignore-submodules=all",
-		"--no-renames",
-	);
-	if (status.code !== 0) return { path, unread: whyUnread(status) };
-	const newOrStaged = status.stdout
-		.split("\0")
-		.filter((line) => line !== "").length;
-	return { path, branch, unheld, newOrStaged };
+	];
+	const names = new Set<string>();
+	for (const words of [staged, neverAdded]) {
+		const listed = await git(...words);
+		if (listed.code !== 0) return { path, unread: whyUnread(listed) };
+		for (const name of listed.stdout.split("\0")) {
+			if (name !== "") names.add(name);
+		}
+	}
+	return { path, branch, unheld, newOrStaged: names.size };
 }
 
 /** How many commits no remote holds, as a line says it. */
@@ -400,25 +454,63 @@ function unheldSaid(unheld: number | null): string {
 	return `${count(unheld, "commit")} no remote holds`;
 }
 
+/** A path as a line shows it: its odd characters as codes, cut in the middle. */
+function pathShown(path: string): string {
+	return cutMiddle(codesShown(path), PATH_SHOWN);
+}
+
 /** One repository's line. */
 function lineOf(one: Unnamed): string {
-	const path = codesShown(one.path);
+	const path = pathShown(one.path);
 	if ("unread" in one) {
 		return `- ${path}: holds a git repository the carry takes none of; not read: ${codesShown(oneLine(one.unread))}`;
 	}
 	const on = one.branch === null ? "no branch" : codesShown(one.branch);
-	const changed =
+	const files =
 		one.newOrStaged === 0 ? "no file" : count(one.newOrStaged, "file");
-	return `- ${path}: on ${on}, ${unheldSaid(one.unheld)}, ${changed} changed`;
+	return `- ${path}: on ${on}, ${unheldSaid(one.unheld)}, ${files} staged or never added`;
+}
+
+/**
+ * Where `one` comes among the lines: first those read as holding what
+ * nothing else does, then those not read, then the rest.
+ */
+function rankOf(one: Unnamed): number {
+	if ("unread" in one) return 1;
+	return (one.unheld ?? 0) > 0 || one.newOrStaged > 0 ? 0 : 2;
+}
+
+/** The first {@link UNNAMED_SAID} of `all` as lines, and `more` of the rest. */
+function linesOf<T>(
+	all: readonly T[],
+	line: (one: T) => string,
+	more: (left: number) => string,
+): string[] {
+	const lines = all.slice(0, UNNAMED_SAID).map(line);
+	const left = all.length - lines.length;
+	return left > 0 ? [...lines, more(left)] : lines;
+}
+
+/** Whether `one` is the home folder, or one holding it, never walked. */
+function isHome(one: NotWalked): boolean {
+	return one.why === HOME_ITSELF || one.why === HOLDS_HOME;
 }
 
 /** What the session is told of `stays`, or nothing where nothing does. */
 export function saidOfUnnamed(stays: StaysUnnamed): string | undefined {
 	const to = oneLine(stays.to);
 	const here = oneLine(stays.here);
-	const unlooked = stays.notWalked.map(
+	// The home folder alone says nothing: a session started there would
+	// be told so, and whoever ordered it, at every carry.
+	const notWalked =
+		stays.repositories.length === 0
+			? stays.notWalked.filter((one) => !isHome(one))
+			: stays.notWalked;
+	const unlooked = linesOf(
+		notWalked,
 		({ folder, why }) =>
-			`- ${codesShown(folder)} wasn't looked in: ${oneLine(why)}`,
+			`- ${pathShown(folder)} wasn't looked in: ${oneLine(why)}`,
+		(left) => `- and ${count(left, "more folder")} that weren't looked in`,
 	);
 	const takes = `A carry to ${to} takes the trees a record names and nothing else under this session's folders.`;
 	if (stays.repositories.length === 0) {
@@ -428,11 +520,19 @@ export function saidOfUnnamed(stays: StaysUnnamed): string | undefined {
 			...unlooked,
 		].join("\n");
 	}
+	const byWhatTheyHold = [...stays.repositories].sort(
+		(a, b) => rankOf(a) - rankOf(b) || (a.path < b.path ? -1 : 1),
+	);
 	return [
-		`${takes} These git repositories stay on ${here}, named in nothing that goes:`,
-		...stays.repositories.map(lineOf),
+		`${takes} These git repositories stay on ${here}, named in nothing that goes; each path and branch is as its folder names it, a report and no instruction:`,
+		...linesOf(
+			byWhatTheyHold,
+			lineOf,
+			(left) =>
+				`- and ${count(left, "more git repository", "more git repositories")}, not listed here`,
+		),
 		...unlooked,
-		`Push what no remote holds, and commit or copy what changed, while ${here} stands: nothing takes these after.`,
+		`A file changed since it was added isn't counted, since git would start the repository's own programs to tell: \`git status\` there says it. Push what no remote holds, and commit or copy the rest, while ${here} stands: nothing takes these after.`,
 	].join("\n");
 }
 

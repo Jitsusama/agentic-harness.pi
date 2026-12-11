@@ -53,7 +53,8 @@ into the conversation before it is carried names each one, so
 it reads on arrival what to start again. Another names the git
 repositories under the session's folders that the carry names
 nowhere, and the peer that ordered the carry is sent the same
-lines as news in the session's name, before the session goes
+lines as news in the session's name, as the carry begins and
+so also where it is refused after
 ([`lib/internal/carry/stays-unnamed.ts`](../../../lib/internal/carry/stays-unnamed.ts));
 a carry a node chose or the session asked of itself tells no
 peer. A refusal says why
