@@ -63,10 +63,6 @@
  */
 
 import { readFile } from "node:fs/promises";
-import type {
-	EventBus,
-	ExtensionContext,
-} from "@earendil-works/pi-coding-agent";
 import { automatedText } from "../../lib/internal/automated.ts";
 import {
 	behindItsInstall,
@@ -75,7 +71,6 @@ import {
 import { handoverOf } from "../../lib/internal/carry/handover.ts";
 import { messageOf } from "../../lib/internal/carry/message.ts";
 import { writeRefused } from "../../lib/internal/carry/ordered.ts";
-import type { CarryHold } from "../../lib/internal/carry/under-way.ts";
 import { packageRoot } from "../../lib/internal/fence/installed-only.ts";
 import { thisMachineOff } from "../../lib/internal/machine/machine.ts";
 import { wholeWait } from "../../lib/internal/priority/only-waits.ts";
@@ -88,7 +83,6 @@ import {
 } from "../../lib/internal/reload/start-again.ts";
 import { allOf } from "../../lib/internal/session/free.ts";
 import { sessionAddress } from "../../lib/mesh/address.ts";
-import type { Board } from "../../lib/mesh/lease.ts";
 import {
 	machineRecordUnread,
 	nodeMachine,
@@ -102,8 +96,6 @@ import {
 	unhandedWindow,
 } from "./carried-close.ts";
 import type { HandOver } from "./in-place.ts";
-import { leasesHolding, treesHolding } from "./leases/holding.ts";
-import { holdsOf } from "./moving.ts";
 
 export type { OrderedCarry } from "../../lib/mesh/steer-who.ts";
 
@@ -203,7 +195,7 @@ export interface OrderedCarryHost {
 	 */
 	readonly holds: (
 		runEnded: boolean,
-		going: Pick<OrderedCarry, "to" | "takes">,
+		going: Pick<OrderedCarry, "to" | "takes" | "by" | "itself">,
 	) => Promise<string | undefined>;
 	/**
 	 * Hold the doors that would end the session's process unasked for a
@@ -755,45 +747,4 @@ export async function refuseInHandover(
 		why,
 		at,
 	});
-}
-
-/** Where what holds a session is read from. */
-export interface HoldsAt {
-	readonly ctx: ExtensionContext | undefined;
-	readonly events: EventBus | undefined;
-	/** Prompts open for the person. */
-	readonly prompts: number;
-	readonly board: Board;
-	readonly session: string;
-	/** The asking carry's own hold, which holds nothing against it. */
-	readonly ownCarry?: CarryHold;
-	/**
-	 * The machine the carry would go to, whose taking of its trees is
-	 * asked, and that machine's own word on it where the order held one.
-	 */
-	readonly going?: Pick<OrderedCarry, "to" | "takes">;
-}
-
-/**
- * What keeps a session from an ordered carry besides a run under way:
- * what would keep it from moving (moving.ts's holdsOf, its run aside),
- * the leases it holds, a rebase halted in a tree it holds, a tree the
- * room it would go to doesn't take or doesn't say it makes. A harness
- * its install left long ago isn't read here: the carry reads that
- * itself, once, at its first look, with whether anything follows the
- * install to reload the session first.
- */
-export async function orderedHolds(
-	at: HoldsAt,
-	runEnded: boolean,
-): Promise<string | undefined> {
-	// Every hold at once, so one ask of the session can clear them all.
-	return allOf([
-		holdsOf(at.ctx, at.events, at.prompts, {
-			runAside: true,
-			ownCarry: at.ownCarry,
-		}),
-		leasesHolding(at.board, at.session, runEnded),
-		...(await treesHolding(at.session, at.going)),
-	]);
 }
