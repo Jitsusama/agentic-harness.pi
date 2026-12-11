@@ -14,6 +14,10 @@
  * a seat to the harness its node laid, a carry goes; which harness it
  * ran and which was in its place is read here for it to say
  * (left-behind.ts).
+ *
+ * Where how far behind a session is can't be read, nothing refuses
+ * its carry, and that it couldn't be read is said apart, so a carry
+ * that can ask the session's follower to reload it first still does.
  */
 
 import { lstatSync, readdirSync, realpathSync, statSync } from "node:fs";
@@ -57,14 +61,59 @@ export function behindItsInstall(
 	root: string,
 	now: number = Date.now(),
 ): string | undefined {
+	return lagOf(root, now).behind;
+}
+
+/**
+ * Why how far behind its install the harness at `root` is can't be
+ * read, `now`: the version it runs is gone from an install that is
+ * on another commit, by the folders' names, or the
+ * install kept no record of leaving it and its link moved within
+ * {@link BEHIND_FOR_MS}, which says only that it left no later.
+ * Nothing where it was read, as too far behind or not, where the
+ * install's link names nothing to come up to, or for code outside an
+ * install of whole versions.
+ */
+export function unreadBehind(
+	root: string,
+	now: number = Date.now(),
+): string | undefined {
+	return lagOf(root, now).unread;
+}
+
+/** Said after why how far behind a session is couldn't be read. */
+const UNREAD = "so how far behind it is can't be read";
+
+/** How far behind its install a harness is: too far, or not read. */
+interface Lag {
+	readonly behind?: string;
+	readonly unread?: string;
+}
+
+/** How far behind its install the harness at `root` is, `now`. */
+function lagOf(root: string, now: number): Lag {
 	const install = installOfVersion(root);
 	const moved = install === undefined ? undefined : movedOff(install, root);
-	if (install === undefined || moved === undefined) return undefined;
+	if (install === undefined || moved === undefined) return {};
+	if (moved === "gone") {
+		return {
+			unread: `the harness it runs, ${short(root)}, is no longer among its install's versions, ${UNREAD}`,
+		};
+	}
 	const { current, running } = moved;
 	const left = leftAt(install, running);
-	if (left === undefined || now - left <= BEHIND_FOR_MS) return undefined;
-	const minutes = Math.floor((now - left) / MINUTE_MS);
-	return `it runs harness ${short(running)}, which its install left ${minutes} minutes ago for ${short(current)}, so it may lack a carry fix; ask the carry again once it reloads, which /reload does now and a session following its install does once idle`;
+	if (left === undefined || now - left.at <= BEHIND_FOR_MS) {
+		// Its own record within the bar is a reading; the link's time is
+		// only the latest it could have left.
+		if (left?.marked === true) return {};
+		return {
+			unread: `its install keeps no record of when it left harness ${short(running)} for ${short(current)}, ${UNREAD}`,
+		};
+	}
+	const minutes = Math.floor((now - left.at) / MINUTE_MS);
+	return {
+		behind: `it runs harness ${short(running)}, which its install left ${minutes} minutes ago for ${short(current)}, so it may lack a carry fix; ask the carry again once it reloads, which /reload does now and a session following its install does once idle`,
+	};
 }
 
 /** The harness a session ran, and the one its machine had in its place. */
@@ -89,7 +138,7 @@ export function ranBehind(
 	const install = installOfVersion(root);
 	if (install !== undefined) {
 		const moved = movedOff(install, root);
-		return moved === undefined
+		return moved === undefined || moved === "gone"
 			? undefined
 			: { ran: short(moved.running), laid: short(moved.current) };
 	}
@@ -100,27 +149,31 @@ export function ranBehind(
 
 /**
  * The version folder `install` runs now and the one at `root`, where
- * they hold different commits; nothing where they hold one, or either
- * can't be read.
+ * they hold different commits; nothing where they hold one, or the
+ * install's link can't be read; and that the one at `root` is gone,
+ * where it is and its name says another commit than the install's.
  */
 function movedOff(
 	install: string,
 	root: string,
-): { readonly current: string; readonly running: string } | undefined {
+): { readonly current: string; readonly running: string } | "gone" | undefined {
 	let current: string;
-	let running: string;
 	try {
 		current = realpathSync(join(install, "current"));
+	} catch {
+		// A link onto nothing: nothing to come up to.
+		return undefined;
+	}
+	let running: string | undefined;
+	try {
 		running = realpathSync(root);
 	} catch {
-		// A link onto nothing, or a version gone: nothing to come up to.
-		return undefined;
+		// The version it runs is gone; its name still says its commit.
 	}
 	// One commit can sit in two folders, or be built again, and runs the
 	// same code in each.
-	return commitOf(current) === commitOf(running)
-		? undefined
-		: { current, running };
+	if (commitOf(current) === commitOf(running ?? root)) return undefined;
+	return running === undefined ? "gone" : { current, running };
 }
 
 /**
@@ -135,12 +188,16 @@ function movedOff(
  * toward carrying. Nothing where neither can be read, so a doubt never
  * refuses. When versions were made says nothing of it: one is built
  * long before it is made current, if ever, and a copy keeps its times.
+ * `marked` says the time is the install's own record of the leaving.
  */
-function leftAt(install: string, running: string): number | undefined {
+function leftAt(
+	install: string,
+	running: string,
+): { readonly at: number; readonly marked: boolean } | undefined {
 	const marked = markedLeaving(join(install, "retired"), commitOf(running));
-	if (marked !== undefined) return marked;
+	if (marked !== undefined) return { at: marked, marked: true };
 	try {
-		return lstatSync(join(install, "current")).mtimeMs;
+		return { at: lstatSync(join(install, "current")).mtimeMs, marked: false };
 	} catch {
 		// An install whose link can't be read says nothing of the move.
 		return undefined;
