@@ -262,13 +262,15 @@ export function loaded(
 			return held;
 		},
 		call: (params: object) =>
-			pi.recorded.tools[0]?.execute(
-				"call-1",
-				params as never,
-				undefined,
-				undefined,
-				ctx as never,
-			),
+			pi.recorded.tools
+				.find((tool) => tool.name === "standing")
+				?.execute(
+					"call-1",
+					params as never,
+					undefined,
+					undefined,
+					ctx as never,
+				),
 		shutdown: () => fire("session_shutdown", { reason: "quit" }),
 	};
 }
