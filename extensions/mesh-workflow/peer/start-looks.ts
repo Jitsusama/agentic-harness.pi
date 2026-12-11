@@ -1,15 +1,20 @@
 /**
  * The clock a start sets over the person's looks: those whose change
  * or quest ended are resolved, asks follow what they are of, and what
- * every quest has waiting is swept.
+ * every quest has waiting is swept, and what the person said of
+ * themselves in a seat on another machine is taken as this machine's
+ * word.
  */
 
+import { takeSeatsWord } from "../../../lib/internal/away/from-seats.ts";
+import { onRoom } from "../../../lib/internal/away/room.ts";
 import { singleFlight } from "../../../lib/internal/process/single-flight.ts";
 import { loadedQuest } from "../../../lib/mesh/address.ts";
 import { census } from "../../../lib/mesh/liveness.ts";
 import { looksListed } from "../../../lib/mesh/looks/looks.ts";
 import type { Peer } from "../../../lib/mesh/peer.ts";
 import { questEnded } from "../../../lib/mesh/presence.ts";
+import { seatsSaying } from "../../../lib/mesh/presence-person.ts";
 import { looksSays, sayListedLooks } from "../looks-clock.ts";
 import { markOwnerRunning } from "../wait.ts";
 import { keepLooksFor, LOOKS_CHECK_MS } from "./looks.ts";
@@ -53,6 +58,15 @@ export function keepLooksClock(m: MeshState, peer: Peer): void {
 			).catch(() => {
 				// The looks unreadable now: kept again on the next tick.
 			});
+			// What he said of himself in a seat on another machine is this
+			// machine's word once read here; a room keeps no word.
+			if (!onRoom()) {
+				Promise.resolve(m.presences.listed())
+					.then((all) => takeSeatsWord(seatsSaying(all)))
+					.catch(() => {
+						// Unreadable now: read again on the next tick.
+					});
+			}
 			// How the quest's own changes stand, for the count on its strip.
 			askAboutThisQuests(m, asking);
 			// An ask follows what it is of: closed once that left his

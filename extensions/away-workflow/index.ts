@@ -103,6 +103,7 @@ import { isPersonsOwnText } from "../../lib/internal/session/driven.ts";
 import { endingOf, restingLine } from "../../lib/internal/session/ending.ts";
 import { readKept, writeKept } from "../../lib/internal/session/kept-wants.ts";
 import { sessionLeft } from "../../lib/internal/session/left.ts";
+import { sayPersonWord } from "../../lib/internal/session/person-word.ts";
 import { ROLLOVER_CARRY } from "../../lib/internal/session/rollover.ts";
 import {
 	UNWOKEN_ENTRY,
@@ -155,6 +156,7 @@ import {
 	BACK_AS_HOME,
 	BACK_EVERYWHERE,
 	BACK_HERE_ONLY,
+	BACK_SEAT_ALONE,
 	BACK_SEAT_NOT_AWAY,
 	BACK_THIS_SEAT,
 	BACK_UNTYPED,
@@ -358,22 +360,31 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 
 	const {
 		publishAway,
+		crosses,
+		spoke,
+		runStarted,
 		backHere,
 		typedHere,
 		backEverywhere,
 		start,
 		follow,
 		homeSays,
-	} = machineVoice(endAway, (goal) => {
-		try {
-			pi.appendEntry(GOAL_LET_GO_ENTRY, {
-				goal,
-				at: new Date().toISOString(),
-			});
-		} catch {
-			// A stale runtime has no log to write to.
-		}
-	});
+	} = machineVoice(
+		endAway,
+		(goal) => {
+			try {
+				pi.appendEntry(GOAL_LET_GO_ENTRY, {
+					goal,
+					at: new Date().toISOString(),
+				});
+			} catch {
+				// A stale runtime has no log to write to.
+			}
+		},
+		(ctx, word) => {
+			sayPersonWord(pi.events, ctx.sessionManager.getSessionId(), word);
+		},
+	);
 
 	/**
 	 * What the model hears for passing on that the person is back: only
@@ -386,8 +397,9 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 			const absence = since ?? hereAloneFrom();
 			const typed = () => absence === undefined || typedSince(absence);
 			const backTyped = () => {
+				const crossed = crosses(ctx);
 				backEverywhere(ctx, "said they are back");
-				return BACK_THIS_SEAT;
+				return crossed ? BACK_THIS_SEAT : BACK_SEAT_ALONE;
 			};
 			if (typed()) return backTyped();
 			if (since === undefined) return BACK_SEAT_NOT_AWAY;
@@ -779,6 +791,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		if (!(latest && at)) return;
 		withSession(sessionKeyOf(latest), () => {
 			sawTyping(at);
+			spoke();
 			// Only what their words answered: a notice for a want that
 			// first stood after they were written stays with it.
 			const ended = here.wrote(at.getTime());
@@ -795,6 +808,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 	// A run starting is a session no longer resting, so its notice goes.
 	pi.on("agent_start", async () => {
 		runBegan();
+		runStarted();
 		stopWaiting();
 		void withdrawNotices(["resting"]);
 	});
@@ -855,9 +869,17 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 				? args.trim() === "" && readMachineWord()?.away !== undefined
 				: isAway();
 			if (off || on) {
-				const told = backEverywhere(ctx, off ? "ran /away off" : "ran /away");
+				const home = crosses(ctx, true)
+					? "Away mode ended in this session; your own machine is told, which the others follow."
+					: "Away mode ended in this session; it moves no other.";
+				const told = backEverywhere(
+					ctx,
+					off ? "ran /away off" : "ran /away",
+					undefined,
+					true,
+				);
 				const untold = onRoom()
-					? "Away mode ended in this session; it moves no other."
+					? home
 					: "Away mode ended here; the others couldn't be told.";
 				ctx.ui.notify(
 					told ? "Away mode ended everywhere. Welcome back." : untold,
@@ -876,8 +898,9 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 				);
 				return;
 			}
-			goAway(goal, new Date(), true);
-			publishAway(ctx, goal);
+			const at = new Date();
+			goAway(goal, at, true);
+			publishAway(ctx, goal, true, at);
 			ctx.ui.notify(
 				"Away mode on: approvals are held and the run keeps going.",
 				"info",
@@ -901,11 +924,13 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 			if (isTheVoid(ctx.cwd)) {
 				return said(publishAway(ctx, params.goal) ? VOID_AWAY : VOID_UNTOLD);
 			}
-			const started = goAway(params.goal, new Date(), true);
+			const at = new Date();
+			const started = goAway(params.goal, at, true);
 			calledAway(started);
-			publishAway(ctx, params.goal);
+			const crossed = crosses(ctx);
+			publishAway(ctx, params.goal, false, at);
 			return said(
-				awayNow(params.goal ?? snapshot().goal, !started, onRoom()),
+				awayNow(params.goal ?? snapshot().goal, !started, onRoom(), crossed),
 				started,
 			);
 		},

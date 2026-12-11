@@ -41,10 +41,25 @@ asked, holds no mark or says what doesn't read changes nothing, so
 no session goes away or comes back on a guess.
 
 A room keeps no word of its own, since seats of unrelated work share
-it: saying you are leaving or back in a room's session moves that
-session alone and tells no other. An absence you said in one stays
-until your machine says, later, that you are here, or you type in
-it. A line you type in a room's seat brings that seat back alone,
+it. Saying you are leaving or back in a room's session moves that
+session at once. Where your word is behind it, which is your
+`/away` there or a line you typed in the run, the session says so
+in its presence with when you said it, and never with your goal,
+which stays that seat's own. A call the agent made by itself, in a
+run a peer's message or a finished job woke, moves its seat alone.
+Your own machine reads its rooms' seats once a minute and writes
+the newest such word as its own, where it was said in the last ten
+minutes, after what the machine last said, and changes it: that
+you left is taken only where the machine doesn't say so already,
+and that you are back only over an absence. Each word is taken
+once and leaves a line in `from-seats.log` beside the machine's
+word, naming the seat and its machine, and from there every
+session follows it as any word of your machine. Any seat's word is
+taken, and a word wrongly said costs an absence you end by typing.
+An absence you said in a seat stays there until your machine says,
+later, that you are here, or you type in it. A line you type in a
+room's seat says nothing to your machine: it brings that seat back
+alone,
 and it stays back while the same leave stands at home; the brief its
 start hands pi and a line a peer wrote do not. The agent passing on
 that you are back is taken in a seat you typed nothing in for one
