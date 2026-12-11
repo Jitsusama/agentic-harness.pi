@@ -21,6 +21,13 @@ import { sessionSlot } from "../../../core/session/slot.ts";
 import { atomicWriteFile, withQuestLock } from "../io.ts";
 
 /**
+ * What the journal's folder is to the quest lock: the quests' root and
+ * no quest's, so no lock is made in it for another account to see. One
+ * made and removed there would move the stamp the root is judged by.
+ */
+const THE_ROOT = "not a quest's";
+
+/**
  * A field a mutation can change, journal and reverse. Widened past
  * the original parent-and-status pair so every quest field mutation
  * is reversible; `stage` covers document mutations journalled the
@@ -94,13 +101,17 @@ export function recordStructuralOp(
 		entry: randomUUID(),
 		...(journalSession() ? { session: journalSession() } : {}),
 	};
-	withQuestLock(questsRoot, () => {
-		appendFileSync(
-			journalPath(questsRoot),
-			`${JSON.stringify(entry)}\n`,
-			"utf8",
-		);
-	});
+	withQuestLock(
+		questsRoot,
+		() => {
+			appendFileSync(
+				journalPath(questsRoot),
+				`${JSON.stringify(entry)}\n`,
+				"utf8",
+			);
+		},
+		THE_ROOT,
+	);
 }
 
 function readEntries(questsRoot: string): JournalEntry[] {
@@ -173,15 +184,19 @@ export function dropStructuralOp(
 	entryId: string,
 	residue: readonly JournalChange[] = [],
 ): void {
-	withQuestLock(questsRoot, () => {
-		const entries = readEntries(questsRoot).flatMap((one) => {
-			if (one.entry !== entryId) return [one];
-			return residue.length > 0 ? [{ ...one, changes: [...residue] }] : [];
-		});
-		const body = entries.map((e) => JSON.stringify(e)).join("\n");
-		atomicWriteFile(
-			journalPath(questsRoot),
-			body.length > 0 ? `${body}\n` : "",
-		);
-	});
+	withQuestLock(
+		questsRoot,
+		() => {
+			const entries = readEntries(questsRoot).flatMap((one) => {
+				if (one.entry !== entryId) return [one];
+				return residue.length > 0 ? [{ ...one, changes: [...residue] }] : [];
+			});
+			const body = entries.map((e) => JSON.stringify(e)).join("\n");
+			atomicWriteFile(
+				journalPath(questsRoot),
+				body.length > 0 ? `${body}\n` : "",
+			);
+		},
+		THE_ROOT,
+	);
 }

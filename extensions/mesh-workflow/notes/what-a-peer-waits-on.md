@@ -33,7 +33,14 @@ person is away, which nobody can answer until they are back: a
 launcher that rings for an approval can leave it be. It comes and
 goes under one `id` as an approval somebody can answer is raised
 over it and lowered, and an older harness says such a want with no
-`held`. Each kind stands until it is
+`held`. `answer`, present only as `true` and only on a `question`,
+says the want is a reply that answered a line the person wrote and
+asks only to be read: a launcher can sound it otherwise than an
+ask. An ask raised over it is a want begun anew, with a start and an
+`id` of its own, and the answer is said again as it was once that
+ask ends; a session that asks anything else says that one first. An
+older harness, and a session reloaded onto this code and not yet
+restarted, says an answer with no `answer`. Each kind stands until it is
 settled, and while more than one stands, presence holds the
 one that has stood longest. The field is absent when nothing
 waits. The desktop reads it to mark a session that wants Joel, and

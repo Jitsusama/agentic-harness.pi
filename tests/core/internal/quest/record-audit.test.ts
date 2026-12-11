@@ -213,6 +213,8 @@ describe("recordStamp", () => {
 	it("leaves out the quest machinery's own files", () => {
 		const before = recordStamp(questDir);
 		put(".quest.lock", "1234\n");
+		// And a lock a takeover moved aside, where it couldn't be cleared.
+		put(".quest.lock.stale-4321-k3j2h1g0", "1234\n");
 		expect(recordStamp(questDir)).toBe(before);
 	});
 });

@@ -49,8 +49,12 @@ function kept(named: { session: string | undefined } = { session: "sess-1" }) {
 	const said: unknown[][] = [];
 	let saves = 0;
 	const inner: OwnWants = {
-		say: (kind, line, now, asked) =>
-			said.push([kind, line, now?.toISOString(), asked]),
+		say: (kind, line, now, asked, _held, answer) =>
+			said.push(
+				answer
+					? [kind, line, now?.toISOString(), asked, "an answer"]
+					: [kind, line, now?.toISOString(), asked],
+			),
 		settle: (kind) => said.push([kind, null]),
 	};
 	const wants = keptWants(inner, {
@@ -124,6 +128,28 @@ describe("a question and a Blocked: kept on disk", () => {
 		);
 	});
 
+	// The launcher knows a want by its kind and when it began. An ask
+	// that took the place of an answer nobody had read kept the answer's
+	// start, so it was the same want to the launcher: once an answer
+	// rings no bell, the ask after it would ring none either.
+	it("says such a reply as an answer, and an ask after it as a want begun anew", () => {
+		const { wants, said, onDisk } = kept();
+		const later = new Date(AT.getTime() + 60_000);
+
+		wants.sayAnswered("Answered you: the build is green.", "All of it.");
+		expect(said.at(-1)?.at(-1), "said as an answer").toBe("an answer");
+
+		wants.say("question", "Deploy?", later);
+
+		expect(said.slice(-2), "the answer ended, then the ask").toEqual([
+			["question", null],
+			["question", "Deploy?", later.toISOString(), undefined],
+		]);
+		expect(onDisk(), "begun when it was asked").toEqual([
+			{ kind: "question", said: "Deploy?", since: later.toISOString() },
+		]);
+	});
+
 	it("keeps none of a session nobody can read, though it says them", () => {
 		const { wants, said, saves } = kept({ session: undefined });
 
@@ -184,6 +210,40 @@ describe("a session starting on what it kept", () => {
 		]);
 		wants.settle("blocked");
 		expect(onDisk(), "one it took up, ended").toEqual([standing[0]]);
+	});
+
+	it("says an answer nobody read as an answer again", () => {
+		const answer: KeptWant = {
+			kind: "question",
+			said: "Answered you: green.",
+			since,
+			answered: true,
+		};
+		writeKept("sess-1", [answer], dir);
+		const { wants, said } = kept();
+
+		wants.restore(() => false);
+
+		expect(said).toEqual([
+			["question", "Answered you: green.", since, undefined, "an answer"],
+		]);
+	});
+
+	// Only a question is ever kept as an answer; a file saying it of a
+	// block is not this code's, and a block is never only to be read.
+	it("says a block as a block, whatever its file says of an answer", () => {
+		const block = {
+			kind: "blocked",
+			said: "No disk left.",
+			since,
+			answered: true,
+		} as KeptWant;
+		writeKept("sess-1", [block], dir);
+		const { wants, said } = kept();
+
+		wants.restore(() => false);
+
+		expect(said).toEqual([["blocked", "No disk left.", since, undefined]]);
 	});
 
 	// A start can settle a want before it says any again (their words,
