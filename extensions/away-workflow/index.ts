@@ -101,6 +101,7 @@ import { PERSON_TALKED, talkedAt } from "../../lib/internal/priority/typed.ts";
 import { isRecord } from "../../lib/internal/record.ts";
 import { isPersonsOwnText } from "../../lib/internal/session/driven.ts";
 import { endingOf, restingLine } from "../../lib/internal/session/ending.ts";
+import { readKept, writeKept } from "../../lib/internal/session/kept-wants.ts";
 import { sessionLeft } from "../../lib/internal/session/left.ts";
 import { ROLLOVER_CARRY } from "../../lib/internal/session/rollover.ts";
 import {
@@ -146,13 +147,7 @@ import {
 	settledAborted,
 	summarize,
 } from "./keep-going.ts";
-import {
-	carriedKept,
-	keptWants,
-	readKept,
-	WANTS_CARRY,
-	writeKept,
-} from "./kept-wants.ts";
+import { carriedKept, keptWants, WANTS_CARRY } from "./kept-wants.ts";
 import { restoreAway, STATUS_KEY, saveAway, statusText } from "./lifecycle.ts";
 import { GOAL_LET_GO_ENTRY, machineVoice } from "./machine-word.ts";
 import {

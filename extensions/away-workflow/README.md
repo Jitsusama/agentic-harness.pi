@@ -306,7 +306,10 @@ host shows its extensions the log plain pi would. It is scrubbed as
 a presence is, only its owner may read it, and one nothing wrote to
 in thirty days is removed. A session that rolls onto a fresh log
 hands what stands to the roll's record, and the session that starts
-on that log takes it up under its own name.
+on that log takes it up under its own name. A session carried to
+another machine takes them along in its done file, and arriving
+writes them as its file there before its log is placed, over
+whatever an earlier stay left (`lib/internal/carry/arrived-wants.ts`).
 
 ## When You Just Stop Answering
 
