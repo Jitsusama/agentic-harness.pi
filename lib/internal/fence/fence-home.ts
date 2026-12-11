@@ -182,7 +182,9 @@ export const READ_ONLY = [
 	// home's whole state, bound read-only in its place, and what it
 	// leads to left as it was. Kept only at this name: a state folder
 	// that is itself a link, or one XDG_STATE_HOME names elsewhere, is
-	// not followed. What a command laid there before this entry stays.
+	// not followed. What a command laid there before this entry stays
+	// until the folder is looked over once from outside a fence, and a
+	// link at its name is said once a process (`tellHolderKept`).
 	".local/state/portal",
 	".pi/agent",
 	".node_modules",
