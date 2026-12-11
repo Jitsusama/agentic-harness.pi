@@ -236,9 +236,13 @@ class SqliteTurnStore implements TurnStore {
 		let inserted = 0;
 		for (const t of fresh) {
 			if (known.has(t.digest)) {
-				// Seen before, so not billed again, but the sighting is still
-				// recorded: deduplicating must not hide that it happened.
-				await this.sight(t);
+				// Seen before, so not billed again, and nothing is written for
+				// it but a fact it lacks. Until 11 December 2026 each session's
+				// log that held it was given a row of its own, which nothing
+				// read: a log copying another's history then cost a leaf of an
+				// index for every turn of it. Two passes that each met 27,400
+				// such turns wrote 606 and 622 MiB to grow a 9.2 GB ledger by
+				// 7 MB.
 				await this.fillFacts(t);
 				continue;
 			}
@@ -268,7 +272,6 @@ class SqliteTurnStore implements TurnStore {
 				...FACT_COLUMNS.map((f) => f.value(t)),
 			]);
 			inserted += changes;
-			await this.sight(t);
 			if (changes === 0) await this.fillFacts(t);
 		}
 		return inserted;
@@ -585,13 +588,6 @@ class SqliteTurnStore implements TurnStore {
 		const values = FACT_COLUMNS.map((f) => f.value(t));
 		if (values.every((value) => value === null)) return;
 		await this.db.run(FILL_FACTS, [...values, t.digest]);
-	}
-
-	private async sight(t: TurnRecord): Promise<void> {
-		await this.db.run(
-			"INSERT OR IGNORE INTO sightings (digest, session_id) VALUES (?, ?)",
-			[t.digest, t.sessionId],
-		);
 	}
 
 	/** Which of these call addresses the table already holds. */

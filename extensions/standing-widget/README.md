@@ -195,6 +195,24 @@ left Landed naming the change before.
     prompt, and the window is told once a session, with the reason.
     Nothing sends the record anywhere, so a machine's lines stay on
     it.
+- A session asks how many lines the person said between two times,
+  to which sessions and when, with the tool `person_said`, loaded on
+  demand (`person-said.ts`). It answers from this machine's record
+  with a count and never a line's words
+  (`lib/internal/session/own-lines-count.ts`): a session that keeps
+  a note for the person, or judges whether work was seen, needs to
+  know whether they typed and where, and until 11 December only a
+  session that could open the record, which holds every word, could
+  say.
+  - It counts a line only where its session, quest and machine read
+    as ids, and names a file it passed over by its day alone, since
+    the folder is the account's and anything laid there by another
+    hand would otherwise go out through a count.
+  - A line handed to pi as it started is counted apart, since nobody
+    at the machine typed it.
+  - It reads this machine's record alone and says so. A line said at
+    another machine is in that machine's record, which nothing sends
+    here yet.
 - A fleet's subagent is never given the tool, since nobody watches its
   screen and its standing is its parent's to say; it is told none of
   the notes, is never sent back and has no line kept.
