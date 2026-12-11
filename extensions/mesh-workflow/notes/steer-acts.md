@@ -179,7 +179,23 @@ In place of words ([Steer](steer.md)), a steer may carry an
   pointing starts it at one. A look whose file was removed and
   that is pointed at again starts at one too, so two showings
   can then share a count: nothing in the ordinary path removes
-  one. An answer without a `want` or
+  one. A `value` of `seen` for a look that offers no choices and
+  takes none of his words is word that he saw it, from a reader
+  of his list with no hand on the look's file: the look is marked
+  opened, as the launcher that lists it marks one, so it leaves
+  his list at the session's next tick, and the agent is told
+  nothing. The word names the showing he saw as `raised` wherever
+  the look says one: a pick is held to the look's choices too,
+  and this word says nothing else of what he read, so one that
+  names none opens nothing, the window says so, and the look
+  still waits. A word for such a look already off his list is
+  taken and said to nobody, since he saw it and a reader may send
+  the word twice. For a look that still waits for a pick or his
+  words it answers nothing, and the window and its talk say the
+  look still waits. Only a session on this code takes the word:
+  one started before it says the look no longer waits and fails
+  the talk, until it starts again or reloads. An answer without a
+  `want` or
   a `look`, with neither a `value` nor `other`, or with `other`
   for a look, is no act.
 

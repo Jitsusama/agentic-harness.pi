@@ -372,8 +372,14 @@ set on getting round it does (see what it doesn't do):
   `config view` with any flag but `--minify` and `--output`, every
   `config` write but `use-context`, `kuberc` with anything after
   it but `view` alone (its preferences are read by every later
-  call and can name a server for the token), and the flags that
-  have its kustomize start a program, spelled with `-` or `_`.
+  call and can name a server for the token), an output whose
+  template is a file (`go-template-file`, `templatefile`,
+  `jsonpath-file`, `custom-columns-file`: kubectl reads the file
+  as the keeper and prints one that is no template as it stands),
+  and the flags that have its kustomize start a program, spelled
+  with `-` or `_`. An output whose template is in the call's own
+  words passes, and so does one of those four names where it is no
+  output: a thing's name, a selector's value, a word past a `--`.
   A preferences file laid before that refusal, or written some
   other way, stays in force: nothing here reads it.
 - **Reads a call every way its flags allow.** `--flag word` either
@@ -466,6 +472,15 @@ What it doesn't do:
   so any caller can have it and use it past this door. What the
   door adds is that a tool's own slip is stopped and the rest is
   written down.
+- **It names no other file kubectl reads as the keeper.** The
+  same reason as the four outputs holds for `--from-file` and
+  `--from-env-file` with a client's dry run, for `-f`, `-k`,
+  `--patch-file`, `--cert` and `--key`, for `kubectl cp`, and for
+  others: each reads a file its caller may not and prints or
+  sends it. This list refuses none of them, and is not the whole
+  of them. They are the wrapper's to close, by its rule for
+  paths above, and a wrapper that reads only an argument's start
+  misses a path behind a `=`, as `--from-file=key=/a/file`.
 - **It counts no uses of a grant.** A granted call runs as often
   as it is asked until its time, each run recorded, and what the
   program reads from its input or its files under those words is

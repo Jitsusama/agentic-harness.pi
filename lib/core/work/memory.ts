@@ -67,6 +67,7 @@ import { hosted, sessionOwner } from "../session/index.ts";
 import type { HeldTree, TreeProvider } from "./broker.ts";
 import type { GoingMark } from "./going.ts";
 import { lockRuns, type RemovalLock, removalLock } from "./sweep-lock.ts";
+import { saysTreeStands } from "./tree-ended.ts";
 
 /** Somewhere to write down what was cut. */
 export interface TreeMemory {
@@ -321,14 +322,25 @@ export interface TreeMemory {
 	 * good. Any other removal that failed stays stopped, folder or none,
 	 * since its release may undo more than the folder and finish without
 	 * it, and so does one whose release never reached its provider.
-	 * Answers whether the marked records were `forgotten`, left `stopped`,
-	 * or none was marked.
+	 *
+	 * A removal that failed with the tree left `whole`, as its provider
+	 * says of a release that removed nothing of it, has its marks
+	 * cleared and each record written back naming whom it named before
+	 * its mark: nothing of it is half gone, so it is the tree it was,
+	 * judged through every gate by the next run, where a mark left
+	 * stopped would have it released again unjudged by every sweep and
+	 * every ask. That nothing of it went, by this release or by one
+	 * before it, is its provider's to know before it says so.
+	 *
+	 * Answers whether the marked records were `forgotten`, left `stopped`
+	 * or `cleared` of their marks, or none was marked.
 	 */
 	endGoing(
 		tree: HeldTree,
 		failed?: boolean,
 		under?: RemovalLock,
 		provider?: Pick<TreeProvider, "releaseNeedsFolder">,
+		whole?: boolean,
 	): Promise<GoingEnd>;
 	/**
 	 * Finish a removal that stopped partway, through `release`, so `tree`
@@ -338,7 +350,12 @@ export interface TreeMemory {
 	 * `release` through a `provider` whose release needs the folder that
 	 * throws once the folder is gone forgets the records as
 	 * {@link endGoing} does, throwing nothing, so the caller cuts the tree
-	 * afresh. Throws {@link TreeGoing} when another removal of it runs, and
+	 * afresh. One that throws saying the tree stands
+	 * ({@link saysTreeStands}) throws nothing either: the records are
+	 * cleared of their marks, naming whom they named before the removal
+	 * began, and the caller takes the tree up as it stands, unless a
+	 * mark doesn't say whom it replaced, which stays stopped and throws
+	 * on. Throws {@link TreeGoing} when another removal of it runs, and
 	 * {@link TreeInUse}, releasing nothing, while a session that joined it
 	 * since the mark still runs, or one holding a record at its path left
 	 * unmarked; does nothing when none stopped. A tree a session worked in
@@ -440,9 +457,10 @@ export interface TreeMemory {
 
 /**
  * How {@link TreeMemory.endGoing} left a removal's records: forgotten,
- * left marked as stopped, or none was marked to end.
+ * left marked as stopped, cleared of their marks, or none was marked
+ * to end.
  */
-export type GoingEnd = "forgotten" | "stopped" | "unmarked";
+export type GoingEnd = "forgotten" | "stopped" | "cleared" | "unmarked";
 
 /** What {@link TreeMemory.reopenWorked} found of a stopped removal. */
 export type Reopened = "reopened" | "in-use" | "unworked";
@@ -695,12 +713,28 @@ function markedGoing(
 	lock: RemovalLock,
 	asked: number | undefined,
 ): HeldTree {
-	const { going: _, sessions: __, ...rest } = tree;
+	const { going: before, sessions, ...rest } = tree;
 	const at = Date.now();
-	const going: GoingMark =
-		asked === undefined
-			? { at, by, holder: us, lock }
-			: { at, by, holder: us, asked, lock };
+	// Whom an earlier mark replaced stands: marked over, as a stopped
+	// removal is to be finished, the record names only that remover.
+	// A mark from before this was kept says nobody, and none is made
+	// up for it: its record names whoever finishes it, never whom the
+	// first mark replaced.
+	const was =
+		before === undefined
+			? {
+					owners: Array.isArray(tree.owners) ? [...tree.owners] : [],
+					...(Array.isArray(sessions) ? { sessions: [...sessions] } : {}),
+				}
+			: before.was;
+	const going: GoingMark = {
+		at,
+		by,
+		holder: us,
+		...(asked === undefined ? {} : { asked }),
+		...(was === undefined ? {} : { was }),
+		lock,
+	};
 	return { ...rest, owners: [us], going };
 }
 
@@ -2361,7 +2395,13 @@ export function createTreeMemory(
 			return holdMarked(this, path, lock, facts, undefined, since, true);
 		},
 
-		async endGoing(tree, failed = false, under = undefined, provider) {
+		async endGoing(
+			tree,
+			failed = false,
+			under = undefined,
+			provider = undefined,
+			whole = false,
+		) {
 			const keys = this.recall()
 				.filter((one) => one.path === tree.path)
 				.map((one) => one.identity.key);
@@ -2390,6 +2430,43 @@ export function createTreeMemory(
 					}
 					noteWrite(dir, tree.path);
 					end = "forgotten";
+					return;
+				}
+				// Only where every mark says whom it replaced: one from
+				// before that was kept would be cleared to a record naming
+				// its remover and no session, a tree nobody is ever told
+				// ended again, and what its first release took is unknown.
+				const replaced = trees.every((one) =>
+					Array.isArray(one.going?.was?.owners),
+				);
+				if (whole && replaced) {
+					// As it stood before the mark: named so, its remover
+					// would read as working in it while its run lasts, and
+					// its sessions, gone, could never be told ended again.
+					// Whoever joined since the mark is kept beside them, as
+					// a removal left stopped keeps one.
+					unmark(
+						trees.map((one) => {
+							const was = one.going?.was;
+							if (was === undefined || !Array.isArray(was.owners)) {
+								return one;
+							}
+							const { sessions: since, ...rest } = one;
+							const sessions = [
+								...new Set([
+									...(Array.isArray(was.sessions) ? was.sessions : []),
+									...(Array.isArray(since) ? since : []),
+								]),
+							];
+							return {
+								...rest,
+								owners: [...was.owners, ...joinedSinceMark(one)],
+								...(sessions.length === 0 ? {} : { sessions }),
+							};
+						}),
+						(held) => this.remember(held),
+					);
+					end = "cleared";
 					return;
 				}
 				end = "stopped";
@@ -2490,12 +2567,18 @@ export function createTreeMemory(
 				// With the folder gone, a provider that finds a tree by its folder
 				// can't finish, so the records are forgotten as finished and the
 				// tree cut afresh rather than refused by its failing on what is no
-				// longer there.
-				if (
-					(await this.endGoing(tree, true, marked, provider)) !== "forgotten"
-				) {
-					throw error;
-				}
+				// longer there. And one whose provider says it stands, nothing
+				// of it gone, is an ordinary tree again, its marks cleared: its
+				// asker takes it up as it stands, where refused it could be had
+				// by nobody until a sweep reached it.
+				const end = await this.endGoing(
+					tree,
+					true,
+					marked,
+					provider,
+					saysTreeStands(error),
+				);
+				if (end !== "forgotten" && end !== "cleared") throw error;
 			} finally {
 				ending();
 			}
