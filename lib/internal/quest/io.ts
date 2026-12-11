@@ -53,6 +53,7 @@ import {
 	closeSync,
 	constants,
 	existsSync,
+	fchmodSync,
 	fstatSync,
 	linkSync,
 	lstatSync,
@@ -144,8 +145,37 @@ function pidNamespace(): string | undefined {
  * never writes over it. An older session doesn't know the new lock,
  * so the two can still overlap if it takes this one in the moment
  * between that wait and the write, until every session has reloaded.
+ *
+ * It is also the lock a writer of another account sees. Where the node
+ * that shares quests runs as an account of its own, the runtime folder
+ * is this login's alone and that node can neither see nor make a lock
+ * there, so a share's write could land between a session's read and
+ * its write. In a quest folder another account owns, a writer here
+ * makes this lock too, under its runtime lock, and the node waits on
+ * it as it waits on its own. Only there: in a folder of this account's
+ * every writer shares the runtime folder, and the shell watches quest
+ * folders, where each file made and removed woke it.
  */
 const LEGACY_LOCK_NAME = ".quest.lock";
+
+/**
+ * The mode of a lock another account's writer reads: its owner's and
+ * the group's, so the record in it can be judged from the other side.
+ */
+const SEEN_BY_GROUP = 0o660;
+
+/** The account quest folders are judged against, where tests say. */
+let ownAccountForTests: number | undefined;
+
+/**
+ * Whether another account owns the quest folder `folder` is the stat
+ * of, so its writers lock where this one's runtime folder can't be
+ * seen. Never where the platform names no account, as Windows.
+ */
+function ownedByAnotherAccount(folder: { uid: number }): boolean {
+	const own = ownAccountForTests ?? process.getuid?.();
+	return own !== undefined && folder.uid !== own;
+}
 
 /**
  * Write `data` to `path` atomically: write a temp file in
@@ -428,12 +458,17 @@ function timedOut(questDir: string, lockPath: string): Error {
 function acquireLock(
 	questDir: string,
 	lockPath: string,
+	mode?: number,
 ): { fd: number; ino: number } {
 	const deadline = Date.now() + LOCK_TIMEOUT_MS;
 	let lastStealCheck = 0;
 	while (true) {
 		try {
-			const fd = openSync(lockPath, "wx");
+			const fd = openSync(lockPath, "wx", mode);
+			// Set once made, since the mode a file is made with is cut by
+			// the process's mask, and a record the group can't read is one
+			// the other side can only judge by the file's age.
+			if (mode !== undefined) widenTo(fd, mode);
 			const pidns = pidNamespace();
 			const payload: LockRecord = {
 				pid: process.pid,
@@ -479,6 +514,15 @@ function awaitLegacyRelease(questDir: string, legacyPath: string): void {
 	}
 }
 
+/** Give the open lock `fd` the mode `mode`, or leave it as made. */
+function widenTo(fd: number, mode: number): void {
+	try {
+		fchmodSync(fd, mode);
+	} catch {
+		// Left as made: the lock still holds, judged by its age alone.
+	}
+}
+
 /**
  * Busy-wait between retries. Node has no blocking sleep without async,
  * and the caller is already running a synchronous read-modify-write.
@@ -517,8 +561,12 @@ function releaseLock(
  * fence, the same folder, bound back in. Waits out the lock
  * in `.writing` that a writer on older code holds, and any
  * older session's `<questDir>/.quest.lock`, runs fn,
- * releases. Steals a lock older than `STALE_LOCK_MS`, or
- * one whose owner in this pid namespace is no longer alive.
+ * releases. In a quest folder another account owns it takes
+ * `<questDir>/.quest.lock` as well, for as long as fn runs,
+ * since that account's writer sees no lock in this login's
+ * runtime folder. Steals a lock older than `STALE_LOCK_MS`,
+ * or one whose owner in this pid namespace is no longer
+ * alive.
  */
 export function withQuestLock<T>(questDir: string, fn: () => T): T {
 	let folder: ReturnType<typeof statSync>;
@@ -548,12 +596,21 @@ export function withQuestLock<T>(questDir: string, fn: () => T): T {
 		}
 	}
 	const held = acquireLock(questDir, lockPath);
+	const inFolder = join(questDir, LEGACY_LOCK_NAME);
+	let seen: { fd: number; ino: number } | undefined;
 	try {
 		if (runtime) awaitLegacyRelease(questDir, inWriting);
-		awaitLegacyRelease(questDir, join(questDir, LEGACY_LOCK_NAME));
+		// Taking it waits out whoever holds it, as waiting alone did, and
+		// then keeps the other account's writer out until this one is done.
+		if (ownedByAnotherAccount(folder)) {
+			seen = acquireLock(questDir, inFolder, SEEN_BY_GROUP);
+		} else {
+			awaitLegacyRelease(questDir, inFolder);
+		}
 		return fn();
 	} finally {
 		wrote(questDir);
+		if (seen) releaseLock(inFolder, seen);
 		releaseLock(lockPath, held);
 	}
 }
@@ -563,7 +620,9 @@ export function withQuestLock<T>(questDir: string, fn: () => T): T {
  * account `uid`, for a test of a folder another account owns; undefined
  * puts the process's own back.
  */
-export function useOwnAccountForTests(_uid: number | undefined): void {}
+export function useOwnAccountForTests(uid: number | undefined): void {
+	ownAccountForTests = uid;
+}
 
 /**
  * Look for the login's runtime folder at `folder` rather than
