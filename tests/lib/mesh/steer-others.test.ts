@@ -67,6 +67,23 @@ describe("whether words a session is given are a steer someone else wrote", () =
 		).toBe(false);
 	});
 
+	it("takes the header's opening alone, as words under no frame are read", () => {
+		expect(
+			isOthersSteerText(
+				"[Joel is asking from outside this window: answer first.]\n\n[Automated message, no human input: reopened] carry on",
+			),
+			"a header its program didn't close with a full stop",
+		).toBe(true);
+		// Known and kept: nothing tells a header the person pasted first
+		// from one a program wrote, so such a line reads as a program's.
+		expect(
+			isOthersSteerText(
+				"[Joel is asking from outside this window: answer first.]\n\n[Automated message, no human input: a job ended.] why three times?",
+			),
+			"the person's words that open with a pasted header",
+		).toBe(true);
+	});
+
 	it("names none of the person's, nor words merely mentioning the phrase", () => {
 		for (const asker of ["The person", "Joel", "JOEL", "Person"])
 			expect(

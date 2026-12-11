@@ -526,6 +526,16 @@ describe("a steer that is the person's own words", () => {
 				from: "joel",
 			},
 			"an answer to an ask": { text: "yes", act: "answer", from: "joel" },
+			// A launcher that reopens every session writes as the person.
+			"a program's line under their name": {
+				text: "[Automated message, no human input: the machine restarted, and this session was reopened.] Carry on.",
+				from: "joel",
+			},
+			"a program's resume under their name": {
+				text: "[Automated message, no human input: the machine restarted, and this session was reopened.] Carry on.",
+				act: "resume",
+				from: "person",
+			},
 		} as const;
 		for (const [kind, steer] of Object.entries(refused)) {
 			expect(isPersonsTalk(steer), kind).toBe(false);
