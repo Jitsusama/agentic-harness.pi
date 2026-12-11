@@ -522,10 +522,18 @@ export function isNamed(
  * holds no host, and lets a post go is held to this as well.
  */
 export function onOneHost(
-	_one: string | undefined,
-	_other: string | undefined,
+	one: string | undefined,
+	other: string | undefined,
 ): boolean {
-	return true;
+	const first = hostOf(one);
+	const second = hostOf(other);
+	return first === undefined || second === undefined || first === second;
+}
+
+/** The host a page is on, in small letters, where it is a link. */
+function hostOf(page: string | undefined): string | undefined {
+	if (page === undefined || !URL.canParse(page)) return undefined;
+	return new URL(page).hostname.toLowerCase() || undefined;
 }
 
 /** An author whose changes the person lets his sessions post on. */

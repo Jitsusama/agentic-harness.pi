@@ -52,6 +52,7 @@ import {
 	isAsked,
 	onlyPointedAt,
 	pointedAtBy,
+	reachedByWord,
 	reachedOnRead,
 	readBeyond,
 	seatAsk,
@@ -289,6 +290,11 @@ export async function postingFor(
 		if (isAsked(session, change, proposal.url, over)) {
 			const still = bare ? STILL["only pointed"] : STILL.asked;
 			return { may: false, why: `${why} ${still}`, asked: true };
+		}
+		// Their word for an earlier review of it reaches one written now.
+		const earlier = reachedByWord(session, change, proposal.url, over);
+		if (earlier !== undefined) {
+			return { may: false, why: `${why} ${earlier}`, asked: true };
 		}
 		// Of a change the session picked nothing says the person asked.
 		const pointer = pointedAtBy(session, change, proposal.url, over);

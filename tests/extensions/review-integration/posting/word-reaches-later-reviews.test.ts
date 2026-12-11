@@ -137,7 +137,9 @@ describe("a later review of a change one went on his word for", () => {
 	});
 
 	it("says, where a remark outside a review is refused, that a review of it posts", async () => {
-		const { call } = await postedOnHisWord(708);
+		const { hears, reviews, call } = session([708]);
+		hears(`review ${link(708)}`);
+		await reviews(708);
 
 		const said = await call("review_say", 708, {
 			action: "comment",

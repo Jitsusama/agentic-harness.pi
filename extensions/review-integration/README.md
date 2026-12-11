@@ -190,9 +190,16 @@ going, what it follows and what went; and the session is told to
 say why the verdict changed. It is held to the head the session
 read, as an ask is. It reaches no other change, no remark sent
 with `review_say`, no other session, and nothing once the change
-is merged or closed. A send that failed keeps nothing, a line
-that says not to review or not to post ends it, and nothing of
-it is kept while pi starts again.
+is merged or closed, and no change of the same name on another
+host. A newer word of theirs for the change takes its place, a
+day from that one; a review that goes on the word renews
+nothing. A send that failed ends it, since it may have landed.
+Any line of theirs that holds a post back ends it, read broadly
+(`holds-a-post-back.ts`), since here a no that is missed would
+post: one typed while a send is under way keeps nothing once it
+lands. A review written in a run another's words began goes on
+it as one written in their own run does, as on their ask.
+Nothing of it is kept while pi starts again.
 
 A typed ask outlives pi starting again (`asked-kept.ts`): the hosts
 that hold sessions start again several times a day, and each start
