@@ -7,6 +7,7 @@
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+	crossingRefusal,
 	forgetLookTeller,
 	lowerLook,
 	raiseLook,
@@ -435,5 +436,28 @@ describe("the look a look's want carries", () => {
 			})?.ask,
 			"a gate's want gained a look",
 		).toEqual({ choices: [] });
+	});
+});
+
+describe("a look refused because it would cross as words alone", () => {
+	const own = "01a15f3a-2255-7463-9909-afa624b025fe";
+
+	it("says the session's own id for a terminal, the one thing that names it", () => {
+		expect(
+			crossingRefusal({ kind: "terminal", target: "S9", title: "It" }, own),
+		).toBe(
+			`A terminal opens by its session's id. A look from this machine reaches the person only so. This session's own is ${own}.`,
+		);
+	});
+
+	it("says no session's id for a look that is no terminal", () => {
+		const refused = crossingRefusal(
+			{ kind: "diff", target: "lib/mesh", title: "It" },
+			own,
+		);
+		expect(refused, "a path that is not absolute is refused").toContain(
+			"A look from this machine reaches the person only so.",
+		);
+		expect(refused).not.toContain(own);
 	});
 });
