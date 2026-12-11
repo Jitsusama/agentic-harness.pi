@@ -107,6 +107,8 @@ export interface Local {
 	readonly onARoom?: boolean;
 	/** Where the asks opened for looks and to-dos are kept until closed (lib/mesh/asks-kept.ts). */
 	readonly asks?: string;
+	/** Where each group's bearing is kept on this machine (lib/mesh/bearing.ts). */
+	readonly bearings?: string;
 	/**
 	 * What this session remembers of telling its asks for as long as it
 	 * runs (tools/ask.ts): whose turn it is to tell of each thing, so a

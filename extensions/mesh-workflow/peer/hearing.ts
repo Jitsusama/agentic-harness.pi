@@ -33,6 +33,11 @@ import {
 	mentions,
 	type Receiver,
 } from "../../../lib/mesh/attention.ts";
+import {
+	bearingsIn,
+	keeperStands,
+	keepHeard,
+} from "../../../lib/mesh/bearing.ts";
 import { caughtUp, MOST_CAUGHT_UP } from "../../../lib/mesh/damping.ts";
 import { flowsAt } from "../../../lib/mesh/flow.ts";
 import {
@@ -40,7 +45,12 @@ import {
 	goneElsewhere,
 	goneSince,
 } from "../../../lib/mesh/gone-elsewhere.ts";
-import { groupNamed, homeOf, isJoinable } from "../../../lib/mesh/group.ts";
+import {
+	groupNamed,
+	hears,
+	homeOf,
+	isJoinable,
+} from "../../../lib/mesh/group.ts";
 import { awaitedSessions, changesOf } from "../../../lib/mesh/lease.ts";
 import { census } from "../../../lib/mesh/liveness.ts";
 import {
@@ -872,6 +882,23 @@ export function createHearing(m: MeshState, f: Handing) {
 		m.front.taken(id);
 		// One under a receptor's name brings nobody into a group either.
 		if (!message) return written;
+		// A bearing laid in a group this peer hears is kept on its machine,
+		// for a peer joining that group here later to be handed whole;
+		// never one from a peer it stopped. Its keeper stands while its
+		// session is counted live, as the tool that lays one counts it: a
+		// presence file alone outlasts its session.
+		const everyone = m.presences.all();
+		if (!isStopped(message, m.peer.stops, everyone)) {
+			const groups = m.peer.groups;
+			keepHeard(
+				bearingsIn(m.paths.mesh),
+				message,
+				keeperStands(
+					everyone.filter((one) => m.live?.has(one.session) ?? true),
+				),
+				(group) => hears(groups, group),
+			);
+		}
 		const ahead = withdrawalsAhead.get(id);
 		if (ahead !== undefined) {
 			withdrawalsAhead.delete(id);

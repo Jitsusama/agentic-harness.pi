@@ -17,6 +17,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { handle } from "../../../../extensions/quest-workflow/transitions.ts";
 import {
 	aboveTopFirst,
+	shareMade,
 	shareWhereMade,
 } from "../../../../extensions/quest-workflow/verbs/shared-where-made.ts";
 import type { Exec, ExecResult } from "../../../../lib/core/exec/index.ts";
@@ -408,5 +409,63 @@ describe("a create on a room", () => {
 		process.env.PI_QUEST_SHARE = "off";
 		await create(state, { title: "Made under the switch" });
 		expect(existsSync(asked), "the command was never run").toBe(false);
+	});
+});
+
+describe("a quest made by another road than the tool's create", () => {
+	/** A quest under another, both in the fixture's store, shared by no create. */
+	async function made(state: ReturnType<typeof buildState>) {
+		const above = await createQuest(state, "The quest above");
+		const result = await handle(state, fakePi(), fakeCtx(fixture.root), {
+			action: "create",
+			kind: "subquest",
+			title: "Made by a start",
+			parent: above.id,
+		} as Parameters<typeof handle>[3]);
+		if (!result.ok) throw new Error(result.guidance);
+		return { above: above.id, id: (result.details as { id: string }).id };
+	}
+
+	it("is asked for after the quests its store holds above it, on a room", async () => {
+		const state = buildState();
+		const { above, id } = await made(state);
+		const { asked, asking } = node((quest) =>
+			shared(quest, `${quest} is shared here`),
+		);
+
+		const came = await shareMade(state.questsRoot, id, { asking, env: ROOM });
+
+		expect(quests(asked)).toEqual([above, id]);
+		expect(came).toEqual({
+			details: { shared: "shared" },
+			said: `Shared from this room as it was made, as its node says: "${id} is shared here"`,
+		});
+	});
+
+	it("is asked for nowhere off a room, and nothing is said of it", async () => {
+		const state = buildState();
+		const { id } = await made(state);
+		const { asked, asking } = node((quest) => shared(quest, "shared"));
+
+		expect(await shareMade(state.questsRoot, id, { asking, env: {} })).toEqual({
+			said: "",
+			details: {},
+		});
+		expect(asked).toEqual([]);
+	});
+
+	// The quest is made by then, so a store that can't be read must not
+	// turn its create's answer into an error: what stands above is not
+	// known, and the quest itself is still asked for.
+	it("is asked for alone where its store can't be read for what is above", async () => {
+		const { asked, asking } = node((quest) =>
+			shared(quest, `${quest} is shared here`),
+		);
+		const id = "QEST-20261211-ALONE1";
+
+		const came = await shareMade("no\0store", id, { asking, env: ROOM });
+
+		expect(quests(asked)).toEqual([id]);
+		expect(came.details).toEqual({ shared: "shared" });
 	});
 });
