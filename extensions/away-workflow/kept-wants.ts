@@ -27,20 +27,30 @@
  * Only these two are kept. A call held for the person is restored
  * with the absence that held it (lifecycle.ts), and an open panel is
  * gone with the process that drew it.
+ *
+ * The file's shape and its reading and writing are the library's
+ * (lib/internal/session/kept-wants.ts), since a carry reads it where
+ * the session leaves and writes it where the session lands.
  */
 
 import {
 	readdirSync,
-	readFileSync,
 	rmSync,
 	statSync,
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { stateDir } from "../../lib/internal/paths.ts";
-import { isRecord } from "../../lib/internal/record.ts";
 import { scrubSecrets } from "../../lib/internal/secrets/secrets.ts";
+import {
+	isKept,
+	type KeptKind,
+	type KeptWant,
+	keptIn,
+	keptWantsDir,
+	readKept,
+	writeKept,
+} from "../../lib/internal/session/kept-wants.ts";
 import { sessionLogHeader } from "../../lib/internal/session/log-header.ts";
 import { rolledFrom } from "../../lib/internal/session/rollover.ts";
 import {
@@ -49,32 +59,7 @@ import {
 	type WantKind,
 	wholeAsk,
 } from "../../lib/internal/session/wants.ts";
-import { clearWriting, writeWhole } from "../../lib/internal/write-whole.ts";
-
-/** The wants kept on disk. */
-export type KeptKind = "question" | "blocked";
-
-const KEPT: ReadonlySet<string> = new Set(["question", "blocked"]);
-
-function isKept(kind: string): kind is KeptKind {
-	return KEPT.has(kind);
-}
-
-/** A want as its file holds it while it stands. */
-export interface KeptWant {
-	readonly kind: KeptKind;
-	/** Its one line. */
-	readonly said: string;
-	/** The whole of what it asks, where that says more. */
-	readonly asked?: string;
-	/** When it first stood, as an ISO time. */
-	readonly since: string;
-	/**
-	 * It says only that a reply answered the person unseen
-	 * (answered.ts), so their looking at it settles it.
-	 */
-	readonly answered?: true;
-}
+import { clearWriting } from "../../lib/internal/write-whole.ts";
 
 /** How long a file nothing wrote to is kept: its session is long gone. */
 export const KEPT_FOR_MS = 30 * 24 * 60 * 60 * 1000;
@@ -90,73 +75,6 @@ const SWEPT = ".swept";
 
 /** The name a roll's record carries a session's kept wants under. */
 export const WANTS_CARRY = "away-wants";
-
-/** Where sessions' kept wants are, one file a session. */
-export function keptWantsDir(): string {
-	return join(stateDir("away-workflow"), "wants");
-}
-
-/** The file of `session`'s kept wants; its id is a name, never a path. */
-function fileOf(dir: string, session: string): string {
-	return join(dir, `${session.replace(/[^A-Za-z0-9._-]/g, "_")}.json`);
-}
-
-/** A kept want read from a file's entry, or nothing when it isn't one. */
-function keptFrom(data: unknown): KeptWant | undefined {
-	if (!isRecord(data) || typeof data.kind !== "string") return undefined;
-	const { kind, said, asked, since, answered } = data;
-	if (!isKept(kind)) return undefined;
-	if (typeof said !== "string" || typeof since !== "string") return undefined;
-	if (Number.isNaN(Date.parse(since))) return undefined;
-	return {
-		kind,
-		said,
-		...(typeof asked === "string" ? { asked } : {}),
-		since,
-		// Only a question is kept as an answer: a block is never only read.
-		...(answered === true && kind === "question" ? { answered } : {}),
-	};
-}
-
-/** The kept wants in a list as a file or a roll's record holds it, one a kind. */
-export function keptIn(list: unknown): KeptWant[] {
-	if (!Array.isArray(list)) return [];
-	const standing = new Map<KeptKind, KeptWant>();
-	for (const one of list) {
-		const kept = keptFrom(one);
-		if (kept) standing.set(kept.kind, kept);
-	}
-	return [...standing.values()];
-}
-
-/**
- * The wants `session`'s file says stand, none where it says none do;
- * nothing where it has no file, or one that can't be read.
- */
-export function readKept(
-	session: string,
-	dir = keptWantsDir(),
-): KeptWant[] | undefined {
-	let read: unknown;
-	try {
-		read = JSON.parse(readFileSync(fileOf(dir, session), "utf8"));
-	} catch {
-		// No file, or one cut short: nothing is known of what stands.
-		return undefined;
-	}
-	return isRecord(read) ? keptIn(read.wants) : undefined;
-}
-
-/** Write what stands for `session`, for its owner alone to read. */
-export function writeKept(
-	session: string,
-	wants: readonly KeptWant[],
-	dir = keptWantsDir(),
-): void {
-	writeWhole(fileOf(dir, session), `${JSON.stringify({ wants })}\n`, {
-		mode: 0o600,
-	});
-}
 
 /** Whether the folder was swept within the day before `now`. */
 function sweptLately(dir: string, now: number): boolean {

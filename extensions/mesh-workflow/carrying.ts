@@ -142,6 +142,7 @@ import { thisMachine } from "../../lib/internal/machine/machine.ts";
 import { roomShared } from "../../lib/internal/paths.ts";
 import { questLoadedIn } from "../../lib/internal/quest/sessions/loaded.ts";
 import { questWorkspacesRoot } from "../../lib/internal/quest/workspace/workspace-root.ts";
+import { standingWants } from "../../lib/internal/session/kept-wants.ts";
 import {
 	turnAway,
 	turnedAway,
@@ -197,6 +198,8 @@ export interface CarryingPlaces {
 	readonly timing?: HoldTiming;
 	/** The harness this session runs, this package's own by default. */
 	readonly root?: string;
+	/** Where its kept wants are read; this machine's state by default. */
+	readonly wantsFrom?: string;
 	/** A time its done file says none before, as an ordered carry hands its order's. */
 	readonly notBefore?: Date;
 	/**
@@ -758,6 +761,7 @@ async function carryWatched(
 		notes,
 		above,
 		harness,
+		wants: standingWants(id, places.wantsFrom),
 		// The node closes this session once its done file is written, so a
 		// refused tree it holds throws first and the carry is refused,
 		// saying why.
