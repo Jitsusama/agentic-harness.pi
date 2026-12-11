@@ -300,8 +300,9 @@ function said<Name extends string, Part>(
  * The parts of `look` that say whose it is, as the session carried
  * for `quest` would have them: the cell its id gives, its quest only
  * where that is the one arrived for, and its address only where that
- * is its own or that quest's. A session carried for no quest keeps
- * no quest and its own address alone.
+ * is its own or that quest's. Where the done file says another quest
+ * than the one arrived for, it keeps no quest and its own address
+ * alone.
  */
 function ownedBy(look: Look, quest: string | undefined): Partial<Look> {
 	const cell = sessionAddress(look.session);
@@ -455,8 +456,7 @@ function keepOne(
 
 /**
  * The quest `handover` arrives for in `scratch`, or none: the quest
- * the scratch is named by, only where the done file says the same
- * and it is no session's own scratch, which its session's id names.
+ * the scratch is named by, only where the done file says the same.
  * A done file is held to the quest it arrives in, as the READMEs it
  * brings are (arrive.ts): else it could say another quest and bring
  * a look any session of that quest would take his pick of.
@@ -466,9 +466,7 @@ function questArrivedFor(
 	scratch: string,
 ): string | undefined {
 	const quest = basename(scratch);
-	return quest === handover.quest && quest !== handover.session
-		? quest
-		: undefined;
+	return quest === handover.quest ? quest : undefined;
 }
 
 /**
