@@ -30,6 +30,26 @@ export function answering(ran: Ran): { run: RunProgram; asked: Asked[] } {
 	};
 }
 
+/** A runner that answers each of `rans` in turn and keeps what it was asked. */
+export function inTurn(rans: readonly Ran[]): {
+	run: RunProgram;
+	asked: Asked[];
+} {
+	const asked: Asked[] = [];
+	return {
+		asked,
+		run: async (program, args, options) => {
+			asked.push({
+				program,
+				args,
+				cwd: options.cwd,
+				timeoutMs: options.timeoutMs,
+			});
+			return rans[asked.length - 1] ?? { code: 1, stdout: "", stderr: "" };
+		},
+	};
+}
+
 /** What a session at its own node is answered: where the cell started. */
 export const STARTED = JSON.stringify({
 	Ok: {
