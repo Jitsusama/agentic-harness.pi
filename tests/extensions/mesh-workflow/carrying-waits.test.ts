@@ -16,7 +16,7 @@ import {
 import { holdingTree, session } from "./support/carrying.ts";
 
 const QUEST = "QEST-20261211-WAITS0";
-const IDS = ["s-waits", "s-waits-on-nothing"];
+const IDS = ["s-waits", "s-waits-on-nothing", "s-cut-short", "s-odd-list"];
 
 const QUESTION = {
 	kind: "question",
@@ -72,5 +72,32 @@ describe("what a session's carry says it waits on its person for", () => {
 			waitsIn(done),
 			"so what an earlier stay where it lands kept is written over",
 		).toEqual([]);
+	});
+
+	it("is left unsaid where its kept file was cut short, since a want may stand in it", async () => {
+		const dir = join(folder(made, "state"), "wants");
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(join(dir, "s-cut-short.json"), '{"wants":[{"kind":"quest');
+
+		const done = await carriedFrom("s-cut-short", dir);
+
+		expect(Object.keys(JSON.parse(readFileSync(done, "utf8")))).not.toContain(
+			"wants",
+		);
+	});
+
+	it("is left unsaid where its kept file names a list in which nothing reads as a want", async () => {
+		const dir = join(folder(made, "state"), "wants");
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(
+			join(dir, "s-odd-list.json"),
+			'{"wants":[{"kind":"question","said":7}]}',
+		);
+
+		const done = await carriedFrom("s-odd-list", dir);
+
+		expect(Object.keys(JSON.parse(readFileSync(done, "utf8")))).not.toContain(
+			"wants",
+		);
 	});
 });
