@@ -25,6 +25,27 @@ export function targetRefusal(
 	return undefined;
 }
 
+/**
+ * How the last sentence of a look's refusal opens: the call that takes
+ * the look, by the tool's name and the part to change, so a session
+ * refused is told what to send next and never left with the rule alone.
+ */
+export const CALL_AGAIN = "Call show_person again with";
+
+/** What a look's target is said as in that call, by the look's kind. */
+const TARGET_SAID: Readonly<Record<string, string>> = {
+	pr: "the pull request's URL, beginning https://",
+	page: "the page's URL, beginning https://",
+	file: "the file's absolute path, beginning with a slash",
+	diff: "the diff's URL, beginning https://, or its file's absolute path, beginning with a slash",
+	terminal: "the session's id",
+};
+
+/** The call that takes a look of `kind` refused for what it opens. */
+export function targetCall(kind: string): string {
+	return `${CALL_AGAIN} target set to ${TARGET_SAID[kind] ?? "what it opens"}.`;
+}
+
 /** The session saying a look: its id, and the address it signs with. */
 export interface Sayer {
 	readonly session: string;

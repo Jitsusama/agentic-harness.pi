@@ -236,7 +236,7 @@ describe("the person's look list, from show_person", () => {
 				other?.content[0]?.text,
 				"another's address is refused, saying this session's own id",
 			).toContain(
-				`A terminal opens by its session's id. A look from this machine reaches the person only so. This session's own is ${session}.`,
+				`A terminal opens by its session's id. A look from this machine reaches the person only so. Call show_person again with target set to the session's id. This session's own is ${session}.`,
 			);
 
 			// By the address it signs with, its quest's, and taken back by
@@ -416,7 +416,7 @@ describe("the person's look list, from show_person", () => {
 
 		for (const refused of [own, itsDiff, asPage]) {
 			expect(refused?.content[0]?.text).toBe(
-				`⊘ ${OWN_CHANGE_REFUSED} Nothing was added.`,
+				`⊘ Nothing was added. ${OWN_CHANGE_REFUSED}`,
 			);
 		}
 		expect(looksIn(join(fixture.root, "looks")), "none was kept").toEqual([]);
@@ -445,7 +445,7 @@ describe("the person's look list, from show_person", () => {
 		await show({ ...pr, target: "https://github.com/o/r/pull/9" });
 
 		expect(own?.content[0]?.text).toMatch(
-			/^⊘ Jitsusama wrote that change, the account every one of the person's sessions proposes under\. .* Nothing was added\.$/,
+			/^⊘ Nothing was added\. Jitsusama wrote that change, the account every one of the person's sessions proposes under\. /,
 		);
 		expect(asked, "the host was asked of each, as compared").toEqual([
 			pr.target.toLowerCase(),
@@ -476,7 +476,9 @@ describe("the person's look list, from show_person", () => {
 		});
 
 		expect(asked).toEqual(["https://github.com/o/r/pull/1378/files"]);
-		expect(refused?.content[0]?.text).toMatch(/^⊘ Jitsusama wrote that change/);
+		expect(refused?.content[0]?.text).toMatch(
+			/^⊘ Nothing was added\. Jitsusama wrote that change/,
+		);
 		expect(looksIn(join(fixture.root, "looks"))).toEqual([]);
 	});
 
@@ -532,7 +534,7 @@ describe("the person's look list, from show_person", () => {
 		});
 
 		expect(refused?.content[0]?.text).toBe(
-			`⊘ ${OWN_CHANGE_REFUSED} Nothing was added.`,
+			`⊘ Nothing was added. ${OWN_CHANGE_REFUSED}`,
 		);
 		expect(
 			keptProposed(ownChangesBeside(join(fixture.root, "looks")), [
@@ -560,7 +562,7 @@ describe("the person's look list, from show_person", () => {
 			?.execute("call-s", { ...pr, kind: "page", act: "Just See" });
 
 		expect(refused?.content[0]?.text).toBe(
-			`⊘ ${OWN_CHANGE_REFUSED} Nothing was added.`,
+			`⊘ Nothing was added. ${OWN_CHANGE_REFUSED}`,
 		);
 		expect(looksIn(join(fixture.root, "looks"))).toEqual([]);
 	});

@@ -71,7 +71,7 @@ import { type GivenAnswer, isRaising } from "../../internal/session/wants.ts";
 import { writeWhole } from "../../internal/write-whole.ts";
 import { sessionAddress } from "../address.ts";
 import type { LookCopy } from "./copy.ts";
-import { targetRefusal } from "./target.ts";
+import { CALL_AGAIN, targetCall, targetRefusal } from "./target.ts";
 
 /** The kinds of thing a look opens, each in its own place. */
 export const LOOK_KINDS = ["pr", "page", "file", "diff", "terminal"] as const;
@@ -446,7 +446,8 @@ function secondForm(pointing: Pointing): Partial<Look> {
 
 /** Why a pointing can't be kept, or nothing when it can. */
 export function refusalOf(said: Pointing): string | undefined {
-	if (said.target.trim() === "") return "A look needs what it opens.";
+	if (said.target.trim() === "")
+		return `A look needs what it opens. ${targetCall(said.kind)}`;
 	const second = said.happened !== undefined;
 	if (second && (said.why.trim() !== "" || said.ask.trim() !== ""))
 		return "A look said in its second form makes its why and ask from what happened, why it matters and its act; give one form, not both.";
@@ -475,7 +476,38 @@ export function refusalOf(said: Pointing): string | undefined {
 	if (talk) return talk;
 	const choices = choiceRefusal(pointing.choices ?? []);
 	if (choices) return choices;
-	return targetRefusal(pointing.kind, pointing.target);
+	const opens = targetRefusal(pointing.kind, pointing.target);
+	return opens ? `${opens} ${targetCall(pointing.kind)}` : undefined;
+}
+
+/** What a look that names the agents' own talk is told of writing. */
+const PLAIN =
+	"Write it for the person, in plain words that say what it means for him.";
+
+/**
+ * The first of a look's `parts`, each under the name show_person takes
+ * it by, whose words hold the agents' own talk, and what that talk is;
+ * nothing when none does. The name is what the refusal's call says to
+ * write again, so a session isn't left to find which of five it was.
+ */
+function talkIn(
+	parts: readonly (readonly [string, string])[],
+): { readonly part: string; readonly what: string } | undefined {
+	for (const [pattern, what] of AGENT_TALK) {
+		const held = parts.find(([, text]) => pattern.test(text));
+		if (held) return { part: held[0], what };
+	}
+	return undefined;
+}
+
+/** Why a look whose `parts` hold the agents' own talk is refused, if any does. */
+function talkRefusal(
+	parts: readonly (readonly [string, string])[],
+): string | undefined {
+	const talk = talkIn(parts);
+	return talk
+		? `A look names ${talk.what}, which the person can't place. ${PLAIN} ${CALL_AGAIN} ${talk.part} written without it.`
+		: undefined;
 }
 
 /**
@@ -484,15 +516,14 @@ export function refusalOf(said: Pointing): string | undefined {
  * parse"), or nothing when it reads as written for him.
  */
 function agentTalkIn(pointing: Pointing): string | undefined {
-	const said = [pointing.title, pointing.why, pointing.ask];
-	const plain =
-		"Write it for the person, in plain words that say what it means for him.";
-	for (const [pattern, what] of AGENT_TALK) {
-		if (said.some((text) => pattern.test(text)))
-			return `A look names ${what}, which the person can't place. ${plain}`;
-	}
+	const talk = talkRefusal([
+		["title", pointing.title],
+		["why", pointing.why],
+		["ask", pointing.ask],
+	]);
+	if (talk) return talk;
 	if (PATH.test(`${pointing.why} ${pointing.ask}`)) {
-		return `A look's why and ask name no path: what opens is its target. ${plain}`;
+		return `A look's why and ask name no path: what opens is its target. ${PLAIN}`;
 	}
 	if (wordsIn(pointing.why) > WHY_WORDS)
 		return `A look's why is a sentence, at most ${WHY_WORDS} words.`;
@@ -516,11 +547,11 @@ function secondFormRefusal(pointing: Pointing): string | undefined {
 	if (act === "")
 		return "A look needs its act: the words on what he presses, such as Review It.";
 	if (happened.length > HAPPENED_CHARACTERS)
-		return `A look's happened is at most ${HAPPENED_CHARACTERS} characters; it is ${happened.length}.`;
+		return `A look's happened is at most ${HAPPENED_CHARACTERS} characters; it is ${happened.length}. ${CALL_AGAIN} happened as one sentence of at most ${HAPPENED_CHARACTERS} characters, and the rest moved to matters.`;
 	if (moreThanASentence(happened))
 		return "A look's happened is one plain sentence, since its why reads it beside what matters.";
 	if (matters.length > MATTERS_CHARACTERS)
-		return `A look's matters is at most ${MATTERS_CHARACTERS} characters; it is ${matters.length}.`;
+		return `A look's matters is at most ${MATTERS_CHARACTERS} characters; it is ${matters.length}. ${CALL_AGAIN} matters cut to at most ${MATTERS_CHARACTERS} characters.`;
 	if (wordsIn(act) > ACT_WORDS || !titleCased(act))
 		return `A look's act is a button: at most ${ACT_WORDS} words in Title Case, such as Review It.`;
 	const labels = pointing.choices ?? [];
@@ -532,10 +563,13 @@ function secondFormRefusal(pointing: Pointing): string | undefined {
 	if (follows.some((one) => one.trim() === "" || moreThanASentence(one)))
 		return "A look's follows say in one sentence what happens once he picks that choice.";
 	const said = [happened, matters, act, ...follows];
-	for (const [pattern, what] of AGENT_TALK) {
-		if (said.some((text) => pattern.test(text)))
-			return `A look names ${what}, which the person can't place. Write it for the person, in plain words that say what it means for him.`;
-	}
+	const talk = talkRefusal([
+		["happened", happened],
+		["matters", matters],
+		["act", act],
+		...follows.map((one) => ["follows", one] as const),
+	]);
+	if (talk) return talk;
 	if (said.some((text) => PATH.test(text)))
 		return "A look's words name no path: what opens is its target.";
 	return undefined;
@@ -599,11 +633,10 @@ function choiceRefusal(choices: readonly string[]): string | undefined {
 		return "A look's choices each say something different.";
 	if (labels.some((one) => wordsIn(one) > CHOICE_WORDS))
 		return `A look's choice is a label, at most ${CHOICE_WORDS} words.`;
-	for (const [pattern, what] of AGENT_TALK) {
-		if (labels.some((one) => pattern.test(one)))
-			return `A look's choice names ${what}, which the person can't place.`;
-	}
-	return undefined;
+	const talk = talkIn(labels.map((one) => ["choices", one] as const));
+	return talk
+		? `A look's choice names ${talk.what}, which the person can't place. ${CALL_AGAIN} choices written without it.`
+		: undefined;
 }
 
 /** What gives the agents' talk away, and what each is called. */
