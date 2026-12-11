@@ -3,8 +3,9 @@ name: subagent-fleet-guide
 description: >
   Read one thing several ways at once with the `subagent` tool,
   on one model with a persona each. Use when asked for several
-  angles or perspectives on the same problem. Never for work to
-  be spread or done in parallel: that goes to cells.
+  angles or perspectives on the same problem. Never in a cell's
+  place: a piece of work with an outcome of its own goes to a
+  cell.
 ---
 
 # Subagent Fleet Guide
