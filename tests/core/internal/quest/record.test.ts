@@ -4,6 +4,7 @@ import {
 	attachmentCitations,
 	attachmentNameProblem,
 	attachmentProblem,
+	isImageAttachment,
 	questRecordPath,
 } from "../../../../lib/core/internal/quest/record.ts";
 
@@ -123,6 +124,17 @@ describe("attachmentCitations", () => {
 				target: "../attachments/gone.png",
 			},
 		]);
+	});
+});
+
+describe("isImageAttachment", () => {
+	it("goes by the name's type alone, whatever its case", () => {
+		expect(isImageAttachment("attachments/cost.png"), "a png").toBe(true);
+		expect(isImageAttachment("attachments/photo.JPG"), "capitals").toBe(true);
+		expect(isImageAttachment("attachments/diagram.svg"), "svg").toBe(false);
+		expect(isImageAttachment("attachments/notes.md"), "text").toBe(false);
+		expect(isImageAttachment("attachments/png"), "no type").toBe(false);
+		expect(isImageAttachment("attachments/.png"), "a hidden name").toBe(false);
 	});
 });
 

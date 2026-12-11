@@ -157,6 +157,39 @@ describe("a look's file that lies outside every quest", () => {
 		expect(why(kept), "why it was not kept").toBe(undefined);
 	});
 
+	it("is copied byte for byte where it is a picture", () => {
+		const shot = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0, 0xff, 0xfe, 13]);
+
+		const kept = keptCopy(made("first shot.PNG", shot), keeping());
+
+		const path = `${LOOKS_KEPT}/${hashOf(shot).slice(0, 12)}-first_shot.PNG`;
+		expect(kept).toEqual({
+			copy: { quest: QUEST, path, sha256: hashOf(shot) },
+		});
+		expect(
+			readFileSync(join(quest, path)).equals(Buffer.from(shot)),
+			"the copy holds the picture's bytes",
+		).toBe(true);
+	});
+
+	it("is copied byte for byte where its text opens with a mark", () => {
+		const marked = Buffer.concat([
+			Buffer.from([0xef, 0xbb, 0xbf]),
+			Buffer.from(PLAN),
+		]);
+
+		const kept = keptCopy(made("marked.md", marked), keeping());
+
+		const path = `${LOOKS_KEPT}/${hashOf(marked).slice(0, 12)}-marked.md`;
+		expect(kept).toEqual({
+			copy: { quest: QUEST, path, sha256: hashOf(marked) },
+		});
+		expect(
+			readFileSync(join(quest, path)).equals(marked),
+			"the copy holds the very bytes hashed",
+		).toBe(true);
+	});
+
 	it("is copied as the file a link at its name leads to", () => {
 		const at = made("plan.md");
 		const link = join(work, "latest.md");
@@ -180,7 +213,7 @@ describe("a look's file that is not copied, and why", () => {
 		expect(existsSync(join(root, "QEST-20261211-ZZZZZZ")), "made").toBe(false);
 	});
 
-	it("is not text, is past an attachment's size, or reads as a secret", () => {
+	it("is neither text nor a picture, is past its size, or reads as a secret", () => {
 		const bytes = Uint8Array.from([0xff, 0xfe, 0x00, 0x01, 0x02, 0xff]);
 		const token = `ghp_${"Ab3".repeat(12)}`;
 
@@ -188,6 +221,21 @@ describe("a look's file that is not copied, and why", () => {
 			why(keptCopy(made("blob.bin", bytes), keeping())),
 			"not text",
 		).toEqual(expect.any(String));
+		expect(
+			why(
+				keptCopy(made("latin.txt", Uint8Array.from([0x63, 0xe9])), keeping()),
+			),
+			"words in no UTF-8",
+		).toMatch(/neither text nor a picture/);
+		expect(
+			why(
+				keptCopy(
+					made("shot.png", new Uint8Array(5 * 1024 * 1024 + 1)),
+					keeping(),
+				),
+			),
+			"a picture past the size",
+		).toMatch(/MiB/);
 		expect(
 			why(keptCopy(made("long.md", "a".repeat(1024 * 1024 + 1)), keeping())),
 			"past the size",

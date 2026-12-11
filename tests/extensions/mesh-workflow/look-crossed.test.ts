@@ -173,8 +173,33 @@ describe("a file's look longer than its words can go", () => {
 describe("a file's look with no words to go", () => {
 	const image = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 13]);
 
-	it("says it is not text, and that the row leads to the session", () => {
+	it("says where a picture from outside a quest is kept whole", () => {
 		const at = made("chart.png", image);
+
+		const { look, said } = crossed(lookAt(at));
+
+		const sha256 = createHash("sha256").update(image).digest("hex");
+		expect(look).toEqual({
+			kind: "file",
+			target: at,
+			title: "The plan",
+			bytes: 8,
+			binary: true,
+			copy: {
+				quest: QUEST,
+				path: `attachments/looks/${sha256.slice(0, 12)}-chart.png`,
+				sha256,
+			},
+		});
+		expect(said).toContain("None of its words go with it");
+		expect(said).toContain(`in the record of ${QUEST} at attachments/looks/`);
+		expect(said, "the row was said to lead nowhere").not.toContain(
+			"leads only to this session's window",
+		);
+	});
+
+	it("says it is not text, and that the row leads to the session", () => {
+		const at = made("blob.bin", image);
 
 		const { look, said } = crossed(lookAt(at));
 
