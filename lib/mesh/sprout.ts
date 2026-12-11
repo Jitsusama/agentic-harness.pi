@@ -36,10 +36,19 @@ export interface Sprouting {
 	readonly words: string;
 	/** The repository's folder it works in; mycelium finds one otherwise. */
 	readonly folder?: string;
-	/** The machine it starts on, by its node's name; this one otherwise. */
+	/**
+	 * The machine it starts on, by its node's name; otherwise this one,
+	 * or wherever the node places what it `needs`.
+	 */
 	readonly on?: string;
 	/** The cell it comes from, by address, which its quest is tied to. */
 	readonly from?: string;
+	/**
+	 * What the machine it starts on must be, in the node's words, such as
+	 * `cloud`: said only where it names no machine, since a start on a
+	 * named one is placed nowhere.
+	 */
+	readonly needs?: readonly string[];
 	/**
 	 * A name for this one start, given again when asking again after no
 	 * answer came, so a lane already beginning is joined, not begun
@@ -209,8 +218,9 @@ function patienceFor(sprouting: Sprouting): number {
 
 /**
  * The arguments `mycelium sprout` is run with: its answer as JSON, each
- * named value joined to its flag by `=`, and the words after `--`, so
- * no value a model writes that opens with a dash starts an option. A
+ * named value joined to its flag by `=`, each need under a flag of its
+ * own, and the words after `--`, so no value a model writes that opens
+ * with a dash starts an option. A
  * worker's session names no cell it comes from, and it alone names the
  * start, where it names a machine.
  */
@@ -228,6 +238,7 @@ export function sproutArguments(sprouting: Sprouting): string[] {
 		...named("--on", sprouting.on),
 		...(sprouting.worker ? [] : named("--from", sprouting.from)),
 		...named("--once", nameOf(sprouting)),
+		...(sprouting.needs ?? []).flatMap((need) => named("--need", need)),
 		"--",
 		sprouting.words.trim(),
 	];

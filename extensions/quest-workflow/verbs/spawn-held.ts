@@ -727,14 +727,33 @@ export interface StaysAsked {
 	readonly dryRun?: boolean;
 	/** The fence it declares, which the node places it by. */
 	readonly fence?: FenceDeclaration;
+	/**
+	 * Told why, as it shows, where no cloud machine took a spawn naming
+	 * neither a machine nor a need and it was placed as plain work: the
+	 * node's reasons, or why the spawn can't use the one the node chose.
+	 */
+	readonly noCloud?: (why: string, machine: string) => void;
+	/**
+	 * Why this spawn can't use `machine`, a cloud machine the node chose
+	 * for it, or nothing where it can. One it can't use counts as none:
+	 * the need was the harness's own, so it refuses nothing the caller
+	 * asked for.
+	 */
+	readonly cloudRefuses?: (machine: string) => string | undefined;
 }
 
 /**
  * The machine a spawn starts on once `machineFor` chose `machine` for
  * `needs`: that one, or with neither, wherever the node places work that
- * needs nothing, this machine included, so it starts as a held cell of
- * the node rather than in a bare window or a pi host (Joel, 1 December:
- * agents "need to be running in mycelium, not stranded pi hosts"). A
+ * needs a cloud machine, so it starts as a held cell of the node rather
+ * than in a bare window or a pi host (Joel, 1 December: agents "need to
+ * be running in mycelium, not stranded pi hosts"). It says the need
+ * because a node weighs how new a machine's kit is only for work that
+ * needs a cloud machine: asked with no needs it placed a start on
+ * whichever had headroom, an old one among them (10 December). Where no
+ * cloud machine takes it, it goes wherever the node places work that
+ * needs nothing, this machine included, and `noCloud` is told why: a
+ * realm with no cloud machine still starts its work. A
  * session that resumes here, a host or a command the call named go as
  * they say, and a node that doesn't answer leaves it to a window here. An
  * idle session it reopens, placed here, reopens as before rather than
@@ -756,12 +775,32 @@ export async function machineByDefault(
 	if (asked.resumes || asked.host?.trim() || asked.command?.trim()) {
 		return undefined;
 	}
+	// An idle session to reopen stays where the node places plain work,
+	// this machine included: asked for a cloud machine it could never be
+	// reopened here.
+	const cloud = asked.reopens ? undefined : await place([CLOUD], asked.fence);
+	const unusable = cloud?.ok ? asked.cloudRefuses?.(cloud.machine) : undefined;
+	if (cloud?.ok && unusable === undefined) return cloud.machine;
+	// No node was there to ask, so asking again is the same wait for the
+	// same nothing.
+	if (cloud !== undefined && !cloud.ok && cloud.unreached) return undefined;
 	const answer = await place([], asked.fence);
 	if (!answer.ok) return undefined;
+	const why = cloud?.ok ? unusable : cloud?.reason;
+	// The node's line may relay another machine's words, so it is said
+	// as it shows.
+	if (why !== undefined)
+		asked.noCloud?.(
+			shownLines(why, MOST_PLACE_SAID) || NOTHING_SHOWN,
+			answer.machine,
+		);
 	return asked.reopens && isThisMachine(answer.machine, name)
 		? undefined
 		: answer.machine;
 }
+
+/** The need a spawn naming neither a machine nor a need says. */
+const CLOUD: Need = { kind: "cloud" };
 
 /** The machine a spawn starts on, and what it was chosen for. */
 export type Chosen =

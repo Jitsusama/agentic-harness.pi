@@ -52,6 +52,20 @@ describe("a sprout's arguments", () => {
 		).toEqual(["sprout", "-o", "json", "--in=--help", "--on=-x", "--", "tea"]);
 	});
 
+	it("says each need it is given, joined to its flag", () => {
+		expect(
+			sproutArguments({ words: "tea", from: "42P0R4", needs: ["cloud"] }),
+		).toEqual([
+			"sprout",
+			"-o",
+			"json",
+			"--from=42P0R4",
+			"--need=cloud",
+			"--",
+			"tea",
+		]);
+	});
+
 	it("leaves out a folder or machine given as blank", () => {
 		expect(sproutArguments({ words: "tea", folder: " ", on: "" })).toEqual([
 			"sprout",
