@@ -140,7 +140,13 @@ export const READ_ONLY = [
 	// where the person's windows go, or have the shell walk its
 	// reopening again. The shell alone writes it, from outside the
 	// fence, and nothing a fence runs wrote there by its owner's read
-	// on 11 December, so an honest fenced session loses nothing.
+	// on 11 December, so an honest fenced session loses nothing; one
+	// that started the shell itself inside a fence would be refused its
+	// write there. Made first where it is absent, so a command inside
+	// makes none: an empty folder, the person's alone, on a machine with
+	// no desktop. As a folder: a link here has its holder, the home's
+	// whole state, bound read-only in its place, and what it leads to
+	// left as it was. Its cache and its data are not closed by this.
 	".local/state/quickshell",
 	".pi/agent",
 	".node_modules",
