@@ -564,6 +564,15 @@ describe("where gcloud and kubectl point unsaid", () => {
 		expect(
 			judge("gcloud compute instances list", { gcloudProject: "acme-prod" }),
 		).toBeNull();
+		// A look at kubectl's own preferences reaches no cluster.
+		expect(
+			judge("kubectl kuberc view", { kubeContext: "gke_acme-prod_us_c" }),
+		).toBeNull();
+		expect(
+			writes("kubectl kuberc set --section defaults --command get", {
+				kubeContext: "gke_acme-prod_us_c",
+			}),
+		).toHaveLength(1);
 	});
 
 	it.each([
