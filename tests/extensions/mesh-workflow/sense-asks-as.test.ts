@@ -90,16 +90,22 @@ it("names Slack in the words a session reads before it loads the tool", async ()
 	const started = await startSession();
 	const tool = started.tools.get("mesh_sense");
 
-	const index = loadableIndex([
+	const index = loadableIndex(
+		[
+			{
+				name: "mesh_sense",
+				description: tool?.description ?? "",
+				exposure: "deferred",
+			},
+		],
 		{
-			name: "mesh_sense",
-			description: tool?.description ?? "",
-			exposure: "deferred",
+			snippets: { mesh_sense: tool?.promptSnippet },
+			guidelines: {},
 		},
-	]);
+	);
 
-	expect(index).toMatch(/mesh_sense: .*a change or a Slack thread/);
+	expect(index).toMatch(/mesh_sense: .*a pull request \(PR\).* a Slack thread/);
 	expect(started.tools.get("mesh_send")?.promptSnippet).toMatch(
-		/mesh_sense asks for word of a change or of Slack/,
+		/mesh_sense sets up a receptor .* a pull request \(PR\) or Slack/,
 	);
 });
