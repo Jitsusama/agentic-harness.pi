@@ -177,10 +177,22 @@ export function treeAdopt(
 			tree,
 		});
 	}
-	return ok(`Adopted tree at ${tree.path}; it will not be auto-pruned.`, {
-		tree,
-	});
+	return ok(
+		`Adopted tree at ${tree.path}; it will not be auto-pruned. ${STAYS_AT_A_CARRY}`,
+		{ tree },
+	);
 }
+
+/**
+ * What adopting says of a carry. Adopting writes the quest's README,
+ * and a session's carry takes a tree by a tree record (the carry's
+ * quest-trees-along.ts), so one adopted by hand stayed behind and its
+ * session learnt of it only where it arrived. Said at the adoption,
+ * while the session can still push its branch or plan the carry: one
+ * sentence more in the answer, each time the verb adopts a tree.
+ */
+const STAYS_AT_A_CARRY =
+	"Adopting wrote no tree record, which is what a session's carry takes a tree by: unless a record of this machine names a session on it, it stays here when this session is carried to another machine. `pi-carry <quest> --to <machine>`, run here, carries it with the quest's rest once no session of the quest is left here.";
 
 /** A tree a quest adopted, or why it would not. */
 type Adoption =

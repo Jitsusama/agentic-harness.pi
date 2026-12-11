@@ -152,7 +152,9 @@ shipped and tested.
   `tree-release`, `tree-expand`. `tree-add` scaffolds a fresh
   worktree the quest owns and auto-prunes on conclude; `tree-adopt`
   registers an existing tree the quest only references and never
-  auto-prunes. Both accept a `cwd` parameter, so you scaffold or
+  auto-prunes. Its answer says that adopting wrote no tree record,
+  so a carry of the session to another machine leaves the tree
+  behind, and what carries it after. Both accept a `cwd` parameter, so you scaffold or
   adopt from any session without changing its directory: point
   `cwd` at the repo to scaffold from, or at a path inside the tree
   to adopt. `tree-release` and `tree-expand` take `cwd` the same way,
