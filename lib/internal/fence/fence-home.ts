@@ -158,7 +158,11 @@ export const READ_ONLY = [
 	// its units and starts cold. Made first where the home's cache
 	// folder stands. As a folder: a link here has its holder, every
 	// cache in the home, bound read-only in its place, which a fenced
-	// command would meet at once.
+	// command would meet at once, and what it leads to left as it was,
+	// so the units there are not kept. Kept only at this name, too: a
+	// cache folder that is itself a link, or one XDG_CACHE_HOME names
+	// elsewhere, is not followed. What a command laid there before this
+	// entry stays; the folder is cleared once from outside the fence.
 	".cache/quickshell",
 	".pi/agent",
 	".node_modules",
