@@ -314,6 +314,44 @@ describe("the branch of a closed change that is opened again", () => {
 		expect(await at(origin, `refs/heads/${BRANCH}`), "remote").toBeUndefined();
 	});
 
+	it("looks for no branch of a change no tool here put up, which may be a fork's", async () => {
+		const change = await closed();
+		await endClosedBranch(exec, checkout, change);
+
+		const back = await restoreClosedBranch(exec, checkout, {
+			...change,
+			proposedHere: false,
+		});
+
+		expect(back).toBeUndefined();
+		expect(await at(origin, `refs/heads/${BRANCH}`), "remote").toBeUndefined();
+	});
+
+	it("takes no ref for the one its host keeps that names a branch or climbs out of its place", async () => {
+		const trunk = (
+			await git(origin, "rev-parse", "--abbrev-ref", "HEAD")
+		).trim();
+		const change = await closed();
+
+		for (const named of [
+			`refs/heads/${trunk}`,
+			"refs/pull/../heads/x",
+			"HEAD",
+		]) {
+			const ended = await endClosedBranch(exec, checkout, {
+				...change,
+				keptUnder: named,
+			});
+
+			expect(ended.said, named).toBe(
+				`Its branch ${BRANCH} stays, since its host keeps a closed change's commits under no ref of its own, and nothing merged them.`,
+			);
+		}
+		expect(await at(origin, `refs/heads/${BRANCH}`), "remote").toBe(
+			change.head,
+		);
+	});
+
 	it("puts nothing back through a checkout whose origin is another repository", async () => {
 		const change = await closed();
 		await endClosedBranch(exec, checkout, change);

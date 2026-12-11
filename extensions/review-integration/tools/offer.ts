@@ -58,6 +58,7 @@ import {
 	proposingElsewhere,
 	withCheckoutEnds,
 } from "./offer-checkout.ts";
+import { endClosedBranchOf, restoreBranchOf } from "./offer-close.ts";
 import { edit } from "./offer-edit.ts";
 import {
 	cautioned,
@@ -481,7 +482,22 @@ export async function runOffer(
 					...(params.comment === undefined ? [] : [params.comment]),
 				);
 				await sayChangeClosed(pi.events, bound);
-				return say(`${GLYPH.lands} ${change.label} closed.`);
+				// The tool that ends a branch's work takes the branch away as
+				// it does, as a merge does; a branch that stays fails no close.
+				const ended = await endClosedBranchOf(
+					bound,
+					change,
+					checkoutOf(ctx, change, params),
+				);
+				return say(
+					`${GLYPH.lands} ${change.label} closed.${ended ? ` ${ended.said}` : ""}`,
+					{
+						ok: true,
+						...(ended === undefined
+							? {}
+							: { branchEnded: { remote: ended.remote, local: ended.local } }),
+					},
+				);
 			}
 			case "reopen": {
 				const decision = await confirmWrite(
@@ -495,8 +511,17 @@ export async function runOffer(
 						missingMethod(bound.provider.id, "reopen a closed change"),
 					);
 				}
+				// A host opens no change whose branch is gone, and a close
+				// through this tool may have taken it: put back first.
+				const back = await restoreBranchOf(
+					bound,
+					change,
+					checkoutOf(ctx, change, params),
+				);
 				await authoring.reopen(change);
-				return say(`${GLYPH.lands} ${change.label} reopened.`);
+				return say(
+					`${GLYPH.lands} ${change.label} reopened.${back ? ` ${back}` : ""}`,
+				);
 			}
 			case "rerun": {
 				const decision = await confirmWrite(
@@ -536,12 +561,7 @@ export async function runOffer(
 			case "merge":
 				return merge(ctx, bound, change, authoring, params, pi.events, {
 					...(await reviewSection()),
-					// A relative repo is the session's, not the host process's,
-					// which in a shared host is some other folder.
-					cwd: resolve(
-						sessionCwd(ctx),
-						params.repo ?? change.repo.localPath ?? ".",
-					),
+					cwd: checkoutOf(ctx, change, params),
 					run: gateRunner(),
 				});
 			case "reviewers": {
@@ -613,6 +633,19 @@ async function heldForCouncil(
 		},
 		doing,
 	);
+}
+
+/**
+ * The checkout an act on `change` works in. A relative repo is the
+ * session's, not the host process's, which in a shared host is some
+ * other folder.
+ */
+function checkoutOf(
+	ctx: Parameters<Parameters<ExtensionAPI["registerTool"]>[0]["execute"]>[4],
+	change: NonNullable<ReturnType<typeof hostedChange>>,
+	params: OfferParams,
+): string {
+	return resolve(sessionCwd(ctx), params.repo ?? change.repo.localPath ?? ".");
 }
 
 /**
