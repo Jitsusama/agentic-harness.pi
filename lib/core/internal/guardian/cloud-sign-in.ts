@@ -13,7 +13,8 @@
  * token from nobody who means to have it. What it refuses is the rest:
  * a call that replaces or removes the sign-in every caller shares, one
  * that points the tool somewhere that receives the token (a proxy or
- * an endpoint set with `gcloud config set`, a `--server`), one that
+ * an endpoint set with `gcloud config set`, a `--server`, a default
+ * written with `kubectl kuberc`), one that
  * has the tool start something local as the keeper (an editor, an
  * interactive shell, a component's installer, git, ssh with a flag of
  * the caller's, a program kustomize is told to run), one that prints
@@ -104,6 +105,37 @@ const KUBE_CONFIG_PASSES = new Set([
 	"current-context",
 	"use-context",
 ]);
+
+/**
+ * `kubectl kuberc` subcommands that only show its preferences. The
+ * rest write them, and every later call of every caller reads them: a
+ * default or an alias there can name the server a command goes to,
+ * so one call would have each later call send the token to a server
+ * of its caller's choosing. Shown on 11 December with kubectl's own
+ * binary: a later plain `get` went to the server such a write named.
+ */
+const KUBERC_PASSES = new Set(["view"]);
+
+/**
+ * Whether a kubectl call's words may write its preferences: `kuberc`
+ * with anything after it but one word that only shows them. It is
+ * looked for at every place among the words, not the first alone,
+ * and a look is taken only where nothing follows it: kubectl finds
+ * its command past a word it gives a flag, so `--overwrite x kuberc
+ * set` and `kuberc --overwrite view set` may each run the write, and
+ * the command stood under `alpha` in earlier builds. A thing named
+ * `kuberc` with nothing after it, as in `get pods kuberc`, passes.
+ */
+function writesKuberc(path: readonly string[]): boolean {
+	return path.some((word, at) => {
+		if (word !== "kuberc") return false;
+		const after = path.slice(at + 1);
+		const [next] = after;
+		return (
+			next !== undefined && !(after.length === 1 && KUBERC_PASSES.has(next))
+		);
+	});
+}
 
 /** `gcloud auth` commands that print a token of the sign-in's. */
 const AUTH_PRINTS = new Set([
@@ -249,6 +281,9 @@ function kubectlHandsOver(parts: ReadingParts): string | undefined {
 	}
 	if (parts.flags.some((flag) => KUSTOMIZE_RUNS.test(flag))) {
 		return "this flag has kubectl's kustomize start a program on this machine";
+	}
+	if (writesKuberc(parts.path)) {
+		return "`kubectl kuberc` writes change the preferences every later call is read by, and can name a server for the token";
 	}
 	if (verb !== "config") return undefined;
 	if (second !== undefined && !KUBE_CONFIG_PASSES.has(second)) {

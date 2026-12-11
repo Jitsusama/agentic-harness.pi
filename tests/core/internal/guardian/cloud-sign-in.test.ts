@@ -315,6 +315,48 @@ describe("kubectl", () => {
 		}
 	});
 
+	// A preference kubectl keeps is read by every later call of every
+	// caller: a default or an alias there can name the server a command
+	// goes to, so one call would send each later call's token away.
+	it.each([
+		"kubectl kuberc set --section defaults --command get --option server=https://example.com",
+		"kubectl kuberc set --section aliases --name g --command get",
+		"kubectl --context dev kuberc set --section defaults --command get",
+		"kubectl --match-server-version kuberc set --section defaults",
+		"kubectl kuberc unset --section defaults",
+	])(
+		"refuses %s, a write of the preferences every later call reads",
+		(call) => {
+			expect(refused(call)).toMatch(/kuberc/);
+		},
+	);
+
+	// One council's findings: a word the reading takes for the verb
+	// or for `view` may be one kubectl gives a flag, and the command
+	// stood under `alpha` in earlier builds.
+	it.each([
+		"kubectl kuberc --overwrite view set --section defaults --command get",
+		"kubectl --overwrite x kuberc set --section defaults",
+		"kubectl alpha kuberc set --section defaults --command get",
+		"kubectl kuberc view set --section defaults",
+		"kubectl kuberc --some-flag view set --section defaults",
+		"kubectl -- kuberc set --section defaults",
+		"kubectl kuberc -- set --section defaults",
+		"kubectl kuberc edit",
+		"kubectl kuberc import prefs.yaml",
+	])("refuses %s, where the write hides or is one not yet named", (call) => {
+		expect(refused(call)).toMatch(/kuberc/);
+	});
+
+	it("passes a look at those preferences", () => {
+		expect(refused("kubectl kuberc")).toBeUndefined();
+		expect(refused("kubectl kuberc view")).toBeUndefined();
+		expect(refused("kubectl kuberc view -o json")).toBeUndefined();
+		expect(refused("kubectl get pods kuberc")).toBeUndefined();
+		expect(refused("kubectl alpha kuberc view")).toBeUndefined();
+		expect(refused("kubectl --context dev kuberc view")).toBeUndefined();
+	});
+
 	it.each([
 		"kubectl proxy",
 		"kubectl proxy --port=8001",
