@@ -66,7 +66,11 @@ import {
 	registerSayTool,
 	registerSeeTool,
 } from "./tools.ts";
-import { forgetTypedWords, hearTypedWords } from "./typed.ts";
+import {
+	forgetTypedWords,
+	hearTypedWords,
+	keepStartsTypedAsk,
+} from "./typed.ts";
 import { forgetWorkLayer, watchForWorkLayer } from "./work.ts";
 
 /** The hidden message telling a session of its own open rounds. */
@@ -456,6 +460,9 @@ export default function reviewIntegration(pi: ExtensionAPI) {
 		// Their typed asks for a review are kept while pi starts again,
 		// and taken back by the same session once it has (asked-kept.ts).
 		keepAsks(ctx, event.reason === "startup");
+		// Whose words its command line started it with, where its node
+		// says a cell asked the start for a line typed there (typed.ts).
+		await keepStartsTypedAsk(ctx, event.reason);
 		// Which session this is, from the only thing that knows. What a
 		// session has attached is scoped by it, and a session that cannot
 		// say who it is shares a directory with every other one.

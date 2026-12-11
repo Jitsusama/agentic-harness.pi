@@ -47,6 +47,7 @@
  * started with and nothing wider. A reload or a resume reads no seed.
  */
 
+import { createHash } from "node:crypto";
 import {
 	closeSync,
 	mkdirSync,
@@ -56,7 +57,11 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { type SessionRef, sessionSlot } from "../../core/session/index.ts";
-import { type PersonAsked, personAskedStart } from "../../mesh/started-own.ts";
+import {
+	type PersonAsked,
+	personAskedStart,
+	type TypedBy,
+} from "../../mesh/started-own.ts";
 import { workerSocket } from "../../mesh/worker-socket.ts";
 import { stateDir } from "../paths.ts";
 import { seedAskHash, seedAskText } from "../quest/sessions/sprout-seed.ts";
@@ -79,6 +84,8 @@ export interface StartedAsk {
 	readonly words: string;
 	/** The first words the start says to the session. */
 	readonly firstWords: string;
+	/** Set where a cell asked the start for a line it says they typed. */
+	readonly typed?: TypedBy;
 }
 
 /**
@@ -130,6 +137,19 @@ export function keepStartedAsk(session: SessionRef, ask: StartedAsk): void {
 	started(session).ask = ask;
 }
 
+/**
+ * Keep `words`, the seed's, beside a cell's ask kept for `session`. A
+ * cell's claim names the changes its person typed for there, and the
+ * seed's words may ask for more: on 9 December he typed "make sure
+ * we do a strong review" in a seat a cell had started, and his line
+ * took up what that start was for. A claim that came with the start
+ * takes none of that from him: the words name nothing by themselves,
+ * and a line he types in the seat's own window still takes them up.
+ */
+export function keepStartWords(session: SessionRef, words: string): void {
+	started(session).words = words;
+}
+
 /** Forget what `session` kept of its start, as it becomes another session. */
 export function forgetStartedAsk(session: SessionRef): void {
 	const kept = started(session);
@@ -166,8 +186,9 @@ export function takeStartedAsk(
 			(error as NodeJS.ErrnoException).code === "EEXIST"
 				? "taken"
 				: "unwritten";
-		// Their words stay, for a line they type here to take up.
-		kept.words = ask.text;
+		// Their words stay, for a line they type here to take up. A
+		// cell's stay only where they were kept beside its ask.
+		if (ask.typed === undefined) kept.words = ask.text;
 		return undefined;
 	}
 	return ask;
@@ -252,7 +273,24 @@ export async function startAskedByPerson(
 	if (asked.words !== hash) return "other";
 	const since = now - STARTED_ASK_FOR_MS;
 	if (asked.at <= since || asked.at > now + CLOCKS_APART_MS) return "lapsed";
+	if (typedApart(asked)) return "lapsed";
 	return asked;
+}
+
+/**
+ * Whether the line a cell says the person typed stands too far from
+ * the start the cell then asked to be what began it: typed a day or
+ * more before the node counted the start, or after it by more than
+ * two clocks may differ. The cell's clock said the one and a node's
+ * the other. Never so of a start no cell's word came with.
+ */
+function typedApart(asked: PersonAsked): boolean {
+	const typed = asked.typed;
+	return (
+		typed !== undefined &&
+		(typed.at <= asked.at - STARTED_ASK_FOR_MS ||
+			typed.at > asked.at + CLOCKS_APART_MS)
+	);
 }
 
 /**
@@ -281,7 +319,80 @@ export async function seatAskedByPerson(
 	if (asked === undefined) return "node";
 	if (asked.words !== hash) return "other";
 	if (asked.at > now + CLOCKS_APART_MS) return "lapsed";
+	if (typedApart(asked)) return "lapsed";
 	return asked;
+}
+
+/**
+ * How long a pi its command line started with words waits on its node
+ * to say whose they are. Short beside what a seeded start waits: every
+ * pi a worker's lane starts with words asks, and most are no person's.
+ */
+export const TYPED_START_WITHIN_MS = 3_000;
+
+/** Why a cell's ask a node spoke of was not kept, as the log says it. */
+const TYPED_NOT_KEPT = {
+	other: "of other words than this pi was handed",
+	lapsed: "a day or more ago, or at times that can't both be so",
+} as const;
+
+/**
+ * Keep, for a pi its command line started with the words `first` and
+ * no seed, the ask a cell handed on with its start: a lane a session's
+ * own sprout began is handed no seed, only words, so its node says
+ * whose ask it was of those words as pi was handed them, one line feed
+ * after. Kept only where the node says a cell asked it for a line the
+ * person typed there ({@link TypedBy}), within the same day and clocks
+ * as a seeded start's. A start with no such word keeps nothing, and
+ * its words stay whoever started pi's. Where the node did speak of a
+ * cell's ask and it is not kept, or the node couldn't be asked, why
+ * is noted for the refusal that follows and said once in the log, or
+ * a seat that waits could not be told from one nobody asked.
+ */
+export async function keepTypedStart(
+	session: SessionRef,
+	first: string | undefined,
+	env: NodeJS.ProcessEnv,
+	now: number = Date.now(),
+	ask: (socket: string) => Promise<PersonAsked | undefined> = (socket) =>
+		personAskedStart(socket, TYPED_START_WITHIN_MS),
+): Promise<void> {
+	const socket = workerSocket(env);
+	if (socket === undefined || first === undefined || first === "") return;
+	let asked: PersonAsked | undefined;
+	try {
+		asked = await ask(socket);
+	} catch {
+		// A node that can't be asked says nothing: the words are nobody's.
+		noteStartUnasked(session, "node");
+		return;
+	}
+	// A start with no seed is no road a person's own ask comes by: a
+	// node that relays one hands the session its seed.
+	if (asked?.typed === undefined) return;
+	const missed = (why: "other" | "lapsed"): void => {
+		noteStartUnasked(session, why);
+		process.stderr.write(
+			`[review] a start's node says a cell asked it for a line its person typed, but ${TYPED_NOT_KEPT[why]}, so its words are taken as nobody's ask\n`,
+		);
+	};
+	const handed = createHash("sha256")
+		.update(`${first}\n`, "utf8")
+		.digest("hex");
+	if (asked.words !== handed) return missed("other");
+	const since = now - STARTED_ASK_FOR_MS;
+	if (asked.at <= since || asked.at > now + CLOCKS_APART_MS) {
+		return missed("lapsed");
+	}
+	if (typedApart(asked)) return missed("lapsed");
+	keepStartedAsk(session, {
+		text: first,
+		at: asked.at,
+		from: asked.from,
+		words: asked.words,
+		firstWords: first,
+		typed: asked.typed,
+	});
 }
 
 /**
@@ -300,6 +411,8 @@ export interface SeatsAsk {
 	readonly from: string;
 	/** The hash the node said, which names the ask. */
 	readonly words: string;
+	/** Set where a cell asked the start for a line it says they typed. */
+	readonly typed?: TypedBy;
 }
 
 /**

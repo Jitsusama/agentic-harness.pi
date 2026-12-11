@@ -51,6 +51,7 @@ import {
 	noteSeatSaid,
 	type SeatKept,
 	seatStartsAgain,
+	whoseStart,
 } from "./asked.ts";
 
 /** The log entry that keeps what a seat holds of its ask. */
@@ -175,7 +176,7 @@ export function toldOfSeat(
 	ctx: Parameters<typeof hasPersonsWindow>[0],
 	guard: string,
 	what: string,
-	seat: { readonly text: string; readonly from: string },
+	seat: { readonly text: string; readonly from: string; readonly by?: string },
 ): void {
 	if (hasPersonsWindow(ctx)) {
 		ctx.ui.notify(
@@ -188,7 +189,11 @@ export function toldOfSeat(
 	reportGuard({
 		guard,
 		kind: "waved",
-		title: `${what} on the ask the person started this session with, by ${seat.from}'s node's reading of who asked its start`,
+		title: `${what} on the ask the person started this session with, ${
+			seat.by === undefined
+				? `by ${seat.from}'s node's reading of who asked its start`
+				: whoseStart(seat.from, seat.by)
+		}`,
 		body: seat.text,
 	});
 }

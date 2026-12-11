@@ -283,6 +283,57 @@ with the session that wrote it: what a pointing ask had read, what
 they said not to review, whose words the run followed and whether
 they said to stop. It counts only beside the ask it names; their
 stop counts whatever else an entry holds.
+
+A review typed for in one session and done by a seat that session
+started has no start of theirs: the seat's first words are a
+cell's. Joel, 11 December: "I'm still getting agents blocked from
+posting when I told them to review something". So the session he
+types to offers, with each start it makes, a claim of its newest
+typed line (`lib/mesh/typed-claim.ts`): the line's hash, when it
+was typed, and the changes it asks a review of, each as this
+harness read it out of the line and never as a model said it. None
+is offered for a line that asks a review of no change, in a run
+another session's words began, or a day after it was typed. It is
+the claim of the newest line that asked a review, and it rides
+every start the session makes that day, not only the run the line
+began: a seat started an hour on for other work is handed it too,
+and can post on the changes that line named and no other. A line
+typed since that asks for no review ends it, but for one read into
+the run under way, which speaks to the work going; one that takes
+a review back ends it wherever it is read. The
+seat's node says which cell asked its start, how many of the
+person's windows were joined to that cell, and the claim; the seat
+takes the three together, only where one was joined, and only for
+the changes handed on. A lane a session's own start began is
+handed words on pi's command line and no seed, so its node's word
+is held to those words as pi was handed them. Nothing in the
+start's words names a change, points at a link or is said back,
+and a list that holds anything out of the one shape a harness
+writes (`lib/core/review/posting/handed.ts`) reaches none. A post
+on it says whose word it stands on: the cell's reading of its own
+window, and the node's of who asked and who was joined.
+What that is worth is less than a start of theirs: whatever can
+put a line into the cell's window as typed, or change the cell's
+harness, can name changes they typed for no review of. And the
+claim is one argument of the node's own start command, so a cell's
+shell can say one as well as its harness can, wherever the node
+does not tell the two apart: a node takes a claim only from where
+it can, and on a machine whose commands run as the session itself,
+in no fence, the claim is worth what that session is worth, which
+there can already post past this gate from its shell.
+Where the seat's node speaks of a cell's ask and it is not kept
+(the words pi was handed are other than the node hashed, or the
+ask is a day old or stamped at times that can't both be so), or
+the node can't be asked, the refusal that follows says which. A
+start whose mycelium is from before the claim is asked again
+without it, and its answer says the claim went unsaid.
+It reaches reviews and remarks alone, on changes the seat must
+still read at their head, and every one is said to them with whose
+word it went on.
+Not held yet: a seat started on another machine than its asker's,
+one started through a node's own socket, and a pi started again on
+such a seat, each of which waits for their line as before.
+
 Still refused: a change the ask did not name and the seat did not
 read in answering it, a fork of the seat, and a session no start
 of theirs was for. A seat moved to another machine runs in

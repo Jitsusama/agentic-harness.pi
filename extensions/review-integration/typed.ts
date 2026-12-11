@@ -98,6 +98,7 @@ import {
 	actAskedFor,
 	speaksOfOne,
 } from "../../lib/core/review/posting/asked-acts.ts";
+import { handedOn } from "../../lib/core/review/posting/handed.ts";
 import {
 	changesNamedIn,
 	linksPointedAt,
@@ -106,6 +107,9 @@ import {
 import {
 	asksToPost,
 	asksToPostAReview,
+	reviewsAskedFor,
+	reviewsTakenBack,
+	takesEveryReviewBack,
 } from "../../lib/core/review/posting/posting.ts";
 import { hosted, sessionSlot } from "../../lib/core/session/index.ts";
 import { reportGuard } from "../../lib/guardian/report.ts";
@@ -116,12 +120,21 @@ import {
 import { startWordsOf } from "../../lib/internal/automated.ts";
 import { isRecord } from "../../lib/internal/record.ts";
 import { isPersonsOwnText } from "../../lib/internal/session/driven.ts";
-import { startPrompts } from "../../lib/internal/session/first-prompt.ts";
+import {
+	startPrompts,
+	startWords,
+} from "../../lib/internal/session/first-prompt.ts";
 import { firstPromptSlot } from "../../lib/internal/session/first-prompt-slot.ts";
+import { keepTypedStart } from "../../lib/internal/session/started-ask.ts";
 import {
 	isOthersSteerText,
 	isProgramsLineAsPerson,
 } from "../../lib/mesh/steer-whose.ts";
+import {
+	offerTypedClaim,
+	type TypedClaim,
+	typedClaimOf,
+} from "../../lib/mesh/typed-claim.ts";
 import { SETTLED_OPENS } from "../../lib/mesh/waiting.ts";
 import {
 	forgetAsks,
@@ -225,6 +238,11 @@ interface Heard {
 	order: number;
 	/** What the command line started pi with, until each has passed. */
 	start?: { first: boolean; later: string[] };
+	/**
+	 * What a start this session makes hands on of the newest line typed
+	 * here: none where that line asks a review of no change.
+	 */
+	claim?: TypedClaim;
 }
 
 /** What `session` has heard and shown, kept for its life in this process. */
@@ -269,6 +287,30 @@ function isStartPrompt(state: Heard, text: string): boolean {
 	state.start.later.splice(at, 1);
 	return true;
 }
+
+/**
+ * What a start `ctx`'s session makes now hands on of the line its
+ * person typed (lib/mesh/typed-claim.ts): the claim of the newest
+ * line that asked a review of a change, for a day, with every start
+ * the session makes in a run its person's words began. It is held to
+ * no one run: a seat started an hour on, for other work, is handed it
+ * too, and reaches the changes that line named and no other. A run
+ * another session's words began follows those words, so a start made
+ * in it is no ask of the person's.
+ */
+function claimOf(ctx: ExtensionContext): TypedClaim | undefined {
+	const claim = heard(ctx).claim;
+	if (claim === undefined || begunByOthers(ctx)) return undefined;
+	return claim.at > Date.now() - CLAIMED_FOR_MS ? claim : undefined;
+}
+
+/** Whether `text` takes a review back: of every change, or of one it names. */
+function takesBack(text: string): boolean {
+	return takesEveryReviewBack(text) || reviewsTakenBack(text).length > 0;
+}
+
+/** How long a typed line is handed on with a start: as long as an ask stands. */
+const CLAIMED_FOR_MS = 24 * 60 * 60 * 1000;
 
 /**
  * The custom message the mesh starts a run with, as it names it
@@ -381,8 +423,10 @@ export function hearTypedWords(pi: ExtensionAPI): void {
 		// the second.
 		// Whoever started pi wrote these, which any session can do: they
 		// are no word of the person's to post, and no ask of theirs.
+		// Unless its node says a cell asked this start for a line the
+		// person typed there, which was kept as pi started (below).
 		if (isStartPrompt(state, event.text)) {
-			noteBegun(ctx, "others");
+			noteBegun(ctx, noteStartedAsk(ctx, event.text) ? "theirs" : "others");
 			return;
 		}
 		if (!hasPersonsWindow(ctx) || !isPersonsOwnText(event.text)) return;
@@ -393,6 +437,23 @@ export function hearTypedWords(pi: ExtensionAPI): void {
 		noteBegun(ctx, "theirs");
 		// Kept for the guards that take a typed line as the person's yes.
 		keepTypedLine(ctx, text, Date.now());
+		// And for a seat this session starts on it: the changes the line
+		// asks a review of, as read here and never as a model says them.
+		const claim = typedClaimOf(
+			text,
+			Date.now(),
+			reviewsAskedFor(text).flatMap((named) => handedOn(named) ?? []),
+		);
+		if (claim !== undefined) state.claim = claim;
+		// A line that asks no review ends the one before it, but for a
+		// line read into the run under way or queued behind it, which
+		// speaks to the work going ("use the careful model for it"): the
+		// seat that run then starts is still for the review asked, unless
+		// this line takes a review back.
+		else if (event.streamingBehavior === undefined || takesBack(text)) {
+			delete state.claim;
+		}
+		offerTypedClaim(() => claimOf(ctx), ctx);
 		const lines = linesOf(state);
 		lines.push({ text, at: Date.now() });
 		if (lines.length > LINES_MOST) lines.shift();
@@ -414,6 +475,25 @@ export function hearTypedWords(pi: ExtensionAPI): void {
 	});
 }
 
+/**
+ * As pi starts: a lane a session's own start began is handed its
+ * words on pi's command line and no seed, so its node is asked whose
+ * they are before pi reads them (lib/internal/session/started-ask.ts).
+ * Nothing is asked of a start that is none of pi's own (`reason`), in
+ * a host, which hands a conversation its first words itself, or of a
+ * pi whose first prompt has had its run.
+ */
+export async function keepStartsTypedAsk(
+	session: ExtensionContext,
+	reason: string,
+): Promise<void> {
+	if (reason !== "startup" || hosted() || firstPromptSlot().ran) return;
+	const given = startWords();
+	// Files named with it stand before it in what pi reads.
+	if (given.files) return;
+	await keepTypedStart(session, given.first, process.env);
+}
+
 /** Forget what `session` heard and showed, as it becomes another session. */
 export function forgetTypedWords(session: ExtensionContext): void {
 	const state = heard(session);
@@ -421,6 +501,9 @@ export function forgetTypedWords(session: ExtensionContext): void {
 	state.drafted?.clear();
 	delete state.last;
 	delete state.lines;
+	// What a start hands on is read from here as it is made, so the
+	// session it becomes hands on none of this one's.
+	delete state.claim;
 	forgetAsks(session);
 	forgetTypedLines(session);
 }
