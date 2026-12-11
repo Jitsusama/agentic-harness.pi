@@ -3,6 +3,8 @@
  * point at, and resolving those whose change, quest or session has ended.
  */
 
+import { statSync } from "node:fs";
+import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import {
 	type Change,
@@ -131,7 +133,8 @@ async function askHostsAboutLooks(
  * Resolve the looks of the `cells` that have ended: those the census
  * finds gone, and, for a look that names its session's mesh address,
  * those with no presence at all {@link UNHEARD_CELL_MS} after they
- * pointed, since a session on the mesh publishes one as it starts. A
+ * pointed and after their file here was last written, since a session
+ * on the mesh publishes one as it starts. A
  * look with no address came from a session off the mesh, which never
  * publishes one, and an empty listing is a read that found nothing, so
  * neither is taken as unheard. A look some session still there carries
@@ -144,15 +147,28 @@ async function askHostsAboutLooks(
  * longer here, and its presence there says that look: a carry wrote it
  * into that machine's folder (lib/internal/carry/looks-along.ts), where
  * the session answers it, so the one here would stand on, stale, once
- * he answered. It goes on that machine's word and not as the session
- * leaves, so a carry that fails before anything starts there loses
- * none: until the look is said from there, the one here is all his
- * pick could find. It reads as its session ended, which is so of this
- * machine. What that costs: both machines hold it until this clock's
- * next turn; one he answers before then stays here, stale, until its
- * session ends; and a session past another machine's link is heard as
- * a stub that says no looks, so between two rooms the one left keeps
- * its file.
+ * he answered. It goes on that machine's word, which the carry's own
+ * leaving never stands in for: where the census can't say the session
+ * lives there, this rule takes nothing. It reads as its session ended,
+ * which is so of this machine.
+ *
+ * An arrival writes a look here before its session has said anything
+ * here, and for that stretch all that is heard of the session is what
+ * the machine it left said of it. So a presence from another machine
+ * counts, as an end or as that word, only where it was said after the
+ * look's file here was last written, and a look is unheard only ten
+ * minutes after that writing. Else the clock of any other session
+ * here would end the look a carry had just brought, before the
+ * session that answers it had started.
+ *
+ * What that costs: both machines hold a carried look until this
+ * clock's next turn, up to {@link ASK_EVERY_MS} on, and for as long as
+ * no session here runs one; a look he opens here after its session
+ * left stays, stale, until that session says anything again or ends;
+ * two machines whose clocks differ by more than a carry takes may
+ * read a word as later than it was; and a session past another
+ * machine's link is heard as a stub that says no looks, so between
+ * two rooms the one left keeps its file.
  */
 async function endLooksOfEndedCells(
 	dir: string,
@@ -169,7 +185,15 @@ async function endLooksOfEndedCells(
 		// only by seeing them all.
 		const heard = await presences.listed();
 		const { gone, present } = await judge(heard);
-		const ended = new Set(gone.map((one) => one.session));
+		// What another machine said of a session before the look's file
+		// here was last written says nothing of that look.
+		const saidBefore = (one: Presence, look: Look): boolean =>
+			one.machine !== undefined &&
+			!(Date.parse(one.at) > lastWritten(dir, look.id));
+		const ended = (look: Look): boolean =>
+			gone.some(
+				(one) => one.session === look.session && !saidBefore(one, look),
+			);
 		const known = new Set(heard.map((one) => one.session));
 		const quests = new Set(present.flatMap((one) => one.quest ?? []));
 		const addresses = new Set(present.flatMap((one) => one.addresses));
@@ -180,25 +204,42 @@ async function endLooksOfEndedCells(
 			look.address !== undefined &&
 			heard.length > 0 &&
 			!known.has(look.session) &&
-			Date.parse(look.at) <= now - UNHEARD_CELL_MS;
-		const saidElsewhere = (look: Look): boolean => {
-			const its = heard.filter((one) => one.session === look.session);
-			return (
-				its.length > 0 &&
-				its.every((one) => one.machine !== undefined) &&
-				its.some((one) => one.looks?.some((said) => said.id === look.id))
+			Math.max(Date.parse(look.at), lastWritten(dir, look.id)) <=
+				now - UNHEARD_CELL_MS;
+		const saidElsewhere = (look: Look): boolean =>
+			heard.every(
+				(one) => one.session !== look.session || one.machine !== undefined,
+			) &&
+			present.some(
+				(one) =>
+					one.session === look.session &&
+					one.ended === undefined &&
+					!saidBefore(one, look) &&
+					one.looks?.some((said) => said.id === look.id),
 			);
-		};
 		resolveLooksOfEndedCells(
 			dir,
 			(look) =>
 				holding.has(look.session) &&
 				(saidElsewhere(look) ||
-					((ended.has(look.session) || unheard(look)) && !carriedOn(look))),
+					((ended(look) || unheard(look)) && !carriedOn(look))),
 			new Date(now),
 		);
 	} catch {
 		// Presences unreadable or the looks unwritable now: next turn.
+	}
+}
+
+/**
+ * When the file of the look `id` in `dir` was last written, in epoch
+ * ms; later than any time where it can't be read.
+ */
+function lastWritten(dir: string, id: string): number {
+	try {
+		return statSync(join(dir, `${id}.json`)).mtimeMs;
+	} catch {
+		// Gone or unreadable: nothing said elsewhere counts as later.
+		return Number.POSITIVE_INFINITY;
 	}
 }
 
