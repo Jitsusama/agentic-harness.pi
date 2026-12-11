@@ -95,8 +95,41 @@ describe("word that he saw a look", () => {
 		expect(seeLook(dir, read.id, t0, 1)).toMatchObject({
 			state: "opened",
 			openedAt: t0.toISOString(),
+			openedBy: "word",
 		});
 		expect(leaveSeenLooks(dir, later)).toBe(1);
+	});
+
+	it("says on the look that a word opened it, and keeps that once gone", () => {
+		const read = pointAt(dir, pr, who, t0);
+		seeLook(dir, read.id, t0, 1);
+
+		expect(looksIn(dir)[0], "as it stands opened").toMatchObject({
+			openedBy: "word",
+		});
+		leaveSeenLooks(dir, later);
+		expect(looksIn(dir)[0]).toMatchObject({
+			state: "resolved",
+			openedBy: "word",
+		});
+	});
+
+	it("says nothing of a word on a look his own screen opened", () => {
+		const read = pointAt(dir, pr, who, t0);
+		openLook(dir, read.id, t0);
+
+		expect(seeLook(dir, read.id, later, 1)?.openedAt).toBe(t0.toISOString());
+		expect(looksIn(dir)[0], "opened by no word").not.toHaveProperty("openedBy");
+	});
+
+	it("forgets the word once its owner points at the look anew", () => {
+		const read = pointAt(dir, pr, who, t0);
+		seeLook(dir, read.id, t0, 1);
+
+		const renewed = pointAt(dir, pr, who, later);
+
+		expect(renewed.state).toBe("waiting");
+		expect(renewed, "a fresh look").not.toHaveProperty("openedBy");
 	});
 
 	it("opens none that offers choices or takes his words", () => {

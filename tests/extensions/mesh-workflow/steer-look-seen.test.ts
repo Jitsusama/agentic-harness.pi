@@ -110,6 +110,16 @@ describe("a word from away that he saw a look", () => {
 		expect(told).toEqual([]);
 	});
 
+	it("leaves on the look that a word from away opened it", () => {
+		const { id } = pointAt(looks, page, pointer);
+		take(seen(id));
+
+		expect(
+			looksIn(looks).find((one) => one.id === id),
+			"how it was opened",
+		).toMatchObject({ openedBy: "word" });
+	});
+
 	it("lets the looks clock take the look off his list", () => {
 		const { id } = pointAt(looks, page, pointer);
 		take(seen(id));
