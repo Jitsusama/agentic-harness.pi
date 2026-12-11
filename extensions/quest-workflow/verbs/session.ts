@@ -55,6 +55,7 @@ import {
 import { hostHold } from "../../../lib/internal/session/host-holds.ts";
 import { uuidv7 } from "../../../lib/internal/session/uuidv7.ts";
 import { runsAsAsked } from "../../../lib/mesh/node.ts";
+import { startFromARoom, withRoomsRoad } from "../../../lib/mesh/rooms-road.ts";
 import {
 	limitSaid,
 	unaskedLimit,
@@ -486,7 +487,19 @@ async function spawnNaming(
 		undefined,
 		placementClaim,
 	);
-	if (!chosen.ok) return refuse(chosen.refusal);
+	// A room's node is never reached to place it, so where the placing is
+	// refused there the refusal ends with the call that starts a cell
+	// from a room; never for a session taken up again.
+	if (!chosen.ok) {
+		return refuse(
+			withRoomsRoad(chosen.refusal, parent, {
+				takesUp: reopen.holds,
+				...(named !== undefined && !isThisMachine(named)
+					? { machine: named }
+					: {}),
+			}),
+		);
+	}
 	const { needs } = chosen;
 	// Naming neither, it goes where the node places work, held as its cell
 	// even here, unless it resumes a live session or reopens an idle one
@@ -804,9 +817,15 @@ async function spawnNaming(
 	// fails to open says both (council 000065, B).
 	let heldFailed: string | undefined;
 	/** A window's failure, after the held start's it replaced. */
+	// A room has no terminal for a window, so a plain spawn's failure
+	// there ends with the call that starts a cell from a room.
 	const windowFailed = (err: unknown) =>
 		refuse(
-			`Spawn failed: ${(err as Error).message}${heldFailed ? `. ${heldFailed}, and no window could open in its place.` : ""}`,
+			withRoomsRoad(
+				`Spawn failed: ${(err as Error).message}${heldFailed ? `. ${heldFailed}, and no window could open in its place.` : ""}`,
+				parent,
+				{ takesUp: restarting !== undefined },
+			),
 		);
 	if (heldOn !== undefined && !restartsHere) {
 		// Words left on this machine reach only a session held here; one
@@ -854,6 +873,16 @@ async function spawnNaming(
 			// so the refusal names the spawns that go as they say instead,
 			// but never while the start may still land, when another way of
 			// starting it would be a second pi (council 000053, A).
+			// A room runs no pi host to name instead, so where no node was
+			// reached there the refusal ends with the call that starts a cell
+			// from a room (Joel, 11 December).
+			// It names the machine asked for where that is another, and is
+			// left unsaid for a session started again, which is no new cell.
+			const road =
+				held.noNodeAsked && restarting === undefined
+					? startFromARoom(parent, local ? undefined : heldOn)
+					: undefined;
+			if (road !== undefined) return refuse(`${held.refusal} ${road}`);
 			return refuse(
 				placedByNode && !held.mayStillStart
 					? `${held.refusal} To start it without the node, name host attended or background, which this machine's pi host holds, or a command of its own, which opens as it says.`

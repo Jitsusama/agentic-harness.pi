@@ -1098,6 +1098,96 @@ describe("the fence a whole spawn tells the realm's node", () => {
 		);
 	});
 
+	// Joel, 11 December: a session on a room was refused by the host's
+	// road and by the node's, neither naming the call that works there,
+	// and ran a fleet of subagents in the cells' place.
+	it("names the call that starts a cell where a room's spawn finds no node", async () => {
+		const { id, run } = await quest("Alpha");
+		process.env.MYCELIUM_WORKER_SOCKET = join(tmpRoot, "worker.sock");
+		try {
+			const result = refused(
+				await run({ action: "spawn-tab", id, machine: here }),
+			);
+
+			expect(spawned, "no window opened").toBeUndefined();
+			expect(result.guidance).toContain("no mycelium node answered");
+			expect(result.guidance).toContain("mesh_sprout and no machine");
+		} finally {
+			delete process.env.MYCELIUM_WORKER_SOCKET;
+		}
+	});
+
+	// A spawn that asked for another machine is told the call that takes
+	// that machine, never the one that keeps the work here.
+	it("names the machine asked for where a room's spawn onto another finds no node", async () => {
+		const { id, run } = await quest("Alpha");
+		process.env.MYCELIUM_WORKER_SOCKET = join(tmpRoot, "worker.sock");
+		try {
+			const result = refused(
+				await run({ action: "spawn-tab", id, machine: "elsewhere" }),
+			);
+
+			expect(result.guidance).toContain("mesh_sprout, its machine elsewhere");
+			expect(result.guidance).not.toContain("no machine");
+		} finally {
+			delete process.env.MYCELIUM_WORKER_SOCKET;
+		}
+	});
+
+	// The spawn a session tries first names nothing, and a room has no
+	// terminal for the window it falls to.
+	it("names the call that starts a cell where a room's plain spawn finds no window to open", async () => {
+		const { id, run } = await quest("Alpha");
+		clearTerminalDrivers();
+		registerTerminalDriver({
+			id: "none-here",
+			available: () => true,
+			async spawn() {
+				throw new Error("no terminal is here");
+			},
+		});
+		process.env.MYCELIUM_WORKER_SOCKET = join(tmpRoot, "worker.sock");
+		try {
+			const result = refused(await run({ action: "spawn-tab", id }));
+
+			expect(result.guidance).toContain("no terminal is here");
+			expect(result.guidance).toContain("mesh_sprout and no machine");
+		} finally {
+			delete process.env.MYCELIUM_WORKER_SOCKET;
+		}
+	});
+
+	it("names it where a room's spawn that carries needs is placed nowhere", async () => {
+		const { id, run } = await quest("Alpha");
+		await run({ action: "need-add", ref: "system=macos" });
+		process.env.MYCELIUM_WORKER_SOCKET = join(tmpRoot, "worker.sock");
+		try {
+			const result = refused(await run({ action: "spawn-tab", id }));
+
+			expect(result.guidance).toContain("placed it nowhere");
+			expect(result.guidance).toContain("mesh_sprout and no machine");
+		} finally {
+			delete process.env.MYCELIUM_WORKER_SOCKET;
+		}
+	});
+
+	it("says nothing of a room where a plain spawn's window fails on a machine that is none", async () => {
+		const { id, run } = await quest("Alpha");
+		clearTerminalDrivers();
+		registerTerminalDriver({
+			id: "none-here",
+			available: () => true,
+			async spawn() {
+				throw new Error("no terminal is here");
+			},
+		});
+
+		const result = refused(await run({ action: "spawn-tab", id }));
+
+		expect(result.guidance).toContain("no terminal is here");
+		expect(result.guidance).not.toContain("mesh_sprout");
+	});
+
 	// The quest's own session, reopened with no command, resumes it as the
 	// named one does, never started held beside itself.
 	it("reopens the quest's own session on this machine, named, as before rather than held", async () => {
