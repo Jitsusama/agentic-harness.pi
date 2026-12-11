@@ -13,11 +13,16 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { oneLine as folded } from "../../mesh/one-line.ts";
+import { isGone } from "../files/errno.ts";
 import { stateDir } from "../paths.ts";
 import { isRecord } from "../record.ts";
 import { scrubSecrets } from "../secrets/secrets.ts";
 import { writeWhole } from "../write-whole.ts";
-import { oneLine, wholeAsk } from "./wants.ts";
+import { ASKED_CHARS, oneLine, wholeAsk } from "./wants.ts";
+
+/** How long a file nothing wrote to is kept: its session is long gone. */
+export const KEPT_FOR_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** The wants kept on disk. */
 export type KeptKind = "question" | "blocked";
@@ -84,6 +89,36 @@ export function keptIn(list: unknown): KeptWant[] {
 }
 
 /**
+ * What a session's file says of what stands: its wants, with how
+ * many entries its list named, wants or not; or that no file is
+ * there, or that one is and nothing of it can be read.
+ */
+type Kept =
+	| { readonly wants: KeptWant[]; readonly named: number }
+	| "absent"
+	| "unread";
+
+/** What `session`'s file says stands, or how it says nothing. */
+function keptOf(session: string, dir: string): Kept {
+	let text: string;
+	try {
+		text = readFileSync(fileOf(dir, session), "utf8");
+	} catch (error) {
+		// Nothing at its path is no file; any other failure hides one.
+		return isGone(error) ? "absent" : "unread";
+	}
+	try {
+		const read: unknown = JSON.parse(text);
+		if (!isRecord(read)) return "unread";
+		const named = Array.isArray(read.wants) ? read.wants.length : 0;
+		return { wants: keptIn(read.wants), named };
+	} catch {
+		// Cut short, or never a kept file: nothing is known of what stands.
+		return "unread";
+	}
+}
+
+/**
  * The wants `session`'s file says stand, none where it says none do;
  * nothing where it has no file, or one that can't be read.
  */
@@ -91,28 +126,28 @@ export function readKept(
 	session: string,
 	dir = keptWantsDir(),
 ): KeptWant[] | undefined {
-	let read: unknown;
-	try {
-		read = JSON.parse(readFileSync(fileOf(dir, session), "utf8"));
-	} catch {
-		// No file, or one cut short: nothing is known of what stands.
-		return undefined;
-	}
-	return isRecord(read) ? keptIn(read.wants) : undefined;
+	const kept = keptOf(session, dir);
+	return typeof kept === "string" ? undefined : kept.wants;
 }
 
 /**
  * What the running session `session` waits on its person for, for its
  * carry to name: what its file says stands, and none where it has no
  * file, since a session writes one the first time it says a want here,
- * so one without has said none on this machine and whatever an earlier
- * stay left where it lands is no longer so.
+ * so one without has kept none on this machine and whatever an earlier
+ * stay left where it lands is no longer so. Nothing where a file is
+ * there and can't be read, or names a list in which nothing reads as
+ * a want: one may stand in it, so its carry says nothing of them and
+ * what is kept where it lands stays.
  */
 export function standingWants(
 	session: string,
 	dir = keptWantsDir(),
-): KeptWant[] {
-	return readKept(session, dir) ?? [];
+): KeptWant[] | undefined {
+	const kept = keptOf(session, dir);
+	if (kept === "absent") return [];
+	if (kept === "unread") return undefined;
+	return kept.wants.length === 0 && kept.named > 0 ? undefined : kept.wants;
 }
 
 /** Write what stands for `session`, for its owner alone to read. */
@@ -130,25 +165,66 @@ export function writeKept(
  * The wants a carry's done file names, as the machine the session lands
  * on keeps them. The file was written on another machine, a cloud room
  * among them, so nothing in it is taken as said: only a question and a
- * block are wants, each line is held to a want's one line and each ask
- * to a whole ask's length, with nothing that redraws a screen and no
- * credential, and a want said to stand from a time yet to come stands
- * from `now`, since a launcher orders what waits by how long it has.
+ * block are wants, each line and each ask is read no further than a
+ * whole ask's length and held to what a kept file holds, with nothing
+ * that redraws a screen and no credential, and a want whose line says
+ * nothing is none. When it first stood is spelled afresh as a time,
+ * no later than `now` and no earlier than a kept file lies, since a
+ * launcher orders what waits by how long it has.
  */
 export function carriedWants(list: unknown, now = Date.now()): KeptWant[] {
-	return keptIn(list).map((want) => {
-		const said = oneLine(scrubSecrets(want.said).text);
+	const carried: KeptWant[] = [];
+	for (const want of keptIn(list)) {
+		const said = carriedLine(want.said);
+		if (said === "") continue;
 		const asked =
 			want.asked === undefined
 				? undefined
-				: wholeAsk(scrubSecrets(want.asked).text, said);
-		return {
+				: wholeAsk(scrubSecrets(readable(want.asked)).text, oneLine(said));
+		const since = Math.min(
+			Math.max(Date.parse(want.since), now - KEPT_FOR_MS),
+			now,
+		);
+		carried.push({
 			kind: want.kind,
 			said,
 			...(asked === undefined ? {} : { asked }),
-			since:
-				Date.parse(want.since) > now ? new Date(now).toISOString() : want.since,
+			since: new Date(since).toISOString(),
 			...(want.answered === true ? { answered: want.answered } : {}),
-		};
-	});
+		});
+	}
+	return carried;
+}
+
+/**
+ * As much of a carried text as is read: a session says its line at a
+ * listing's length and holds its ask to a whole ask's, so more is
+ * nothing one kept, and a credential's pattern walks a longer text
+ * again from every start.
+ */
+const readable = (text: string): string =>
+	text.length <= ASKED_CHARS ? text : text.slice(0, ASKED_CHARS);
+
+/**
+ * A lone half of a surrogate pair, as a crafted text holds one and a
+ * cut through a pair leaves one: no character, so a reader that
+ * holds what is kept to whole characters may refuse all of it.
+ */
+const LONE_HALF = /\p{Cs}/gu;
+
+/**
+ * A carried want's line as it is kept here: whole where it is one line
+ * no longer than a whole ask, scrubbed, as the session's own file
+ * keeps it, so the session knows its own ask again; else folded and
+ * cut as a listing shows it.
+ */
+function carriedLine(said: string): string {
+	const line = scrubSecrets(readable(said)).text.replace(LONE_HALF, " ");
+	// A mark can be longer than what it stands for, so the bound is
+	// held again on what the scrub left.
+	const whole =
+		said.length <= ASKED_CHARS &&
+		line.length <= ASKED_CHARS &&
+		folded(line) === line;
+	return whole ? line : oneLine(line).replace(LONE_HALF, "");
 }
