@@ -714,6 +714,34 @@ describe("grave changes spelled another way", () => {
 	});
 });
 
+// A preference kubectl keeps for every later call can name the server
+// each of them goes to, so one call of one seat would send the token
+// of every seat after it to a server of its choosing.
+describe("a change to the preferences kubectl keeps for later calls", () => {
+	const K = "kubectl --context gke_acme-prod_us_c";
+	const SET = "kuberc set --section defaults --command get";
+
+	it.each([
+		`${K} ${SET} --option server=https://else.example`,
+		`${K} kuberc set --section aliases --name g --command get`,
+		`kubectl --context=gke_acme-prod_us_c --overwrite ${SET}`,
+	])("asks first: %s", (command) => {
+		expect(grave(command), command).toHaveLength(1);
+	});
+
+	it("asks first where the context is the ambient one", () => {
+		expect(
+			grave(`kubectl ${SET} --option server=https://else.example`, {
+				kubeContext: "gke_acme-prod_us_c",
+			}),
+		).toHaveLength(1);
+	});
+
+	it("leaves a look at them as it was", () => {
+		expect(grave(`${K} kuberc view`) ?? []).toEqual([]);
+	});
+});
+
 describe("a kubectl verb behind a flag that stands alone", () => {
 	const K = "--context=gke_acme-prod_us_c";
 
