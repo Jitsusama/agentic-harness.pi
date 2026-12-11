@@ -136,6 +136,52 @@ describe("a seat whose log rolled over", () => {
 			expect(carry.carried[MESH_CARRY]).toMatchObject({ started });
 		},
 	);
+
+	// Joel, 11 December: his steward's seat rolled over and read
+	// undriven. A rolled log holds none of his words, and a hosted
+	// conversation's presence is gone by the fresh log's start, so the
+	// roll's record says it.
+	it.each([
+		["he typed in it", [user("fix the lock")], true],
+		["nobody typed in it", [], false],
+		[
+			"an earlier roll said he typed in it",
+			[rolled({ session, started: false, driven: true })],
+			true,
+		],
+	] as const)(
+		"says across its next roll whether he drove it, where %s",
+		async (_what, branch, driven) => {
+			const { emit } = await startSession({}, window, [...branch]);
+			const carry = { carried: {} as Record<string, unknown> };
+
+			emit(ROLLOVER_CARRY, carry);
+
+			const said = carry.carried[MESH_CARRY] as { driven?: unknown };
+			expect(said.driven === true, "the roll says he drove it").toBe(driven);
+		},
+	);
+
+	it("is driven from its start by its roll's word, no presence of the old log left", async () => {
+		const { sent } = await startSession({}, window, [
+			rolled({ session: "a-log-long-gone", started: false, driven: true }),
+		]);
+
+		const presences = createPresences(join(fixture.paths.mesh, "presence"));
+		expect(presences.of(session)?.driven, "said in its presence").toBe(true);
+		fromElsewhere({ intent: "question", to: ["@7M6JKG"], text });
+		await until("it is handed over", () => handed(sent, text).length === 1);
+		expect(handed(sent, text)[0]?.options).toEqual({ triggerTurn: false });
+	});
+
+	it("is nobody's from its start where its roll says nothing of him", async () => {
+		await startSession({}, window, [
+			rolled({ session: "a-log-long-gone", started: false }),
+		]);
+
+		const presences = createPresences(join(fixture.paths.mesh, "presence"));
+		expect(presences.of(session)?.driven, "said in its presence").toBe(false);
+	});
 });
 
 describe("a pi that is no window of the person's", () => {
