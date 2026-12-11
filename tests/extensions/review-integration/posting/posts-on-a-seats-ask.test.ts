@@ -46,6 +46,7 @@ const HOUR = 60 * 60 * 1000;
 /** What a process keeps of a session, which a pi that starts again has none of. */
 const HELD = [
 	"pi:review-shown-and-typed",
+	"pi:held-for-the-persons-word",
 	"pi:review-asked:2",
 	"pi:review-begun",
 	"pi:review-started-ask",

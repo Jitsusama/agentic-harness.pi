@@ -143,6 +143,7 @@ beforeEach(() => {
 	// a pi just started with no words on its command line.
 	for (const kept of [
 		"pi:review-shown-and-typed",
+		"pi:held-for-the-persons-word",
 		"agentic-harness.pi/first-prompt",
 	]) {
 		delete (globalThis as Record<symbol, unknown>)[Symbol.for(kept)];
