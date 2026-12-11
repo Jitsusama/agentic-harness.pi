@@ -55,6 +55,9 @@ export const fixture: {
 	// Which messages pi refuses to send, throwing, as a runtime gone
 	// stale does; with none, every message is sent.
 	unsent?: (message: Sent["message"]) => boolean;
+	// The header of the session's log, for a test that reads which log
+	// it was made from; with none, the log says no header.
+	header?: { readonly parentSession?: string };
 } = {
 	root: "",
 	paths: { mesh: "", sessions: "", quests: "" },
@@ -72,6 +75,7 @@ beforeEach(() => {
 	};
 	fixture.exec = undefined;
 	fixture.unsent = undefined;
+	fixture.header = undefined;
 	mkdirSync(fixture.paths.sessions, { recursive: true });
 	writeFileSync(
 		join(fixture.paths.sessions, `${session}.json`),
@@ -249,6 +253,7 @@ export async function startSession(
 			getSessionId: () => session,
 			getSessionFile: () => join(fixture.root, `${session}.jsonl`),
 			getBranch: () => branch,
+			getHeader: () => fixture.header ?? null,
 			getEntries: () => [...branch, ...ledgers],
 			// The branch read back from its last entry, as pi's walk reads it.
 			getLeafId: () => idOf(branch.at(-1)),

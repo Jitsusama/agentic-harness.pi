@@ -45,6 +45,7 @@ import { onWants } from "../../../lib/internal/session/wants.ts";
 import { onWaits } from "../../../lib/jobs/waits.ts";
 import { mentions } from "../../../lib/mesh/attention.ts";
 import { isCurrent } from "../../../lib/mesh/lease.ts";
+import { handLooksOn, rolledAt } from "../../../lib/mesh/looks/handed-on.ts";
 import {
 	carryProposed,
 	keepProposed,
@@ -126,6 +127,30 @@ export function carryOwnChanges(
 		carryProposed(ownChangesBeside(m.paths.looks), previous, session);
 	} catch {
 		// Said in the doc comment: the quest's record and the log remain.
+	}
+}
+
+/**
+ * Hand the looks a session pointed at before its log rolled over on
+ * to the fresh log's session, `log` being that log's branch and
+ * header, so it holds them as its own: to say, take back, replace and
+ * bring along when it is carried. A fork of the fresh log is handed
+ * none. Where one can't be written over, it and those not yet written
+ * stay the earlier session's, as every look did before, and no start
+ * stops for it.
+ */
+export async function carryLooks(
+	m: MeshState,
+	previous: string,
+	session: string,
+	log: { readonly branch: readonly unknown[]; readonly header: unknown },
+): Promise<void> {
+	if (!m.paths.looks) return;
+	try {
+		const rolled = rolledAt(log.branch, log.header);
+		await handLooksOn(m.paths.looks, previous, session, rolled);
+	} catch {
+		// Said in the doc comment: they stay the earlier session's.
 	}
 }
 
