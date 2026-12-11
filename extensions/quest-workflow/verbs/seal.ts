@@ -472,7 +472,9 @@ export async function sealLoadedQuest(
 	// The lanes this session sprouted make quests of their own, so the
 	// session ending with its quest ends none of them: each whose work is
 	// over is ended here, by its starter, and the rest are named.
-	const lanes = await sproutedLanesAtEnd(state.questsRoot);
+	const lanes = await sproutedLanesAtEnd(state.questsRoot, {
+		...(signal ? { signal } : {}),
+	});
 	if (lanes) {
 		logHarnessEntry(state, lanes);
 		message += ` ${lanes}`;

@@ -13,15 +13,22 @@
  * At a quest's conclude or retire a session on a room asks its node
  * which lanes it sprouted (`SproutedOwn`, a worker socket's read that
  * takes nothing and writes nothing) and ends, as their starter
- * (`EndStarted`), each whose cell has no quest loaded or whose quest
- * is ended. A lane whose quest is open is a cell of its own with live
- * work: it is left, and named with its quest. Where the node refuses
- * the read, says nothing or answers out of shape, nothing is ended on
- * a guess and the answer says so, once.
+ * (`EndStarted`), each whose cell is at rest on a quest read here as
+ * ended. Nothing is ended on an absence: an orphan costs money and is
+ * found, a lane lost costs its work. So a lane whose cell has no
+ * quest loaded is left (it may be seconds from loading one), as is
+ * one mid-turn on an ended quest (its own watch ends it, after a turn
+ * in which it writes what it learnt), one whose quest is open, and
+ * one nothing here can tell of. Every cell that answers to a lane's
+ * address is read, the one with open work first, since an older
+ * session can keep an address. Where the node refuses the read, says
+ * nothing or answers out of shape, nothing is ended and the answer
+ * says so, once.
  */
 
 import { isRecord } from "../internal/record.ts";
 import { isAddress } from "./address.ts";
+import { shownLines } from "./shown-line.ts";
 
 /** A lane a session sprouted, as its node's book names it. */
 export interface SproutedLane {
@@ -128,9 +135,10 @@ function laneIn(one: unknown): SproutedLane | undefined {
 
 /**
  * How `lane`'s cell stands, by who is present and what their quests
- * say. Only a cell seen here with no quest loaded, or with a quest
- * read here as ended, is spent; anything short of that is untold, so
- * a lane is never ended for want of news of it.
+ * say. Every cell answering to its address is read, and the one that
+ * most says to leave it decides: open work, then a quest that can't
+ * be read, then no quest loaded, then a turn under way. Only where
+ * each is at rest on a quest read here as ended is the lane spent.
  */
 export function laneStands(
 	lane: SproutedLane,
@@ -141,23 +149,48 @@ export function laneStands(
 	if (address === undefined) {
 		return { as: "untold", why: "its node keeps no address for it" };
 	}
-	const cell = present.find((one) => one.addresses.includes(address));
-	if (cell === undefined) {
+	const cells = present.filter((one) => one.addresses.includes(address));
+	if (cells.length === 0) {
 		return { as: "untold", why: "no cell answering to it is seen here" };
 	}
-	if (cell.quest === undefined) return { as: "spent" };
+	const each = cells.map((cell) => cellStands(cell, questEnded));
+	for (const kind of ["working", "untold", "idle", "ending"] as const) {
+		const found = each.find((one) => one.as === kind);
+		if (found !== undefined) return found;
+	}
+	return { as: "spent" };
+}
+
+/** How one cell stands, by its own word of its quest and its turn. */
+function cellStands(
+	cell: LanesCell,
+	questEnded: (quest: string) => boolean | undefined,
+): LaneStands {
+	if (cell.relayed) {
+		return {
+			as: "untold",
+			why: "it is seen here only as another node's word of it, which says nothing of its work",
+		};
+	}
+	if (cell.quest === undefined) return { as: "idle" };
 	const ended = questEnded(cell.quest);
 	if (ended === undefined) {
-		return { as: "untold", why: `its quest ${cell.quest} can't be read here` };
+		return {
+			as: "untold",
+			why: `its quest${shown(cell.quest)} can't be read here`,
+		};
 	}
-	return ended ? { as: "spent" } : { as: "working", quest: cell.quest };
+	if (!ended) return { as: "working", quest: cell.quest };
+	return cell.busy ? { as: "ending", quest: cell.quest } : { as: "spent" };
 }
 
 /**
  * End, as their starter, each lane this session sprouted whose work is
  * over. The node is asked once which lanes those are and once for each
- * end, in turn; nothing is asked twice, and an end the node refuses or
- * never answers is kept with why and the next lane is gone on to.
+ * end, in turn; nothing is asked twice. Who is present is looked at
+ * again before each end, since an end can take the node a while and a
+ * lane may take up work meanwhile. Once `goOn` says no, no further end
+ * is asked and the lanes left are named.
  */
 export async function endSpentLanes(
 	asking: LanesAsking,
@@ -166,7 +199,20 @@ export async function endSpentLanes(
 	const refused: { lane: SproutedLane; why: string }[] = [];
 	const working: { lane: SproutedLane; quest: string }[] = [];
 	const untold: { lane: SproutedLane; why: string }[] = [];
-	const outcome = { ended, refused, working, untold };
+	const idle: SproutedLane[] = [];
+	const ending: { lane: SproutedLane; quest: string }[] = [];
+	const unanswered: SproutedLane[] = [];
+	const unasked: SproutedLane[] = [];
+	const outcome = {
+		ended,
+		refused,
+		working,
+		untold,
+		idle,
+		ending,
+		unanswered,
+		unasked,
+	};
 	const answer = readLine(await asking.ask({ SproutedOwn: {} }));
 	if (answer === undefined) {
 		return { ...outcome, cantTell: "its node said nothing that reads" };
@@ -182,34 +228,40 @@ export async function endSpentLanes(
 					: "its node answered what doesn't read as its lanes",
 		};
 	}
-	const present = asking.present();
 	for (const lane of lanes) {
-		const stands = laneStands(lane, present, asking.questEnded);
+		const stands = laneStands(lane, asking.present(), asking.questEnded);
 		if (stands.as === "working") working.push({ lane, quest: stands.quest });
+		else if (stands.as === "ending") ending.push({ lane, quest: stands.quest });
+		else if (stands.as === "idle") idle.push(lane);
 		else if (stands.as === "untold") untold.push({ lane, why: stands.why });
+		else if (asking.goOn !== undefined && !asking.goOn()) unasked.push(lane);
 		else {
-			const why = await endOne(asking, lane);
-			if (why === undefined) ended.push(lane);
-			else refused.push({ lane, why });
+			const end = await endOne(asking, lane);
+			if (end === "ended") ended.push(lane);
+			else if (end === "unanswered") unanswered.push(lane);
+			else refused.push({ lane, why: end.why });
 		}
 	}
 	return outcome;
 }
 
-/** End one lane as its starter: nothing where the node said it ended, else why not. */
+/**
+ * End one lane as its starter: ended where the node names the hold
+ * asked, unanswered where it said nothing (it may have taken the ask
+ * and be ending the lane still), else why not.
+ */
 async function endOne(
 	asking: LanesAsking,
 	lane: SproutedLane,
-): Promise<string | undefined> {
-	const answer = readLine(
-		await asking.ask({ EndStarted: { held: lane.held } }),
-	);
-	if (answer === undefined) return "its node said nothing that reads";
-	if (!isRecord(answer)) return "its node answered what doesn't read";
-	if (typeof answer.Err === "string") return plain(answer.Err);
+): Promise<"ended" | "unanswered" | { why: string }> {
+	const line = await asking.ask({ EndStarted: { held: lane.held } });
+	if (line === undefined) return "unanswered";
+	const answer = readLine(line);
+	if (!isRecord(answer)) return { why: "its node answered what doesn't read" };
+	if (typeof answer.Err === "string") return { why: plain(answer.Err) };
 	const done = isRecord(answer.Ok) ? answer.Ok.Ended : undefined;
-	if (isRecord(done) && done.held === lane.held) return undefined;
-	return "its node answered what doesn't read as an end of it";
+	if (isRecord(done) && done.held === lane.held) return "ended";
+	return { why: "its node answered what doesn't read as an end of it" };
 }
 
 /** A node's one line read as JSON, or nothing where none came or it doesn't read. */
@@ -223,10 +275,22 @@ function readLine(line: string | undefined): unknown {
 	}
 }
 
-/** A node's own words on one line, cut to what a sentence can carry. */
+/**
+ * A node's own words on one line, cleaned as every other quote of a
+ * node's words is (shown-line.ts) and cut to what a sentence can
+ * carry: they are quoted into an answer a session reads and into its
+ * quest's log.
+ */
 function plain(words: string): string {
-	const line = words.replace(/\s+/gu, " ").trim();
-	return line.length > MOST_WHY ? `${line.slice(0, MOST_WHY)}...` : line;
+	return shownLines(words.replace(/\s+/gu, " "), MOST_WHY);
+}
+
+/** A quest's name as a sentence may carry it. */
+const QUEST = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u;
+
+/** ` NAME` where a cell's word for its quest is a name, else nothing: it is a presence's free text. */
+function shown(quest: string): string {
+	return QUEST.test(quest) ? ` ${quest}` : "";
 }
 
 /** A lane by its cell's address where it has one, and its hold and machine. */
@@ -235,33 +299,57 @@ function named(lane: SproutedLane): string {
 	return lane.address === undefined ? where : `${lane.address} (${where})`;
 }
 
+/** What is said after the lanes left: whose they are now. */
+const NOTHING_OWED =
+	"Each lane left is a cell of its own and ends with its own work; nothing is owed for it here.";
+
 /**
  * What a quest's end says of the lanes its session sprouted, or nothing
- * where it sprouted none: each ended, each left working with its quest
- * and how it ends, each the node would not end, and each nothing here
- * could tell of.
+ * where it sprouted none: each ended, each left and why, and each
+ * nothing could be told of. A session tidying up after its conclude
+ * reads these words, so they hand it no call that ends another cell.
  */
 export function lanesSaid(outcome: LanesOutcome): string | undefined {
 	if (outcome.cantTell !== undefined) {
-		return `Whether this session sprouted lanes that still run can't be told here (${outcome.cantTell}), so none was ended on a guess.`;
+		return `This machine's node did not say which lanes this session sprouted (${outcome.cantTell}), so none was ended; nothing is owed for that here.`;
 	}
 	const said: string[] = [];
 	if (outcome.ended.length > 0) {
 		said.push(
-			`Ended, as their starter, the spent lanes this session sprouted: ${outcome.ended.map(named).join(", ")}.`,
+			`Ended, as their starter, the lanes this session sprouted whose own quest is ended: ${outcome.ended.map(named).join(", ")}.`,
 		);
 	}
+	const left: string[] = [];
 	for (const { lane, quest } of outcome.working) {
-		said.push(
-			`${named(lane)}, sprouted here, still works on ${quest} and was left: it ends itself once that quest is concluded, or retired with \`quest retire\`, id ${quest} and a reason.`,
+		left.push(`${named(lane)} has open work on its quest${shown(quest)}`);
+	}
+	for (const lane of outcome.idle ?? []) {
+		left.push(`${named(lane)} has no quest loaded yet`);
+	}
+	for (const { lane, quest } of outcome.ending ?? []) {
+		left.push(
+			`${named(lane)} is mid-turn on its ended quest${shown(quest)} and ends itself`,
+		);
+	}
+	for (const { lane, why } of outcome.untold) {
+		left.push(`${named(lane)} can't be told of (${why})`);
+	}
+	for (const lane of outcome.unasked ?? []) {
+		left.push(
+			`${named(lane)} was never asked of, since this end ran out of time or was stopped`,
 		);
 	}
 	for (const { lane, why } of outcome.refused) {
-		said.push(`${named(lane)}, sprouted here, was not ended: ${why}.`);
+		left.push(`${named(lane)} was refused its end by the node (${why})`);
 	}
-	for (const { lane, why } of outcome.untold) {
+	for (const lane of outcome.unanswered ?? []) {
+		left.push(
+			`${named(lane)} was asked to end and the node has not answered, so it may still end`,
+		);
+	}
+	if (left.length > 0) {
 		said.push(
-			`${named(lane)}, sprouted here, was left, since whether its work is over can't be told (${why}).`,
+			`Left, of the lanes this session sprouted: ${left.join("; ")}. ${NOTHING_OWED}`,
 		);
 	}
 	return said.length > 0 ? said.join(" ") : undefined;

@@ -28,6 +28,9 @@ const SAYS_WITHIN_MS = 5_000;
 /** How long the node has to end one lane, which it answers once ended. */
 const ENDS_WITHIN_MS = 20_000;
 
+/** How long the ends may take together before no further one is asked. */
+const ALL_WITHIN_MS = 60_000;
+
 /** What ending a session's lanes reads, each stood in for by a case. */
 export interface LanesAtEnd {
 	/** The environment that names the worker's socket. */
@@ -36,6 +39,16 @@ export interface LanesAtEnd {
 	readonly present?: () => readonly LanesCell[];
 	/** The call's own signal: once it stops, no further end is asked. */
 	readonly signal?: AbortSignal;
+}
+
+/** The cells present on this machine, as a lane's standing reads each. */
+function cellsHere(): LanesCell[] {
+	return presencesHere().map((one) => ({
+		addresses: one.addresses,
+		...(one.quest === undefined ? {} : { quest: one.quest }),
+		busy: one.busy,
+		relayed: one.relayedFrom !== undefined,
+	}));
 }
 
 /**
@@ -49,6 +62,7 @@ export async function sproutedLanesAtEnd(
 ): Promise<string | undefined> {
 	const socket = workerSocket(reading.env);
 	if (socket === undefined) return undefined;
+	const began = Date.now();
 	const asking: LanesAsking = {
 		ask: (request) =>
 			askAt(
@@ -60,11 +74,12 @@ export async function sproutedLanesAtEnd(
 					? ENDS_WITHIN_MS
 					: SAYS_WITHIN_MS,
 			),
-		present: reading.present ?? presencesHere,
+		present: reading.present ?? cellsHere,
 		questEnded: (quest) => {
 			const found = discoverQuests(questsRoot).index.quests.get(quest);
 			return found ? isSealedStatus(found.doc.frontMatter.status) : undefined;
 		},
+		goOn: () => !reading.signal?.aborted && Date.now() - began < ALL_WITHIN_MS,
 	};
 	return lanesSaid(await endSpentLanes(asking));
 }

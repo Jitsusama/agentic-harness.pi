@@ -115,7 +115,7 @@ describe("concluding a quest on a room", () => {
 		expect(state.questStatus).toBe("concluded");
 		expect(asked).toEqual([{ SproutedOwn: {} }]);
 		expect(result.ok ? result.message : "").toContain(
-			"none was ended on a guess",
+			"so none was ended; nothing is owed for that here",
 		);
 	});
 
@@ -209,6 +209,7 @@ describe("a session's lanes at its quest's end", () => {
 		});
 
 		expect(asked).toEqual([{ SproutedOwn: {} }]);
-		expect(said).toContain("was left");
+		expect(said).toContain("Left, of the lanes this session sprouted");
+		expect(said).toContain("can't be read here");
 	});
 });
