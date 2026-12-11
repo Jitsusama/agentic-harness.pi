@@ -321,14 +321,23 @@ export interface TreeMemory {
 	 * good. Any other removal that failed stays stopped, folder or none,
 	 * since its release may undo more than the folder and finish without
 	 * it, and so does one whose release never reached its provider.
-	 * Answers whether the marked records were `forgotten`, left `stopped`,
-	 * or none was marked.
+	 *
+	 * A removal that failed with the tree left `whole`, as its provider
+	 * says of a release that removed nothing of it, has its marks
+	 * cleared as {@link reopenWorked} clears them: nothing of it is half
+	 * gone, so it is an ordinary tree again, judged through every gate
+	 * by the next run, where a mark left stopped would have it released
+	 * again unjudged by every sweep and every ask.
+	 *
+	 * Answers whether the marked records were `forgotten`, left `stopped`
+	 * or `cleared` of their marks, or none was marked.
 	 */
 	endGoing(
 		tree: HeldTree,
 		failed?: boolean,
 		under?: RemovalLock,
 		provider?: Pick<TreeProvider, "releaseNeedsFolder">,
+		whole?: boolean,
 	): Promise<GoingEnd>;
 	/**
 	 * Finish a removal that stopped partway, through `release`, so `tree`
@@ -440,9 +449,10 @@ export interface TreeMemory {
 
 /**
  * How {@link TreeMemory.endGoing} left a removal's records: forgotten,
- * left marked as stopped, or none was marked to end.
+ * left marked as stopped, cleared of their marks, or none was marked
+ * to end.
  */
-export type GoingEnd = "forgotten" | "stopped" | "unmarked";
+export type GoingEnd = "forgotten" | "stopped" | "cleared" | "unmarked";
 
 /** What {@link TreeMemory.reopenWorked} found of a stopped removal. */
 export type Reopened = "reopened" | "in-use" | "unworked";
@@ -2361,7 +2371,13 @@ export function createTreeMemory(
 			return holdMarked(this, path, lock, facts, undefined, since, true);
 		},
 
-		async endGoing(tree, failed = false, under = undefined, provider) {
+		async endGoing(
+			tree,
+			failed = false,
+			under = undefined,
+			provider = undefined,
+			whole = false,
+		) {
 			const keys = this.recall()
 				.filter((one) => one.path === tree.path)
 				.map((one) => one.identity.key);
@@ -2390,6 +2406,11 @@ export function createTreeMemory(
 					}
 					noteWrite(dir, tree.path);
 					end = "forgotten";
+					return;
+				}
+				if (whole) {
+					unmark(trees, (held) => this.remember(held));
+					end = "cleared";
 					return;
 				}
 				end = "stopped";

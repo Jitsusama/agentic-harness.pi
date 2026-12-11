@@ -56,7 +56,7 @@ import { dirname, join } from "node:path";
 import type { Exec } from "../exec/index.ts";
 import { isLockHeld } from "../internal/file-lock.ts";
 import { type ProcessFacts, systemFacts } from "../process/index.ts";
-import type { HeldTree, TreeProvider } from "./broker.ts";
+import { type HeldTree, saysTreeStands, type TreeProvider } from "./broker.ts";
 import { dropIdleDevShellRoots } from "./dev-shell-roots.ts";
 import { createGitHistory } from "./history.ts";
 import {
@@ -1183,6 +1183,13 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 				return `its record couldn't be read again: ${error instanceof Error ? error.message : String(error)}`;
 			}
 		};
+		// What another provider is told of a tree's sessions is held to
+		// the same word, by the same runs: on it a provider frees a tree
+		// holding work nobody committed, which comes back only by hand.
+		const othersUnended = (path: string): string | undefined =>
+			deps.betweenIdleTakes === undefined
+				? ASIDE_UNPACED
+				: asideUnspentNow(path);
 		const waiting = ended.filter((tree) =>
 			spendable.includes(resolved(tree.path)),
 		);
@@ -1562,6 +1569,7 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 			judgeOtherProviders(deps, facts, release, othersNow(), judged, stop, {
 				kept: remembered,
 				untilSpent: spendable,
+				unended: othersUnended,
 				outcome,
 				slow,
 				taken: (path) => {
@@ -1914,6 +1922,12 @@ async function judgeOtherProviders(
 		kept: readonly string[];
 		/** What a live quest lists, held only until spent. */
 		untilSpent: readonly string[];
+		/**
+		 * Why a tree's provider isn't told its sessions ended for good,
+		 * read afresh of a path as the disk resolves it, or nothing where
+		 * it is told ({@link TreeEndedOptions.ended}).
+		 */
+		unended: (path: string) => string | undefined;
 		outcome: SweepOutcome;
 		/** The keeps remembered of slow judgings, asked nothing again. */
 		slow: SlowKeeps;
@@ -1958,6 +1972,7 @@ async function judgeOtherProviders(
 				these.untilSpent,
 				these.outcome,
 				these.slow,
+				these.unended,
 			);
 		} catch (error) {
 			judged.delete(tree.path);
@@ -2183,6 +2198,7 @@ async function releaseThroughProvider(
 	untilSpent: readonly string[],
 	outcome: SweepOutcome,
 	slow: SlowKeeps,
+	unended: (path: string) => string | undefined,
 ): Promise<void> {
 	let tree = listed;
 	const keep = (why: string): void => {
@@ -2272,16 +2288,11 @@ async function releaseThroughProvider(
 		keep(`${tree.providerId} can't say whether it is spent`);
 		return;
 	}
-	// Its provider is told its sessions ended only where that reading
-	// is the sweep's whole test: a tree a live quest lists is read again
-	// after its judging, since a session resumed in a new process reads
-	// as ended by its record; and a parked or carried session's tree is
-	// kept by the node's word alone, so a run that couldn't read the
-	// node, or has none to read, can't tell one from an ended one.
-	const ended =
-		!questLists &&
-		outcome.node !== undefined &&
-		outcome.node.unread === undefined;
+	// Its provider is told its sessions ended for good only by the word
+	// that puts a claimed tree's work aside: its record's owners gone
+	// says less, as of a session resumed in a new process, or one parked
+	// or carried away, which only the node knows of.
+	const ended = unended(resolved(tree.path)) === undefined;
 	// One kept before after a slow judging, and reading the same, is
 	// asked nothing: its provider's read is what cost the time.
 	const asks = provider.whyKept.bind(provider);
@@ -2311,10 +2322,22 @@ async function releaseThroughProvider(
 		keep(why);
 		return;
 	}
+	// Told its sessions ended, its provider may have called spent a tree
+	// holding work, so the word is read again as it is about to go: a
+	// record that gained a session since keeps it.
+	if (ended) {
+		const regained = unended(resolved(tree.path));
+		if (regained !== undefined) {
+			keep(`its sessions no longer read as ended for good: ${regained}`);
+			return;
+		}
+	}
 	// Its quest's list was all that kept a listed snapshot for a session
 	// its record names no more, as one resumed in a new process is, and
 	// the run's first reading of who works where may be many minutes old.
-	if (questLists) {
+	// The hold below reads a record's owners alone, so the same is asked
+	// of any tree whose provider is about to be told its sessions ended.
+	if (questLists || ended) {
 		const again = await takenUpAgain(deps, tree);
 		if (again !== "left") {
 			keep(
@@ -2346,8 +2369,8 @@ async function releaseThroughProvider(
  * provider, unless a session took it up again, or, given `unaskedSince`,
  * asked for it after that, ending the mark however the removal went.
  * One that went is said to have gone for `why`. Its provider is told
- * its sessions `ended` where its judging was, now that the hold says
- * so too.
+ * its sessions `ended` where its judging was and the word still held
+ * a moment ago.
  */
 async function removeMarked(
 	deps: SweepDeps,
@@ -2477,7 +2500,8 @@ async function takeIdleProvided(
  * Remove through its `provider` a `tree` already marked going under
  * `lock`, and end the mark however the removal went, saying `taken` of
  * one that went. The provider is told the tree's sessions `ended` only
- * for an ended tree held under the hold that tests it.
+ * for a tree the sweep's word still says so of. A release that fails
+ * saying the tree stands has the marks cleared, and the tree kept.
  */
 async function releaseMarked(
 	deps: SweepDeps,
@@ -2510,6 +2534,7 @@ async function releaseMarked(
 			failed !== undefined,
 			lock,
 			provider,
+			saysTreeStands(failed),
 		);
 	} catch (error) {
 		unended = `; its record still says a sweep is removing it, since ending that failed: ${messageOf(error)}`;
@@ -2525,6 +2550,11 @@ async function releaseMarked(
 			path: tree.path,
 			why: `its folder was gone when its release failed, so its record went as finished: ${messageOf(failed)}`,
 		});
+		return;
+	}
+	// Whole as a tree still, it is kept as one, for the next run to judge.
+	if (end === "cleared") {
+		outcome.kept.push({ path: tree.path, why: messageOf(failed) });
 		return;
 	}
 	outcome.refused.push({

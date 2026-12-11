@@ -114,31 +114,54 @@ export interface TreeCallOptions {
 }
 
 /**
- * How the sweep asks of a tree whose sessions it read as ended: what
- * may stop the call, and that word. A provider that would do more for
- * a tree nobody holds, as put its uncommitted work aside to free it,
- * does so only at a release told so, of a tree its judging was told so
- * of too.
+ * How the sweep asks of a tree whose sessions it holds ended for good:
+ * what may stop the call, and that word. A provider that would do more
+ * for a tree nobody will come back to, as put its uncommitted work
+ * aside to free it, does so only at a release told so, of a tree its
+ * judging was told so of too.
  */
 export interface TreeEndedOptions extends TreeCallOptions {
 	/**
-	 * Said at a judging: every session the tree's record named read as
-	 * ended when the run began, in a run that read the node's word of
-	 * which sessions are parked or carried, and no live quest lists the
-	 * tree. That reading may be minutes old and nothing holds the tree
-	 * yet, so a provider changes nothing in the tree on it: it may only
-	 * answer that the tree is spent where it would free it at its
-	 * release.
+	 * That every session the tree was cut for ended on this machine for
+	 * good, held to what the sweep puts the work of a tree of its own
+	 * aside by: the machine's nodes, each asked as a word that may cost
+	 * a tree its work must be and answering whole, say every record of
+	 * the tree free, each session's leaving watched, and those are the
+	 * sessions this machine's records of the tree name, read as the
+	 * call is made. Only a sweep that paces its removals says it.
 	 *
-	 * Said at a release: the same, and the sweep has since become the
-	 * tree's only holder under its records' lock, which a session that
-	 * took the tree up since would have refused it.
+	 * Said at a judging, nothing holds the tree yet and the nodes were
+	 * asked as the run began, so a provider changes nothing in the tree
+	 * on it: it may only answer that the tree is spent where it would
+	 * free it at its release.
+	 *
+	 * Said at a release, the records were read again, nothing this
+	 * machine can read showed a session or a process in the tree a
+	 * moment before, and the sweep has since marked the tree as going,
+	 * which refuses it to every session that asks for it. What it can't
+	 * show is a session that came back to the tree by its path in that
+	 * moment, or one the nodes heard of only after they were asked.
 	 *
 	 * Left unsaid of a snapshot a live session holds and left unasked,
-	 * of a tree a live quest lists, of a stopped removal being finished,
-	 * and in a run that couldn't read the node.
+	 * and of a stopped removal being finished, whose records name its
+	 * sessions no more.
 	 */
 	ended?: boolean;
+}
+
+/**
+ * Whether a release failed saying its tree stands: an error with
+ * `treeStands` set true, as a provider throws from a release that
+ * removed nothing of the tree, so that it is whole as a tree still,
+ * where what it meant to do first, as putting the tree's work aside,
+ * couldn't be done or left something else keeping the tree. Read off
+ * the error itself, since a provider loaded from another install
+ * shares no class with this one.
+ */
+export function saysTreeStands(error: unknown): boolean {
+	return (
+		error instanceof Error && "treeStands" in error && error.treeStands === true
+	);
 }
 
 /** Something that can cut a tree and take it back. */
@@ -154,7 +177,11 @@ export interface TreeProvider extends TreeProviderInfo {
 	): Promise<{ path: string }>;
 	/**
 	 * Give up whatever backs this tree. Providers decide whether
-	 * that means deleting it, leaving it, or nothing at all.
+	 * that means deleting it, leaving it, or nothing at all. One that
+	 * throws leaves a sweep's removal stopped, to be finished by this
+	 * release again before anybody has the tree, unless the error says
+	 * the tree stands ({@link saysTreeStands}): then the tree is kept
+	 * as an ordinary one, and judged again by the next sweep.
 	 */
 	release(held: HeldTree, options?: TreeEndedOptions): Promise<void>;
 	/**
