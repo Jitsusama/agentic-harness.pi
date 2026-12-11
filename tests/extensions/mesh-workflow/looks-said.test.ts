@@ -1,0 +1,220 @@
+/**
+ * A session's looks said in its presence the moment it lays one or
+ * takes one back: its own and its quest's, as the folder keeps them.
+ */
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createEventBus } from "@earendil-works/pi-coding-agent";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	looksSays,
+	sayListedLooks,
+	sayLooks,
+} from "../../../extensions/mesh-workflow/looks-clock.ts";
+import { LOOKS_CHECK_MS } from "../../../extensions/mesh-workflow/peer/looks.ts";
+import type { MeshState } from "../../../extensions/mesh-workflow/peer/mesh.ts";
+import { keepLooksClock } from "../../../extensions/mesh-workflow/peer/start-looks.ts";
+import {
+	type Look,
+	looksIn,
+	pointAt,
+	withdrawLook,
+} from "../../../lib/mesh/looks/looks.ts";
+import type { Peer } from "../../../lib/mesh/peer.ts";
+
+let dir: string;
+beforeEach(() => {
+	dir = mkdtempSync(join(tmpdir(), "looks-said-"));
+});
+afterEach(() => {
+	vi.useRealTimers();
+	rmSync(dir, { recursive: true, force: true });
+});
+
+const shows = {
+	kind: "page" as const,
+	target: "https://example.test/tour",
+	title: "The tour",
+	why: "The tour is up.",
+	ask: "Nothing, just to see.",
+};
+
+/** A peer that keeps what it is told its looks are. */
+function hearing() {
+	const told: (readonly Look[])[] = [];
+	return {
+		told,
+		peer: { setLooks: (looks: readonly Look[]) => told.push(looks) },
+	};
+}
+
+describe("a session saying its looks", () => {
+	it("says its own and its quest's, and no other session's", () => {
+		const owner = { session: "S1", quest: "Q1" };
+		pointAt(dir, shows, owner, new Date());
+		pointAt(
+			dir,
+			{ ...shows, target: "https://example.test/diff", title: "Its quest's" },
+			{ session: "S5", quest: "Q1" },
+			new Date(),
+		);
+		pointAt(
+			dir,
+			{ ...shows, target: "https://example.test/other", title: "Another's" },
+			{ session: "S2", quest: "Q2" },
+			new Date(),
+		);
+		const { told, peer } = hearing();
+
+		sayLooks(peer, dir, owner);
+
+		expect(told.map((looks) => looks.map((look) => look.title).sort())).toEqual(
+			[["Its quest's", "The tour"]],
+		);
+	});
+
+	it("says one taken back as it then stands, so a presence drops it", () => {
+		const owner = { session: "S1" };
+		pointAt(dir, shows, owner, new Date());
+		withdrawLook(dir, owner, shows.kind, shows.target);
+		const { told, peer } = hearing();
+
+		sayLooks(peer, dir, owner);
+
+		expect(told[0]?.map((look) => look.state)).toEqual(["resolved"]);
+	});
+
+	it("fails no call where its peer can't be told, since the look is already laid", () => {
+		pointAt(dir, shows, { session: "S1" }, new Date());
+		const peer = {
+			setLooks: () => {
+				throw new Error("the presence can't be written");
+			},
+		};
+
+		expect(() => sayLooks(peer, dir, { session: "S1" })).not.toThrow();
+	});
+
+	// A tick lists the folder off the thread, and a tool's call can lay
+	// a look and say it before that listing is said.
+	it("says the folder as it stands where a tick's listing was read before a call said its own", () => {
+		const owner = { session: "S1" };
+		pointAt(dir, shows, owner, new Date());
+		const { told, peer } = hearing();
+		const listed = looksIn(dir);
+		const before = looksSays(peer);
+		pointAt(
+			dir,
+			{ ...shows, target: "https://example.test/diff", title: "Laid since" },
+			owner,
+			new Date(),
+		);
+		sayLooks(peer, dir, owner);
+
+		sayListedLooks(peer, dir, owner, listed, before);
+
+		expect(
+			told
+				.at(-1)
+				?.map((look) => look.title)
+				.sort(),
+		).toEqual(["Laid since", "The tour"]);
+	});
+
+	it("says a tick's listing where no call said its own meanwhile, and only the owner's of it", () => {
+		const owner = { session: "S1" };
+		pointAt(dir, shows, owner, new Date());
+		pointAt(
+			dir,
+			{ ...shows, target: "https://example.test/other", title: "Another's" },
+			{ session: "S2" },
+			new Date(),
+		);
+		const { told, peer } = hearing();
+
+		sayListedLooks(peer, dir, owner, looksIn(dir), looksSays(peer));
+
+		expect(told.map((looks) => looks.map((look) => look.title))).toEqual([
+			["The tour"],
+		]);
+	});
+
+	it("leaves what was last said where the folder can't be listed, which is no word that none stands", () => {
+		const blocked = join(dir, "a-file");
+		writeFileSync(blocked, "no folder");
+		const { told, peer } = hearing();
+
+		sayLooks(peer, blocked, { session: "S1" });
+		sayListedLooks(peer, blocked, { session: "S1" }, [], looksSays(peer));
+
+		expect(told).toEqual([]);
+	});
+
+	it("says none where the folder holds none", () => {
+		const { told, peer } = hearing();
+
+		sayLooks(peer, join(dir, "none"), { session: "S1" });
+
+		expect(told).toEqual([[]]);
+	});
+});
+
+describe("the clock a start sets over a session's looks", () => {
+	/** A mesh as far as the clock reads it, and what its peer was told. */
+	function mesh() {
+		const told: string[][] = [];
+		const peer = {
+			session: "S1",
+			signature: "SSS111",
+			landings: [],
+			keepsHome: false,
+			setLooks: (looks: readonly Look[]) => {
+				told.push(looks.map((look) => look.title));
+			},
+		} as unknown as Peer;
+		const m = {
+			pi: {
+				events: createEventBus(),
+				on: () => undefined,
+				sendMessage: () => undefined,
+				exec: async () => ({ code: 0, stdout: "", stderr: "", killed: false }),
+			},
+			paths: {
+				looks: dir,
+				sessions: join(dir, "sessions"),
+				quests: join(dir, "quests"),
+			},
+			peer,
+			transport: { send: () => undefined },
+			seen: new Set<string>(),
+			presences: { listed: () => [] },
+		} as unknown as MeshState;
+		return { m, peer, told };
+	}
+
+	// A start, a reload and a rollover each make a peer that holds none.
+	it("says the looks that stand as the session starts, before its first tick", async () => {
+		pointAt(dir, shows, { session: "S1" }, new Date());
+		const { m, peer, told } = mesh();
+
+		keepLooksClock(m, peer);
+
+		await vi.waitFor(() => expect(told).toEqual([["The tour"]]));
+		clearInterval(m.looksClock);
+	});
+
+	it("says them again at each tick, as they then stand", async () => {
+		vi.useFakeTimers();
+		const { m, peer, told } = mesh();
+		keepLooksClock(m, peer);
+		await vi.advanceTimersByTimeAsync(1);
+		pointAt(dir, shows, { session: "S1" }, new Date());
+
+		await vi.advanceTimersByTimeAsync(LOOKS_CHECK_MS);
+		clearInterval(m.looksClock);
+		vi.useRealTimers();
+
+		await vi.waitFor(() => expect(told.at(-1)).toEqual(["The tour"]));
+	});
+});
