@@ -3,9 +3,9 @@
  * a look that crosses to a machine the file is not on (see
  * lib/mesh/looks/copy.ts). A file that already lies within a quest's
  * folder is said where it lies. Any other is copied whole into the
- * session's own quest, under `attachments/looks/`, where it is text an
- * attachment may be; what can't be kept is said with why, so its
- * session knows the person gets the look's words and no more.
+ * session's own quest, under `attachments/looks/`, where it is text or
+ * a picture an attachment may be; what can't be kept is said with why,
+ * so its session knows the person gets the look's words and no more.
  *
  * The read and the write are pi's own, outside the fence its session's
  * commands and file tools are held to, and the copy lands where fenced
@@ -35,6 +35,7 @@ import { basename, dirname, join } from "node:path";
 import {
 	ATTACHMENT_LIMITS,
 	attachmentProblem,
+	isImageAttachment,
 	questRecordPath,
 } from "../../lib/core/internal/quest/record.ts";
 import { atomicWriteUnderLock } from "../../lib/internal/quest/io.ts";
@@ -157,11 +158,11 @@ export function keptCopy(target: string, keeping: Keeping): Kept {
 	});
 	if (problem !== undefined) return { none: `it is ${problem.detail}` };
 	const text = textOf(whole);
-	if (text === undefined) {
-		return { none: "it is not text, and only text is copied into a quest" };
+	if (text === undefined && !isImageAttachment(path)) {
+		return { none: "it is neither text nor a picture an attachment may be" };
 	}
 	// A quest's record is carried to other machines and backed up.
-	if (scrubSecrets(text).text !== text) {
+	if (text !== undefined && scrubSecrets(text).text !== text) {
 		return { none: "it holds what reads as a secret" };
 	}
 	if (!keeping.mayCopy(target) || !keeping.mayCopy(source)) {
@@ -176,7 +177,8 @@ export function keptCopy(target: string, keeping: Keeping): Kept {
 		if (stands === "other") {
 			return { none: "a link or another file stands where its copy goes" };
 		}
-		if (stands === "none") atomicWriteUnderLock(folder, place, text);
+		// The very bytes hashed, never their text written out again.
+		if (stands === "none") atomicWriteUnderLock(folder, place, whole);
 	} catch (error) {
 		return { none: `its copy could not be written (${reasonOf(error)})` };
 	}

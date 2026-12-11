@@ -119,7 +119,8 @@ The copy is pi's own write, outside any fence, into a folder
 fenced commands read and the record carries elsewhere. So it is
 made only of a plain file, found with each link followed and then
 opened following none; only of text an attachment may be, at most
-1 MiB; never of a file where the scrub would change a character;
+1 MiB, or a picture by its name, at most 5 MiB, byte for byte;
+never of text where the scrub would change a character;
 never of one a fence would hide, whatever sandbox the session
 asked; only where the session's own write tool may write; through
 no link at `attachments`, at `looks` or at the name; and never

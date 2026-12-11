@@ -284,6 +284,15 @@ export function attachmentNameProblem(
 }
 
 /**
+ * Whether a path's name makes it a raster image, the one binary an
+ * attachment may be. The name alone decides, as it does the limit.
+ */
+export function isImageAttachment(rel: string): boolean {
+	const type = typeOf(rel);
+	return type !== undefined && IMAGE_TYPES.has(type);
+}
+
+/**
  * Why a file cannot be an attachment, or undefined when it can. A folder
  * is fine, since it only holds attachments, unless it is a checkout's
  * `.git`.
@@ -301,8 +310,7 @@ export function attachmentProblem(
 		};
 	}
 
-	const type = typeOf(file.rel);
-	if (type !== undefined && IMAGE_TYPES.has(type)) {
+	if (isImageAttachment(file.rel)) {
 		return overLimit(file.size, ATTACHMENT_LIMITS.imageBytes, "image");
 	}
 	const sniffed = file.head.subarray(0, ATTACHMENT_LIMITS.sniffBytes);
