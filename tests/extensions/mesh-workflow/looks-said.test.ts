@@ -236,7 +236,7 @@ describe("the clock a start sets over a session's looks", () => {
 		const word = readMachineWord();
 		rmSync(machineAwayPath(), { force: true });
 
-		expect(word?.away).toEqual({ since, goal: "carry on" });
+		expect(word?.away, "with no goal").toEqual({ since });
 		expect(word?.from).toEqual({ session: "seat-1", machine: "room-a", since });
 	});
 

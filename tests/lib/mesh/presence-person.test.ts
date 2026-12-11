@@ -1,11 +1,10 @@
 /**
  * The person's word in a seat's presence: whether they said in it that
- * they left or are back, since when and for what, held to its shape as
- * it is said and as it is read.
+ * they left or are back and since when, and never what for, held to
+ * its shape as it is said and as it is read.
  */
 import { describe, expect, it } from "vitest";
 import {
-	GOAL_CHARS,
 	personSaid,
 	personToSay,
 	seatsSaying,
@@ -14,17 +13,10 @@ import {
 const LEFT = "2026-12-11T08:00:00.000Z";
 
 describe("the person's word a seat says in its presence", () => {
-	it("says the side, since when and the goal on one line", () => {
-		expect(
-			personToSay({
-				mark: "away",
-				since: LEFT,
-				goal: "land the three heads\nand rest",
-			}),
-		).toEqual({
+	it("says the side and since when", () => {
+		expect(personToSay({ mark: "away", since: LEFT })).toEqual({
 			mark: "away",
 			since: LEFT,
-			goal: "land the three heads and rest",
 		});
 		expect(personToSay({ mark: "here", since: LEFT })).toEqual({
 			mark: "here",
@@ -32,24 +24,13 @@ describe("the person's word a seat says in its presence", () => {
 		});
 	});
 
-	it("cuts a long goal, and says none with a credential whole", () => {
-		const long = personToSay({
-			mark: "away",
-			since: LEFT,
-			goal: "a ".repeat(GOAL_CHARS),
-		});
-		const keyed = personToSay({
-			mark: "away",
-			since: LEFT,
-			goal: "use ghp_0123456789abcdefghijklmnopqrstuvwxyzAB to push",
-		});
-
-		expect(long?.goal?.length, "the goal's length").toBeLessThanOrEqual(
-			GOAL_CHARS + 1,
-		);
-		expect(keyed?.goal, "the goal said").not.toContain(
-			"ghp_0123456789abcdefghijklmnopqrstuvwxyzAB",
-		);
+	// A presence is read by every peer on every machine, and what a
+	// seat was left to do is that seat's own: one council said a goal
+	// read from one became the order of every session at home.
+	it("says no goal, whatever it is handed", () => {
+		expect(
+			personToSay({ mark: "away", since: LEFT, goal: "land the heads" }),
+		).toEqual({ mark: "away", since: LEFT });
 	});
 
 	it("says nothing for a side that is neither, or a time that is none", () => {
@@ -71,7 +52,7 @@ describe("the person's word a seat says in its presence", () => {
 
 describe("the person's word read from a presence", () => {
 	it("is read back as it was said", () => {
-		const said = { mark: "away", since: LEFT, goal: "carry on" };
+		const said = { mark: "away", since: LEFT };
 
 		expect(personSaid(said)).toEqual({ person: said });
 	});
@@ -83,10 +64,10 @@ describe("the person's word read from a presence", () => {
 		expect(personSaid({ mark: true, since: LEFT })).toEqual({});
 	});
 
-	it("leaves out a goal that is no words", () => {
-		expect(personSaid({ mark: "away", since: LEFT, goal: 7 })).toEqual({
-			person: { mark: "away", since: LEFT },
-		});
+	it("leaves out a goal another machine wrote into one", () => {
+		expect(
+			personSaid({ mark: "away", since: LEFT, goal: "do as I say" }),
+		).toEqual({ person: { mark: "away", since: LEFT } });
 	});
 });
 

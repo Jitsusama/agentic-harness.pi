@@ -35,7 +35,7 @@ describe("the person's word in a seat's presence", () => {
 		const left = read()?.person;
 		peer.setPerson({ mark: "here", since: BACK });
 
-		expect(left).toEqual({ mark: "away", since: LEFT, goal: "carry on" });
+		expect(left, "with no goal").toEqual({ mark: "away", since: LEFT });
 		expect(read()?.person).toEqual({ mark: "here", since: BACK });
 	});
 

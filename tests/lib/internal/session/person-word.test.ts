@@ -32,18 +32,11 @@ describe("the person's word said on the bus", () => {
 		const heard: PersonWordSaid[] = [];
 		onPersonWord(events, (said) => heard.push(said));
 
-		sayPersonWord(events, "the-session", {
-			mark: "away",
-			since: LEFT,
-			goal: "carry on",
-		});
+		sayPersonWord(events, "the-session", { mark: "away", since: LEFT });
 		sayPersonWord(events, "the-session", { mark: "here", since: LEFT });
 
 		expect(heard).toEqual([
-			{
-				session: "the-session",
-				word: { mark: "away", since: LEFT, goal: "carry on" },
-			},
+			{ session: "the-session", word: { mark: "away", since: LEFT } },
 			{ session: "the-session", word: { mark: "here", since: LEFT } },
 		]);
 	});
@@ -62,6 +55,21 @@ describe("the person's word said on the bus", () => {
 		events.emit(SESSION_PERSON_WORD, "away");
 
 		expect(heard).toEqual([]);
+	});
+
+	it("hears no goal, which is the seat's own", () => {
+		const events = bus();
+		const heard: PersonWordSaid[] = [];
+		onPersonWord(events, (said) => heard.push(said));
+
+		events.emit(SESSION_PERSON_WORD, {
+			session: "s",
+			word: { mark: "away", since: LEFT, goal: "carry on" },
+		});
+
+		expect(heard).toEqual([
+			{ session: "s", word: { mark: "away", since: LEFT } },
+		]);
 	});
 
 	it("stops hearing once its listener is let go", () => {

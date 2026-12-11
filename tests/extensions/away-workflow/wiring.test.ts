@@ -495,61 +495,147 @@ describe("a session on a room", () => {
 		expect(isAway(), "the seat is away").toBe(true);
 		expect(snapshot().goal).toBe("carry on my own order");
 		expect(readMachineWord(), "no word is written").toBe(undefined);
-		expect(told).toContain("said to the user's own machine");
+		expect(told).toContain("in this session alone");
 	});
 
-	// Joel, 11 December: an away said in a room's seat held that seat
-	// alone. What he says in one now goes on the bus as a dated word,
-	// which the seat's presence carries to his own machine.
-	it("says that the person left, for its presence to carry home", async () => {
+	// Joel, 11 December, said he was leaving in a seat on a room; his
+	// own machine rang for him nine minutes later. What he says in a
+	// seat now goes on the bus as a dated word, which the seat's
+	// presence carries to his own machine.
+	/** A room's seat, and each word it says for the person's machine. */
+	async function seatHeard() {
 		onRoomUnasked();
 		const room = activate();
 		const heard: PersonWordSaid[] = [];
 		disposers.push(onPersonWord(room.events, (said) => heard.push(said)));
 		await room.fire("session_start");
+		/** A run that a line the person typed in the seat began. */
+		const typed = async (text: string) => {
+			await room.fire("input", { text, source: "interactive" });
+			await room.fire("agent_start");
+		};
+		return { room, heard, typed };
+	}
 
-		await room.call({ goal: "carry on my own order" });
+	it("says that the person left, where a line of theirs began the run", async () => {
+		const { room, heard, typed } = await seatHeard();
+		await typed("I'm off for the night, carry on my own order");
+
+		const told = await room.call({ goal: "carry on my own order" });
 
 		expect(heard).toEqual([
-			{
-				session: "live",
-				word: {
-					mark: "away",
-					since: snapshot().since,
-					goal: "carry on my own order",
-				},
-			},
+			{ session: "live", word: { mark: "away", since: snapshot().since } },
+		]);
+		expect(told).toContain("own machine to take up within about a minute");
+	});
+
+	// One council said a call nobody's line began, as one a peer's
+	// message woke, sent his own machine away with the seat's goal.
+	it("says nothing of a leave the model called in a run no line of theirs began", async () => {
+		const { room, heard } = await seatHeard();
+		await room.fire("agent_start");
+
+		const told = await room.call({ goal: "carry on my own order" });
+
+		expect(heard, "words said for their machine").toEqual([]);
+		expect(told).toContain("in this session alone");
+	});
+
+	it("says nothing of a leave called where nothing is known of the run", async () => {
+		const { room, heard } = await seatHeard();
+
+		const told = await room.call({ goal: "carry on my own order" });
+
+		expect(heard, "words said for their machine").toEqual([]);
+		expect(told).toContain("in this session alone");
+	});
+
+	it("says no goal, which stays the seat's own", async () => {
+		const { room, heard, typed } = await seatHeard();
+		await typed("I'm off, finish the drawer");
+
+		await room.call({ goal: "finish the drawer" });
+
+		expect(snapshot().goal).toBe("finish the drawer");
+		expect(Object.keys(heard[0]?.word ?? {}).sort()).toEqual(["mark", "since"]);
+	});
+
+	// Words from the launcher end no absence by themselves, so the
+	// seat is still away when the model passes his leaving on.
+	it("dates a leave said again by when it was said, not by the absence's start", async () => {
+		const { room, heard } = await seatHeard();
+		await room.call({ goal: "carry on" });
+		const began = snapshot().since;
+		aSecondLater();
+		room.events.emit(PERSON_TALKED, { at: new Date().toISOString() });
+		await room.fire("agent_start");
+
+		await room.call({ goal: "carry on" });
+
+		expect(snapshot().since, "the absence keeps its start").toBe(began);
+		expect(heard.map((said) => said.word)).toEqual([
+			{ mark: "away", since: new Date().toISOString() },
+		]);
+	});
+
+	it("says that the person left by their command", async () => {
+		const { room, heard } = await seatHeard();
+
+		await room.command("away", "carry on my own order");
+
+		expect(heard.map((said) => said.word)).toEqual([
+			{ mark: "away", since: snapshot().since },
 		]);
 	});
 
 	it("says that they are back once they say so in it, and not for a line typed", async () => {
-		onRoomUnasked();
-		const room = activate();
-		const heard: PersonWordSaid[] = [];
-		disposers.push(onPersonWord(room.events, (said) => heard.push(said)));
-		await room.fire("session_start");
+		const { room, heard, typed } = await seatHeard();
+		await typed("I'm off");
 		await room.goAway("carry on my own order");
 
 		// A line typed brings back its own conversation alone.
-		await room.fire("input", { text: "what stands?", source: "interactive" });
-		const typed = heard.length;
+		await typed("what stands?");
+		const afterLine = heard.length;
+		await typed("I'm off again");
 		await room.goAway("carry on my own order");
 		// A line typed in the instant they left is no return.
 		aSecondLater();
-		await room.fire("input", { text: "I'm back", source: "interactive" });
-		await room.fire("agent_start");
-		await room.sayBack();
+		await typed("I'm back");
+		const told = await room.sayBack();
 
-		expect(typed, "words said once a line was typed").toBe(1);
-		expect(heard.at(-1)).toMatchObject({
+		expect(afterLine, "words said once a line was typed").toBe(1);
+		expect(heard.at(-1)).toEqual({
 			session: "live",
-			word: { mark: "here" },
+			word: { mark: "here", since: new Date().toISOString() },
 		});
 		expect(heard.map((said) => said.word.mark)).toEqual([
 			"away",
 			"away",
 			"here",
 		]);
+		expect(told).toContain("own machine is told they are back");
+	});
+
+	// The same council: a seat that was never away answered the
+	// model's word with a return said home, which ended an absence he
+	// had said at his own machine.
+	it("says no return the model called in a run no line of theirs began", async () => {
+		const { room, heard } = await seatHeard();
+		await room.fire("agent_start");
+
+		const told = await room.sayBack();
+
+		expect(heard, "words said for their machine").toEqual([]);
+		expect(told).toContain("No other was told");
+	});
+
+	it("says that they are back by their command", async () => {
+		const { room, heard } = await seatHeard();
+		await room.command("away", "carry on");
+
+		await room.command("away", "off");
+
+		expect(heard.map((said) => said.word.mark)).toEqual(["away", "here"]);
 	});
 
 	it("says nothing on the bus at a desk, whose word is the machine's file", async () => {
@@ -557,6 +643,8 @@ describe("a session on a room", () => {
 		const heard: PersonWordSaid[] = [];
 		disposers.push(onPersonWord(desk.events, (said) => heard.push(said)));
 		await desk.fire("session_start");
+		await desk.fire("input", { text: "I'm off", source: "interactive" });
+		await desk.fire("agent_start");
 
 		await desk.goAway("carry on");
 
