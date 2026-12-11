@@ -243,8 +243,8 @@ describe("hosted away lifecycle", () => {
 	});
 
 	it("tells each conversation of its own absence, whoever starts its run", async () => {
-		// A host may begin a run outside any conversation's dispatch, so
-		// whether they are away is read by the context the start is given.
+		// Started here outside any conversation's dispatch: whether they
+		// are away is read by the context the start is given.
 		const gone = activate("gone");
 		const here = activate("here");
 		await gone.fire("session_start");

@@ -84,15 +84,18 @@ machine.
 
 ## While You Are Away
 
-- **Every session is told, once.** The session you told hears it
-  in the tool's answer. Any other, sent away by the machine's word
-  or by your own machine's where it runs on a room, is told as its
-  next run starts, and told once when you are back. One that starts
-  or arrives while you are away has it in its prompt. Before, such
-  a session worked as though you were there until its first run
-  ended and was sent back; a compaction that dropped the tool's
-  answer left the session it was said in the same way. It costs one
-  short message a session each time you leave or return.
+- **Every session is told.** The session you told hears it in the
+  tool's answer, and once more as its next run starts. Any other,
+  sent away by the machine's word or by your own machine's where
+  it runs on a room, is told as its next run starts, and each is
+  told the same way, once, when you are back. One that has not yet
+  talked when you leave has it in its prompt instead. Before, a
+  session that didn't hear you leave was told nothing until a run
+  of its ended unmarked and was sent back; a compaction that
+  dropped the tool's answer left the session it was said in the
+  same way. A run under way when the word comes still hears
+  nothing until it ends. It costs one short message a session each
+  time you leave or return, and a line in its log beside it.
 - **Approvals that block are held.** A Slack message, an email, or
   any approval you switched to block with `/guards` is not sent and
   opens no panel. The agent is told it is held as `#N`, to carry on

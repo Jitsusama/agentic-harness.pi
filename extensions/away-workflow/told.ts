@@ -41,7 +41,12 @@ const AWAY =
 const HERE =
 	"the user is here, so away mode is off in this session: what needs them is asked of them.";
 
-const SUPERSEDES = "This supersedes what was said of away mode earlier.";
+/**
+ * Only the one fact is taken back: the goal, the calls held and what
+ * was decided are said beside it and stand.
+ */
+const SUPERSEDES =
+	"This supersedes what was said earlier of whether the user is away.";
 
 /** How the absence reads in the prompt and when it changes. */
 const AWAY_STANDS: StandingContextWording = {
@@ -52,5 +57,9 @@ const AWAY_STANDS: StandingContextWording = {
 
 /** Keep the session told of whether the person is away. */
 export function tellOfAway(pi: ExtensionAPI): void {
-	registerStandingContext(pi, AWAY_STANDS, () => (isAway() ? AWAY : null));
+	// Read by the context of the run that starts, never the ambient
+	// conversation: a host keeps an absence for each conversation.
+	registerStandingContext(pi, AWAY_STANDS, (ctx) =>
+		isAway(ctx) ? AWAY : null,
+	);
 }
