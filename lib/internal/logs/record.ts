@@ -13,6 +13,11 @@
  *
  * What is said, in order:
  *
+ * - `page`, first and once, only where the newest were asked for by
+ *   a count: the count, and where asked the entry read before and
+ *   that each entry is lean. The program says it, not `following`,
+ *   and no line of a log is ever said as one: a log's lines are said
+ *   as entries or not at all;
  * - `header`: the log's first line, where it is a session's;
  * - `entry`: each entry the log holds, in the order written and
  *   unchanged, the ones holding no words too. Nothing is left out and
@@ -153,6 +158,45 @@ export interface RecordAsk {
 
 /** Which of a log's entries a record says, and how much of each. */
 export type RecordWindow = Pick<RecordAsk, "last" | "before" | "lean">;
+
+/**
+ * The line that opens an answer to a count. The program prints it
+ * and `following` never says it, so it is no {@link RecordLine}.
+ */
+export interface PageLine {
+	readonly type: "page";
+	/** How many of the newest entries were asked for: a count, not an id. */
+	readonly last: number;
+	/** The entry they were asked for before, where one was named. */
+	readonly before?: string;
+	/** Set where each entry is said lean. */
+	readonly lean?: true;
+}
+
+/**
+ * The line that says an answer is a page of the newest, or nothing
+ * where the ask named no count. It is said before the header, for an
+ * asker whose count may never have reached a reader: an older reader
+ * refuses the count, but a node between may drop it. A `page` first
+ * means a page follows. A header first means one of two things, told
+ * apart at the answer's end: a `caught-up` that says `first` or
+ * `earlier` closes a page from a reader before this line, which
+ * paged and did not say so, and one that says neither closes the
+ * whole log, oldest first. A `before` such a reader does not hold
+ * says `unheld` and no entry, and a session with no log says neither
+ * word and no entry, paged or not. `lean` alone says no page line: it
+ * cuts each entry and pages nothing. An asker passes over a line
+ * whose type it doesn't know, as it does this one before it knew it.
+ */
+export function pageLine(window: RecordWindow): PageLine | undefined {
+	if (window.last === undefined) return undefined;
+	return {
+		type: "page",
+		last: window.last,
+		...(window.before === undefined ? {} : { before: window.before }),
+		...(window.lean === true ? { lean: true as const } : {}),
+	};
+}
 
 /** Why an ask is none. */
 interface Refused {
