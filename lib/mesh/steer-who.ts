@@ -96,6 +96,12 @@ export interface OrderedCarry {
 	 * unread, which vouches for no tree, so its carry is refused.
 	 */
 	readonly takes?: string;
+	/**
+	 * Set where the seat put the order back in its inbox as it left to
+	 * start again first, having ended a run to go: taken again and
+	 * refused, that run is taken up, as it is for the order that ended it.
+	 */
+	readonly endedRun?: true;
 }
 
 /**
@@ -146,7 +152,8 @@ export function isFromPerson(from: string | undefined): boolean {
  * machine's name to go to, and a reason. With no `here`, a node's carry
  * is none. Where it holds a `takes`, the word of the room it goes to
  * is kept with it, and one that is no word is kept as one that
- * couldn't be read, never as a carry no word came with.
+ * couldn't be read, never as a carry no word came with. It ended a
+ * run only where it says exactly that it did.
  */
 export function orderedFrom(
 	parsed: object,
@@ -163,9 +170,54 @@ export function orderedFrom(
 	// Last, since a node's name sends it to this machine's record.
 	const by = orderedBy("by" in parsed ? parsed.by : undefined, from, here);
 	if (by === undefined) return undefined;
-	return "takes" in parsed
-		? { to, why, by, takes: takesKept(parsed.takes) }
-		: { to, why, by };
+	return {
+		to,
+		why,
+		by,
+		...("takes" in parsed ? { takes: takesKept(parsed.takes) } : {}),
+		...("endedRun" in parsed && parsed.endedRun === true
+			? { endedRun: true as const }
+			: {}),
+	};
+}
+
+/** An ordered carry as it lies in an inbox, before it is read. */
+export interface OrderedSteer {
+	readonly act: typeof ORDERED_CARRY;
+	readonly to: string;
+	readonly why: string;
+	readonly by: string;
+	readonly from: string;
+	readonly takes?: string;
+	readonly endedRun?: true;
+}
+
+/**
+ * `ordered` as a steer that reads back as the same order
+ * ({@link orderedFrom}), for a seat that puts its order back in the
+ * inbox it took it from, as one about to start again does so that
+ * its start takes the order up. It names who carries it as its writer
+ * too, as the order's own steer did, and keeps the room's word as the
+ * order held it. It gives nothing a writer to the inbox lacks: a
+ * steer says whom it claims, never who wrote it. When it was put, and
+ * whether the session asked it of itself, are read again as it is taken.
+ * With `endedRun` it says the seat ended a run to go, so the start
+ * that takes the order up takes that run up where it refuses.
+ */
+export function orderedAsWritten(
+	ordered: OrderedCarry,
+	endedRun = false,
+): OrderedSteer {
+	const { to, why, by, takes } = ordered;
+	return {
+		act: ORDERED_CARRY,
+		to,
+		why,
+		by,
+		from: by,
+		...(takes === undefined ? {} : { takes }),
+		...(endedRun ? { endedRun: true as const } : {}),
+	};
 }
 
 /**
