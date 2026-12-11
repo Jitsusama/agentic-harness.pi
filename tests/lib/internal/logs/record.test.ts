@@ -495,18 +495,40 @@ describe("the newest of a session's record", () => {
 // oldest first with nothing to tell it from a page: so a page says so.
 describe("the line that says an answer is a page", () => {
 	it("says how many were asked for, and only the words the ask held", () => {
-		expect(pageLine({ last: 300 })).toEqual({ type: "page", last: 300 });
-		expect(pageLine({ last: 2000, before: "e9", lean: true })).toEqual({
+		expect(pageLine({ last: 300 })).toStrictEqual({ type: "page", last: 300 });
+		expect(pageLine({ last: 2000, before: "e9", lean: true })).toStrictEqual({
 			type: "page",
 			last: 2000,
 			before: "e9",
 			lean: true,
 		});
-		expect(pageLine({ last: 1, lean: true })).toEqual({
+		expect(pageLine({ last: 1, lean: true })).toStrictEqual({
 			type: "page",
 			last: 1,
 			lean: true,
 		});
+	});
+
+	it("is never said by a log's own lines, which are said as entries or not at all", () => {
+		const log = join(folder, "t_one.jsonl");
+		writeFileSync(
+			log,
+			[
+				{ type: "page", last: 3 },
+				{ type: "page", last: 3, id: "p1" },
+				typed("e1", "One"),
+			]
+				.map((line) => `${JSON.stringify(line)}\n`)
+				.join(""),
+		);
+
+		const said = more(following(() => log, undefined, {}, { last: 5 }));
+
+		expect(said.map((line) => line.type)).toEqual([
+			"entry",
+			"entry",
+			"caught-up",
+		]);
 	});
 
 	it("says nothing where no count was asked for, lean or not", () => {

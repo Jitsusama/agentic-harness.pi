@@ -5,7 +5,7 @@
  */
 
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -371,22 +371,74 @@ describe("pi-record", () => {
 	);
 
 	it(
-		"says no page where the ask is refused or the folder can't be listed",
+		"says no page where the ask is refused, the folder can't be listed or the log found can't be read",
 		RUN_WITHIN,
 		async () => {
-			const refused = piRecord();
-			refused.child.stdin.end(
-				`${JSON.stringify({ session: "s1", last: 0 })}\n`,
-			);
-			const unlisted = piRecord();
-			unlisted.child.stdin.end(
-				`${JSON.stringify({ session: "s1", last: 3 })}\n`,
-			);
+			const asked = async (ask: object) => {
+				const run = piRecord();
+				run.child.stdin.end(`${JSON.stringify(ask)}\n`);
+				return run.whole();
+			};
 
-			expect((await refused.whole()).said).toEqual([]);
-			const ran = await unlisted.whole();
-			expect(ran.said).toEqual([]);
-			expect(ran.code).toBe(1);
+			// No sessions folder yet: a count that is asked rightly ends 1.
+			const unlisted = await asked({ session: "s1", last: 3 });
+			mkdirSync(sessions(), { recursive: true });
+			const refused = await asked({ session: "s1", last: 0 });
+			// A log nobody may open is found, and can't be read.
+			const log = writeLog(sessions(), "2026-12-09T10-00-00-000Z_s1.jsonl", [
+				typed("e1", "One"),
+			]);
+			chmodSync(log, 0);
+			const unread = await asked({ session: "s1", last: 3 });
+
+			expect(unlisted.said).toEqual([]);
+			expect(unlisted.code).toBe(1);
+			expect(unlisted.stderr).toContain("can't be listed");
+			expect(refused.said).toEqual([]);
+			expect(refused.code).toBe(2);
+			// An account that may open any file reads the log all the same.
+			if (process.getuid?.() !== 0) {
+				expect(unread.said).toEqual([]);
+				expect(unread.code).toBe(1);
+				expect(unread.stderr).toContain("can't be opened or read");
+			}
+		},
+	);
+
+	it(
+		"says a page follows once on a followed record, whatever lands after",
+		RUN_WITHIN,
+		async () => {
+			const log = writeLog(sessions(), "2026-12-09T10-00-00-000Z_s1.jsonl", [
+				typed("e1", "One"),
+				typed("e2", "Two"),
+			]);
+			const run = piRecord();
+			run.child.stdin.write(
+				`${JSON.stringify({ session: "s1", last: 1, follow: true })}\n`,
+			);
+			const first = [
+				await run.next(),
+				await run.next(),
+				await run.next(),
+				await run.next(),
+			];
+
+			addToLog(log, [typed("e3", "Three")]);
+			const third = await run.next();
+			addToLog(log, [typed("e4", "Four")]);
+			const fourth = await run.next();
+			run.child.stdin.end();
+
+			expect(first).toEqual([
+				{ type: "page", last: 1 },
+				{ type: "header", header: HEADER },
+				{ type: "entry", entry: typed("e2", "Two") },
+				{ type: "caught-up", last: "e2", first: "e2", earlier: true },
+			]);
+			expect(third).toEqual({ type: "entry", entry: typed("e3", "Three") });
+			expect(fourth).toEqual({ type: "entry", entry: typed("e4", "Four") });
+			expect(await run.ended).toBe(0);
 		},
 	);
 
