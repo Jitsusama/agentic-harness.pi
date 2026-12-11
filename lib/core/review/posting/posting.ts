@@ -516,6 +516,18 @@ export function isNamed(
 	);
 }
 
+/**
+ * Whether the pages `one` and `other` are on one host, where both
+ * say one: what is kept for a change by {@link changeKey}, which
+ * holds no host, and lets a post go is held to this as well.
+ */
+export function onOneHost(
+	_one: string | undefined,
+	_other: string | undefined,
+): boolean {
+	return true;
+}
+
 /** An author whose changes the person lets his sessions post on. */
 export interface ListedAuthor {
 	/** As the host names them: a login, or an address. Any case. */

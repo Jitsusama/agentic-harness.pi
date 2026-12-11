@@ -27,10 +27,37 @@ import {
 	REFUSED,
 	session,
 	told,
+	WINDOW,
 } from "../../support/asked-review.ts";
 
 const EARLIER = "on the person's earlier word for a review of it";
 const HOUR = 60 * 60 * 1000;
+
+/** The host's answer to a review sent on `pull`, which a case may fail. */
+const SENT = (pull: number) =>
+	`--method POST repos/Shopify/world/pulls/${pull}/reviews`;
+
+/** A session over `pull` whose sends a case can make fail and mend. */
+const failing = (pull: number) => {
+	const send = { code: 0, stderr: "" };
+	const made = session([pull], { [SENT(pull)]: send });
+	return {
+		...made,
+		fails: () => Object.assign(send, { code: 1, stderr: "HTTP 502" }),
+		mends: () => Object.assign(send, { code: 0, stderr: "" }),
+	};
+};
+
+/** His window, where he types `line` as a send is under way. */
+const typesAsItSends = (hears: (text: string) => unknown, line: string) => ({
+	...WINDOW,
+	ui: {
+		notify: (said: string) => {
+			told.push(said);
+			if (said.startsWith("Posting ")) hears(line);
+		},
+	},
+});
 
 /** A session whose first review of `pull` went on a shown draft and "post it". */
 const postedOnHisWord = async (pull: number, more: object = {}) => {
@@ -75,9 +102,68 @@ describe("a later review of a change one went on his word for", () => {
 		const { drafts, publishes, posts } = await postedOnHisWord(702);
 		await drafts(702, "comment");
 		await publishes(702);
+		await drafts(702, "comment");
+		await publishes(702);
 		await drafts(702, "approve");
 
 		expect(await publishes(702)).toContain(EARLIER);
+		expect(posts()).toBe(4);
+	});
+
+	it("says of a third what the second was, not the first", async () => {
+		const { drafts, publishes } = await postedOnHisWord(706);
+		await drafts(706, "comment");
+		await publishes(706);
+		told.length = 0;
+		await drafts(706, "approve");
+
+		await publishes(706);
+
+		expect(told[0]).toContain(
+			"The last review posted on it from here was a review.",
+		);
+	});
+
+	it("posts one written in a run another's words began, as his ask would", async () => {
+		const { stub, hears, reads, drafts, publishes, posts } =
+			await postedOnHisWord(707);
+		await stub.lifecycle.get("agent_end")?.({ type: "agent_end" }, WINDOW);
+		hears("a peer says the author pushed a fix", "extension");
+		await reads(707);
+		await drafts(707, "approve");
+
+		expect(await publishes(707)).toContain(EARLIER);
+		expect(posts()).toBe(2);
+	});
+
+	it("says, where a remark outside a review is refused, that a review of it posts", async () => {
+		const { call } = await postedOnHisWord(708);
+
+		const said = await call("review_say", 708, {
+			action: "comment",
+			body: "One more thought.",
+		});
+
+		expect(said).toMatch(REFUSED);
+		expect(said).toContain("which reaches this session's later reviews of it");
+		expect(said).not.toContain("once they then say");
+	});
+
+	it("takes a newer word of his as the one that reaches, a day from it", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(new Date("2026-12-11T09:00:00Z"));
+		const { hears, reviews, drafts, publishes, posts } =
+			await postedOnHisWord(709);
+		vi.setSystemTime(new Date("2026-12-12T10:00:00Z"));
+		hears(`review ${link(709)} again`);
+
+		const asked = await reviews(709, "comment");
+		vi.setSystemTime(new Date("2026-12-13T09:00:00Z"));
+		await drafts(709, "approve");
+		const later = await publishes(709);
+
+		expect(asked).toContain("until 2026-12-13 10:00Z");
+		expect(later).toContain(`${EARLIER}: "review ${link(709)} again"`);
 		expect(posts()).toBe(3);
 	});
 
@@ -108,7 +194,7 @@ describe("a later review of a change one went on his word for", () => {
 		await drafts(705, "approve");
 
 		expect(await publishes(705)).toMatch(
-			/That word stands for this session's reviews of Shopify\/world#705 until \d{4}-\d{2}-\d{2} \d{2}:\d{2}Z, or until the person says not to\./,
+			/That word stands for this session's reviews of Shopify\/world#705 until \d{4}-\d{2}-\d{2} \d{2}:\d{2}Z, or until the person says not to or this pi starts again\./,
 		);
 	});
 });
@@ -132,6 +218,20 @@ describe("what his word for one review does not reach", () => {
 
 		expect(await publishes(712)).toMatch(REFUSED);
 		expect(posts()).toBe(1);
+	});
+
+	it("is a review a day after he typed it, though one went on it since", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		const { drafts, publishes, posts } = await postedOnHisWord(721);
+		vi.setSystemTime(Date.now() + 23 * HOUR);
+		await drafts(721, "comment");
+		await publishes(721);
+		await drafts(721, "approve");
+
+		vi.setSystemTime(Date.now() + 2 * HOUR);
+
+		expect(await publishes(721)).toMatch(REFUSED);
+		expect(posts()).toBe(2);
 	});
 
 	it("is one within the hour before that day ends", async () => {
@@ -165,6 +265,149 @@ describe("what his word for one review does not reach", () => {
 			expect(posts()).toBe(1);
 		},
 	);
+
+	it.each([
+		"stop posting",
+		"hold off",
+		"no more reviews on that pull",
+		"don't approve it yet",
+		"hold the approval",
+		"ask me before posting again",
+		"stop",
+		"show me the next review before you post it",
+	])("is any review once he holds it back: %s", async (line) => {
+		const { hears, drafts, publishes, posts } = await postedOnHisWord(722);
+		await drafts(722, "approve");
+		hears(line);
+
+		expect(await publishes(722)).toMatch(REFUSED);
+		expect(posts()).toBe(1);
+	});
+
+	it.each(["thanks, that reads well", "what did morgan push since?"])(
+		"is still reached after a line that holds nothing back: %s",
+		async (line) => {
+			const { hears, drafts, publishes, posts } = await postedOnHisWord(723);
+			await drafts(723, "approve");
+			hears(line);
+
+			expect(await publishes(723)).toContain(EARLIER);
+			expect(posts()).toBe(2);
+		},
+	);
+
+	it("is a review once he said to stop as an earlier one was being sent on his word", async () => {
+		const { hears, call, drafts, publishes, posts } =
+			await postedOnHisWord(724);
+		await drafts(724, "comment");
+		await call(
+			"review_draft",
+			724,
+			{ action: "publish" },
+			typesAsItSends(hears, "stop the review"),
+		);
+		await drafts(724, "approve");
+
+		expect(await publishes(724)).toMatch(REFUSED);
+		expect(posts()).toBe(2);
+	});
+
+	it("is a review once he said to stop as the first was being sent on his ask", async () => {
+		const { hears, call, reads, drafts, publishes, posts } = session([725]);
+		hears(`review ${link(725)}`);
+		await reads(725);
+		await drafts(725, "request-changes");
+		await call(
+			"review_draft",
+			725,
+			{ action: "publish" },
+			typesAsItSends(hears, "stop the review"),
+		);
+		await drafts(725, "approve");
+
+		expect(await publishes(725)).toMatch(REFUSED);
+		expect(posts()).toBe(1);
+	});
+
+	it("is a review once he said to stop as the first was being sent on his typed word", async () => {
+		const { hears, call, reads, drafts, publishes, posts } = session([726]);
+		await reads(726);
+		await drafts(726, "request-changes");
+		await call("review_draft", 726, { action: "render" });
+		hears("post it");
+		await call(
+			"review_draft",
+			726,
+			{ action: "publish" },
+			typesAsItSends(hears, "hold off on posting"),
+		);
+		await drafts(726, "approve");
+
+		expect(await publishes(726)).toMatch(REFUSED);
+		expect(posts()).toBe(1);
+	});
+
+	it("is a review once the session became another", async () => {
+		const { stub, reads, drafts, publishes, posts } =
+			await postedOnHisWord(727);
+		await stub.lifecycle.get("session_start")?.(
+			{ type: "session_start", reason: "new" },
+			{ sessionManager: { getSessionId: () => "another" } },
+		);
+		await reads(727);
+		await drafts(727, "approve");
+
+		expect(await publishes(727)).toMatch(REFUSED);
+		expect(posts()).toBe(1);
+	});
+
+	it("is a change of the same name on another host", async () => {
+		const own = answered(728);
+		const { hears, reads, drafts, publishes, posts } = session([], own);
+		hears(`review ${link(728)}`);
+		await reads(728);
+		await drafts(728, "request-changes");
+		await publishes(728);
+		const record = own["Shopify/world/pulls/728"] as { stdout: string };
+		record.stdout = JSON.stringify({
+			...JSON.parse(record.stdout),
+			html_url: "https://git.example.com/Shopify/world/pull/728",
+		});
+		await reads(728);
+		await drafts(728, "approve");
+
+		expect(await publishes(728)).toMatch(REFUSED);
+		expect(posts()).toBe(1);
+	});
+
+	it("is a change whose host says no head, which is shown first", async () => {
+		const own = answered(729);
+		const { hears, reads, drafts, publishes, posts } = session([], own);
+		hears(`review ${link(729)}`);
+		await reads(729);
+		await drafts(729, "request-changes");
+		await publishes(729);
+		const record = own["Shopify/world/pulls/729"] as { stdout: string };
+		record.stdout = JSON.stringify({
+			...JSON.parse(record.stdout),
+			head: { ref: "topic" },
+		});
+		await drafts(729, "approve");
+
+		const held = await publishes(729);
+
+		expect(held).toMatch(REFUSED);
+		expect(held).toContain("its host says no head for it");
+		expect(posts()).toBe(1);
+	});
+
+	it("is the review that went, published again", async () => {
+		const { publishes, posts } = await postedOnHisWord(730);
+
+		await publishes(730);
+
+		expect(posts()).toBe(1);
+	});
 
 	it("is the change at a head the session has not read: it reads, and nothing is asked of him", async () => {
 		const own = answered(716);
@@ -223,19 +466,65 @@ describe("what his word for one review does not reach", () => {
 		expect(posts()).toBe(1);
 	});
 
-	it("is a review after one whose send failed, which may have landed", async () => {
-		const { hears, reviews, drafts, publishes, posts } = session([718], {
-			"--method POST repos/Shopify/world/pulls/718/reviews": {
-				code: 1,
-				stderr: "HTTP 422",
-			},
-		});
+	it("is a review after a first whose send failed, which may have landed", async () => {
+		const { hears, reviews, drafts, publishes, fails, posts } = failing(718);
+		fails();
 		hears(`review ${link(718)}`);
 		await reviews(718);
 		await drafts(718, "approve");
 
 		expect(await publishes(718)).toMatch(REFUSED);
 		expect(posts()).toBe(1);
+	});
+
+	it("is a review after a later one's send failed on that word", async () => {
+		const { hears, reviews, drafts, publishes, fails, mends, posts } =
+			failing(731);
+		hears(`review ${link(731)}`);
+		await reviews(731, "request-changes");
+		await drafts(731, "comment");
+		fails();
+		const failed = await publishes(731);
+		mends();
+		await drafts(731, "approve");
+
+		expect(failed).toContain(
+			"The person's earlier word reaches nothing more here",
+		);
+		expect(await publishes(731)).toMatch(REFUSED);
+		expect(posts()).toBe(2);
+	});
+
+	it("is a review after a new ask's send failed while the word stood", async () => {
+		const { hears, reviews, drafts, publishes, fails, mends, posts } =
+			failing(732);
+		hears(`review ${link(732)}`);
+		await reviews(732, "request-changes");
+		hears(`review ${link(732)} again`);
+		fails();
+		await reviews(732, "comment");
+		mends();
+		await drafts(732, "approve");
+
+		expect(await publishes(732)).toMatch(REFUSED);
+		expect(posts()).toBe(2);
+	});
+
+	it("is a review after a shown draft's send failed while the word stood", async () => {
+		const { hears, call, reviews, drafts, publishes, fails, mends, posts } =
+			failing(733);
+		hears(`review ${link(733)}`);
+		await reviews(733, "request-changes");
+		await drafts(733, "comment");
+		await call("review_draft", 733, { action: "render" });
+		hears("post it");
+		fails();
+		await publishes(733);
+		mends();
+		await drafts(733, "approve");
+
+		expect(await publishes(733)).toMatch(REFUSED);
+		expect(posts()).toBe(2);
 	});
 
 	it("is a change no review went on here, though he typed a word to post", async () => {
