@@ -37,7 +37,7 @@ import {
 	type SideCompletionRequest,
 	type SideCompletionResult,
 } from "./side.ts";
-import { sayingOnce } from "./told.ts";
+
 import type { CompatModule, CompletionRegistry } from "./types.ts";
 
 export type {
@@ -62,17 +62,12 @@ async function completeSimple(
 	return run(...args);
 }
 
-let machineGone: GoneModels | undefined;
-
-/** What this process has already said, so each notice is said once. */
-const said = new Set<string>();
-
-/** The machine's memory of gone models, opened at first use. */
+/**
+ * The machine's memory of gone models. It reads its file at each
+ * check, so one opened per completion knows what every session wrote.
+ */
 function goneOnMachine(): GoneModels {
-	machineGone ??= rememberGoneModels(
-		join(dataDir("completion"), "gone-models.json"),
-	);
-	return machineGone;
+	return rememberGoneModels(join(dataDir("completion"), "gone-models.json"));
 }
 
 /** Run one completion off the agent's loop, through pi's own model call. */
@@ -101,25 +96,20 @@ export async function runInvestigation(
 
 /**
  * `request` with the machine's side model and memory of gone models,
- * its notices said once each in this process, and a setting that
- * can't be read said among them.
+ * and a setting that can't be read said among its notices. The
+ * caller keeps what it has said, so each is said once a session.
  */
 async function onMachine<
 	T extends SideCompletionRequest | InvestigationRequest,
 >(request: T): Promise<T> {
 	const settled = await settledSideModel();
-	const onNotice =
-		request.onNotice === undefined
-			? undefined
-			: sayingOnce(said, request.onNotice);
 	if (settled.warning !== undefined) {
-		onNotice?.(
+		request.onNotice?.(
 			`Side model setting not read: ${settled.warning}. The side model is guessed by name instead.`,
 		);
 	}
 	return {
 		...withSideModel(request, settled),
 		gone: request.gone ?? goneOnMachine(),
-		onNotice,
 	};
 }

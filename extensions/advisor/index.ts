@@ -25,6 +25,7 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { Type } from "@sinclair/typebox";
 import { runInvestigation } from "../../lib/completion/index.ts";
+import { sayingOnce } from "../../lib/completion/told.ts";
 import {
 	advisorCharter,
 	reviewPrompt,
@@ -126,6 +127,10 @@ export default function advisor(pi: ExtensionAPI) {
 	// ask for the advisor pays nothing.
 	let enabled = false;
 	const settingsPath = () => join(dataDir("advisor"), "settings.json");
+
+	// What the side model has said of a model it can't ask, so a review
+	// each turn says it once a session.
+	const noticed = new Set<string>();
 
 	let store: RuleStore | null = null;
 	function ruleStore(): RuleStore {
@@ -293,7 +298,7 @@ export default function advisor(pi: ExtensionAPI) {
 			tools: investigationTools(ctx.cwd, signal),
 			maxSteps: MAX_STEPS,
 			current: ctx.model,
-			onNotice: (text) => ctx.ui.notify(text, "warning"),
+			onNotice: sayingOnce(noticed, (text) => ctx.ui.notify(text, "warning")),
 			signal,
 		});
 		// A compaction or reset during the await invalidated the

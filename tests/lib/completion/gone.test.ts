@@ -170,7 +170,7 @@ describe("a side completion that was told a model is gone", () => {
 		);
 
 		expect(tried).toEqual([]);
-		expect(result.ok).toBe(false);
+		expect(result).toMatchObject({ ok: false });
 		expect(result.error).toContain("fireworks/glm-5.2");
 		expect(result.error).toContain("gone");
 	});
@@ -181,9 +181,12 @@ describe("the memory of gone models", () => {
 		writeFileSync(file, "not json");
 		const gone = rememberGoneModels(file);
 
-		expect(gone.isGone(dead)).toBe(false);
+		expect(gone.isGone(dead), "a broken file remembers nothing").toBe(false);
 		gone.markGone(dead, notDeployed);
-		expect(rememberGoneModels(file).isGone(dead)).toBe(true);
+		expect(
+			rememberGoneModels(file).isGone(dead),
+			"the file was written afresh",
+		).toBe(true);
 	});
 
 	it("keeps what another session remembered when it remembers one of its own", () => {
@@ -208,7 +211,7 @@ describe("isModelGone", () => {
 		'{"error":{"code":"model_not_found"}}',
 		"The model `glm-5.2` does not exist",
 	])("reads %s as gone", (error) => {
-		expect(isModelGone(error)).toBe(true);
+		expect(isModelGone(error), `${error} reads as gone`).toBe(true);
 	});
 
 	it.each([
@@ -217,6 +220,6 @@ describe("isModelGone", () => {
 		"429 rate limited",
 		"500 internal error",
 	])("does not read %s as gone", (error) => {
-		expect(isModelGone(error)).toBe(false);
+		expect(isModelGone(error), `${error} does not read as gone`).toBe(false);
 	});
 });
