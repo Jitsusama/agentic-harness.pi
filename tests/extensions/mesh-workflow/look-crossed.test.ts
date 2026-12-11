@@ -6,10 +6,12 @@
  */
 import { createHash } from "node:crypto";
 import {
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	realpathSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -143,8 +145,12 @@ describe("a file's look longer than its words can go", () => {
 		});
 		expect(said).toContain("Only its first 32,000 characters go with it");
 		expect(said).toContain(
-			`The whole file is in the record of ${QUEST} at attachments/looks/`,
+			`A copy of the whole file is written to the record of ${QUEST} here, at attachments/looks/`,
 		);
+		expect(said, "said to be on the person's machine").not.toContain(
+			"each machine that holds that quest has",
+		);
+		expect(said).toContain("Until then it opens the words that went");
 	});
 
 	it("tells its session why the whole is kept nowhere, and what to do", () => {
@@ -192,9 +198,11 @@ describe("a file's look with no words to go", () => {
 			},
 		});
 		expect(said).toContain("None of its words go with it");
-		expect(said).toContain(`in the record of ${QUEST} at attachments/looks/`);
-		expect(said, "the row was said to lead nowhere").not.toContain(
-			"leads only to this session's window",
+		expect(said).toContain(
+			`written to the record of ${QUEST} here, at attachments/looks/`,
+		);
+		expect(said).toContain(
+			"Until then their row leads only to this session's window",
 		);
 	});
 
@@ -340,5 +348,73 @@ describe("what a look says of its file, read from outside", () => {
 			lookFrom({ ...bare, kind: "diff", target: "https://x.test/d", copy }),
 			"a diff by an address",
 		).toEqual({ ...bare, kind: "diff", target: "https://x.test/d" });
+	});
+});
+
+describe("what a session is told of a look's file, said as it is", () => {
+	const token = `ghp_${"Ab3".repeat(12)}`;
+
+	it("reads the path its tools fold, not where a link then `..` leads", () => {
+		const elsewhere = join(base, "else");
+		mkdirSync(join(elsewhere, "sub"), { recursive: true });
+		writeFileSync(join(elsewhere, "plan.md"), "# Hidden\n");
+		symlinkSync(join(elsewhere, "sub"), join(work, "l"));
+
+		const { look, said } = crossed(lookAt(`${work}/l/../plan.md`));
+
+		expect(look?.text, "words carried").toBe(undefined);
+		expect(said).toContain("no file is there that can be read");
+	});
+
+	it("says a short file's words go with a secret marked out, not whole", () => {
+		const at = made("key.md", `The key is ${token}, kept by the room.\n`);
+
+		const { look, said } = crossed(lookAt(at));
+
+		expect(look?.text?.startsWith("The key is "), "the rest goes").toBe(true);
+		expect(said).toContain("with what reads as a secret marked out");
+		expect(said, "said to go whole").not.toContain("go with it whole");
+	});
+
+	it("does not tell its session to lay a secret in the quest's folder", () => {
+		const at = made("long.md", `${token}\n${LONG}`);
+
+		const { look, said } = crossed(lookAt(at));
+
+		expect(look?.copy, "a copy").toBe(undefined);
+		expect(said).toContain("since it holds what reads as a secret");
+		expect(said, "told to lay it in the quest").not.toContain(
+			"point at a file within the quest's folder",
+		);
+		expect(said).toContain("point at shorter files");
+	});
+
+	it.skipIf(!existsSync("/proc/version"))(
+		"carries the words of a file whose size reads as nothing",
+		() => {
+			const { look, said } = crossed(lookAt("/proc/version"));
+
+			expect(look?.text?.length ?? 0, "words carried").toBeGreaterThan(0);
+			expect(said, "said to be empty").not.toContain("the file is empty");
+		},
+	);
+
+	it("tells its session a diff by an address not https opens nowhere else", () => {
+		const { said } = crossed(
+			lookAt("http://localhost:8080/x.diff", { kind: "diff" }),
+		);
+
+		expect(said).toContain("Its address is not https");
+	});
+
+	it("says no look whose copy's path reads as a secret", () => {
+		const hidden = join(root, QUEST, "attachments", `${token}.md`);
+		writeFileSync(hidden, LONG);
+		const link = join(work, "plan.md");
+		symlinkSync(hidden, link);
+
+		const { look } = crossed(lookAt(link));
+
+		expect(look, "the look said").toBe(undefined);
 	});
 });

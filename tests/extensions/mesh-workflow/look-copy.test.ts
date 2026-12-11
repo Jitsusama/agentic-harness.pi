@@ -325,3 +325,49 @@ describe("a look's file that is not copied, and why", () => {
 		expect(why(keptCopy(work, keeping())), "a folder").toMatch(/no plain file/);
 	});
 });
+
+describe("a look's file, judged and opened as one path", () => {
+	it("is the path its session's tools fold, not where a link then `..` leads", () => {
+		const elsewhere = join(base, "else");
+		mkdirSync(join(elsewhere, "sub"), { recursive: true });
+		writeFileSync(join(elsewhere, "plan.md"), PLAN);
+		symlinkSync(join(elsewhere, "sub"), join(work, "l"));
+		// Built as text: the kernel would climb from where the link leads.
+		const target = `${work}/l/../plan.md`;
+
+		const kept = keptCopy(
+			target,
+			keeping({ mayCopy: (path) => path !== join(elsewhere, "plan.md") }),
+		);
+
+		expect(why(kept), "why it is not copied").toMatch(/no plain file/);
+		expect(keptFiles(), "copies made").toEqual([]);
+	});
+
+	it("is copied, not said where it lies, where it is a stray in a quest", () => {
+		mkdirSync(join(quest, "notes"));
+		const at = join(quest, "notes", "long.md");
+		writeFileSync(at, PLAN);
+
+		expect(keptCopy(at, keeping())).toEqual({
+			copy: {
+				quest: QUEST,
+				path: `${LOOKS_KEPT}/${keptName("long.md")}`,
+				sha256: hashOf(PLAN),
+			},
+		});
+	});
+
+	it("is written nowhere where its quest's id is not one a look can say", () => {
+		const folder = join(root, "not-a-quest");
+		mkdirSync(join(folder, "attachments"), { recursive: true });
+
+		const kept = keptCopy(made("plan.md"), keeping({ quest: "not-a-quest" }));
+
+		expect(why(kept), "why it is not copied").toMatch(/id is not one/);
+		expect(
+			existsSync(join(folder, LOOKS_KEPT)),
+			"a folder of looks was made",
+		).toBe(false);
+	});
+});
