@@ -178,6 +178,36 @@ it("stays, with nothing run, where it runs the version its install names", async
 	expect(prompted).toEqual([]);
 });
 
+it("stays, with nothing run or handed on, where the carry found it inside the bar its install sets", async () => {
+	const { follower, prompted } = await session();
+	follower?.consider();
+	const ran: number[] = [];
+
+	const answer = await startAgainOf()?.now(() => ran.push(1));
+
+	expect(answer, "the carry goes on the code it runs").toEqual({
+		leaving: false,
+	});
+	expect(ran).toEqual([]);
+	expect(prompted, "its own reload waits its place in the spread").toEqual([]);
+});
+
+it("asks its holder for nothing over links that moved, where the carry found it inside the bar", async () => {
+	const { asks } = await session({
+		holder: (ask) => {
+			ask.restarting = true;
+		},
+	});
+	const ran: number[] = [];
+
+	const answer = await startAgainOf()?.now(() => ran.push(1));
+
+	expect(answer).toEqual({ leaving: false });
+	expect(ran).toEqual([]);
+	expect(asks, "no start again is asked").toEqual([]);
+	expect(leaves(), "and it says nothing of leaving").toBe(false);
+});
+
 it("runs what it was given before its holder is asked to start it again over links that moved, and says it leaves", async () => {
 	const { prompted, asks } = await session({
 		holder: (ask) => {

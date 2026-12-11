@@ -199,6 +199,39 @@ describe("a carry asking its seat to start again first", () => {
 		expect(first.refuse).toBeUndefined();
 	});
 
+	it("tells the ask how far behind the carry found the session", async () => {
+		const told: unknown[] = [];
+
+		await startAgainFirst(
+			async (...given: readonly unknown[]) => {
+				told.push(given[1]);
+				return { leaving: true, by: "reload" };
+			},
+			() => undefined,
+			CARRY,
+			BEHIND,
+		);
+
+		expect(told, "so its follower knows a reload is asked for").toEqual([
+			BEHIND,
+		]);
+	});
+
+	it("tells the ask nothing of it where the carry found the session inside the bar", async () => {
+		const told: unknown[] = [];
+
+		await startAgainFirst(
+			async (...given: readonly unknown[]) => {
+				told.push(given[1]);
+				return { leaving: false };
+			},
+			() => undefined,
+			CARRY,
+		);
+
+		expect(told).toEqual([undefined]);
+	});
+
 	it("takes an ask that throws for a seat that stays, saying what it threw", async () => {
 		const first = await startAgainFirst(
 			() => {

@@ -133,6 +133,11 @@ function ask(one: Conversation, before?: () => void) {
 	return withSession(ID, () => startAgainOf(one.ctx as never)?.now(before));
 }
 
+/** Ask as a carry does that found the conversation inside the bar. */
+function askUntold(one: Conversation, before?: () => void) {
+	return withSession(ID, () => startAgainOf(one.ctx as never)?.now(before));
+}
+
 /** Whether its follower says the conversation leaves; nothing where unsaid. */
 function leaves(one: Conversation): boolean | undefined {
 	return withSession(ID, () => {
@@ -199,6 +204,22 @@ it("stays, with nothing run or said of why, where its install hasn't moved", asy
 
 	expect(answer).toEqual({ leaving: false });
 	expect(ran).toEqual([]);
+});
+
+it("stays, its host asked for nothing, where the carry found it inside the bar its install sets", async () => {
+	const a = await start();
+	await moved(a);
+	const ran: number[] = [];
+
+	const answer = await askUntold(a, () => ran.push(1));
+
+	expect(answer, "the carry goes on the code it runs").toEqual({
+		leaving: false,
+	});
+	expect(ran).toEqual([]);
+	expect(leaves(a), "it says nothing of leaving").toBe(false);
+	await quietFor(QUIET_MS, 4);
+	expect(asked, "its own reload waits its place in the spread").toEqual([]);
 });
 
 it("stays and says why where a move waits", async () => {

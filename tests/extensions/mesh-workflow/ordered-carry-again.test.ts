@@ -20,6 +20,8 @@ const ORDER: OrderedCarry = {
 
 const LEAVING: StartAgainAnswer = { leaving: true };
 
+const BEHIND = "it runs harness aaaa, which its install left 60 minutes ago";
+
 /** A seat as an ordered carry sees it, with what it asked and did. */
 function seat(
 	over: {
@@ -37,12 +39,16 @@ function seat(
 		aborted?: () => void;
 		/** What happens while it waits for a run to end. */
 		asleep?: () => void;
+		/** Its clock; one that stands still where left out. */
+		now?: () => number;
 	} = {},
 ) {
 	const did: string[] = [];
 	const told: string[] = [];
 	const kept: string[] = [];
 	const refused: string[] = [];
+	/** What each ask was told of how far behind the seat is. */
+	const asked: (string | undefined)[] = [];
 	let holds = 0;
 	let looks = 0;
 	let asks = 0;
@@ -81,8 +87,9 @@ function seat(
 		...(over.again === undefined
 			? {}
 			: {
-					again: async (back: () => void) => {
+					again: async (back: () => void, behind?: string) => {
 						asks += 1;
+						asked.push(behind);
 						did.push(`again, holding ${holds}`);
 						const answer = over.again?.(asks);
 						if (answer?.leaving === true) back();
@@ -93,11 +100,12 @@ function seat(
 		...(over.behind === undefined ? {} : { behind: over.behind }),
 		waitMs: 10_000,
 		lookMs: 1_000,
-		now: () => 0,
+		now: () => over.now?.() ?? 0,
 		sleep: async () => over.asleep?.(),
 	});
 	return {
 		ordering,
+		asked,
 		did,
 		told,
 		kept,
@@ -411,6 +419,91 @@ describe("an ordered carry of a seat that can start again first", () => {
 
 		expect(reads).toBe(0);
 		expect(one.refused).toEqual([]);
+	});
+
+	it("refuses at its first look, its run untouched, where it is too far behind and nothing follows its install", async () => {
+		const one = seat({
+			again: () => LEAVING,
+			followed: () => false,
+			behind: () => BEHIND,
+			holding: () => "it holds a lease",
+		});
+
+		await one.ordering.order(ORDER, () => undefined);
+
+		expect(one.refused, "with whatever else holds it, as ever").toEqual([
+			`it holds a lease; ${BEHIND}`,
+		]);
+		expect(one.did, "nothing is asked, ended or carried").toEqual([]);
+	});
+
+	it("refuses at its first look though a follower offers to reload it only while that look is made", async () => {
+		let follows = false;
+		const one = seat({
+			again: () => ({ leaving: false, by: "reload", why: "a move waits" }),
+			followed: () => follows,
+			behind: () => BEHIND,
+			// Its follower starts while the carry reads what holds it.
+			holding: () => {
+				follows = true;
+				return undefined;
+			},
+		});
+
+		await one.ordering.order(ORDER, () => undefined);
+
+		expect(one.refused, "judged once, by what followed as it began").toEqual([
+			BEHIND,
+		]);
+		expect(one.did, "nothing is asked or carried").toEqual([]);
+	});
+
+	it("tells its follower how far behind its first look found it", async () => {
+		const one = seat({
+			again: () => LEAVING,
+			followed: () => true,
+			behind: () => BEHIND,
+		});
+
+		await one.ordering.order(ORDER, () => undefined);
+
+		expect(one.asked).toEqual([BEHIND]);
+	});
+
+	it("tells its follower nothing of it where its first look found it inside the bar", async () => {
+		const one = seat({
+			again: () => ({ leaving: false }),
+			followed: () => true,
+			behind: () => undefined,
+		});
+
+		await one.ordering.order(ORDER, () => undefined);
+
+		expect(one.asked, "so a follower that reloads has nothing to do").toEqual([
+			undefined,
+		]);
+		expect(one.refused).toEqual([]);
+	});
+
+	it("says how far behind it is where its run doesn't end for it to reload first", async () => {
+		let clock = 0;
+		const one = seat({
+			again: () => LEAVING,
+			followed: () => true,
+			behind: () => BEHIND,
+			idle: () => false,
+			now: () => clock,
+			asleep: () => {
+				clock += 1_000;
+			},
+		});
+
+		await one.ordering.order(ORDER, () => undefined);
+
+		expect(one.refused).toEqual([
+			`${BEHIND}; its run didn't end within 10 s for it to reload first`,
+		]);
+		expect(one.asked, "its follower was never asked").toEqual([]);
 	});
 
 	it("carries where its first look found it not too far behind, though it is so by the time its follower is asked", async () => {
