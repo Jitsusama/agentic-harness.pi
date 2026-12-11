@@ -123,6 +123,12 @@ export interface SproutStartDeps {
 	 * machine's node says it; none where it is left out.
 	 */
 	readonly asked?: (raw: string) => Promise<PersonAsked | Unasked | undefined>;
+	/**
+	 * What sharing the quest this start made, from the room it was made
+	 * on, came to, as a sentence for its first words; "" where nothing
+	 * was asked, and nothing is asked where it is left out.
+	 */
+	readonly shared?: (quest: string) => Promise<string>;
 }
 
 /**

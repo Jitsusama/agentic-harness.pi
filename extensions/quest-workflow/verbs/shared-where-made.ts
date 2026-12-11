@@ -276,6 +276,19 @@ function asks(env: NodeJS.ProcessEnv): boolean {
 }
 
 /**
+ * What sharing `quest`, made a moment ago in the store at `questsRoot`
+ * by another road than the tool's create, came to. Not built yet:
+ * nothing is asked.
+ */
+export async function shareMade(
+	_questsRoot: string,
+	_quest: string,
+	_how: ShareAsking = {},
+): Promise<SharedWhereMade> {
+	return { said: "", details: {} };
+}
+
+/**
  * What a call of the quest tool came to, with what sharing its new
  * quest came to said after it: for a `create` that made one, on a
  * room, and for nothing else. Called once the call's turn has ended.

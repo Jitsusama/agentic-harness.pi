@@ -5,7 +5,9 @@
  */
 
 import {
+	chmodSync,
 	existsSync,
+	mkdirSync,
 	mkdtempSync,
 	readFileSync,
 	rmSync,
@@ -213,6 +215,8 @@ async function start(
 		throws?: boolean;
 		/** The node's prose, when not its usual. */
 		prose?: string;
+		/** What sharing the quest it made came to, where the case says. */
+		shared?: (quest: string) => Promise<string>;
 	} = {},
 ) {
 	if (seed) process.env[SEED] = JSON.stringify({ v: 1, ...seed });
@@ -253,6 +257,7 @@ async function start(
 			load: (id) => load(state, pi, ctx, { action: "load", id }),
 			run,
 			...(options.personAsked ? { asked: options.personAsked } : {}),
+			...(options.shared ? { shared: options.shared } : {}),
 		});
 	} catch (error) {
 		// Only a case that makes the start throw reads what it left.
@@ -573,6 +578,107 @@ describe("a sprouted session's start, where its node says who asked it", () => {
 		expect(asks, "times its node was asked").toBe(0);
 		expect(taken("")).toBeUndefined();
 		expect(startUnasked(ref), "noted").toBeUndefined();
+	});
+});
+
+describe("a sprouted session's start, sharing the quest it made", () => {
+	const SHARED =
+		'Shared from this room as it was made, as its node says: "it is shared here"';
+	const told = "Within the tree you work in, work the docs.";
+
+	it("says what the share came to after the tie, and the seed's place last", async () => {
+		const asked: string[] = [];
+		const { state, words } = await start(
+			{ words: "tidy the rows", id: "SH1", from: "ABC123", told },
+			{
+				shared: async (quest) => {
+					asked.push(quest);
+					return SHARED;
+				},
+			},
+		);
+
+		const body = startsWords(words);
+		expect(asked).toEqual([state.questId]);
+		expect(body).toContain(` ${SHARED} The seed says where the work happens:`);
+		expect(body.indexOf("tied on the map")).toBeLessThan(body.indexOf(SHARED));
+	});
+
+	it("says nothing of a share where none was asked", async () => {
+		const { words } = await start(
+			{ words: "tidy the rows", id: "SH2" },
+			{ shared: async () => "" },
+		);
+
+		expect(startsWords(words)).not.toMatch(/hared from this room/u);
+		expect(startsWords(words)).not.toMatch(/ {2}/u);
+	});
+
+	it("asks no share again for the quest a start made before", async () => {
+		const asked: string[] = [];
+		const shared = async (quest: string) => {
+			asked.push(quest);
+			return SHARED;
+		};
+		await start({ words: "tidy the rows", id: "SH3" }, { shared });
+
+		const again = await start(
+			{ words: "tidy the rows", id: "SH3" },
+			{ shared, sessionId: "sess-2" },
+		);
+
+		expect(asked).toHaveLength(1);
+		expect(startsWords(again.words)).not.toContain(SHARED);
+	});
+
+	it("leaves its words standing where the share throws", async () => {
+		const { state, words } = await start(
+			{ words: "tidy the rows", id: "SH4" },
+			{
+				shared: async () => {
+					throw new Error("no such program");
+				},
+			},
+		);
+
+		expect(state.questId).toMatch(/^QEST-/);
+		expect(startsWords(words)).toMatch(/is made and loaded for it/u);
+	});
+
+	it("asks the room's own node by itself, with no share handed in", async () => {
+		const bin = join(tmpRoot, "bin");
+		const asked = join(tmpRoot, "asked");
+		mkdirSync(bin, { recursive: true });
+		writeFileSync(
+			join(bin, "mycelium"),
+			`#!/bin/sh\necho "$@" >> "${asked}"\nprintf '{"Ok":{"Shared":{"quest":"%s","said":"%s is shared here"}}}\\n' "$2" "$2"\n`,
+		);
+		chmodSync(join(bin, "mycelium"), 0o755);
+		const path = process.env.PATH;
+		process.env.PATH = `${bin}:${path}`;
+		process.env.MYCELIUM_WORKER_SOCKET = join(tmpRoot, "worker.sock");
+		delete process.env.PI_QUEST_SHARE;
+		process.env[SEED] = JSON.stringify({
+			v: 1,
+			words: "tidy the rows",
+			id: "SH5",
+		});
+		process.env[PROSE] = "the node's prose";
+		const state = createQuestState({ questsRoot: join(tmpRoot, "quests") });
+		const ctx = ctxOf();
+		try {
+			resolveStartup(state, fakePi(), ctx);
+			await startSprouted(state, fakePi(), ctx);
+		} finally {
+			process.env.PATH = path;
+			process.env.PI_QUEST_SHARE = "off";
+			delete process.env.MYCELIUM_WORKER_SOCKET;
+		}
+
+		expect(readFileSync(asked, "utf8")).toContain(`share ${state.questId}\n`);
+		expect(startsWords(pendingWords(ctx).hints?.firstWords)).toContain(
+			`Shared from this room as it was made, as its node says: "${state.questId} is shared here"`,
+		);
 	});
 });
 
