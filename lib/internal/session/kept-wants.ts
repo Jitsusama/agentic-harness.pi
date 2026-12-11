@@ -89,10 +89,14 @@ export function keptIn(list: unknown): KeptWant[] {
 }
 
 /**
- * What a session's file says of what stands: its wants, or that no
- * file is there, or that one is and nothing of it can be read.
+ * What a session's file says of what stands: its wants, with how
+ * many entries its list named, wants or not; or that no file is
+ * there, or that one is and nothing of it can be read.
  */
-type Kept = { readonly wants: KeptWant[] } | "absent" | "unread";
+type Kept =
+	| { readonly wants: KeptWant[]; readonly named: number }
+	| "absent"
+	| "unread";
 
 /** What `session`'s file says stands, or how it says nothing. */
 function keptOf(session: string, dir: string): Kept {
@@ -105,7 +109,9 @@ function keptOf(session: string, dir: string): Kept {
 	}
 	try {
 		const read: unknown = JSON.parse(text);
-		return isRecord(read) ? { wants: keptIn(read.wants) } : "unread";
+		if (!isRecord(read)) return "unread";
+		const named = Array.isArray(read.wants) ? read.wants.length : 0;
+		return { wants: keptIn(read.wants), named };
 	} catch {
 		// Cut short, or never a kept file: nothing is known of what stands.
 		return "unread";
@@ -128,10 +134,11 @@ export function readKept(
  * What the running session `session` waits on its person for, for its
  * carry to name: what its file says stands, and none where it has no
  * file, since a session writes one the first time it says a want here,
- * so one without has said none on this machine and whatever an earlier
+ * so one without has kept none on this machine and whatever an earlier
  * stay left where it lands is no longer so. Nothing where a file is
- * there and can't be read: a want may stand in it, so its carry says
- * nothing of them and what is kept where it lands stays.
+ * there and can't be read, or names a list in which nothing reads as
+ * a want: one may stand in it, so its carry says nothing of them and
+ * what is kept where it lands stays.
  */
 export function standingWants(
 	session: string,
@@ -139,7 +146,8 @@ export function standingWants(
 ): KeptWant[] | undefined {
 	const kept = keptOf(session, dir);
 	if (kept === "absent") return [];
-	return kept === "unread" ? undefined : kept.wants;
+	if (kept === "unread") return undefined;
+	return kept.wants.length === 0 && kept.named > 0 ? undefined : kept.wants;
 }
 
 /** Write what stands for `session`, for its owner alone to read. */
@@ -189,22 +197,34 @@ export function carriedWants(list: unknown, now = Date.now()): KeptWant[] {
 }
 
 /**
- * As much of a carried text as is read: a kept file holds no line or
- * ask longer than a whole ask, and a credential's pattern walks a
- * longer one again from every start.
+ * As much of a carried text as is read: a session says its line at a
+ * listing's length and holds its ask to a whole ask's, so more is
+ * nothing one kept, and a credential's pattern walks a longer text
+ * again from every start.
  */
 const readable = (text: string): string =>
 	text.length <= ASKED_CHARS ? text : text.slice(0, ASKED_CHARS);
 
 /**
+ * A lone half of a surrogate pair, as a crafted text holds one and a
+ * cut through a pair leaves one: no character, so a reader that
+ * holds what is kept to whole characters may refuse all of it.
+ */
+const LONE_HALF = /\p{Cs}/gu;
+
+/**
  * A carried want's line as it is kept here: whole where it is one line
- * a kept file could hold, as the session's own file keeps it, so the
- * session knows its own ask again; else folded and cut as a listing
- * shows it.
+ * no longer than a whole ask, scrubbed, as the session's own file
+ * keeps it, so the session knows its own ask again; else folded and
+ * cut as a listing shows it.
  */
 function carriedLine(said: string): string {
-	const line = scrubSecrets(readable(said)).text;
-	return said.length <= ASKED_CHARS && folded(line) === line
-		? line
-		: oneLine(line);
+	const line = scrubSecrets(readable(said)).text.replace(LONE_HALF, " ");
+	// A mark can be longer than what it stands for, so the bound is
+	// held again on what the scrub left.
+	const whole =
+		said.length <= ASKED_CHARS &&
+		line.length <= ASKED_CHARS &&
+		folded(line) === line;
+	return whole ? line : oneLine(line).replace(LONE_HALF, "");
 }

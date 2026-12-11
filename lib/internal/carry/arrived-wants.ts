@@ -24,6 +24,7 @@ import {
 	type KeptWant,
 	writeKept,
 } from "../session/kept-wants.ts";
+import { oneLine } from "../session/wants.ts";
 import type { Handover } from "./handover.ts";
 import { messageOf } from "./message.ts";
 
@@ -44,16 +45,20 @@ export interface WaitingHandover extends Handover {
 
 /** A want as a line that tells of it names it. */
 const named = (want: KeptWant): string =>
-	`${want.kind === "blocked" ? "Blocked" : "a question"}: ${want.said}`;
+	`${want.kind === "blocked" ? "Blocked" : "a question"}: ${oneLine(want.said)}`;
+
+/** What a session's start says where what it waited on isn't kept. */
+const INSTEAD =
+	"its start here says what an earlier stay or its log's newest roll left instead.";
 
 /**
  * Keeps what `handover` says its session waits on as that session's
  * own under `into`, this machine's state where none is named. Its
  * caller has held the done file to the session asked to arrive, since
- * the file kept is named for the session it names. A reading or a
- * write that fails is told to `left`, with what it waited on where
- * that was read, and nothing is thrown: the arrival is whole without
- * it.
+ * the file kept is named for the session it names. A list in which
+ * nothing reads as a want, and a reading or a write that fails, is
+ * told to `left`, with what it waited on where that was read, and
+ * nothing is thrown: the arrival is whole without it.
  */
 export function keepArrivedWants(
 	handover: WaitingHandover,
@@ -64,13 +69,16 @@ export function keepArrivedWants(
 	let wants: KeptWant[] | undefined;
 	try {
 		wants = carriedWants(handover.wants);
-		if (wants.length === 0 && handover.wants.length > 0) return;
+		if (wants.length === 0 && handover.wants.length > 0) {
+			left?.(
+				`What its done file says session ${handover.session} waits on names nothing that reads as a question or a Blocked, so none of it is kept here: ${INSTEAD}`,
+			);
+			return;
+		}
 		writeKept(handover.session, wants, into);
 	} catch (error) {
 		// Its work and its log still arrive; whoever reads this says the rest.
-		const instead =
-			"its start here says what an earlier stay or its log's newest roll left instead.";
-		const why = `(${messageOf(error)}): ${instead}`;
+		const why = `(${messageOf(error)}): ${INSTEAD}`;
 		if (wants === undefined) {
 			left?.(
 				`What its done file says session ${handover.session} waits on couldn't be read here ${why}`,

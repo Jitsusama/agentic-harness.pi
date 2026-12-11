@@ -42,6 +42,12 @@ describe("what a running session waits on, for its carry to name", () => {
 		expect(standingWants("s-1", dir)).toEqual([question]);
 	});
 
+	it("is none where its file says none stands", () => {
+		writeKept("s-settled", [], dir);
+
+		expect(standingWants("s-settled", dir)).toEqual([]);
+	});
+
 	it("is none where it kept no file, though reading it says nothing is known", () => {
 		expect(readKept("s-none", dir), "nothing is known").toBeUndefined();
 		expect(standingWants("s-none", dir)).toEqual([]);
@@ -243,10 +249,7 @@ describe("the wants a done file names, as where it lands keeps them", () => {
 			NOW,
 		);
 
-		expect(kept.map((want) => want.said)).toEqual([
-			"Which [2J one?",
-			"a b c",
-		]);
+		expect(kept.map((want) => want.said)).toEqual(["Which [2J one?", "a b c"]);
 	});
 
 	it("keeps no lone half of a pair in a line, which a strict reader refuses whole", () => {
