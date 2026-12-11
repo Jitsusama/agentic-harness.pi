@@ -24,6 +24,21 @@
  *
  *     {"session":"<id>","after":"<entry id>","follow":true}
  *
+ * A long record is asked for from its newest, a page at a time:
+ *
+ *     {"session":"<id>","lean":true,"last":300}
+ *     {"session":"<id>","lean":true,"last":2000,"before":"<entry id>"}
+ *
+ * `last` is how many of the newest entries are said, from 1 to 2000,
+ * read back from the log's end; with `before`, how many of those
+ * written before that entry, after which nothing follows. The
+ * `caught-up` line then names the earliest entry said as `first`
+ * and says as `earlier` whether the log holds one before it. `lean`
+ * says each entry as the little a page shows of it
+ * (lib/internal/logs/record-lean.ts lists what is kept), however the
+ * entries were asked for. An asker tells a reader that knows these
+ * words by `first`: an older one ends 2 at a word it doesn't know.
+ *
  * The ask ends at its line's end, so stdin may stay open after it.
  * The answer is the log's header, each entry unchanged in the order
  * written, and one `caught-up` line once everything written so far is
@@ -164,12 +179,17 @@ process.stdout.on("error", (error: NodeJS.ErrnoException) => {
 process.stdin.resume();
 
 let looked = Number.NEGATIVE_INFINITY;
-const record = following(() => {
-	const now = performance.now();
-	if (now - looked < LOOK_EVERY_MS) return undefined;
-	looked = now;
-	return logOf(folder, ask.session);
-}, ask.after);
+const record = following(
+	() => {
+		const now = performance.now();
+		if (now - looked < LOOK_EVERY_MS) return undefined;
+		looked = now;
+		return logOf(folder, ask.session);
+	},
+	ask.after,
+	{},
+	ask,
+);
 
 const follows = ask.follow;
 
