@@ -13,6 +13,7 @@ import {
 	openLook,
 	pointAt,
 	resolveLooksOfEndedCells,
+	seeLook,
 	sessionsHolding,
 	stampOpenedLooks,
 	takeBackThread,
@@ -84,6 +85,112 @@ describe("a look the person can't answer in place", () => {
 
 		expect(leaveSeenLooks(dir, later), "neither is a read").toBe(0);
 		expect(states()).toEqual({ [picks.id]: "opened", [words.id]: "opened" });
+	});
+});
+
+describe("word that he saw a look", () => {
+	it("opens one that asks nothing back, so the clock takes it", () => {
+		const read = pointAt(dir, pr, who, t0);
+
+		expect(seeLook(dir, read.id, t0, 1)).toMatchObject({
+			state: "opened",
+			openedAt: t0.toISOString(),
+			openedBy: "word",
+		});
+		expect(leaveSeenLooks(dir, later)).toBe(1);
+	});
+
+	it("says on the look that a word opened it, and keeps that once gone", () => {
+		const read = pointAt(dir, pr, who, t0);
+		seeLook(dir, read.id, t0, 1);
+
+		expect(looksIn(dir)[0], "as it stands opened").toMatchObject({
+			openedBy: "word",
+		});
+		leaveSeenLooks(dir, later);
+		expect(looksIn(dir)[0]).toMatchObject({
+			state: "resolved",
+			openedBy: "word",
+		});
+	});
+
+	it("says nothing of a word on a look his own screen opened", () => {
+		const read = pointAt(dir, pr, who, t0);
+		openLook(dir, read.id, t0);
+
+		expect(seeLook(dir, read.id, later, 1)?.openedAt).toBe(t0.toISOString());
+		expect(looksIn(dir)[0], "opened by no word").not.toHaveProperty("openedBy");
+	});
+
+	it("forgets the word once its owner points at the look anew", () => {
+		const read = pointAt(dir, pr, who, t0);
+		seeLook(dir, read.id, t0, 1);
+
+		const renewed = pointAt(dir, pr, who, later);
+
+		expect(renewed.state).toBe("waiting");
+		expect(renewed, "a fresh look").not.toHaveProperty("openedBy");
+	});
+
+	it("opens none that offers choices or takes his words", () => {
+		const picks = pointAt(
+			dir,
+			{ ...pr, choices: ["Keep It", "Roll It Back"] },
+			who,
+			t0,
+		);
+		const words = pointAt(
+			dir,
+			{
+				...pr,
+				target: `${pr.target}1`,
+				happened: "The status bar now keeps the model at narrow widths.",
+				matters: "At 76 columns it showed only the folder.",
+				act: "Say How It Reads",
+				words: true,
+			},
+			who,
+			t0,
+		);
+
+		expect(seeLook(dir, picks.id, t0, 1)).toBeUndefined();
+		expect(seeLook(dir, words.id, t0, 1)).toBeUndefined();
+		expect(states()).toEqual({
+			[picks.id]: "waiting",
+			[words.id]: "waiting",
+		});
+	});
+
+	it("is held to the showing it names", () => {
+		pointAt(dir, pr, who, t0);
+		const again = pointAt(dir, pr, who, t0);
+
+		expect(seeLook(dir, again.id, t0, 1)).toBeUndefined();
+		expect(seeLook(dir, again.id, t0, 2)?.state).toBe("opened");
+	});
+
+	it("opens none whose showing it doesn't name, where the look counts them", () => {
+		const read = pointAt(dir, pr, who, t0);
+
+		expect(seeLook(dir, read.id, t0)).toBeUndefined();
+		expect(states()).toEqual({ [read.id]: "waiting" });
+	});
+
+	it("opens one that says no showing on a word that names none", () => {
+		const read = pointAt(dir, pr, who, t0);
+		const file = join(dir, `${read.id}.json`);
+		const { raised: _, ...kept } = JSON.parse(readFileSync(file, "utf8"));
+		writeFileSync(file, JSON.stringify(kept));
+
+		expect(seeLook(dir, read.id, t0)?.state).toBe("opened");
+	});
+
+	it("opens none that is gone or no longer stands", () => {
+		const read = pointAt(dir, pr, who, t0);
+		mark(read.id, "cleared");
+
+		expect(seeLook(dir, read.id, t0, 1)).toBeUndefined();
+		expect(seeLook(dir, "no-such-look", t0, 1)).toBeUndefined();
 	});
 });
 
