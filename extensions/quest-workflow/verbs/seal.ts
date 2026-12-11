@@ -12,6 +12,7 @@ import {
 	isRecordSound,
 } from "../../../lib/core/internal/quest/record-audit.ts";
 import { resolveTreeProvider } from "../../../lib/core/tree/index.ts";
+import { stateDir } from "../../../lib/internal/paths.ts";
 import { discoverQuests } from "../../../lib/internal/quest/discovery/discovery.ts";
 import { appendJourneyByPath } from "../../../lib/internal/quest/documents/append-journey.ts";
 import { parseQuestFrontMatter } from "../../../lib/internal/quest/documents/frontmatter.ts";
@@ -30,6 +31,8 @@ import {
 	removeTreeFromQuest,
 	setPendingPrune,
 } from "../../../lib/internal/quest/workspace/trees.ts";
+import { ownChangesBeside } from "../../../lib/mesh/looks/own-changes.ts";
+import { openLeftSaid } from "../../../lib/mesh/looks/own-open.ts";
 import { clearWaiting, waitingFolder } from "../../../lib/mesh/waiting.ts";
 import {
 	checkboxProgress,
@@ -266,6 +269,15 @@ function reopenNamed(state: QuestState, id: string): QuestResult {
 	});
 }
 
+/**
+ * What a quest being sealed says of the changes its sessions proposed
+ * that still stand open (lib/mesh/looks/own-open.ts), from this
+ * machine's record of them: none where it left none.
+ */
+export function openChangesLeft(quest: string): string | undefined {
+	return openLeftSaid(ownChangesBeside(stateDir("looks")), quest);
+}
+
 /** Conclude or retire the loaded quest, once it has been named. */
 export async function sealLoadedQuest(
 	state: QuestState,
@@ -425,6 +437,14 @@ export async function sealLoadedQuest(
 		message += ` ${count(blocked.length, "tree")} ${verb(blocked.length, "needs", "need")} manual resolution: ${blocked.map((b) => `${b.path}: ${b.reason}`).join("; ")}. Run \`tree-release\` with its cwd once that is settled.`;
 	}
 	if (outside) message += ` ${outside}`;
+	// The changes it proposed that still stand open go with nobody once
+	// it is sealed, so they are said here, where the one sealing reads
+	// them, and kept in its Journey for whoever takes them up.
+	const open = questId ? openChangesLeft(questId) : undefined;
+	if (open) {
+		appendJourneyEntry(state, open);
+		message += ` ${open}`;
+	}
 	const removed = await scratchRemoved(
 		state.questId,
 		signal,

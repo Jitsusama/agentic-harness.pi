@@ -30,8 +30,34 @@ it was said, as the standing widget says them over the bus
 line of 200 characters, with the mark of a cut after a longer
 one, and a time with its zone. A line's secrets are scrubbed
 as it is said, and a strip said for another session is not
-taken. Its `code` is what its harness runs and whether it
-follows its install, as the reload workflow's follower says
+taken. Its `looks` are the looks it or its quest has standing
+on the person's list (`lib/mesh/presence-looks.ts`), longest
+standing first, said on every machine so a list of looks is
+drawn from presences alone. Each has the look's own `id`,
+kept when it is pointed at again, `at` when it was laid, its
+`state` (`waiting` or `opened`), whether it `asks` anything
+back, its `kind`, `target` and `title`, and where it has
+them its `thread`, `raised` count, `happened`, `matters`,
+`act`, `choices` (each a `value`, a `label` and where it has
+one a `description`) and `words` when he may answer in his
+own. A look is no want: it rings nothing. One he cleared,
+one resolved without him and one past its time are left
+out; the newest 16 are said; an ended session says none, and
+none is said of a quest kept home, judged by that quest's
+README. A look is held to what a want's look is held to as
+it is said and again as it is read: a target its kind opens
+and nothing in its id or target a list wouldn't show; a
+reader takes one look for one id from the first 64 entries.
+They are said as a session starts, the moment `show_person`
+lays one or takes one back, and within a minute of anything
+else: what the person does to one, a parked question laid
+or left, a change that merged. On a machine whose looks
+cross as wants, a look is a want too, naming the same `kind`
+and `target`, so a reader of both folds them by those, and
+there the want rings. Known wrong: a parked session's looks
+stay as it last said them until it wakes, since no clock of
+its own runs. Its `code` is what its harness runs and whether
+it follows its install, as the reload workflow's follower says
 them over the bus (`lib/mesh/presence-code.ts`): `runs`, the
 version, a commit or the name of the folder it was loaded
 from; `follow`, one of `following`, `waiting` and `cannot`,

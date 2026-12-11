@@ -29,10 +29,6 @@ import {
 	HELD_LOOK_MS,
 } from "../../../extensions/away-workflow/held-back.ts";
 import awayWorkflow from "../../../extensions/away-workflow/index.ts";
-import {
-	keptWantsDir,
-	readKept,
-} from "../../../extensions/away-workflow/kept-wants.ts";
 import { automatedText } from "../../../lib/internal/automated.ts";
 import {
 	AT_DESK_FOR_MS,
@@ -62,6 +58,10 @@ import {
 } from "../../../lib/internal/away/state.ts";
 import { PERSON_TALKED } from "../../../lib/internal/priority/typed.ts";
 import { isRecord } from "../../../lib/internal/record.ts";
+import {
+	keptWantsDir,
+	readKept,
+} from "../../../lib/internal/session/kept-wants.ts";
 import {
 	leaveSession,
 	stayInSession,

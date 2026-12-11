@@ -21,6 +21,7 @@ import { recordBreakage } from "../record-watch.ts";
 import type { QuestState } from "../state.ts";
 import { defaultWorkspaceRoot, workspaceDirOf } from "../workspace.ts";
 import { scratchLeftElsewhere, scratchRemoved } from "./scratch-removal.ts";
+import { openChangesLeft } from "./seal.ts";
 import { type QuestResult, type QuestToolParams, refuse } from "./shared.ts";
 import { bulkConcludeOrRetire } from "./structural.ts";
 
@@ -114,6 +115,7 @@ export async function sweepQuests(
 	const removed: string[] = [];
 	const left: string[] = [];
 	const woken: string[] = [];
+	const open: string[] = [];
 	for (const { id } of changes) {
 		// What it had waiting on the person goes with it, as a single
 		// conclude's does, so Needs You never shows a sealed quest's item.
@@ -152,6 +154,11 @@ export async function sweepQuests(
 			appendHarnessLog(entry.dir, woke);
 			woken.push(`${id}: ${woke}`);
 		}
+		const stillOpen = openChangesLeft(id);
+		if (stillOpen) {
+			appendHarnessLog(entry.dir, stillOpen);
+			open.push(`${id}: ${stillOpen}`);
+		}
 	}
 	const beyond =
 		(left.length === 0
@@ -159,7 +166,10 @@ export async function sweepQuests(
 			: `\nWhat it couldn't remove from here:\n${left.map((l) => `- ${l}`).join("\n")}`) +
 		(woken.length === 0
 			? ""
-			: `\nTheir parked sessions:\n${woken.map((l) => `- ${l}`).join("\n")}`);
+			: `\nTheir parked sessions:\n${woken.map((l) => `- ${l}`).join("\n")}`) +
+		(open.length === 0
+			? ""
+			: `\nChanges they proposed, left open:\n${open.map((l) => `- ${l}`).join("\n")}`);
 	return {
 		...result,
 		message:

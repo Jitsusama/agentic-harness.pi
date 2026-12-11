@@ -63,6 +63,7 @@ import {
 import type { Receiver } from "./attention.ts";
 import { takeHeldAtStart } from "./kept-holding.ts";
 import type { LandingKeeper } from "./landing-history.ts";
+import type { Look } from "./looks/looks.ts";
 import type { Listener } from "./message.ts";
 import type { MoveOff, Moving } from "./moving.ts";
 import { hubTakesNone } from "./need-route.ts";
@@ -78,10 +79,12 @@ import {
 	type PresenceLeases,
 	type Presences,
 	type QuestInfo,
+	questKeptHome,
 	type StandsAtTop,
 	workOf,
 } from "./presence.ts";
 import { type Code, codeToSay } from "./presence-code.ts";
+import { looksToSay, type SaidLook } from "./presence-looks.ts";
 import { type QuestRead, roomsRefusedOf } from "./presence-rooms.ts";
 import { type ScreenFocus, screenToSay } from "./presence-screen.ts";
 import type { Share } from "./presence-shares.ts";
@@ -295,6 +298,12 @@ export interface Peer {
 	 * (see Presence's `strip`).
 	 */
 	setStrip(strip: SaidStrip): void;
+	/**
+	 * Say the looks it holds, as their folder keeps them, at once: those
+	 * still standing are said and the rest left out, and none says it
+	 * has none (see Presence's `looks`).
+	 */
+	setLooks(looks: readonly Look[]): void;
 	/**
 	 * Say what code it runs and whether it follows its install, at once,
 	 * in place of what it said before (see Presence's `code`).
@@ -881,6 +890,9 @@ export function localPeer(at: Surroundings): Peer {
 	// Never carried either: whoever keeps the strip says it again as the
 	// session starts (lib/internal/session/strip.ts).
 	let strip: Strip | undefined;
+	// Never carried either: whoever keeps the looks says them again as
+	// the session starts and on each tick of their clock.
+	let looks: readonly SaidLook[] | undefined;
 	// Never carried either: the code that loads says what it is as the
 	// session starts (lib/internal/session/code.ts).
 	let code: Code | undefined;
@@ -945,6 +957,13 @@ export function localPeer(at: Surroundings): Peer {
 			// An ended session runs nothing, whatever its job host last said.
 			...(waits.length > 0 && !ended ? { waits } : {}),
 			...(Object.keys(lines).length > 0 ? { strip: lines } : {}),
+			// A look's words are its quest's, so one kept home says none; an
+			// ended session holds none, since whoever carries its quest on
+			// says them and the rest resolve.
+			...listed(
+				"looks",
+				ended ? [] : (looks ?? []).filter((look) => !kept(look.at)),
+			),
 			// An ended session runs nothing, whatever it last said.
 			...(code && !ended ? { code } : {}),
 			...listed(
@@ -1251,6 +1270,18 @@ export function localPeer(at: Surroundings): Peer {
 		},
 		setStrip(next) {
 			strip = stripToSay(next);
+			publish();
+		},
+		setLooks(next) {
+			// A look's file outlives the session that laid it, so one laid on
+			// a quest kept home is judged by its quest's README, which a
+			// start that remembers nothing of the last still reads.
+			const said = next.filter(
+				(look) =>
+					look.quest === undefined ||
+					!questKeptHome(at.records.quests, look.quest),
+			);
+			looks = looksToSay(said);
 			publish();
 		},
 		setCode(next) {

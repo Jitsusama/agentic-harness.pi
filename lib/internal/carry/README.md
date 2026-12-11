@@ -3,7 +3,8 @@
 Carrying a quest's work to another of the person's machines and
 arriving with it there: what leaves (a session's trees as bundles and
 patches, its file, its fence, its quest's remembered facts and runs,
-the READMEs of the quests above its own),
+the READMEs of the quests above its own, what its session waits on
+its person for),
 the handover folder and its done file, how each tree is put in place
 on arrival, and letting the old place go once it has arrived.
 
@@ -27,7 +28,8 @@ at every quest's handover and at what is staged), arriving
 `arrival-*.ts`, `cut.ts`, `twin.ts`, `origin-view.ts`, `room-tree.ts`,
 `room-store.ts`, `room-takes.ts`, `earlier-tree.ts`, `held-folder.ts`, `stands-as.ts`,
 `arriving-here.ts`, `clone-aside.ts`, `older-logs.ts`, `log-in-use.ts`,
-`unlaid-told.ts`, `above-copied.ts`),
+`unlaid-told.ts`, `above-copied.ts`, and `arrived-wants.ts` for
+the question and `Blocked:` a session keeps where it lands),
 where a start made again begins what arrived, or why no one folder is
 told (`begins.ts`), settling (`settle.ts`,
 `settle-tree.ts`), the notes and runs that go along (`notes.ts`,

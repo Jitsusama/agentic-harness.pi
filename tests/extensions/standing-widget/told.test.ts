@@ -113,6 +113,11 @@ describe("whether a user message's words are a line the person said", () => {
 			false,
 			"a peer's steer",
 		],
+		[
+			"[Joel is asking from outside this window: answer first, in a line or two, then do what is asked.]\n\n[Automated message, no human input: the machine restarted, and the launcher reopened this session.] Carry on from where you left off: your plan's next open item.",
+			false,
+			"a program's words sent under the person's name, which nobody typed",
+		],
 	])("%j: %s", (words, theirs, what) => {
 		expect(isSaidLine(words), what).toBe(theirs);
 	});
