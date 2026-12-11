@@ -18,8 +18,14 @@
  * - A hosted conversation's windows all send down one stream, which
  *   doesn't say which window spoke. Focus leaving one says nothing of
  *   the others, and a window joining reports nothing until its focus
- *   changes, so a hosted conversation says it has focus or says
- *   nothing, and only its park says it has none.
+ *   changes, so from what its windows send a hosted conversation says
+ *   it has focus or says nothing. That it has none is said from what
+ *   its host knows: at its park, and at each look of the clock, where
+ *   the host says no window views it. A window that closes sends
+ *   nothing, so until 11 December a conversation that ran on after
+ *   its last one went said the focus that window last reported. A
+ *   look that finds a window on it again unsays it, since a window
+ *   joining may or may not have focus.
  * - A held session is shown by whichever terminal joins it, and the one
  *   sign of a join is a resize. A terminal reports focus only as it
  *   changes, so after a resize a window that had lost focus is unsaid.
@@ -62,6 +68,11 @@ export interface ScreenSaying {
 	/** Another terminal may show the session now, as after a resize. */
 	shownAnew(peer: Peer | undefined): void;
 	/**
+	 * The clock's look, at `at`: no focus where its host says no window
+	 * views it, and that unsaid where one does again.
+	 */
+	looked(peer: Peer, at: number): void;
+	/**
 	 * Its park, said at `at`, begins, before the presence says it
 	 * parked: no focus, where its host says no window views it.
 	 */
@@ -103,6 +114,13 @@ export function createScreenSaying(): ScreenSaying {
 		},
 		shownAnew(peer) {
 			if (peer?.screen?.focused === false) peer.sayScreen(undefined);
+		},
+		looked(peer, at) {
+			const viewed = hosted()?.viewed?.(peer.session);
+			if (viewed === false) peer.setScreen(false, at);
+			else if (viewed && peer.screen?.focused === false) {
+				peer.sayScreen(undefined);
+			}
 		},
 		parking(peer, parking, at) {
 			beforePark = { said: peer.screen };

@@ -105,8 +105,17 @@ costly mistake, since a node acts on it, so it says nothing
 wherever the last word heard may be of another window than
 the one showing it. A hosted conversation's windows all send
 down one stream, which doesn't say which spoke, and a window
-joining reports nothing until its focus changes: so awake it
-says it has focus or says nothing. A held session is shown by
+joining reports nothing until its focus changes: so from what
+its windows send it says it has focus or says nothing. That it
+has none comes from its host, asked at each look of the clock
+(once a minute): where the host says no window views it, it
+says no focus, since the first look that found it so, and a
+look that finds a window on it again unsays that. A window
+that closes sends nothing, so until 2026-12-11 a conversation
+that ran on after its last window went said the focus that
+window last reported, or nothing, and a node read it as in
+front of its person. A host that can't say what its windows
+view changes nothing. A held session is shown by
 whichever terminal joins it, a resize being the one sign of a
 join, after which a window that had lost focus is unsaid.
 

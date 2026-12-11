@@ -77,7 +77,11 @@ export function hearAfresh(
 		}
 	}
 	clearInterval(m.lookClock);
-	m.lookClock = setInterval(f.lookOnTheClock, m.lookAgainMs);
+	m.lookClock = setInterval(() => {
+		// Its windows come and go with no word to it: its host is asked.
+		if (m.peer) m.screen.looked(m.peer, Date.now());
+		f.lookOnTheClock();
+	}, m.lookAgainMs);
 	m.lookClock.unref?.();
 	// Where the mesh's own tells and notices go on a quest with no
 	// mark, found now and kept, since they are said without waiting. A
