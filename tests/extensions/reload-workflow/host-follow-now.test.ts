@@ -2,9 +2,8 @@
  * A host's conversation behind its install, asked by a carry to come
  * up on it now: its follower reloads it through its host at once,
  * whatever its place in the spread, having run what the carry gave it
- * first; says why where it stays, and whether it is too far behind to
- * go as it is; and says for itself that it leaves, from the ask until
- * its host has reloaded it or failed to.
+ * first; says why where it stays; and says for itself that it leaves,
+ * from the ask until its host has reloaded it or failed to.
  */
 
 import { rmSync, writeFileSync } from "node:fs";
@@ -40,8 +39,6 @@ const ID = "a";
 
 /** A spread no case waits out, so only an ask brings a reload. */
 const DAY_MS = 24 * 60 * 60_000;
-
-const BEHIND = "it runs harness aaaa, which its install left 60 minutes ago";
 
 /** The conversation's side of its follower, as its host runs it. */
 interface Conversation {
@@ -235,29 +232,6 @@ it("stays and says why where another session has the machine's turn to reload", 
 		why: "another session on this machine is reloading",
 	});
 	giveTurnBack("another");
-});
-
-it("says with why it stays that it is too far behind its install to go as it is", async () => {
-	const a = await start({ behind: () => BEHIND });
-	await moved(a);
-	holdForMove(ID, "penelope");
-
-	const answer = await ask(a);
-
-	expect(answer).toEqual({
-		leaving: false,
-		by: "reload",
-		why: "a move waits",
-		behind: BEHIND,
-	});
-});
-
-it("says so too where it found nothing to reload for", async () => {
-	const a = await start({ behind: () => BEHIND });
-
-	const answer = await ask(a);
-
-	expect(answer).toEqual({ leaving: false, behind: BEHIND });
 });
 
 it("stays where what it was given throws, saying what it threw, and keeps no turn", async () => {

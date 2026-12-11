@@ -63,9 +63,7 @@ import {
 	sessionKeyOf,
 	withSession,
 } from "../../lib/core/session/index.ts";
-import { behindItsInstall } from "../../lib/internal/carry/current-code.ts";
 import { carryHoldsYet } from "../../lib/internal/carry/under-way.ts";
-import { packageRoot } from "../../lib/internal/fence/installed-only.ts";
 import {
 	type LinkChange,
 	linkChanges,
@@ -205,7 +203,6 @@ export async function follow(
 		settleMs = SETTLE_MS,
 		turnRetryMs = TURN_RETRY_MS,
 		owedRetryMs = OWED_RETRY_MS,
-		behind = () => behindItsInstall(packageRoot()),
 	}: {
 		env?: NodeJS.ProcessEnv;
 		quietMs?: number;
@@ -220,8 +217,6 @@ export async function follow(
 		turnRetryMs?: number;
 		/** How soon it asks again while a turn put off waits on its reload. */
 		owedRetryMs?: number;
-		/** Why a carry may not go on the code it runs, where it is too far behind. */
-		behind?: () => string | undefined;
 	} = {},
 ): Promise<Follower | undefined> {
 	const inHost = hosted() !== undefined;
@@ -844,7 +839,6 @@ export async function follow(
 					return inSession(() => dispatch(going));
 				},
 				whyNot: () => whyNot,
-				tooFarBehind: behind,
 			}),
 			key,
 		);

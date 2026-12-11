@@ -312,27 +312,6 @@ describe("an ordered carry of a seat that can start again first", () => {
 		expect(one.did.join("\n")).not.toContain("carry on");
 	});
 
-	it("refuses where the session stays too far behind its install, though asked to reload first", async () => {
-		const stays = {
-			leaving: false,
-			by: "reload",
-			why: "a move waits",
-			behind: "it runs harness aaaa, which its install left 60 minutes ago",
-		} as const;
-		const one = seat({ again: () => stays });
-
-		await one.ordering.order(ORDER, () => undefined);
-
-		expect(one.refused).toEqual([
-			"it runs harness aaaa, which its install left 60 minutes ago; asked to reload first, it couldn't: a move waits",
-		]);
-		expect(one.did, "nothing is carried").toEqual(["again, holding 0"]);
-		expect(one.holds(), "and it holds no door").toBe(0);
-		expect(one.told.join("\n"), "nor said to carry on it").not.toContain(
-			"so it carries on the one it runs",
-		);
-	});
-
 	it("carries nothing and refuses nothing where the session reloads first", async () => {
 		const reloads = { leaving: true, by: "reload" } as const;
 		const one = seat({ again: () => reloads });
@@ -434,20 +413,22 @@ describe("an ordered carry of a seat that can start again first", () => {
 		expect(one.refused).toEqual([]);
 	});
 
-	it("carries where its first look found it not too far behind, though its follower, asked after the wait, finds it so", async () => {
+	it("carries where its first look found it not too far behind, though it is so by the time its follower is asked", async () => {
+		let reads = 0;
 		const one = seat({
 			followed: () => true,
-			behind: () => undefined,
-			again: () => ({
-				leaving: false,
-				by: "reload",
-				why: "a move waits",
-				behind: "it runs harness aaaa, which its install left 16 minutes ago",
-			}),
+			behind: () => {
+				reads += 1;
+				return reads === 1
+					? undefined
+					: "it runs harness aaaa, which its install left 16 minutes ago";
+			},
+			again: () => ({ leaving: false, by: "reload", why: "a move waits" }),
 		});
 
 		await one.ordering.order(ORDER, () => undefined);
 
+		expect(reads, "read before the run is waited on, as it was").toBe(1);
 		expect(one.refused, "a bar passed since refuses nothing").toEqual([]);
 		expect(one.did).toEqual([
 			"again, holding 0",
@@ -459,7 +440,7 @@ describe("an ordered carry of a seat that can start again first", () => {
 		);
 	});
 
-	it("refuses with what its first look read where its follower stays and says nothing of how far behind it is", async () => {
+	it("refuses with what its first look read where its follower stays and says why", async () => {
 		const one = seat({
 			followed: () => true,
 			behind: () =>

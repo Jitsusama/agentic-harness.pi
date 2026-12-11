@@ -10,7 +10,8 @@
  * (lib/internal/carry/current-code.ts). So the carry asks the follower
  * to reload the session now, leaves its order for the runtime the
  * reload starts, and goes from there; where the session stays, the
- * answer says why, and whether it is too far behind to go as it is.
+ * answer says why, and the carry judges by what it read itself
+ * whether the session is too far behind to go as it is.
  */
 
 import { messageOf } from "../../lib/internal/carry/message.ts";
@@ -36,8 +37,6 @@ export interface ReloadHands {
 	handOn(going: () => void): Promise<void>;
 	/** Why the last hand-over didn't go, where it said. */
 	whyNot(): string | undefined;
-	/** Why the session may not carry as it is: too far behind its install. */
-	tooFarBehind(): string | undefined;
 }
 
 const LEAVES = { leaving: true, by: "reload" } as const;
@@ -48,14 +47,10 @@ export function reloadNow(hands: ReloadHands): StartAgain {
 	// on its way, so one that didn't land gives the session back, and a
 	// later one of the follower's own says nothing to a carry.
 	let told = false;
-	const stays = (why?: string): StartAgainAnswer => {
-		const behind = hands.tooFarBehind();
-		return {
-			leaving: false,
-			...(why === undefined ? {} : { by: "reload" as const, why }),
-			...(behind === undefined ? {} : { behind }),
-		};
-	};
+	const stays = (why?: string): StartAgainAnswer => ({
+		leaving: false,
+		...(why === undefined ? {} : { by: "reload" as const, why }),
+	});
 	const ask = (before?: () => void): Promise<StartAgainAnswer> => {
 		if (!hands.moved()) return Promise.resolve(stays());
 		if (hands.onItsWay()) {

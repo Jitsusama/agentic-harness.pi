@@ -34,15 +34,12 @@ export type StartAgainAnswer =
 	/**
 	 * It stays as it is: for `why`, a clause of its own, or, with none,
 	 * because it runs the harness laid and has nothing to start again
-	 * for. `by` says a reload was what it couldn't do. `behind` is why
-	 * it may not carry as it is, a clause of its own: it runs code its
-	 * install left too long ago to go on.
+	 * for. `by` says a reload was what it couldn't do.
 	 */
 	| {
 			readonly leaving: false;
 			readonly by?: "reload";
 			readonly why?: string;
-			readonly behind?: string;
 	  };
 
 /** What a seat's follower answers the ask with. */
@@ -105,10 +102,12 @@ export interface AgainFirst {
  * `carry`, handing it `back` to run as it quits. A seat that is
  * leaving says so; one that stays for a reason says that it carries
  * on the harness it runs, and why; one with nothing to start again
- * for, or nothing to ask, says nothing. One that stays too far behind
- * its install to go as it is has the carry refused, for that and for
- * why it couldn't reload. An ask that throws, as one of a runtime that
- * has gone does, is a seat that stays.
+ * for, or nothing to ask, says nothing. An ask that throws, as one of
+ * a runtime that has gone does, is a seat that stays. `behind` is why
+ * the carry found the session too far behind its install to go as it
+ * is, a clause of its own, read before it asked: one that stays, for
+ * whatever reason, then has the carry refused, for that and for why
+ * it couldn't reload, and nothing is said beside it.
  */
 export async function startAgainFirst(
 	again: (
@@ -116,6 +115,7 @@ export async function startAgainFirst(
 	) => Promise<StartAgainAnswer | undefined> | undefined,
 	back: () => void,
 	carry: string,
+	behind?: string,
 ): Promise<AgainFirst> {
 	let answer: StartAgainAnswer | undefined;
 	try {
@@ -124,7 +124,12 @@ export async function startAgainFirst(
 		const why = error instanceof Error ? error.message : String(error);
 		answer = { leaving: false, why };
 	}
-	if (answer === undefined) return { leaving: false };
+	if (answer === undefined) {
+		return {
+			leaving: false,
+			...(behind === undefined ? {} : { refuse: behind }),
+		};
+	}
 	const reloads = answer.by === "reload";
 	if (answer.leaving) {
 		return {
@@ -134,7 +139,7 @@ export async function startAgainFirst(
 				: `${carry} found this seat on another harness than its node laid: it starts again on that one first, and carries from there.`,
 		};
 	}
-	const { why, behind } = answer;
+	const { why } = answer;
 	if (behind !== undefined) {
 		return {
 			leaving: false,

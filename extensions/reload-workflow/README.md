@@ -77,8 +77,10 @@ loads the install and the install is `main`.
     that runtime carries. Where it can't reload (a move waits,
     another session has the turn, its host failed the last try) it
     says why, and the carry goes on the code it runs, or is refused
-    where that is more than a quarter hour behind its install. A
-    room's seat answers the same ask by starting again (`room.ts`).
+    where the carry's first look found that more than a quarter hour
+    behind its install. A runtime that ends takes its answer back,
+    and the next one's follower leaves its own. A room's seat
+    answers the same ask by starting again (`room.ts`).
   - It does not wait for the cache: pi sends tool and section
     changes without rewriting it, now that no hook forces the system
     prompt (agentic-harness.pi#641).

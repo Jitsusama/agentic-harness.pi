@@ -263,7 +263,8 @@ export interface OrderedCarryHost {
 	 * Why the session is too far behind its install to go as it is
 	 * (lib/internal/carry/current-code.ts), this package's by default:
 	 * read at the first look where something follows, and refused with
-	 * where nothing does any more by the time it would be asked.
+	 * once that was asked to reload it first and the session stays, or
+	 * where nothing follows any more by the time it would be asked.
 	 */
 	readonly behind?: () => string | undefined;
 	/** Start a turn with these words, to take up a run it ended. */
@@ -500,8 +501,9 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 		back?: (ended: boolean) => void,
 	): Promise<void> => {
 		taken.held = host.hold(ordered.to);
-		// What this look leaves to its follower to say (orderedHolds), kept
-		// as read now should nothing follow by the time it would be asked.
+		// What this look passes over where a follower can be asked to reload
+		// first (orderedHolds), read now as ever: it refuses the carry once
+		// asked, unless the session leaves, and a bar passed since doesn't.
 		const lagged = host.followed?.() === true ? behind() : undefined;
 		const before = await host.holds(false, ordered);
 		if (before !== undefined) return refuse(taken, ordered, before);
@@ -526,7 +528,7 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 			taken.held.release();
 			const put = () => back(taken.ended);
 			const carry = opening(carryOf(ordered).a);
-			const first = await startAgainFirst(host.again, put, carry);
+			const first = await startAgainFirst(host.again, put, carry, lagged);
 			if (first.say !== undefined) sayAndKeep(first.say);
 			// It stays on a harness its install left too long ago to go on.
 			if (first.refuse !== undefined) {
@@ -763,9 +765,9 @@ export interface HoldsAt {
  * harness its install left long ago (lib/internal/carry/current-code.ts),
  * read only before the run is waited on or ended (`runEnded` false), so
  * a bar passed during the wait never refuses a carry whose run is gone;
- * and not read at all where a follower can be asked to bring the
- * session up first, which then says itself whether it stays too far
- * behind to go.
+ * and not read here where a follower can be asked to bring the
+ * session up first: the carry reads it itself at that same look, and
+ * refuses with it once the follower was asked and the session stays.
  */
 export async function orderedHolds(
 	at: HoldsAt,
