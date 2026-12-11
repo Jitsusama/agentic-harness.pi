@@ -283,6 +283,49 @@ describe("one look handed on", () => {
 		});
 	});
 
+	it.each([
+		["state", "opened"],
+		["raised", 2],
+		["openedAt", "2026-12-11T09:31:00.000Z"],
+		["resolvedAt", "2026-12-11T09:32:00.000Z"],
+		["answeredAt", "2026-12-11T09:33:00.000Z"],
+	])("is left where its file alone says another %s by now", (part, now) => {
+		const listed = point(1);
+		writeFileSync(
+			join(dir, `${listed.id}.json`),
+			JSON.stringify({ ...listed, [part]: now }),
+		);
+
+		expect(handOn(dir, listed, AFTER), "it was written").toBe(false);
+
+		expect(fileOf(listed.id)).toMatchObject({ session: BEFORE, [part]: now });
+	});
+
+	it("keeps what it opens where that is no window, though it reads as the session", () => {
+		const listed = point(1);
+		writeFileSync(
+			join(dir, `${listed.id}.json`),
+			JSON.stringify({ ...listed, target: BEFORE }),
+		);
+
+		expect(handOn(dir, listed, AFTER), "it was written").toBe(true);
+
+		expect(fileOf(listed.id)).toMatchObject({ session: AFTER, target: BEFORE });
+	});
+
+	it("keeps what it says it is about where that is not the earlier window", () => {
+		const listed = pointed("terminal", BEFORE, "AAA000");
+		const about = { kind: "page", target: OTHER, title: "A question" };
+		writeFileSync(
+			join(dir, `${listed.id}.json`),
+			JSON.stringify({ ...listed, about }),
+		);
+
+		expect(handOn(dir, listed, AFTER), "it was written").toBe(true);
+
+		expect(fileOf(listed.id)).toMatchObject({ target: AFTER, about });
+	});
+
 	it("is left where its file is gone, is no look's, or names another session by now", () => {
 		const gone = point(1);
 		const torn = point(2);

@@ -69,10 +69,6 @@ export function rolledAt(branch: readonly unknown[], header: unknown): number {
 	return Number.NaN;
 }
 
-/** Whether `look` stands on the person's list, unopened or opened. */
-const stands = (look: Look): boolean =>
-	look.state === "waiting" || look.state === "opened";
-
 /** What of a look says it is as it was listed: whose it is and how it stands. */
 const AS_LISTED = [
 	"session",
@@ -142,8 +138,9 @@ export function handOn(dir: string, listed: Look, to: string): boolean {
  * Hand every look `from` has standing in `dir`, pointed at no later
  * than `rolled`, on to `to`, the session the roll made of it; answers
  * how many it handed on and how many it could not write over, which
- * stay as they stood while the rest are tried. No look is as early as
- * a roll that says no time, so the folder is not read for one. It is
+ * stay as they stood while the rest are tried. One left because its
+ * file is no longer as listed is neither. No look is as early as a
+ * roll that says no time, so the folder is not read for one. It is
  * listed off the thread, and each look's own file is read again as it
  * is written ({@link handOn}).
  */
@@ -156,8 +153,7 @@ export async function handLooksOn(
 	// Its own looks are its own already, and no look is before no time.
 	if (from === to || Number.isNaN(rolled)) return { handed: 0, stayed: 0 };
 	const due = (await standingLooksListed(dir)).filter(
-		(look) =>
-			look.session === from && stands(look) && Date.parse(look.at) <= rolled,
+		(look) => look.session === from && Date.parse(look.at) <= rolled,
 	);
 	let handed = 0;
 	let stayed = 0;
