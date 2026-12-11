@@ -139,6 +139,20 @@ async function askHostsAboutLooks(
  * does, stays for that session to answer. A parked session is there,
  * as the census says, so a question it parked waits for it. Peers that
  * can't be read or judged now are asked again next turn.
+ *
+ * A look goes too once its session runs on another machine and no
+ * longer here, and its presence there says that look: a carry wrote it
+ * into that machine's folder (lib/internal/carry/looks-along.ts), where
+ * the session answers it, so the one here would stand on, stale, once
+ * he answered. It goes on that machine's word and not as the session
+ * leaves, so a carry that fails before anything starts there loses
+ * none: until the look is said from there, the one here is all his
+ * pick could find. It reads as its session ended, which is so of this
+ * machine. What that costs: both machines hold it until this clock's
+ * next turn; one he answers before then stays here, stale, until its
+ * session ends; and a session past another machine's link is heard as
+ * a stub that says no looks, so between two rooms the one left keeps
+ * its file.
  */
 async function endLooksOfEndedCells(
 	dir: string,
@@ -167,12 +181,20 @@ async function endLooksOfEndedCells(
 			heard.length > 0 &&
 			!known.has(look.session) &&
 			Date.parse(look.at) <= now - UNHEARD_CELL_MS;
+		const saidElsewhere = (look: Look): boolean => {
+			const its = heard.filter((one) => one.session === look.session);
+			return (
+				its.length > 0 &&
+				its.every((one) => one.machine !== undefined) &&
+				its.some((one) => one.looks?.some((said) => said.id === look.id))
+			);
+		};
 		resolveLooksOfEndedCells(
 			dir,
 			(look) =>
 				holding.has(look.session) &&
-				(ended.has(look.session) || unheard(look)) &&
-				!carriedOn(look),
+				(saidElsewhere(look) ||
+					((ended.has(look.session) || unheard(look)) && !carriedOn(look))),
 			new Date(now),
 		);
 	} catch {

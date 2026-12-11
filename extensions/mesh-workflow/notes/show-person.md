@@ -59,7 +59,16 @@ session resolves it ("answered: <label>", with `answer` and
 `answeredAt`) and tells its agent what he picked. A look pointed
 at again keeps its id and its place, so its record counts which
 showing it is (`raised`), and an answer naming the showing it
-read is taken by no later one. On a machine
+read is taken by no later one. A session carried to another
+machine takes its own standing looks with it: its done file names
+the newest sixteen, and arriving writes each into the looks folder
+there before its log is placed, held to what a presence would say
+of it across machines and to words drawn whole
+(`lib/internal/carry/looks-along.ts`). The look on the machine it
+left resolves, as "its session ended", once that machine hears the
+session's presence elsewhere say it, at its looks clock's next
+turn and not as the session leaves, so a carry that fails before
+anything starts there loses none. On a machine
 whose node names a worker socket, as a cloud room's does, no
 launcher reads its look list, so each look is also raised as an
 approval want with its choices, or one saying it was seen, and so

@@ -46,6 +46,7 @@ import {
 	readHandover,
 	underHome,
 } from "./handover.ts";
+import { keepArrivedLooks } from "./looks-along.ts";
 import { messageOf } from "./message.ts";
 import type { CarriedNote } from "./notes.ts";
 import {
@@ -349,6 +350,7 @@ async function arriveTimed(
 	// and only for the session asked to arrive, whose name the file takes.
 	if (asked) {
 		keepArrivedWants(handover, arriving.wantsInto, arriving.wantsLeft);
+		keepArrivedLooks(handover, arriving.looksInto, arriving.wantsLeft);
 	}
 	const placed = await watch.step("place", () =>
 		placeArrived(arriving, handover, sessionFile, brought, whole),
