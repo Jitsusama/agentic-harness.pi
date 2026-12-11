@@ -27,7 +27,9 @@
  *   no such notion. The capability was obsolete by design.
  * - `deleteBranchOnMerge`. The one thing the system now
  *   deliberately refuses, because GitHub permanently closes
- *   the dependent PRs and they cannot be reopened.
+ *   the dependent PRs and they cannot be reopened. A merged
+ *   branch is ended after the merge instead, once nothing
+ *   open stands on it (`endsMergedBranch`).
  *
  * A field is added here when a reader is added with it. That
  * is the whole discipline, and these three are why.
@@ -217,6 +219,17 @@ export interface AuthoringCapabilities {
 	 * jobs. A caller has to be able to ask before it acts.
 	 */
 	refusesWhileEnqueued: boolean;
+	/**
+	 * Whether a merged change's branch is the merge's to take from its
+	 * remote, by a push from a checkout of the repo.
+	 *
+	 * Left out rather than required: it is true only where the host
+	 * keeps a change's branch as a plain git branch that whoever may
+	 * push may delete, and where nothing bounds which machine deletes
+	 * one. A host that ends branches itself, or a repo whose deletes go
+	 * by one road alone, says nothing and has nothing ended.
+	 */
+	endsMergedBranch?: boolean;
 }
 
 /** Everything a provider declares about itself, per repo. */

@@ -343,6 +343,11 @@ handed to a merge queue merges later and from somewhere else,
 so the moment you ask to merge is the moment nothing is
 cleanable yet. This is the verb you come back to afterwards.
 
+A merge through `review_offer` on GitHub ends its own branch as
+it lands, on origin and in the checkout, and says in one line
+what became of it. What follows is for the branches that line
+says stayed, and for those merged some other way.
+
 ```bash
 work sync tree:… trunk:main    # trunk, then replay what is left
 work tidy tree:… trunk:main    # what has been spent, and what has not
