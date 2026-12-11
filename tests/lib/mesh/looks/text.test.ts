@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { lookTextOf } from "../../../../lib/mesh/looks/text.ts";
+import { lookFileOf, lookTextOf } from "../../../../lib/mesh/looks/text.ts";
 
 let folder = "";
 
@@ -122,5 +122,36 @@ describe("lookTextOf", () => {
 		execFileSync("mkfifo", [pipe]);
 
 		expect(lookTextOf(pipe, 100), "a pipe with no writer").toBe(undefined);
+	});
+});
+
+describe("lookFileOf", () => {
+	it("says a file's whole size beside its text, cut or not", () => {
+		const long = "a".repeat(120);
+
+		expect(lookFileOf(file("short.md", "caf\u00e9\n"), 100)).toEqual({
+			bytes: 6,
+			text: { text: "caf\u00e9\n", cut: false },
+		});
+		expect(lookFileOf(file("long.md", long), 100)).toEqual({
+			bytes: 120,
+			text: { text: "a".repeat(100), cut: true },
+		});
+	});
+
+	it("says the size and no text of a file that is empty or not text", () => {
+		const image = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 13]);
+
+		expect(lookFileOf(file("empty.md", ""), 100), "empty").toEqual({
+			bytes: 0,
+		});
+		expect(lookFileOf(file("image.png", image), 100), "not text").toEqual({
+			bytes: 8,
+		});
+	});
+
+	it("answers nothing where no file can be read", () => {
+		expect(lookFileOf(join(folder, "none"), 100), "no file").toBe(undefined);
+		expect(lookFileOf(folder, 100), "a folder").toBe(undefined);
 	});
 });

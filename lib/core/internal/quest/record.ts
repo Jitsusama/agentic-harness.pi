@@ -60,6 +60,15 @@ export const SHARED_RUNS_ATTACHMENT =
 export const SEAT_SESSIONS_ATTACHMENT =
 	/^attachments\/sessions-from-[A-Za-z0-9.][A-Za-z0-9.-]*\.json$/;
 
+/**
+ * The whole file of a look, by its quest-relative path
+ * (`extensions/mesh-workflow/look-copy.ts`): twelve of its hash, then
+ * one plain name. Pi writes one itself so that the person's machine
+ * can open what a look points at, and no document need cite it.
+ */
+export const LOOK_COPY_ATTACHMENT =
+	/^attachments\/looks\/[0-9a-f]{12}-[A-Za-z0-9._-]{1,80}$/;
+
 /** The file a quest's Journey lived in whole, beside its README. */
 export const JOURNEY_FILE_NAME = "JOURNEY.md";
 
@@ -284,6 +293,15 @@ export function attachmentNameProblem(
 }
 
 /**
+ * Whether a path's name makes it a raster image, the one binary an
+ * attachment may be. The name alone decides, as it does the limit.
+ */
+export function isImageAttachment(rel: string): boolean {
+	const type = typeOf(rel);
+	return type !== undefined && IMAGE_TYPES.has(type);
+}
+
+/**
  * Why a file cannot be an attachment, or undefined when it can. A folder
  * is fine, since it only holds attachments, unless it is a checkout's
  * `.git`.
@@ -301,8 +319,7 @@ export function attachmentProblem(
 		};
 	}
 
-	const type = typeOf(file.rel);
-	if (type !== undefined && IMAGE_TYPES.has(type)) {
+	if (isImageAttachment(file.rel)) {
 		return overLimit(file.size, ATTACHMENT_LIMITS.imageBytes, "image");
 	}
 	const sniffed = file.head.subarray(0, ATTACHMENT_LIMITS.sniffBytes);

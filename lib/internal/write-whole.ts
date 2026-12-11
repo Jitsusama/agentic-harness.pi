@@ -543,8 +543,13 @@ function writeDurably(
 ): void {
 	const fd = openSync(path, "w", mode);
 	try {
-		if (typeof content === "string") writeSync(fd, content);
-		else writeSync(fd, content);
+		// One write may take less than it was handed, as where a disk
+		// fills: the rest is written, or the write after it throws.
+		const bytes = typeof content === "string" ? Buffer.from(content) : content;
+		let written = 0;
+		while (written < bytes.length) {
+			written += writeSync(fd, bytes, written, bytes.length - written);
+		}
 		fsyncSync(fd);
 	} finally {
 		closeSync(fd);
