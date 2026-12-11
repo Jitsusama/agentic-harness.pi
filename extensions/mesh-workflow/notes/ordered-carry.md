@@ -33,8 +33,11 @@ message queued, a prompt open or words typed each refuse at
 once. So does a tree a room wouldn't take. A carry a node chose
 is refused too while a window is open on a hosted conversation,
 as its host says at that moment
-(`peer/ordered-holds.ts`): nobody asked for it, so it never
-takes a conversation from under a window the person has open.
+(`peer/ordered-holds.ts`): nobody asked for it, so it takes no
+conversation from under a window open as it looks. A window
+joined after its last look is carried from under, and the hold
+binds an honest node alone, since who chose a carry is the
+steer's own word.
 One the session asked of itself or an orchestrator ordered is
 held by no window. A steer may hold
 `takes`, a string: the line the room it goes to declared of
