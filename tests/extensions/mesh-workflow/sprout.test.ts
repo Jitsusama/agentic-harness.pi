@@ -119,6 +119,18 @@ describe("mesh_sprout", () => {
 		expect(words).toMatch(/shares the quest with that machine before/);
 	});
 
+	// A room's quest spawn starts nothing and its refusal sends the
+	// session here, so these words must not send it back (11 December).
+	it("says a session on a room sprouts all the same, naming its quest in the words", async () => {
+		const started = await startSession();
+
+		const words = started.tools.get("mesh_sprout")?.description;
+
+		expect(words).toMatch(
+			/From a cloud room, where quest spawn starts nothing, sprout all the same and name the quest in the words\./,
+		);
+	});
+
 	it("says where it started, that it's tied here, and how to join it", async () => {
 		const { run, args } = answering({ code: 0, stdout: STARTED, stderr: "" });
 		const answer = await sproutFrom(

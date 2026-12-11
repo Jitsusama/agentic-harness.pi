@@ -1,10 +1,11 @@
 ---
 name: subagent-fleet-guide
 description: >
-  Run several pi processes at once with the `subagent` tool, on
-  one model with a persona each. Use when asked for several
-  angles or perspectives, a fan-out or parallel investigation,
-  or anything that gains from independent passes.
+  Read one thing several ways at once with the `subagent` tool,
+  on one model with a persona each. Use when asked for several
+  angles or perspectives on the same problem. Never in a cell's
+  place: a piece of work with an outcome of its own goes to a
+  cell.
 ---
 
 # Subagent Fleet Guide
@@ -47,6 +48,16 @@ unless the person asked for that model by name.
 
 Anti-patterns, so don't reach for the fleet when:
 
+- The work is to be spread. Pieces that differ, each with an
+  outcome of its own, go to cells: `mesh_sprout`, or
+  `quest spawn` for a quest's subquest. A cell has a quest,
+  shows the person where it stands and can be steered; a
+  subagent has none of that. Joel, 11 December, of a session
+  that ran eight subagents after three refused cell starts:
+  "why are you using subagents? use fucking cells!". Where
+  a cell's start is refused, read the refusal for the call
+  that works there, or ask on the mesh; a fleet is never the
+  fallback.
 - The work is sequential. Subagent B needs subagent A's
   output. Run them one at a time.
 - The prompt is vague. Five subagents staring at the same
