@@ -665,6 +665,20 @@ describe("a carried session's standing looks, where it lands", () => {
 		expect(looksIn(here), "the done file is the later word").toEqual([mine]);
 	});
 
+	it("are written over the session's own look that still stands there", async () => {
+		const { there, here } = folders();
+		const mine = pointed(there, 1);
+		const { quest: _, ...earlier } = mine;
+		rewritten(here, earlier, { title: "Earlier" });
+		const { from } = await carriedLooking([mine]);
+		const left: string[] = [];
+
+		await arriveKeeping(from, here, left);
+
+		expect(looksIn(here)).toEqual([mine]);
+		expect(left, "its own gives way, whatever quest it says").toEqual([]);
+	});
+
 	it("read no more of them than a presence says, and say how many came after", async () => {
 		const { there, here } = folders();
 		const many = Array.from({ length: LOOKS_ALONG + 3 }, (_, at) =>
