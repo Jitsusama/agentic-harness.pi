@@ -69,6 +69,22 @@ describe("a line that says the act", () => {
 		).toBeUndefined();
 	});
 
+	it("reads a word before a number that is no repository as it did", () => {
+		// Our security desk, 11 December: "merge PR#31" asked the merge
+		// until a bare name was read, and then asked nothing.
+		for (const line of [
+			"merge PR#31",
+			"merge it, as issue#40 says",
+			"merge it once step#2 is done",
+		]) {
+			expect(actAskedFor([line], "merge", CHANGE), line).toEqual({ line });
+		}
+		expect(
+			actAskedFor(["merge pr#12"], "merge", CHANGE),
+			"another change's number",
+		).toBeUndefined();
+	});
+
 	it("is said back whole, less the space around it, however many lines it has", () => {
 		const typed = "  For the widget change:\nmerge it once it is green.\n";
 

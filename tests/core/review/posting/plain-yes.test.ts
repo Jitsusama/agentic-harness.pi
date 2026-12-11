@@ -21,7 +21,6 @@ describe("a plain yes", () => {
 		"ok",
 		"okay, do it",
 		"do it",
-		"do it now",
 		"go ahead",
 		"go for it",
 		"you have my word",
@@ -30,9 +29,9 @@ describe("a plain yes", () => {
 		"yes please",
 		"sure, go ahead",
 		"approved",
-		"sounds good",
 		"**yes**",
-		"it\u2019s fine by me",
+		"yes, you have my word",
+		"ok, do both",
 		"yes\nplease do",
 	])("is %j", (line) => {
 		expect(saysPlainYes(line), line).toBe(true);
@@ -58,6 +57,32 @@ describe("a plain yes", () => {
 	])("is not %j", (line) => {
 		expect(saysPlainYes(line), line).toBe(false);
 	});
+
+	// Our security desk and our council read the first cut on
+	// 11 December: a word of thanks or of leave-taking was a yes to
+	// whatever was held, a merge among it.
+	it.each([
+		"ok thanks",
+		"good, thanks",
+		"good for now",
+		"ok for now",
+		"ok that is all for now",
+		"sounds good",
+		"fine",
+		"it\u2019s fine by me",
+		"good on you",
+		"go away",
+		"agreed",
+		"lgtm",
+		"it works now",
+		"ok i have it",
+		"approve it",
+		"ship it",
+		"yes, just the one",
+		"ok what did you find",
+	])("is not the acknowledgement %j", (line) => {
+		expect(saysPlainYes(line), line).toBe(false);
+	});
 });
 
 describe("a plain no", () => {
@@ -74,6 +99,12 @@ describe("a plain no", () => {
 		"never mind",
 		"cancel that",
 		"I said not that one",
+		"ok stop",
+		"ok, do not",
+		"ok, hold on",
+		"leave it",
+		"skip that",
+		"forget it",
 		"no, wait for the checks to finish before you do anything to it at all",
 	])("is %j", (line) => {
 		expect(saysPlainNo(line), line).toBe(true);

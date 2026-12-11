@@ -26,7 +26,9 @@ import { HEADLESS } from "../../support/review-extension.ts";
 
 const UNASKED =
 	/^⊘ morgan wrote this change, and no line the person typed in this session's window asks for this of it/;
-const YES_IS_ENOUGH = "a plain yes they type there is their word for it";
+const YES_IS_ENOUGH =
+	"a plain yes typed there as their next line is their word for it";
+const HELD_ANEW = /^Held for your word: /;
 const HOUR = 60 * 60 * 1000;
 
 /** A session over morgan's changes, what it does to them and what that writes. */
@@ -54,7 +56,7 @@ describe("an act on another's change, refused for want of the person's word", ()
 		expect(refused).toMatch(UNASKED);
 		expect(refused).toContain(YES_IS_ENOUGH);
 		expect(told).toEqual([
-			"Held for your word: closing Shopify/world#41. A yes typed here is enough.",
+			"Held for your word: closing Shopify/world#41. A yes as your next line here does it.",
 		]);
 		expect(writes()).toEqual([]);
 	});
@@ -74,7 +76,7 @@ describe("an act on another's change, refused for want of the person's word", ()
 		await offer(41, { action: "edit", title: "Teach It" });
 
 		expect(told).toEqual([
-			"Held for your word: an edit of Shopify/world#41. A yes typed here is enough, for this and for anything else done to it short of a merge, a close or a comment.",
+			"Held for your word: an edit of Shopify/world#41. A yes as your next line here does it, and anything else done to it short of a merge, a close or a comment.",
 		]);
 	});
 
@@ -125,7 +127,18 @@ describe("the person's plain yes to an act held for their word", () => {
 			"wrote this change",
 		);
 		expect(told).toContain(
-			"Held for your word: merging Shopify/world#43. A yes typed here is enough.",
+			"Held for your word: merging Shopify/world#43. A yes as your next line here does it.",
+		);
+	});
+
+	it("tells them what their yes took, before anything is done on it", async () => {
+		const { hears, offer } = over([43]);
+		await offer(43, { action: "merge" });
+		await offer(43, { action: "edit", title: "Teach It" });
+		hears("yes");
+
+		expect(told.at(-1)).toBe(
+			"Your yes takes: merging Shopify/world#43; an edit of Shopify/world#43.",
 		);
 	});
 
@@ -157,11 +170,19 @@ describe("the person's plain yes to an act held for their word", () => {
 		}
 	});
 
-	it("is still theirs after a question typed between", async () => {
-		const { hears, offer } = over([46]);
+	it("stands through a line typed into the run it began", async () => {
+		const { hears, offer, stub } = over([46]);
 		await offer(46, { action: "close" });
-		hears("what does it change?");
-		hears("ok, do it");
+		hears("yes");
+		stub.lifecycle.get("input")?.(
+			{
+				type: "input",
+				text: "and say what the checks showed",
+				source: "interactive",
+				streamingBehavior: "steer",
+			},
+			WINDOW,
+		);
 
 		expect(await offer(46, { action: "close" })).not.toContain(
 			"wrote this change",
@@ -228,6 +249,56 @@ describe("a yes that does nothing", () => {
 		expect(writes()).toEqual([]);
 	});
 
+	// Our council, 11 December: a yes answered whatever was held,
+	// whenever it was held and whatever they had typed since.
+	it("is one typed after another line, which ended the wait", async () => {
+		const { hears, offer, writes } = over([46]);
+		await offer(46, { action: "close" });
+		hears("what does it change?");
+		hears("ok, do it");
+
+		expect(await offer(46, { action: "close" })).toMatch(UNASKED);
+		expect(writes()).toEqual([]);
+	});
+
+	it("is one typed after a line that says not to, in whatever words", async () => {
+		const { hears, offer, writes } = over([46]);
+		await offer(46, { action: "merge" });
+		hears("I would rather that one stayed open for the moment, thanks");
+		hears("yes");
+
+		expect(await offer(46, { action: "merge" })).toMatch(UNASKED);
+		expect(writes()).toEqual([]);
+	});
+
+	it("is one they followed with a line that begins other work", async () => {
+		const { hears, offer, writes } = over([46]);
+		await offer(46, { action: "close" });
+		hears("yes");
+		hears("now read me the logs of last night");
+
+		expect(await offer(46, { action: "close" })).toMatch(UNASKED);
+		expect(writes()).toEqual([]);
+	});
+
+	it("is one they took back in the run it began", async () => {
+		const { hears, offer, stub, writes } = over([46]);
+		await offer(46, { action: "close" });
+		hears("yes");
+		stub.lifecycle.get("input")?.(
+			{
+				type: "input",
+				text: "ok, hold on",
+				source: "interactive",
+				streamingBehavior: "steer",
+			},
+			WINDOW,
+		);
+
+		expect(await offer(46, { action: "close" })).toMatch(REFUSED);
+		expect(writes()).toEqual([]);
+	});
+
 	it("is one they took back with a no", async () => {
 		const { hears, offer, writes } = over([48]);
 		await offer(48, { action: "close" });
@@ -257,12 +328,26 @@ describe("a yes that does nothing", () => {
 		expect(await offer(48, { action: "close" })).toMatch(UNASKED);
 	});
 
-	it("is one typed more than twelve hours ago", async () => {
+	it("is held and told anew where the act is tried again after twelve hours", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		const { hears, offer } = over([48]);
+		await offer(48, { action: "close" });
+		vi.setSystemTime(Date.now() + 12 * HOUR + 1);
+		await offer(48, { action: "close" });
+		hears("yes");
+
+		expect(told.filter((line) => HELD_ANEW.test(line))).toHaveLength(2);
+		expect(await offer(48, { action: "close" })).not.toContain(
+			"wrote this change",
+		);
+	});
+
+	it("is one typed more than half an hour ago", async () => {
 		vi.useFakeTimers({ toFake: ["Date"] });
 		const { hears, offer } = over([48]);
 		await offer(48, { action: "close" });
 		hears("yes");
-		vi.setSystemTime(Date.now() + 12 * HOUR + 1);
+		vi.setSystemTime(Date.now() + HOUR / 2 + 1);
 
 		expect(await offer(48, { action: "close" })).toMatch(UNASKED);
 	});
@@ -276,6 +361,10 @@ describe("a yes that does nothing", () => {
 		expect(await offer(48, { action: "close" })).toMatch(
 			/the person's newest line on this says not to/,
 		);
+		expect(
+			told.filter((line) => HELD_ANEW.test(line)),
+			"their own no is held for no yes",
+		).toHaveLength(1);
 	});
 });
 
@@ -296,21 +385,39 @@ describe("the words of a start the person asked", () => {
 		return made;
 	};
 
-	it("are read for an act as a line typed in its window is", async () => {
+	it("are read for an act that lands and posts nothing as a typed line is", async () => {
 		const { offer, writes } = startedWith(
 			51,
-			"close it, we went another way",
+			"take it out of draft and close it, we went another way",
 			"a1",
 		);
 
-		expect(await offer(51, { action: "close" })).not.toContain(
+		expect(await offer(51, { action: "ready" })).not.toContain(
 			"wrote this change",
 		);
 		expect(writes()).not.toEqual([]);
 		expect(told.at(-1)).toBe(
-			'Going ahead with review_offer close on Shopify/world#51 because you typed: "close it, we went another way"',
+			'Going ahead with review_offer ready on Shopify/world#51 because you typed: "take it out of draft and close it, we went another way"',
 		);
 	});
+
+	// A start is theirs on a node's word, which on some machines a
+	// command can borrow: so what lands, ends or posts takes their yes.
+	it.each(["merge", "close"])(
+		"hold a %s they ask for until a yes typed in the window",
+		async (action) => {
+			const { hears, offer, writes } = startedWith(
+				54,
+				"merge it or close it, whichever the checks allow",
+				"a4",
+			);
+
+			expect(await offer(54, { action })).toMatch(UNASKED);
+			expect(writes()).toEqual([]);
+			hears("yes");
+			expect(await offer(54, { action })).not.toContain("wrote this change");
+		},
+	);
 
 	it("ask for no act they don't say", async () => {
 		const { offer } = startedWith(52, `have a look at ${link(52)}`, "a2");
