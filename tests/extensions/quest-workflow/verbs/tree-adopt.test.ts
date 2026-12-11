@@ -111,6 +111,44 @@ describe("tree-adopt", () => {
 		expect(fm?.trees?.[0]).toMatchObject({ origin: "adopted", path: fresh });
 	});
 
+	// A session adopted a tree by hand, was carried to another machine
+	// and learnt only there that the tree had stayed behind.
+	it("says that a carry of the session leaves the tree, and what takes it", async () => {
+		const state = createQuestState({ questsRoot: join(tmpRoot, "quests") });
+		const created = await handle(state, fakePi(), fakeCtx(tmpRoot), {
+			action: "create",
+			title: "Say What Stays",
+		});
+		if (!created.ok) throw new Error(created.guidance);
+		const wt = join(tmpRoot, "said-wt");
+		await execFileAsync("git", ["worktree", "add", "-b", "said", wt], {
+			cwd: repoRoot,
+		});
+
+		const adopted = await handle(state, fakePi(), fakeCtx(wt), {
+			action: "tree-adopt",
+			cwd: wt,
+		});
+		const again = await handle(state, fakePi(), fakeCtx(wt), {
+			action: "tree-adopt",
+			cwd: wt,
+		});
+
+		if (!adopted.ok) throw new Error(adopted.guidance);
+		expect(adopted.message).toContain("it will not be auto-pruned");
+		expect(adopted.message).toContain("wrote no tree record");
+		expect(adopted.message).toContain(
+			"stays here when this session is carried",
+		);
+		expect(adopted.message).toContain(
+			"`pi-carry <quest> --to <machine>`, run here, carries it",
+		);
+		if (!again.ok) throw new Error(again.guidance);
+		expect(again.message, "said at the adoption alone").toBe(
+			`Tree at ${realpathSync(wt)} is already tracked on this quest.`,
+		);
+	});
+
 	it("refuses a path another quest already tracks without force", async () => {
 		const state = createQuestState({ questsRoot: join(tmpRoot, "quests") });
 		// A linked worktree the first quest adopts cleanly.
