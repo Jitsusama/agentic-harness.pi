@@ -315,12 +315,12 @@ interface Carried {
 	readonly wordless?: string;
 	readonly bytes?: number;
 	readonly binary?: true;
-	readonly kept?: Kept;
 	/**
-	 * Where the whole of a file whose words go whole is kept: its want
-	 * needs no copy, and a look list on another machine reads no words.
+	 * Where the whole file is kept, or why nowhere. Words that go whole
+	 * need no copy on their want, and still have one kept: a look list
+	 * read on another machine carries no words.
 	 */
-	readonly listed?: LookCopy;
+	readonly kept?: Kept;
 }
 
 /**
@@ -354,31 +354,25 @@ function carriedBy(
 	const head = file.text === undefined ? undefined : scrubbedHead(file.text);
 	const text = head?.text;
 	const kept = keeping === undefined ? undefined : keptCopy(at, keeping);
-	// Words that go whole need no copy on their want to be read whole.
-	if (text?.cut === false) {
-		return {
-			text,
-			...sized,
-			...(head?.marked === true ? { marked: true } : {}),
-			...(kept !== undefined && "copy" in kept ? { listed: kept.copy } : {}),
-		};
-	}
 	const more = { ...sized, ...(kept === undefined ? {} : { kept }) };
-	return text === undefined
-		? { wordless: "the file is not text", binary: true, ...more }
-		: { text, ...more };
+	if (text === undefined) {
+		return { wordless: "the file is not text", binary: true, ...more };
+	}
+	return { text, ...(head?.marked === true ? { marked: true } : {}), ...more };
 }
 
 /** The parts of a want's look that say what `carried` holds. */
 function carriedParts(carried: Carried | undefined) {
 	if (carried === undefined) return {};
-	const { text, bytes, binary, kept } = carried;
+	const { text, bytes, binary } = carried;
+	// Words that go whole need no copy on their want to be read whole.
+	const copy = text?.cut === false ? undefined : copyOf(carried);
 	return {
 		...(text === undefined ? {} : { text: text.text }),
 		...(text?.cut === true ? { cut: true } : {}),
 		...(bytes === undefined ? {} : { bytes }),
 		...(binary === true ? { binary: true as const } : {}),
-		...(kept !== undefined && "copy" in kept ? { copy: kept.copy } : {}),
+		...(copy === undefined ? {} : { copy }),
 	};
 }
 
@@ -389,10 +383,27 @@ function carriedParts(carried: Carried | undefined) {
  * that holds the quest only to read never sees happen.
  */
 function liesSaid(copy: LookCopy): string {
+	return ` ${placeSaid(copy)}. It reaches the person's machine by that quest's share, where this machine holds the quest to write, and their row opens it whole only once it has.`;
+}
+
+/** Where the whole of a look's file is in a quest's record here. */
+function placeSaid(copy: LookCopy): string {
 	const written = copy.path.startsWith(`${LOOKS_KEPT}/`)
 		? "A copy of the whole file is written to"
 		: "The whole file lies in";
-	return ` ${written} the record of ${copy.quest} here, at ${copy.path}. It reaches the person's machine by that quest's share, where this machine holds the quest to write, and their row opens it whole only once it has.`;
+	return `${written} the record of ${copy.quest} here, at ${copy.path}`;
+}
+
+/**
+ * What a session is told of the whole of a file whose words go whole:
+ * a list of looks read on another machine carries no words, so it
+ * opens the file only from that machine's copy of the quest's record.
+ */
+function listSaid(kept: Kept | undefined): string {
+	if (kept === undefined) return "";
+	return "copy" in kept
+		? ` ${placeSaid(kept.copy)}: a list of looks there, which carries no words, opens it from that quest's record once its share has taken it.`
+		: ` The whole file is kept in no quest's record, since ${kept.none}: a list of looks on another machine, which carries no words, has nothing of it to open.`;
 }
 
 /** What only an address by https opens on another machine. */
@@ -420,9 +431,11 @@ function carriedSaid(look: Look, carried: Carried | undefined): string {
 			? ` The whole file is kept in no quest's record, since ${kept.none}.`
 			: "";
 	if (text !== undefined && !text.cut) {
-		return carried.marked === true
-			? " Its words go with it, with what reads as a secret marked out, so a launcher on another machine opens a copy of those."
-			: " Its words go with it whole, so a launcher on another machine opens a copy.";
+		const words =
+			carried.marked === true
+				? " Its words go with it, with what reads as a secret marked out, so a launcher on another machine opens a copy of those."
+				: " Its words go with it whole, so a launcher on another machine opens a copy.";
+		return `${words}${listSaid(kept)}`;
 	}
 	if (text !== undefined) {
 		const most = LOOK_TEXT_CHARS.toLocaleString("en-CA");
@@ -482,7 +495,7 @@ export function raisedSaid(
 /** Where the whole file of what `carried` holds is kept, if anywhere. */
 function copyOf(carried: Carried | undefined): LookCopy | undefined {
 	const kept = carried?.kept;
-	return kept !== undefined && "copy" in kept ? kept.copy : carried?.listed;
+	return kept !== undefined && "copy" in kept ? kept.copy : undefined;
 }
 
 /** Raise `look`, answering whether it is said now and what it carries. */

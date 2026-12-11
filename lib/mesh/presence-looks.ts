@@ -34,11 +34,13 @@
  * too, as its want does (looks/copy.ts), so a list on another machine
  * opens the file from its own copy of the record: a quest's id, a path
  * that stays within the quest's folder and the file's hash, and
- * nothing where any of the three is out of shape.
+ * nothing where any of the three is out of shape, the look names no
+ * file or the path holds what the scrub would cut.
  */
 
 import { isRecord } from "../internal/record.ts";
 import { scrubSecrets } from "../internal/secrets/secrets.ts";
+import { namesFile } from "../internal/session/wants.ts";
 import { copyFrom, type LookCopy } from "./looks/copy.ts";
 import {
 	HAPPENED_CHARACTERS,
@@ -171,10 +173,21 @@ function isSaidState(state: unknown): state is SaidState {
 	return SAID_STATES.some((one) => one === state);
 }
 
-/** Where a look's whole file lies, held to a copy's shape. */
-function copied(value: unknown): { copy?: LookCopy } {
+/**
+ * Where the whole file of a look of `kind` at `target` lies, held to a
+ * copy's shape and to what its want would say (wants.ts): only for a
+ * look that names a file, and never a path the scrub would cut, since
+ * a presence is read by every peer.
+ */
+function copied(
+	kind: string,
+	target: string,
+	value: unknown,
+): { copy?: LookCopy } {
+	if (!namesFile(kind, target)) return {};
 	const copy = copyFrom(value);
-	return copy === undefined ? {} : { copy };
+	if (copy === undefined) return {};
+	return scrubSecrets(copy.path).text === copy.path ? { copy } : {};
 }
 
 /** A showing's count, where it is one. */
@@ -218,7 +231,7 @@ function saidLook(one: {
 			? choicesOf(one.choices.filter(isRecord))
 			: {}),
 		...(one.words === true ? { words: true as const } : {}),
-		...copied(one.copy),
+		...copied(one.kind, target, one.copy),
 	};
 }
 

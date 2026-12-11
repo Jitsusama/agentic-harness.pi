@@ -125,7 +125,13 @@ a file whose words go whole on its want is kept in the record
 too, for the list alone: its want still says no `copy`. The place
 is written to the look once its raise has kept the file, and the
 presence is said again then; a look he opened or cleared in that
-moment keeps none.
+moment keeps none, nor one pointed at again, whose own raise
+keeps its own. A presence says a `copy` only for a look that
+names a file and only a path the secret scrub leaves as it is,
+as a want does. The session is told where the whole of a short
+file is kept, or why it is kept nowhere, since the list then has
+nothing of it to open. A file that reads as holding nothing is
+never copied.
 The hash is the session's word: it ties the file to the look and
 proves nothing of who wrote the file.
 
