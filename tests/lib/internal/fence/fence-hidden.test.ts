@@ -46,6 +46,10 @@ describe("the fence's hidden list", () => {
 		expect(HIDDEN, "the host's raw heap snapshots are hidden whole").toContain(
 			".local/state/pi/agentic-harness.pi/host-service/heap-snapshots/.raw/",
 		);
+		expect(
+			HIDDEN,
+			"the work World's trees held by hand, saved as they are freed, is hidden whole",
+		).toContain(".local/state/pi/shopify-world-tree-provider/aside/");
 		expect(HIDDEN, "the login keyring is hidden whole").toContain(
 			".local/share/keyrings/",
 		);
