@@ -48,6 +48,7 @@ import { bundleTree } from "../../core/work/carry.ts";
 import type { FenceKind } from "../../mesh/presence.ts";
 import type { KeptWant } from "../session/kept-wants.ts";
 import type { CarriedAbove } from "./above.ts";
+import type { WaitingHandover } from "./arrived-wants.ts";
 import { patchChanges } from "./changes.ts";
 import type { RanBehind } from "./current-code.ts";
 import {
@@ -271,7 +272,7 @@ async function carryAll(
 	const handed = trees.flatMap((one) =>
 		one.kind === "carried" ? [one.tree] : [],
 	);
-	const said: Handover = {
+	const said: WaitingHandover = {
 		session: session.id,
 		quest: carrying.quest,
 		cwd: ranIn(session.cwd, home, handed),

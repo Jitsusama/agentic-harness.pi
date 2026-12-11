@@ -25,6 +25,21 @@ import {
 import type { Handover } from "./handover.ts";
 import { messageOf } from "./message.ts";
 
+/**
+ * A done file as it may name what its session waits on its person
+ * for: its question and its `Blocked:`, as its kept file held them
+ * where it left, none where none stood; absent from older harnesses,
+ * from trees no session held, and for a session that kept no file.
+ * Named here and not with the rest of a done file (handover.ts),
+ * whose reader keeps every field it is given and judges none it
+ * doesn't know: arriving alone reads this one, and one that is no want
+ * never turns the done file away, since `carriedWants` leaves such a
+ * one out.
+ */
+export interface WaitingHandover extends Handover {
+	readonly wants?: unknown;
+}
+
 /** A want as a line that tells of it names it. */
 const named = (want: KeptWant): string =>
 	`${want.kind === "blocked" ? "Blocked" : "a question"}: ${want.said}`;
@@ -38,7 +53,7 @@ const named = (want: KeptWant): string =>
  * arrival is whole without it.
  */
 export function keepArrivedWants(
-	handover: Handover,
+	handover: WaitingHandover,
 	into: string | undefined,
 	left: ((why: string) => void) | undefined,
 ): void {
