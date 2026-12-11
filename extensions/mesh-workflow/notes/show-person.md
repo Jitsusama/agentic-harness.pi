@@ -66,19 +66,13 @@ there before its log is placed, as a record of a look's own parts:
 held to what a presence would say of it across machines, to words
 drawn whole, to an id of a look's shape, and to the carried
 session's own quest and cell (`lib/internal/carry/looks-along.ts`).
-A look it pointed at before its log rolled over is kept under its
-earlier id; the logs its own descends from say which those are,
-sixty-four back at most, and each such look goes named for the
-session carried. Another session's of its quest is not carried.
-The look on the machine it left
+A session of its quest that pointed before a rollover holds its
+own looks, which are not carried. The look on the machine it left
 resolves, as "its session ended", once a turn of that machine's
 looks clock, at most one every five minutes, hears the session's
 presence on another machine say it; the carry's own leaving takes
 none, though a session found ended there with none of its quest
-present loses its looks as any ended session does. The copy kept
-under an earlier id, of which nothing is heard again, goes once a
-live session of its quest on another machine says that look. A
-look just
+present loses its looks as any ended session does. A look just
 written by an arrival is ended by nothing another machine said
 before it was written, and counts as unheard only ten minutes
 after. On a machine

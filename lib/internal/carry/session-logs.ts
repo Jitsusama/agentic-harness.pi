@@ -44,28 +44,6 @@ export function continuedSessions(
 	return continued;
 }
 
-/**
- * The sessions the log at `file` descends from, the nearest first:
- * the one whose log its header names as its parent, as pi writes when
- * a session's log rolls over into a fresh one, then that log's own,
- * `most` logs back at most, which is also where a line of logs that
- * turns back on itself ends. A log gone or unreadable ends the line
- * at the session its name says.
- */
-export function earlierSessions(
-	file: string | undefined,
-	most: number,
-): string[] {
-	const earlier: string[] = [];
-	let log = file;
-	while (log !== undefined && earlier.length < most) {
-		const header = readEdge(log, "first");
-		log = header === undefined ? undefined : parentOf(header);
-		if (log !== undefined) earlier.push(sessionIdOf(log));
-	}
-	return earlier;
-}
-
 /** A log's session id, from its name, as pi's store indexes it. */
 function sessionIdOf(file: string): string {
 	const name = basename(file, ".jsonl");
