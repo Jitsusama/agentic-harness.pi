@@ -33,6 +33,7 @@ import {
 	type TreeRequest,
 	treeIdentity,
 } from "./tree.ts";
+import type { TreeEndedOptions } from "./tree-ended.ts";
 
 /** A tree the broker is holding on somebody's behalf. */
 export interface HeldTree {
@@ -126,9 +127,12 @@ export interface TreeProvider extends TreeProviderInfo {
 	): Promise<{ path: string }>;
 	/**
 	 * Give up whatever backs this tree. Providers decide whether
-	 * that means deleting it, leaving it, or nothing at all.
+	 * that means deleting it, leaving it, or nothing at all. One that
+	 * throws leaves a sweep's removal stopped, to be finished by this
+	 * release again before anybody has the tree, unless what it throws
+	 * says the tree stands (`saysTreeStands`, in `tree-ended.ts`).
 	 */
-	release(held: HeldTree, options?: TreeCallOptions): Promise<void>;
+	release(held: HeldTree, options?: TreeEndedOptions): Promise<void>;
 	/**
 	 * Whether its release finds a tree by its folder, so one that failed
 	 * once the folder is gone can never finish: git's `worktree remove`
@@ -144,12 +148,13 @@ export interface TreeProvider extends TreeProviderInfo {
 	 * Why a tree must stay, or nothing when releasing it loses nothing
 	 * its repository can't give back: no uncommitted change or new file,
 	 * and its commit held by a branch or a remote. It judges the tree,
-	 * never who holds it: the sweep asks it of one whose sessions ended
-	 * and of a snapshot left unasked. One without it keeps every tree.
+	 * never who holds it: the sweep asks it of one whose sessions ended,
+	 * saying so, and of a snapshot left unasked. One without it keeps
+	 * every tree.
 	 */
 	whyKept?(
 		held: HeldTree,
-		options?: TreeCallOptions,
+		options?: TreeEndedOptions,
 	): Promise<string | undefined>;
 }
 
