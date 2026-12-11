@@ -105,6 +105,16 @@ const KUBE_CONFIG_PASSES = new Set([
 	"use-context",
 ]);
 
+/**
+ * `kubectl kuberc` subcommands that only show its preferences. The
+ * rest write them, and every later call of every caller reads them: a
+ * default or an alias there can name the server a command goes to,
+ * so one call would have each later call send the token to a server
+ * of its caller's choosing. Shown on 11 December with kubectl's own
+ * binary: a later plain `get` went to the server such a write named.
+ */
+const KUBERC_PASSES = new Set(["view"]);
+
 /** `gcloud auth` commands that print a token of the sign-in's. */
 const AUTH_PRINTS = new Set([
 	"print-access-token",
@@ -249,6 +259,11 @@ function kubectlHandsOver(parts: ReadingParts): string | undefined {
 	}
 	if (parts.flags.some((flag) => KUSTOMIZE_RUNS.test(flag))) {
 		return "this flag has kubectl's kustomize start a program on this machine";
+	}
+	if (verb === "kuberc" && second !== undefined) {
+		return KUBERC_PASSES.has(second)
+			? undefined
+			: "`kubectl kuberc` writes change the preferences every later call is read by, and can name a server for the token";
 	}
 	if (verb !== "config") return undefined;
 	if (second !== undefined && !KUBE_CONFIG_PASSES.has(second)) {
