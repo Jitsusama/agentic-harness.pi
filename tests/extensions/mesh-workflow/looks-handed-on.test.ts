@@ -181,7 +181,7 @@ describe("a session started on the fresh log a rollover made of it", () => {
 			(one) => one.message.customType === "mesh-looks-not-handed-on",
 		);
 		expect(told.map((one) => one.message.content)).toEqual([
-			"2 of the looks this session pointed at before its log rolled over could not be made its own, so it can't take them back, replace them or bring them along when it is carried. They are tried again when it next starts.",
+			"2 of the looks this session pointed at before its log rolled over could not be made its own, so it can't take them back, replace them or bring them along when it is carried. They are tried again when it next starts, and no more once its log rolls over again.",
 		]);
 		expect(
 			told.map((one) => one.options),
