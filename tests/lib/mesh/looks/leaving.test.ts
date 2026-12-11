@@ -92,7 +92,7 @@ describe("word that he saw a look", () => {
 	it("opens one that asks nothing back, so the clock takes it", () => {
 		const read = pointAt(dir, pr, who, t0);
 
-		expect(seeLook(dir, read.id, t0)).toMatchObject({
+		expect(seeLook(dir, read.id, t0, 1)).toMatchObject({
 			state: "opened",
 			openedAt: t0.toISOString(),
 		});
@@ -120,8 +120,8 @@ describe("word that he saw a look", () => {
 			t0,
 		);
 
-		expect(seeLook(dir, picks.id, t0)).toBeUndefined();
-		expect(seeLook(dir, words.id, t0)).toBeUndefined();
+		expect(seeLook(dir, picks.id, t0, 1)).toBeUndefined();
+		expect(seeLook(dir, words.id, t0, 1)).toBeUndefined();
 		expect(states()).toEqual({
 			[picks.id]: "waiting",
 			[words.id]: "waiting",
@@ -136,12 +136,28 @@ describe("word that he saw a look", () => {
 		expect(seeLook(dir, again.id, t0, 2)?.state).toBe("opened");
 	});
 
+	it("opens none whose showing it doesn't name, where the look counts them", () => {
+		const read = pointAt(dir, pr, who, t0);
+
+		expect(seeLook(dir, read.id, t0)).toBeUndefined();
+		expect(states()).toEqual({ [read.id]: "waiting" });
+	});
+
+	it("opens one that says no showing on a word that names none", () => {
+		const read = pointAt(dir, pr, who, t0);
+		const file = join(dir, `${read.id}.json`);
+		const { raised: _, ...kept } = JSON.parse(readFileSync(file, "utf8"));
+		writeFileSync(file, JSON.stringify(kept));
+
+		expect(seeLook(dir, read.id, t0)?.state).toBe("opened");
+	});
+
 	it("opens none that is gone or no longer stands", () => {
 		const read = pointAt(dir, pr, who, t0);
 		mark(read.id, "cleared");
 
-		expect(seeLook(dir, read.id, t0)).toBeUndefined();
-		expect(seeLook(dir, "no-such-look", t0)).toBeUndefined();
+		expect(seeLook(dir, read.id, t0, 1)).toBeUndefined();
+		expect(seeLook(dir, "no-such-look", t0, 1)).toBeUndefined();
 	});
 });
 
