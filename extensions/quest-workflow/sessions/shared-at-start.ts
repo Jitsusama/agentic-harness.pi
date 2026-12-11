@@ -24,6 +24,14 @@ import type { SeedLog } from "../../../lib/internal/quest/sessions/kept-seed.ts"
 import { isRecord } from "../../../lib/internal/record.ts";
 import { type ShareAsking, shareMade } from "../verbs/shared-where-made.ts";
 
+/** How a start asks: as a create does, and what a start adds. */
+export interface StartAsking extends ShareAsking {
+	/** The room the session is on, as its node names it. */
+	readonly room?: string;
+	/** Says one line where the session's person or its host reads it. */
+	readonly say?: (line: string) => void;
+}
+
 /** The log entry that says a session heard its quest shared from its room. */
 export const SHARE_HEARD = "quest-share-heard";
 
@@ -36,6 +44,7 @@ export function heardShared(
 	entries: readonly unknown[],
 	session: string,
 	quest: string,
+	_room?: string,
 ): boolean {
 	if (session === "") return false;
 	return entries.some(
@@ -66,7 +75,7 @@ export async function shareAtStart(
 	questsRoot: string,
 	quest: string,
 	log: SeedLog,
-	how: ShareAsking = {},
+	how: StartAsking = {},
 ): Promise<void> {
 	try {
 		if (heardShared(log.entries, log.session, quest)) return;

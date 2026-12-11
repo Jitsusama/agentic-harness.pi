@@ -35,12 +35,16 @@ import {
 	releaseSession,
 	withSession,
 } from "../../../../lib/core/session/index.ts";
+import { thisMachine } from "../../../../lib/internal/machine/machine.ts";
 import { tickedOwnerNow } from "../../../../lib/internal/process-ticks.ts";
 import { type FakePi, fakePi } from "../../../support/fake-pi.ts";
 import { until } from "../../../support/until.ts";
 import { succeeded } from "../_helpers.ts";
 
 const ROOM = { MYCELIUM_WORKER_SOCKET: "/run/node/worker.sock" };
+/** The room the cases' session is on, and one it could be carried to. */
+const HERE = "room-a";
+const THERE = "room-b";
 const SESSION = "a";
 /** Another conversation of the host's, which makes the quests. */
 const MAKER = "b";
@@ -159,33 +163,34 @@ function logOf(session: string, entries: unknown[] = []) {
 	};
 }
 
-const heard = (session: string, quest: string) => ({
+const heard = (session: string, quest: string, room = HERE) => ({
 	type: "custom",
 	customType: SHARE_HEARD,
-	data: { session, quest },
+	data: { session, quest, room },
 });
 
 describe("what a session's log says of its quest's share", () => {
 	const QUEST = "QEST-20260103-CCCCCC";
 
 	it("says heard where this session wrote that it heard this quest shared", () => {
-		expect(heardShared([heard("a", QUEST)], "a", QUEST), "its own word").toBe(
-			true,
-		);
+		expect(
+			heardShared([heard("a", QUEST)], "a", QUEST, HERE),
+			"its own word",
+		).toBe(true);
 	});
 
 	it("says nothing heard in an empty log", () => {
-		expect(heardShared([], "a", QUEST), "an empty log").toBe(false);
+		expect(heardShared([], "a", QUEST, HERE), "an empty log").toBe(false);
 	});
 
 	// A fork carries its parent's log and is another session.
 	it("takes no other session's word, nor a word of another quest", () => {
 		expect(
-			heardShared([heard("b", QUEST)], "a", QUEST),
+			heardShared([heard("b", QUEST)], "a", QUEST, HERE),
 			"another session's word",
 		).toBe(false);
 		expect(
-			heardShared([heard("a", "QEST-20260101-AAAAAA")], "a", QUEST),
+			heardShared([heard("a", "QEST-20260101-AAAAAA")], "a", QUEST, HERE),
 			"a word of another quest",
 		).toBe(false);
 	});
@@ -201,12 +206,32 @@ describe("what a session's log says of its quest's share", () => {
 			},
 			null,
 		];
-		expect(heardShared(bent, "a", QUEST), "entries out of shape").toBe(false);
+		expect(heardShared(bent, "a", QUEST, HERE), "entries out of shape").toBe(
+			false,
+		);
+	});
+
+	// A session carried to another room keeps its id and its log, and
+	// that room's node has been asked nothing.
+	it("takes no word heard on another room, nor one that names no room", () => {
+		expect(
+			heardShared([heard("a", QUEST, THERE)], "a", QUEST, HERE),
+			"a word heard on another room",
+		).toBe(false);
+		const roomless = {
+			type: "custom",
+			customType: SHARE_HEARD,
+			data: { session: "a", quest: QUEST },
+		};
+		expect(
+			heardShared([roomless], "a", QUEST, HERE),
+			"a word that names no room",
+		).toBe(false);
 	});
 
 	it("takes no session without an id as having heard", () => {
 		expect(
-			heardShared([heard("", QUEST)], "", QUEST),
+			heardShared([heard("", QUEST)], "", QUEST, HERE),
 			"a session with no id",
 		).toBe(false);
 	});
@@ -218,7 +243,11 @@ describe("a quest a session starts on, on a cloud room", () => {
 		const { asked, asking } = node(shared);
 		const log = logOf("a");
 
-		await shareAtStart(questsRoot(), id, log, { asking, env: ROOM });
+		await shareAtStart(questsRoot(), id, log, {
+			asking,
+			env: ROOM,
+			room: HERE,
+		});
 
 		expect(asked).toEqual([`share ${above}`, `share ${id}`]);
 		expect(log.entries).toEqual([heard("a", id)]);
@@ -229,10 +258,18 @@ describe("a quest a session starts on, on a cloud room", () => {
 		const { id } = await made();
 		const { asked, asking } = node(shared);
 		const log = logOf("a");
-		await shareAtStart(questsRoot(), id, log, { asking, env: ROOM });
+		await shareAtStart(questsRoot(), id, log, {
+			asking,
+			env: ROOM,
+			room: HERE,
+		});
 		asked.length = 0;
 
-		await shareAtStart(questsRoot(), id, log, { asking, env: ROOM });
+		await shareAtStart(questsRoot(), id, log, {
+			asking,
+			env: ROOM,
+			room: HERE,
+		});
 
 		expect(asked).toEqual([]);
 		expect(log.entries).toEqual([heard("a", id)]);
@@ -243,7 +280,11 @@ describe("a quest a session starts on, on a cloud room", () => {
 		const { asked, asking } = node(shared);
 		const log = logOf("fork", [heard("a", id)]);
 
-		await shareAtStart(questsRoot(), id, log, { asking, env: ROOM });
+		await shareAtStart(questsRoot(), id, log, {
+			asking,
+			env: ROOM,
+			room: HERE,
+		});
 
 		expect(asked).toEqual([`share ${above}`, `share ${id}`]);
 		expect(log.entries).toEqual([heard("a", id), heard("fork", id)]);
@@ -261,8 +302,16 @@ describe("a quest a session starts on, on a cloud room", () => {
 		}));
 		const log = logOf("a");
 
-		await shareAtStart(questsRoot(), id, log, { asking, env: ROOM });
-		await shareAtStart(questsRoot(), id, log, { asking, env: ROOM });
+		await shareAtStart(questsRoot(), id, log, {
+			asking,
+			env: ROOM,
+			room: HERE,
+		});
+		await shareAtStart(questsRoot(), id, log, {
+			asking,
+			env: ROOM,
+			room: HERE,
+		});
 
 		expect(asked).toEqual([`share ${above}`, `share ${above}`]);
 		expect(log.entries).toEqual([]);
@@ -278,12 +327,117 @@ describe("a quest a session starts on, on a cloud room", () => {
 		);
 		const log = logOf("a");
 
-		await shareAtStart(questsRoot(), id, log, { asking, env: ROOM });
+		await shareAtStart(questsRoot(), id, log, {
+			asking,
+			env: ROOM,
+			room: HERE,
+		});
 
 		expect(log.entries).toEqual([]);
 		expect(stderrSaid()).toBe(
 			`[quest-workflow] a session started on ${id} asked for it to be shared from this room: Not shared from this room; \`mycelium share ${id}\` asks again. What came back: "this node holds no such quest"\n`,
 		);
+	});
+
+	it("is asked for again on a room the session was carried to", async () => {
+		const { above, id } = await made();
+		const { asked, asking } = node(shared);
+		const log = logOf("a", [heard("a", id, THERE)]);
+
+		await shareAtStart(questsRoot(), id, log, {
+			asking,
+			env: ROOM,
+			room: HERE,
+		});
+
+		expect(asked).toEqual([`share ${above}`, `share ${id}`]);
+		expect(log.entries).toEqual([heard("a", id, THERE), heard("a", id)]);
+	});
+
+	// The quest itself answers shared while the one above it was
+	// refused: kept as heard, that one would never be asked for again.
+	it("keeps nothing where a quest above it was refused, and says which", async () => {
+		const { above, id } = await made();
+		const { asked, asking } = node((quest) =>
+			quest === above
+				? { code: 1, stdout: "", stderr: "it is no plain file" }
+				: shared(quest),
+		);
+		const log = logOf("a");
+
+		await shareAtStart(questsRoot(), id, log, {
+			asking,
+			env: ROOM,
+			room: HERE,
+		});
+
+		expect(asked).toEqual([`share ${above}`, `share ${id}`]);
+		expect(log.entries).toEqual([]);
+		expect(stderrSaid()).toContain(
+			`${above}, above it, was not shared; what came back: "it is no plain file"`,
+		);
+	});
+
+	it("keeps nothing where the node's answer did not read, and says so once", async () => {
+		const { id } = await made();
+		const { asking } = node((quest) =>
+			quest === id
+				? { code: 0, stdout: "shared\n", stderr: "" }
+				: shared(quest),
+		);
+		const log = logOf("a");
+
+		await shareAtStart(questsRoot(), id, log, {
+			asking,
+			env: ROOM,
+			room: HERE,
+		});
+
+		expect(log.entries).toEqual([]);
+		expect(stderrSaid().split("\n").filter(Boolean)).toHaveLength(1);
+		expect(stderrSaid()).toContain("whether it is shared is not known");
+	});
+
+	// A screen draws over standard error; a host's is its journal.
+	it("says a refusal through what it is handed, where one is, and not to standard error", async () => {
+		const { id } = await made();
+		const { asking } = node((quest) =>
+			quest === id
+				? { code: 1, stdout: "", stderr: "this node holds no such quest" }
+				: shared(quest),
+		);
+		const said: string[] = [];
+
+		await shareAtStart(questsRoot(), id, logOf("a"), {
+			asking,
+			env: ROOM,
+			room: HERE,
+			say: (line) => said.push(line),
+		});
+
+		expect(said).toHaveLength(1);
+		expect(said[0]).toContain("this node holds no such quest");
+		expect(stderrSaid()).toBe("");
+	});
+
+	it("keeps nothing and says nothing where its session ended while it asked", async () => {
+		const { id } = await made();
+		const ending = new AbortController();
+		const { asking } = node((quest) => {
+			if (quest === id) ending.abort();
+			return shared(quest);
+		});
+		const log = logOf("a");
+
+		await shareAtStart(questsRoot(), id, log, {
+			asking,
+			env: ROOM,
+			room: HERE,
+			signal: ending.signal,
+		});
+
+		expect(log.entries).toEqual([]);
+		expect(stderrSaid()).toBe("");
 	});
 
 	it("is asked for nowhere off a room, and nothing is kept", async () => {
@@ -302,7 +456,11 @@ describe("a quest a session starts on, on a cloud room", () => {
 		const { asked, asking } = node(shared);
 		const log = logOf("");
 
-		await shareAtStart(questsRoot(), id, log, { asking, env: ROOM });
+		await shareAtStart(questsRoot(), id, log, {
+			asking,
+			env: ROOM,
+			room: HERE,
+		});
 
 		expect(asked).toEqual([`share ${above}`, `share ${id}`]);
 		expect(log.entries).toEqual([]);
@@ -320,7 +478,7 @@ describe("a quest a session starts on, on a cloud room", () => {
 		};
 
 		await expect(
-			shareAtStart(questsRoot(), id, log, { asking, env: ROOM }),
+			shareAtStart(questsRoot(), id, log, { asking, env: ROOM, room: HERE }),
 		).resolves.toBeUndefined();
 
 		expect(stderrSaid()).toBe(
@@ -351,13 +509,15 @@ describe("a quest a session starts on, on a cloud room", () => {
 
 describe("a session's start, on a cloud room", () => {
 	/** A stand-in mycelium on PATH that keeps what it was asked. */
-	function mycelium(): string {
+	function mycelium(
+		answers = `printf '{"Ok":{"Shared":{"quest":"%s","said":"%s is shared here"}}}\\n' "$2" "$2"`,
+	): string {
 		const bin = join(root, "bin");
 		mkdirSync(bin, { recursive: true });
 		const asked = join(root, "asked");
 		writeFileSync(
 			join(bin, "mycelium"),
-			`#!/bin/sh\necho "$@" >> "${asked}"\nprintf '{"Ok":{"Shared":{"quest":"%s","said":"%s is shared here"}}}\\n' "$2" "$2"\n`,
+			`#!/bin/sh\necho "$@" >> "${asked}"\n${answers}\n`,
 		);
 		chmodSync(join(bin, "mycelium"), 0o755);
 		process.env.PATH = `${bin}:${path}`;
@@ -367,7 +527,10 @@ describe("a session's start, on a cloud room", () => {
 	}
 
 	/** Start the session on a log holding `entries`; answers its pi. */
-	async function started(entries: unknown[]): Promise<FakePi> {
+	async function started(
+		entries: unknown[],
+		more: Record<string, unknown> = {},
+	): Promise<FakePi> {
 		const pi: FakePi = fakePi();
 		const state = createQuestState({
 			questsRoot: questsRoot(),
@@ -390,6 +553,7 @@ describe("a session's start, on a cloud room", () => {
 					getEntries: () => entries,
 					getBranch: () => entries,
 				},
+				...more,
 			} as unknown as Parameters<typeof handle>[2]);
 		});
 		return pi;
@@ -412,9 +576,74 @@ describe("a session's start, on a cloud room", () => {
 				(entry) =>
 					entry.customType === SHARE_HEARD &&
 					JSON.stringify(entry.data) ===
-						JSON.stringify({ session: SESSION, quest: id }),
+						JSON.stringify({
+							session: SESSION,
+							quest: id,
+							room: thisMachine(),
+						}),
 			),
 		);
+	});
+
+	// Through the start's own reading of its log, not the cases' stand-in.
+	it("asks for nothing at a later start of a session whose log holds what it heard", async () => {
+		const { id } = await made();
+		const asked = mycelium();
+
+		await started([
+			{ type: "custom", customType: SESSION_KEY, data: { questId: id } },
+			heard(SESSION, id, thisMachine()),
+		]);
+		// any time: long enough for a start's ask, which runs off its path.
+		await new Promise((done) => setTimeout(done, 300));
+
+		expect(existsSync(asked), "the command was never run").toBe(false);
+	});
+
+	// A run that reads and ends is nobody's to want back, and there
+	// are many: none of them asks a node anything.
+	it("asks for nothing in a run with no screen and no host", async () => {
+		const { id } = await made();
+		const asked = mycelium();
+		uninstall?.();
+		uninstall = undefined;
+
+		await started([
+			{ type: "custom", customType: SESSION_KEY, data: { questId: id } },
+		]);
+		// any time: long enough for a start's ask, which runs off its path.
+		await new Promise((done) => setTimeout(done, 300));
+
+		expect(existsSync(asked), "the command was never run").toBe(false);
+	});
+
+	it("asks on a screen with no host, and says a refusal there, not on standard error", async () => {
+		const { id } = await made();
+		const asked = mycelium("echo 'this node holds no such quest' >&2; exit 1");
+		uninstall?.();
+		uninstall = undefined;
+		const notes: string[] = [];
+
+		await started(
+			[{ type: "custom", customType: SESSION_KEY, data: { questId: id } }],
+			{
+				hasUI: true,
+				ui: new Proxy(
+					{},
+					{
+						get: (_, name) =>
+							name === "notify"
+								? (text: string) => notes.push(text)
+								: () => undefined,
+					},
+				),
+			},
+		);
+
+		await until("the refusal is said on the screen", () => notes.length > 0);
+		expect(existsSync(asked), "the command was run").toBe(true);
+		expect(notes.join("\n")).toContain("this node holds no such quest");
+		expect(stderrSaid()).not.toContain("asked for it to be shared");
 	});
 
 	it("asks for nothing where the start puts the session on no quest", async () => {
