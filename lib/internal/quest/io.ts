@@ -568,7 +568,11 @@ function releaseLock(
  * or one whose owner in this pid namespace is no longer
  * alive.
  */
-export function withQuestLock<T>(questDir: string, fn: () => T): T {
+export function withQuestLock<T>(
+	questDir: string,
+	fn: () => T,
+	_folder: "a quest's" | "not a quest's" = "a quest's",
+): T {
 	let folder: ReturnType<typeof statSync>;
 	try {
 		folder = statSync(questDir);
@@ -620,8 +624,10 @@ export function withQuestLock<T>(questDir: string, fn: () => T): T {
  * account `uid`, for a test of a folder another account owns; undefined
  * puts the process's own back.
  */
-export function useOwnAccountForTests(uid: number | undefined): void {
-	ownAccountForTests = uid;
+export function useOwnAccountForTests(
+	account: { uid: number; gid: number } | undefined,
+): void {
+	ownAccountForTests = account?.uid;
 }
 
 /**
