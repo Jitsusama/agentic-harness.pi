@@ -474,9 +474,18 @@ function spelledOnDisk(path: string): string {
 }
 
 /**
+ * Where the work package's tree provider saves what a World tree held
+ * by hand, from the home folder: hidden whole by `data/fence-hidden.json`,
+ * and no key, so its refusal names its own way back.
+ */
+const SAVED_WORK = ".local/state/pi/shopify-world-tree-provider/aside";
+
+/**
  * The way to what a fenced read was refused, for the file it named: a
- * command reads npm's settings without their tokens, and a key or token
- * reaches one command through `secret_run`, which asks the person.
+ * command reads npm's settings without their tokens, a World tree's
+ * saved work comes back by the person or a session outside the fence,
+ * and a key or token reaches one command through `secret_run`, which
+ * asks the person.
  */
 function readRoute(real: string, place: FilePlace): string {
 	const npmrcs = [place.home, pastLinks(place.home)].map((from) =>
@@ -488,6 +497,12 @@ function readRoute(real: string, place: FilePlace): string {
 	const runtime = fenceRuntimeDir(place.env);
 	if (real.startsWith("/proc/") || (runtime && inside(real, runtime))) {
 		return "Nothing inside reaches it; ask the person for what it holds.";
+	}
+	const saved = [place.home, pastLinks(place.home)].some((from) =>
+		inside(real, join(from, SAVED_WORK)),
+	);
+	if (saved) {
+		return "It is work a World tree held by hand, saved as the tree was freed and hidden whole from a fenced session, where a command finds the folder empty. Nothing of it is lost: the person, or a session outside the fence, brings it back as the about.txt in its folder says.";
 	}
 	return "A command that needs the key or token it holds gets it through secret_run, which asks the person to release it to that one command.";
 }

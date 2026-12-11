@@ -47,6 +47,24 @@
  * hiding them is for: a token pasted at that line is kept there as in
  * a shell's history, and nothing an agent does reads it; an honest
  * fenced command loses those two folders' reading and nothing else.
+ * And the work a World tree held by hand, which the work package's
+ * tree provider saves to files before the sweep frees the tree: a
+ * tree's uncommitted work could be read where it lay while its tree
+ * stood, and here it is gathered from every tree into one folder and
+ * kept thirty days past its tree, a new file's pasted token with it,
+ * so the folder is hidden whole and made before a fence as the
+ * portal's two are (HBZALA's read, 11 December). The person and a run
+ * outside the fence still read it, to bring that work back; a fenced
+ * command finds the folder empty, and pi's read tool says what it is
+ * (`readRoute` in `../sandbox/sandbox-files.ts`). The hide rests on
+ * what that provider does, which nothing here checks: it names the
+ * folder from the home folder whatever `XDG_STATE_HOME` says, writes
+ * every byte of saved work inside it, with no staging beside it, and
+ * never removes or renames the folder itself, since a folder made
+ * again while a command runs is read in it. A session started before
+ * this entry keeps reading the folder until it starts again. The
+ * folder is made, empty, in every home with a `.local`, which that
+ * provider and the disk's account read as nothing saved.
  * A history kept under another name
  * (a moved `HISTFILE`, `ZDOTDIR`, other consoles) is not hidden.
  * On both systems a history file missing as the command starts is not

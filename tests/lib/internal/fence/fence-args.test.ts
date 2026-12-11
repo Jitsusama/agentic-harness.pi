@@ -1101,12 +1101,14 @@ describe("the fence's arguments", () => {
 	});
 
 	// The rule is where a hidden folder lies, so what it takes in is
-	// pinned whole: the host's raw heap snapshots ride it beside the
-	// portal's two, each made outside every fence at a first write.
-	it("makes first each hidden folder within a deeper read-only path, those three, and no hidden file", () => {
+	// pinned whole: the host's raw heap snapshots and the work World's
+	// trees held by hand ride it beside the portal's two, each made
+	// outside every fence at a first write.
+	it("makes first each hidden folder within a deeper read-only path, those four, and no hidden file", () => {
 		const made = foldersMadeFirst(place.home);
 		const within = [
 			".local/state/pi/agentic-harness.pi/host-service/heap-snapshots/.raw",
+			".local/state/pi/shopify-world-tree-provider/aside",
 			".local/state/portal/history",
 			".local/state/portal/searches",
 		].map((path) => join(place.home, path));
@@ -2458,6 +2460,37 @@ describe("what the fence keeps from the person's own keys, devices and repositor
 		expect(
 			fenceRefusesRead(summary, place),
 			"its figures-only summary stays readable",
+		).toBe(false);
+	});
+
+	it("empties the work World's trees held by hand whole, where the tree provider saves it, keeping what the provider judged readable", () => {
+		const state = `${home}/.local/state/pi`;
+		const provider = `${state}/shopify-world-tree-provider`;
+		const aside = `${provider}/aside`;
+		const patch = `${aside}/20261211T060000Z-w-example/changes.patch`;
+		const judged = `${provider}/judged/trees.json`;
+		const place = { home, runtimeDir: "/run/user/1000" };
+		const given = fenceArgs(place, diskOf([patch, judged]));
+		const at = given.indexOf(aside);
+
+		expect(
+			given.slice(at - 1, at + 3),
+			"the folder, empty and read-only",
+		).toEqual(["--tmpfs", aside, "--remount-ro", aside]);
+		expect(
+			given.join(" ").indexOf(`--ro-bind ${state} ${state}`),
+			"pi's state is bound, and before the folder is emptied, so the bind doesn't cover it",
+		).toBeGreaterThan(-1);
+		expect(
+			given.join(" ").indexOf(`--ro-bind ${state} ${state}`),
+			"bound before the folder is emptied",
+		).toBeLessThan(given.join(" ").indexOf(`--tmpfs ${aside}`));
+		expect(fenceRefusesRead(patch, place), "pi's read tool is refused it").toBe(
+			true,
+		);
+		expect(
+			fenceRefusesRead(judged, place),
+			"what the provider judged stays readable",
 		).toBe(false);
 	});
 

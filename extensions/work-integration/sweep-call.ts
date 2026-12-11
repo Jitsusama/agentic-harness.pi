@@ -13,6 +13,7 @@
  */
 
 import { armedAct, looksForArmed } from "../../lib/core/work/sweep-armed.ts";
+import { aloneInCgroup } from "../../lib/core/work/sweep-tally.ts";
 import { askCall, type CallTrouble } from "../../lib/internal/calls/probe.ts";
 import { type CallWatch, watchCall } from "../../lib/internal/calls/watch.ts";
 
@@ -64,6 +65,35 @@ const BY_HAND = "PI_SWEEP_BY_HAND";
 export function runByHand(env: NodeJS.ProcessEnv): boolean {
 	const set = env[BY_HAND] ?? "";
 	return set !== "" && set !== "0";
+}
+
+/** Why a run by hand says nothing of its reads, said once as it starts. */
+const READS_UNCOUNTED =
+	"counts no reads by step: its cgroup holds other programs or cgroups, whose reads would be laid on its steps; a unit of its own gives the count";
+
+/**
+ * Whether this run counts where its reads went, by what its cgroup
+ * says it read, as a sweep is asked it: the runner as its timer starts
+ * it, whose cgroup is its unit's, and a run by hand only where its
+ * cgroup holds it alone (`alone`). A unit may start the runner by hand
+ * to take a backlog, and its cgroup is as much the run's own; a
+ * shell's holds whatever else the login runs, and would lay those
+ * reads on the sweep's steps. A run by hand that counts is asked
+ * again at its end, since a cgroup alone at the start may fill in the
+ * hour after; one that doesn't count is `told` why, since a night's
+ * journal that says nothing of its reads says nothing of the cause.
+ */
+export function readsAsked(
+	env: NodeJS.ProcessEnv,
+	{
+		alone = aloneInCgroup,
+		told,
+	}: { alone?: () => boolean; told?: (why: string) => void } = {},
+): { readsTallied: boolean; readsStillOwn?: () => boolean } {
+	if (!runByHand(env)) return { readsTallied: true };
+	if (alone()) return { readsTallied: true, readsStillOwn: alone };
+	told?.(READS_UNCOUNTED);
+	return { readsTallied: false };
 }
 
 /** What a run is held to, and what its runner says of that. */
