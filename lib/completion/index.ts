@@ -10,6 +10,8 @@
  * This barrel supplies pi's own: it resolves `completeSimple` from
  * pi-ai's compat subpath, so callers make the two-argument call.
  *
+ * A completion that names no model asks the one the package's config
+ * names as its side model (settings.ts), ahead of a guess by name.
  * It also keeps the machine's memory of gone models, a file in the
  * package's data folder, which every side completion that brings none
  * of its own reads and adds to, so a model a provider has retired is
@@ -29,6 +31,7 @@ import {
 	type InvestigationResult,
 	runInvestigation as runInvestigationWith,
 } from "./investigate.ts";
+import { settledSideModel, withSideModel } from "./settings.ts";
 import {
 	runSideCompletion as runSideCompletionWith,
 	type SideCompletionRequest,
@@ -75,7 +78,7 @@ export async function runSideCompletion(
 ): Promise<SideCompletionResult> {
 	return runSideCompletionWith(
 		registry,
-		{ ...request, gone: request.gone ?? goneOnMachine() },
+		await onMachine(request),
 		completeSimple,
 	);
 }
@@ -87,7 +90,15 @@ export async function runInvestigation(
 ): Promise<InvestigationResult> {
 	return runInvestigationWith(
 		registry,
-		{ ...request, gone: request.gone ?? goneOnMachine() },
+		await onMachine(request),
 		completeSimple,
 	);
+}
+
+/** `request` with the machine's side model and memory of gone models. */
+async function onMachine<
+	T extends SideCompletionRequest | InvestigationRequest,
+>(request: T): Promise<T> {
+	const named = withSideModel(request, await settledSideModel());
+	return { ...named, gone: request.gone ?? goneOnMachine() };
 }
