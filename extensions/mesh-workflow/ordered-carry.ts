@@ -255,6 +255,13 @@ export interface OrderedCarryHost {
 		back: () => void,
 	) => Promise<StartAgainAnswer | undefined> | undefined;
 	readonly followed?: () => boolean;
+	/**
+	 * Why the session is too far behind its install to go as it is
+	 * (lib/internal/carry/current-code.ts), this package's by default:
+	 * read at the first look where something follows, and refused with
+	 * where nothing does any more by the time it would be asked.
+	 */
+	readonly behind?: () => string | undefined;
 	/** Start a turn with these words, to take up a run it ended. */
 	readonly carryOn: (text: string) => void;
 	/**

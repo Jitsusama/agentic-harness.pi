@@ -137,3 +137,15 @@ it("says that it leaves while its own reload waits on its prompt, and no longer 
 	reloadSlot().request = undefined;
 	expect(leaves(), "its reload called off, it stays").toBe(false);
 });
+
+it("says nothing of leaving at a later reload no carry asked for, once the one it was asked for was called off", async () => {
+	await session();
+	await startAgainOf()?.now();
+	reloadSlot().request = undefined;
+	expect(leaves(), "its reload called off, it stays").toBe(false);
+
+	// As its own reload, at its place in the spread, is handed on.
+	reloadSlot().request = { reason: "the install moved", by: "self" };
+
+	expect(leaves(), "no carry was told it leaves by this one").toBe(false);
+});
