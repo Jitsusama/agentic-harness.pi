@@ -1410,7 +1410,7 @@ describe("spawn into a host", () => {
 						("Place" in ask || "PlaceToStart" in ask),
 				),
 				"the node was asked where, once",
-			).toEqual([{ Place: { needs: [], fence: expect.anything() } }]);
+			).toEqual([{ Place: { needs: ["cloud"], fence: expect.anything() } }]);
 			expect(received, "no host is asked anything").toEqual([]);
 		} finally {
 			await node.close();

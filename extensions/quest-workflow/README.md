@@ -430,8 +430,13 @@ shipped and tested.
   the node reads it, on the quest `id` names or the loaded one. `spawn` given
   neither `machine` nor `needs` places by the spawned quest's
   own needs; either one named replaces them. A quest with none
-  starts here, as before, and a subquest takes none from its
-  parent.
+  asks the node for a `cloud` machine, since a node weighs how
+  new a machine's kit is only for work that needs one; where
+  none takes it, it goes wherever the node places work needing
+  nothing, this machine included, and the answer says the
+  node's reasons whole and the machine it fell to. An idle
+  session it would reopen is placed as work needing nothing. A
+  subquest takes no needs from its parent.
 - **The fence a spawn declares**: every spawn tells the node
   the fence it runs in, which the node judges where it may go
   by: `fence` on the spawn, else the quest's own, else what
