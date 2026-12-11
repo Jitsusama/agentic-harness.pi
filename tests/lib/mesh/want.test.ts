@@ -49,6 +49,20 @@ describe("a want", () => {
 		}
 	});
 
+	// 11 December: a reply to a line the person typed, ended after they
+	// had left the session, rang their bell as an ask does; nothing in
+	// the want said it asked only to be read.
+	it("reads that it is an answer to be read only where that is said plainly", () => {
+		const since = "2026-12-11T02:49:26Z";
+		const read = (answer: unknown) =>
+			wantFrom({ kind: "question", since, said: "Answered you: yes", answer });
+
+		expect(read(true)).toMatchObject({ answer: true });
+		for (const other of [false, "true", 1, null, undefined, {}]) {
+			expect(read(other), String(other)).not.toHaveProperty("answer");
+		}
+	});
+
 	it("reads its whole ask from outside, held as the session holds it", () => {
 		const since = "2026-10-22T08:00:00Z";
 		const read = (asked: unknown) =>

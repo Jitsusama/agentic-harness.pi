@@ -49,8 +49,12 @@ function kept(named: { session: string | undefined } = { session: "sess-1" }) {
 	const said: unknown[][] = [];
 	let saves = 0;
 	const inner: OwnWants = {
-		say: (kind, line, now, asked) =>
-			said.push([kind, line, now?.toISOString(), asked]),
+		say: (kind, line, now, asked, _held, answer) =>
+			said.push(
+				answer
+					? [kind, line, now?.toISOString(), asked, "an answer"]
+					: [kind, line, now?.toISOString(), asked],
+			),
 		settle: (kind) => said.push([kind, null]),
 	};
 	const wants = keptWants(inner, {
@@ -122,6 +126,28 @@ describe("a question and a Blocked: kept on disk", () => {
 		expect(wants.standing("question")?.answered, "a real question since").toBe(
 			undefined,
 		);
+	});
+
+	// The launcher knows a want by its kind and when it began. An ask
+	// that took the place of an answer nobody had read kept the answer's
+	// start, so it was the same want to the launcher: once an answer
+	// rings no bell, the ask after it would ring none either.
+	it("says such a reply as an answer, and an ask after it as a want begun anew", () => {
+		const { wants, said, onDisk } = kept();
+		const later = new Date(AT.getTime() + 60_000);
+
+		wants.sayAnswered("Answered you: the build is green.", "All of it.");
+		expect(said.at(-1)?.at(-1), "said as an answer").toBe("an answer");
+
+		wants.say("question", "Deploy?", later);
+
+		expect(said.slice(-2), "the answer ended, then the ask").toEqual([
+			["question", null],
+			["question", "Deploy?", later.toISOString(), undefined],
+		]);
+		expect(onDisk(), "begun when it was asked").toEqual([
+			{ kind: "question", said: "Deploy?", since: later.toISOString() },
+		]);
 	});
 
 	it("keeps none of a session nobody can read, though it says them", () => {

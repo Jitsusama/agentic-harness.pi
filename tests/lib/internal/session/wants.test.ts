@@ -399,6 +399,40 @@ describe("a want for a call held while the person is away", () => {
 	});
 });
 
+// 11 December: a reply that answered a line the person typed, ended
+// after they had left the session, was a want of kind question like any
+// ask, and their bell rang three times in six minutes for one session.
+describe("a want that is an answer to be read", () => {
+	const ANSWER = "Answered you: the build is green.";
+
+	it("says it is an answer, where an ask says no such thing", () => {
+		const { heard, wants } = bound();
+		const own = createOwnWants(wants);
+
+		own.say("question", "Deploy tonight?", AT);
+		own.settle("question");
+		own.say("question", ANSWER, LATER, "All of it.", false, true);
+
+		expect(heard[0]).not.toHaveProperty("answer");
+		expect(heard.at(-1)).toMatchObject({ said: ANSWER, answer: true });
+	});
+
+	it("is said anew when only whether it is an answer changes", () => {
+		const { heard, wants } = bound();
+		const own = createOwnWants(wants);
+
+		own.say("question", ANSWER, AT, undefined, false, true);
+		own.say("question", ANSWER, LATER);
+
+		expect(
+			heard.map((want) => [want.said, "answer" in want && want.answer]),
+		).toEqual([
+			[ANSWER, true],
+			[ANSWER, false],
+		]);
+	});
+});
+
 describe("an owner's wants", () => {
 	it("replace what each kind says without ending it between", () => {
 		const { heard, wants } = bound();
