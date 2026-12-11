@@ -60,6 +60,7 @@ import {
 	tellLooksThrough,
 	whereSaid,
 } from "./look-want.ts";
+import { sayLooks } from "./looks-clock.ts";
 import { refusedSection } from "./refusals.ts";
 import { sendDrawing } from "./send-drawing.ts";
 import { looksTakenBack, lookTold, waitTold } from "./tools/ask.ts";
@@ -530,6 +531,7 @@ export function registerTools(
 				const standing = looksToWithdraw(at.looks, pointer, kind, target);
 				const took = withdrawLook(at.looks, pointer, kind, target);
 				lowerLook(kind, target);
+				sayLooks(at.peer, at.looks, pointer);
 				const note = took ? await looksTakenBack(at, standing) : "";
 				return answer(
 					took
@@ -589,6 +591,7 @@ export function registerTools(
 			// One that stood before this pointing is said again, not opened.
 			const stood = looksToWithdraw(at.looks, pointer, kind, target);
 			const look = pointAt(at.looks, pointing, pointer, now);
+			sayLooks(at.peer, at.looks, pointer);
 			const again = stood.some((one) => one.id === look.id);
 			const told = await lookTold(at, look, again, now);
 			// A look to read can wait beneath what the session asks of him.

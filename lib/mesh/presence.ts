@@ -88,6 +88,7 @@ import { homeNodeSocket } from "./node.ts";
 import { watchSessions } from "./node-watch.ts";
 import { oneLine } from "./one-line.ts";
 import { type Code, codeSaid } from "./presence-code.ts";
+import { looksSaid, type SaidLook } from "./presence-looks.ts";
 import { type QuestRead, refusesRoomsSaid } from "./presence-rooms.ts";
 import { type ScreenFocus, screenSaid } from "./presence-screen.ts";
 import { questShared, type Share, sharesSaid } from "./presence-shares.ts";
@@ -369,6 +370,13 @@ export interface Presence {
 	 * (presence-strip.ts). Missing while it says no line.
 	 */
 	readonly strip?: Strip;
+	/**
+	 * The looks it has standing on the person's list, longest standing
+	 * first: said on every machine, so a list of looks is drawn from
+	 * presences alone, and no want, so none rings (presence-looks.ts).
+	 * Missing while none stands.
+	 */
+	readonly looks?: readonly SaidLook[];
 	/**
 	 * What code it runs and whether it follows its install, as its
 	 * harness says: the version, then `following`, `waiting` or
@@ -1344,6 +1352,7 @@ export function presenceFrom(value: unknown): Presence | undefined {
 		...(isUsage(one.usage) ? { usage: one.usage } : {}),
 		...waitsSaid(one.waits),
 		...stripSaid(one.strip),
+		...looksSaid(one.looks),
 		...codeSaid(one.code),
 		...(movingFrom(one.moving) ? { moving: movingFrom(one.moving) } : {}),
 		...(moveOffFrom(one.moveOff) ? { moveOff: moveOffFrom(one.moveOff) } : {}),
@@ -1493,6 +1502,17 @@ const readmes = parsedFiles(shownReadme);
  */
 export function questEnded(quests: string, quest: string): boolean {
 	return isSealedStatus(parsedReadme(quests, quest)?.frontMatter.status);
+}
+
+/**
+ * Whether the quest `quest` under `quests` keeps its words home: its
+ * README says so, or stands and can't be read as one, as its node
+ * takes it to be. One with no README here does not.
+ */
+export function questKeptHome(quests: string, quest: string): boolean {
+	const parsed = parsedReadme(quests, quest);
+	if (parsed) return parsed.home === true;
+	return existsSync(join(quests, quest, "README.md"));
 }
 
 /**

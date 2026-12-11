@@ -28,6 +28,9 @@ const QUIET_MS = 40;
 /** A spread no case waits out, so only an ask brings a reload. */
 const DAY_MS = 24 * 60 * 60_000;
 
+/** How far behind its install a carry found the session, past the bar. */
+const BEHIND = "it runs harness aaaa, which its install left 60 minutes ago";
+
 const dirs: string[] = [];
 
 function settingsFor(root: string): PackageSettings {
@@ -143,7 +146,10 @@ it("hands its reload to its own prompt at once, whatever its place in the spread
 	expect(prompted, "its place in the spread hasn't come").toEqual([]);
 	const ran: number[] = [];
 
-	const answer = await startAgainOf()?.now(() => ran.push(prompted.length));
+	const answer = await startAgainOf()?.now(
+		() => ran.push(prompted.length),
+		BEHIND,
+	);
 
 	expect(answer).toEqual({ leaving: true, by: "reload" });
 	expect(ran, "run once, before the reload was handed on").toEqual([0]);
@@ -162,7 +168,10 @@ it("still answers once its room's follower, which follows nothing off a room, ha
 	);
 
 	expect(laid, "nothing follows a room's harness here").toBeUndefined();
-	expect(await startAgainOf()?.now()).toEqual({ leaving: true, by: "reload" });
+	expect(await startAgainOf()?.now(undefined, BEHIND)).toEqual({
+		leaving: true,
+		by: "reload",
+	});
 	expect(prompted).toEqual(["/harness reload"]);
 });
 
@@ -178,6 +187,36 @@ it("stays, with nothing run, where it runs the version its install names", async
 	expect(prompted).toEqual([]);
 });
 
+it("stays, with nothing run or handed on, where the carry found it inside the bar its install sets", async () => {
+	const { follower, prompted } = await session();
+	follower?.consider();
+	const ran: number[] = [];
+
+	const answer = await startAgainOf()?.now(() => ran.push(1));
+
+	expect(answer, "the carry goes on the code it runs").toEqual({
+		leaving: false,
+	});
+	expect(ran).toEqual([]);
+	expect(prompted, "its own reload waits its place in the spread").toEqual([]);
+});
+
+it("asks its holder for nothing over links that moved, where the carry found it inside the bar", async () => {
+	const { asks } = await session({
+		holder: (ask) => {
+			ask.restarting = true;
+		},
+	});
+	const ran: number[] = [];
+
+	const answer = await startAgainOf()?.now(() => ran.push(1));
+
+	expect(answer).toEqual({ leaving: false });
+	expect(ran).toEqual([]);
+	expect(asks, "no start again is asked").toEqual([]);
+	expect(leaves(), "and it says nothing of leaving").toBe(false);
+});
+
 it("runs what it was given before its holder is asked to start it again over links that moved, and says it leaves", async () => {
 	const { prompted, asks } = await session({
 		holder: (ask) => {
@@ -186,7 +225,7 @@ it("runs what it was given before its holder is asked to start it again over lin
 	});
 	const ran: number[] = [];
 
-	const answer = await startAgainOf()?.now(() => ran.push(asks.length));
+	const answer = await startAgainOf()?.now(() => ran.push(asks.length), BEHIND);
 
 	expect(answer).toEqual({ leaving: true, by: "reload" });
 	expect(ran, "run once, before its holder was asked").toEqual([0]);
@@ -202,10 +241,10 @@ it("gives the session back where its holder won't start it again, and says why o
 		},
 	});
 	const ran: number[] = [];
-	await startAgainOf()?.now(() => ran.push(1));
+	await startAgainOf()?.now(() => ran.push(1), BEHIND);
 
 	expect(leaves(), "nothing is on its way").toBe(false);
-	const again = await startAgainOf()?.now(() => ran.push(2));
+	const again = await startAgainOf()?.now(() => ran.push(2), BEHIND);
 
 	expect(again).toEqual({
 		leaving: false,
@@ -220,7 +259,7 @@ it("says that it leaves while its own reload waits on its prompt, and no longer 
 	await session();
 	expect(leaves(), "not before it is asked").toBe(false);
 
-	await startAgainOf()?.now();
+	await startAgainOf()?.now(undefined, BEHIND);
 	expect(leaves(), "while its reload waits").toBe(true);
 
 	// As a reload that was called off leaves the slot.
@@ -230,7 +269,7 @@ it("says that it leaves while its own reload waits on its prompt, and no longer 
 
 it("says nothing of leaving at a later reload no carry asked for, once the one it was asked for was called off", async () => {
 	await session();
-	await startAgainOf()?.now();
+	await startAgainOf()?.now(undefined, BEHIND);
 	reloadSlot().request = undefined;
 	expect(leaves(), "its reload called off, it stays").toBe(false);
 
