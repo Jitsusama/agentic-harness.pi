@@ -98,7 +98,7 @@ import {
 } from "../../../lib/mesh/worker-tidies.ts";
 import type { Settling } from "../acts.ts";
 import { carriedHandOverOf, carriedNoteOf } from "../carried-window.ts";
-import { carryNoteBy, carryThisSession, lookUnderHold } from "../carrying.ts";
+import { carryThisSession, lookUnderHold } from "../carrying.ts";
 import { HELD_ELSEWHERE, WORKER_REFUSED } from "../delivery.ts";
 import { createGlances } from "../glances.ts";
 import { handOverOf } from "../in-place.ts";
@@ -115,6 +115,7 @@ import { createTalks, talkUnwritten } from "../talks.ts";
 import type { HubTiming } from "../tools/above.ts";
 import { uncountedTelling } from "../uncounted-told.ts";
 import { type Waiting, watchSettling } from "../wait.ts";
+import { carryNoteBy } from "./carry-tells.ts";
 import { handLinesSaid } from "./hand-lines.ts";
 import type { Left, MeshPaths, MeshState } from "./mesh.ts";
 import { createWaits } from "./waits.ts";

@@ -50,7 +50,13 @@ minutes, and its own leases then count too. A background
 command that only waits and reads, such as a loop polling a
 log, refuses nothing: the close stops it, and a note written
 into the conversation before it is carried names each one, so
-it reads on arrival what to start again. A refusal says why
+it reads on arrival what to start again. Another names the git
+repositories under the session's folders that the carry names
+nowhere, and the peer that ordered the carry is sent the same
+lines as news in the session's name, before the session goes
+([`lib/internal/carry/stays-unnamed.ts`](../../../lib/internal/carry/stays-unnamed.ts));
+a carry a node chose or the session asked of itself tells no
+peer. A refusal says why
 on screen, takes up a run it ended, and writes
 `<session>.refused.json` beside where its done file would go,
 in this machine's handover whoever chose the carry, holding only

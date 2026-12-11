@@ -68,10 +68,7 @@
 
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import type {
-	ExtensionAPI,
-	ExtensionContext,
-} from "@earendil-works/pi-coding-agent";
+import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { spawnExec } from "../../lib/core/exec/index.ts";
 import { hosted } from "../../lib/core/session/index.ts";
 import { isRoom } from "../../lib/internal/away/room.ts";
@@ -184,6 +181,8 @@ export interface CarryingPlaces {
 	 * takes with it; with none, nothing is said there.
 	 */
 	readonly note?: (text: string) => void | Promise<void>;
+	/** Tells whoever ordered the carry what it names nowhere; with none, nobody. */
+	readonly orderer?: (text: string) => void | Promise<void>;
 	/**
 	 * How many facts are remembered in a folder under no quest; this
 	 * machine's memory store's by default.
@@ -219,21 +218,9 @@ export interface CarryingPlaces {
 	readonly now?: () => number;
 }
 
-/** What a note a carry writes into its conversation is typed as. */
-export const CARRY_NOTE = "mesh-carry-note";
-
 /** `going` as a machine and its word, where only its name was given. */
 const goingTo = (going: string | Going): Going =>
 	typeof going === "string" ? { to: going } : going;
-
-/** Writes a carry's note where `pi` talks: idle, pi logs it at once. */
-export const carryNoteBy =
-	(pi: Pick<ExtensionAPI, "sendMessage">) =>
-	(text: string): void =>
-		pi.sendMessage(
-			{ customType: CARRY_NOTE, content: text, display: true },
-			{ triggerTurn: false },
-		);
 
 /**
  * What the session `id` holds that the machine `going` names wouldn't

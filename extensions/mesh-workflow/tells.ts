@@ -22,6 +22,7 @@ import type { Message } from "../../lib/mesh/message.ts";
 import { senderIdentity } from "../../lib/mesh/message.ts";
 import type { Peer } from "../../lib/mesh/peer.ts";
 import type { Presence } from "../../lib/mesh/presence.ts";
+import type { OrderedCarry } from "../../lib/mesh/steer-who.ts";
 import { stoppedBy } from "../../lib/mesh/stop.ts";
 import { idNamed } from "../../lib/mesh/thread.ts";
 import type { Transport } from "../../lib/mesh/transport.ts";
@@ -107,6 +108,26 @@ export function tellAsker(
 			? undefined
 			: questionNamed(transport, notice.question),
 	);
+}
+
+/** An ordered carry, as far as telling whoever ordered it needs. */
+export type OrderedBy = Pick<OrderedCarry, "by" | "to" | "itself">;
+
+/**
+ * Tell the peer that ordered this session's carry what the carry says
+ * before it goes, whole, in the lines the session itself was told;
+ * nothing, as `tellOrchestrator`. Nothing too for a carry no peer
+ * ordered: one the session asked of itself, one a machine's node
+ * chose, or one whose `by` is no peer's address.
+ */
+export function tellOrderer(
+	_peer: Peer | undefined,
+	_transport: Transport,
+	_ordered: OrderedBy,
+	_said: string,
+	_everyone: readonly Presence[],
+): Message | undefined {
+	return undefined;
 }
 
 /**

@@ -490,3 +490,36 @@ export async function tellOfUnnamed(
 		}
 	}
 }
+
+/** A session about to be carried, as its folders are looked in. */
+export interface Carried {
+	readonly session: string;
+	/** The folder its log is kept for. */
+	readonly cwd: string;
+	/** The quest it is loaded on, whose scratch is looked in too. */
+	readonly quest: string;
+	/** The machine it is carried to. */
+	readonly to: string;
+}
+
+/** Who a carry tells what it names nowhere, and the home it never walks. */
+export interface Tellings {
+	/** The home folder; the user's when absent. */
+	readonly home?: string;
+	readonly note?: (text: string) => void | Promise<void>;
+	readonly orderer?: (text: string) => void | Promise<void>;
+}
+
+/**
+ * Tells of the repositories `carried`'s carry names nowhere, as
+ * {@link tellOfUnnamed} does, looking in the folders the session works
+ * in on this machine: `named` are the trees its carry takes or names
+ * as left.
+ */
+export async function tellOfUnnamedBy(
+	_carried: Carried,
+	_named: readonly string[],
+	_tellings: Tellings,
+): Promise<void> {
+	// Nothing yet.
+}

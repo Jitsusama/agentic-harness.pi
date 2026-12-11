@@ -147,14 +147,30 @@ describe("the git repositories under a session's folders", () => {
 	});
 
 	it("says a folder it couldn't read", () => {
-		const gone = join(folder(made, "seat"), "gone");
+		// A link to itself: there, and leading nowhere that can be read.
+		const loop = join(folder(made, "seat"), "loop");
+		symlinkSync(loop, loop);
 
-		const walked = repositoriesUnder([gone], [], folder(made, "home"));
+		const walked = repositoriesUnder([loop], [], folder(made, "home"));
 
 		expect(walked.found).toEqual([]);
 		expect(walked.notWalked).toHaveLength(1);
-		expect(walked.notWalked[0]?.folder).toBe(gone);
+		expect(walked.notWalked[0]?.folder).toBe(loop);
 		expect(walked.notWalked[0]?.why).toMatch(/^it couldn't be read: /);
+	});
+
+	// A quest that never made its scratch holds no repository there.
+	it("says nothing of a folder that isn't there", () => {
+		const seat = folder(made, "seat");
+		writeFileSync(join(seat, "notes.md"), "a file, no folder\n");
+
+		const walked = repositoriesUnder(
+			[join(seat, "gone"), join(seat, "notes.md", "under")],
+			[],
+			folder(made, "home"),
+		);
+
+		expect(walked).toEqual({ found: [], unfollowed: [], notWalked: [] });
 	});
 
 	it("passes by a folder named with a dot, installed packages and a link", () => {
