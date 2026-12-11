@@ -17,13 +17,24 @@ import { questEnded } from "../../../lib/mesh/presence.ts";
 import { seatsSaying } from "../../../lib/mesh/presence-person.ts";
 import { looksSays, sayListedLooks } from "../looks-clock.ts";
 import { markOwnerRunning } from "../wait.ts";
-import { keepLooksFor, LOOKS_CHECK_MS } from "./looks.ts";
+import { keepLooksFor, LOOKS_CHECK_MS, tellLooksStayed } from "./looks.ts";
 import type { MeshState } from "./mesh.ts";
 import { askAboutThisQuests } from "./own-landed.ts";
 import { sweepWaits } from "./waits-swept.ts";
 
-/** Set the clock anew for `peer`, where this machine keeps looks. */
-export function keepLooksClock(m: MeshState, peer: Peer): void {
+/**
+ * Set the clock anew for `peer`, where this machine keeps looks.
+ * `handing` is what its start still hands it, the looks from before a
+ * rollover, answering how many stayed behind: the first word of its
+ * looks waits on it, and no tick does. The session is told of those
+ * that stayed only where this clock still stands by then, so one that
+ * ended meanwhile, or another started in its place, is told nothing.
+ */
+export function keepLooksClock(
+	m: MeshState,
+	peer: Peer,
+	handing?: Promise<number>,
+): void {
 	clearInterval(m.looksClock);
 	const looksDir = m.paths.looks;
 	if (looksDir) {
@@ -97,15 +108,23 @@ export function keepLooksClock(m: MeshState, peer: Peer): void {
 		// read off the thread, and none of a quest that has ended, which
 		// the first tick resolves.
 		const clock = m.looksClock;
-		const before = looksSays(peer);
-		keeping(looksDir, async () => {
-			const listed = await looksListed(looksDir);
+		const first = async () => {
+			// Waited on outside the ticks' one flight, so a handing on that
+			// never ends passes no tick over.
+			const stayed = (await handing) ?? 0;
 			if (m.looksClock !== clock) return;
-			const standing = listed.filter(
-				(look) => look.quest === undefined || !ended(look.quest),
-			);
-			sayListedLooks(peer, looksDir, holding(), standing, before);
-		}).catch(() => {
+			tellLooksStayed(m.pi, stayed);
+			const before = looksSays(peer);
+			await keeping(looksDir, async () => {
+				const listed = await looksListed(looksDir);
+				if (m.looksClock !== clock) return;
+				const standing = listed.filter(
+					(look) => look.quest === undefined || !ended(look.quest),
+				);
+				sayListedLooks(peer, looksDir, holding(), standing, before);
+			});
+		};
+		first().catch(() => {
 			// The looks unreadable now: said at the first tick.
 		});
 	}
