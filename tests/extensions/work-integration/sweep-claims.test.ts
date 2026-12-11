@@ -700,6 +700,40 @@ it("says which share of the ended trees led, and how long each step before the i
 	});
 });
 
+it("says what each step and share read off disk, in megabytes, and how long the passes after the idle phase took", async () => {
+	// On 11 December a run's line timed 124.7 s of its 256.3 s and
+	// counted its reads only around git: 4085 MB fell in no step.
+	idle.more = {
+		readBytes: {
+			before: 0,
+			othersFirst: 2082 * 1024 * 1024,
+			ended: 600 * 1024,
+			afterIdle: 1465 * 1024 * 1024 + 1,
+		},
+		afterIdleMs: 49_775,
+		rootsMs: 1200,
+	};
+
+	await sweepAndLog({
+		claimed: () => ({ held: [], untilSpent: [] }),
+		swept() {},
+	});
+
+	const line = JSON.parse(readFileSync(sweepLog(), "utf8").trim()) as {
+		readMb: unknown;
+		afterIdleMs: unknown;
+		rootsMs: unknown;
+	};
+	expect(line.readMb, "megabytes by step and share").toEqual({
+		before: 0,
+		othersFirst: 2082,
+		ended: 1,
+		afterIdle: 1465,
+	});
+	expect(line.afterIdleMs, "the pass after the idle phase").toBe(49_775);
+	expect(line.rootsMs, "the idle roots dropped").toBe(1200);
+});
+
 it("says that who led could not be written, and why", async () => {
 	idle.more = { ledBy: "others", ledUnwritten: "EISDIR: a folder stands" };
 
