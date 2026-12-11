@@ -68,8 +68,12 @@ const NAMES_A_VALUE = /[A-Za-z0-9_?#@*!$]/;
 /** A value in braces that runs nothing: a name and what shapes it. */
 const BRACED_VALUE = /^\{[A-Za-z0-9_#!@*][^\s{}'"`$|;&()<>\\]*\}/;
 
-/** What a command names that runs a word kept from the one before. */
-const RUNS_WHAT_WAS_KEPT = /\$_|BASH_COMMAND/;
+/**
+ * What a command names that runs a word kept from the one before:
+ * the shell's last word, bare or in braces, where it may be shaped or
+ * read by name, and the command it is running.
+ */
+const RUNS_WHAT_WAS_KEPT = /\$\{?!?_|BASH_COMMAND/;
 
 /** A printf told to keep its words in a variable. */
 const KEEPS_ITS_WORDS = /(?:^|[ \t])-v/;
