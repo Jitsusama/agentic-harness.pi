@@ -45,10 +45,10 @@ import { rmSync, statSync } from "node:fs";
 import { basename, isAbsolute, join, relative, sep } from "node:path";
 import type { Exec } from "../../core/exec/index.ts";
 import { bundleTree } from "../../core/work/carry.ts";
+import type { Look } from "../../mesh/looks/looks.ts";
 import type { FenceKind } from "../../mesh/presence.ts";
 import type { KeptWant } from "../session/kept-wants.ts";
 import type { CarriedAbove } from "./above.ts";
-import type { WaitingHandover } from "./arrived-wants.ts";
 import { patchChanges } from "./changes.ts";
 import type { RanBehind } from "./current-code.ts";
 import {
@@ -73,6 +73,7 @@ import {
 	refusedAsUnread,
 } from "./last-copy.ts";
 import { copyBeside, SHARE_TAKES, sized, ZIPPED } from "./log-copy.ts";
+import type { LookingHandover } from "./looks-along.ts";
 import type { CarriedNote } from "./notes.ts";
 import { whyTopElsewhere } from "./own-top.ts";
 import {
@@ -142,6 +143,13 @@ export interface Carrying {
 	 * kept no file, and where it lands is then left as it was.
 	 */
 	readonly wants?: readonly KeptWant[] | undefined;
+	/**
+	 * The looks the session has standing on its person's list here
+	 * (looks-along.ts): its done file names them, so the machine it
+	 * lands on keeps each in its own looks folder. Left out where none
+	 * stands, and where it lands is then left as it was.
+	 */
+	readonly looks?: readonly Look[] | undefined;
 	/** The largest file the share takes; `SHARE_TAKES` unless a test names one, which a log then goes gzipped past. */
 	readonly largestFile?: number;
 	/**
@@ -272,7 +280,7 @@ async function carryAll(
 	const handed = trees.flatMap((one) =>
 		one.kind === "carried" ? [one.tree] : [],
 	);
-	const said: WaitingHandover = {
+	const said: LookingHandover = {
 		session: session.id,
 		quest: carrying.quest,
 		cwd: ranIn(session.cwd, home, handed),
@@ -286,6 +294,7 @@ async function carryAll(
 		...(carrying.above === undefined ? {} : { above: carrying.above }),
 		...(carrying.harness === undefined ? {} : { harness: carrying.harness }),
 		...(carrying.wants === undefined ? {} : { wants: carrying.wants }),
+		...(carrying.looks === undefined ? {} : { looks: carrying.looks }),
 		// Sized where they are staged, before placing moves them.
 		...sizesIn(stage.folder, [
 			...(sessionFile === undefined ? [] : [sessionFile]),
