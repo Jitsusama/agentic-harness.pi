@@ -150,10 +150,15 @@ function writesKuberc(path: readonly string[]): boolean {
  * a refusal of a spelling kubectl would itself turn down costs
  * nothing. An output whose template is in the call's own words
  * (`go-template=`, `jsonpath=`, `custom-columns=`) does the same
- * work and passes. A thing that bears one of the four names is
- * refused with them where it stands as a word alone, since nothing
- * here knows which words a flag holds; named with its kind, as
- * `cm/templatefile`, it passes.
+ * work and passes. kubectl 1.35 reads a file for an output in
+ * these four alone, and takes a `--template` given with no output
+ * as the template's own words (cli-runtime, print_flags.go). The
+ * other files it reads as the keeper (`--from-file`, `-f`, `-k`,
+ * `--patch-file`, `cp`) are named by nothing here: a machine's own
+ * door refuses a local path in those, where it has one. A thing
+ * that bears one of the four names is refused with them where it
+ * stands as a word alone, since nothing here knows which words a
+ * flag holds; named with its kind, as `cm/templatefile`, it passes.
  */
 const KUBE_OUTPUT_FROM_FILE =
 	/^(?:(?:-[a-z]*o|--output)=?)?(?:go-template-file|templatefile|jsonpath-file|custom-columns-file)(?:=|$)/i;

@@ -472,6 +472,14 @@ What it doesn't do:
   so any caller can have it and use it past this door. What the
   door adds is that a tool's own slip is stopped and the rest is
   written down.
+- **It names no other file kubectl reads as the keeper.** The
+  same reason as the four outputs holds for `--from-file` and
+  `--from-env-file` with a client's dry run, for `-f`, `-k` and
+  `--patch-file`, and for `kubectl cp`: each reads a file its
+  caller may not and prints or sends it. This list refuses none
+  of them. A machine whose own door refuses a local path in
+  those calls closes them there, and one without such a door
+  leaves them open.
 - **It counts no uses of a grant.** A granted call runs as often
   as it is asked until its time, each run recorded, and what the
   program reads from its input or its files under those words is
