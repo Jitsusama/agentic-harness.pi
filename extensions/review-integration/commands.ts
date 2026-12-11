@@ -13,6 +13,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { Exec } from "../../lib/core/exec/index.ts";
 import { TRUNK_FETCH_MS } from "../../lib/core/review/upstream-base.ts";
+import { BRANCH_END_MS } from "../../lib/core/work/merged-ending.ts";
 import { UNATTENDED_HOST } from "../../lib/internal/sandbox/unattended-exec.ts";
 import { keptArgs, noteIfSlow } from "./slow-calls.ts";
 
@@ -59,6 +60,18 @@ export const reviewExec: Exec = async (command, args) => {
 export const trunkFetchExec: Exec = async (command, args) => {
 	const { code, stdout, stderr } = await timedRun(command, [...args], {
 		timeout: TRUNK_FETCH_MS,
+	});
+	return { code, stdout, stderr };
+};
+
+/**
+ * The same seam, stopping a command after the bound an ending keeps: a
+ * merged change's branch is ended after the merge, and a remote that
+ * hangs would hold the merge's answer.
+ */
+export const branchEndExec: Exec = async (command, args) => {
+	const { code, stdout, stderr } = await timedRun(command, [...args], {
+		timeout: BRANCH_END_MS,
 	});
 	return { code, stdout, stderr };
 };
