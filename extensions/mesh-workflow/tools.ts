@@ -154,8 +154,7 @@ export function registerTools(
 				ctx?: ExtensionContext,
 				signal?: AbortSignal,
 			) => Answer | Promise<Answer>,
-			// What a road to the person does, refused where there is none.
-			person?: string,
+			person?: string, // what a road to the person does, refused where none is
 		) =>
 		async (
 			_id: string,
