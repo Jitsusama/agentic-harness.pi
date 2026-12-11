@@ -126,6 +126,19 @@ function keep(folder: string, bearing: Bearing): void {
 }
 
 /**
+ * Whether the peer keeping a bearing under the address `kept` still
+ * stands against a laying by `next`.
+ */
+export type KeeperStands = (kept: string, next: string) => boolean;
+
+/** Not built yet: every keeper stands. */
+export function keeperStands(
+	_present: readonly { readonly addresses: readonly string[] }[],
+): KeeperStands {
+	return () => true;
+}
+
+/**
  * Whether `next` replaces `kept`: where none is kept, and where it is a
  * later version from the same keeper, or from another once the keeper
  * is no longer on the mesh (`live`).
@@ -133,12 +146,12 @@ function keep(folder: string, bearing: Bearing): void {
 function replaces(
 	kept: Bearing | undefined,
 	next: Pick<Bearing, "version" | "keeper">,
-	live: (address: string) => boolean,
+	live: KeeperStands,
 ): boolean {
 	if (kept === undefined) return true;
 	return (
 		next.version > kept.version &&
-		(next.keeper === kept.keeper || !live(kept.keeper))
+		(next.keeper === kept.keeper || !live(kept.keeper, next.keeper))
 	);
 }
 
@@ -159,7 +172,8 @@ export function layBearing(
 	folder: string,
 	bearing: { group: string; by: string; text: string },
 	now: Date,
-	live: (address: string) => boolean,
+	live: KeeperStands,
+	_said?: (bearing: Bearing) => void,
 ): Laid {
 	const kept = bearingKept(folder, bearing.group);
 	const next: Bearing = {
@@ -225,7 +239,8 @@ export function bearingHeard(message: Message): Bearing | undefined {
 export function keepHeard(
 	folder: string,
 	message: Message,
-	live: (address: string) => boolean,
+	live: KeeperStands,
+	_hears?: (group: string) => boolean,
 ): boolean {
 	const heard = bearingHeard(message);
 	if (heard === undefined) return false;

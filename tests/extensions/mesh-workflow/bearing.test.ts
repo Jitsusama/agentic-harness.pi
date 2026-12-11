@@ -4,7 +4,6 @@
  * a peer as it joins.
  */
 
-import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
 	bearingKept,
@@ -200,8 +199,126 @@ describe("a bearing on the mesh", () => {
 
 		await vi.waitFor(() => expect(sent).toHaveLength(1));
 		expect(kept("#harness")).toBeUndefined();
-		expect(join(fixture.paths.mesh, "bearings")).toBe(
-			bearingsIn(fixture.paths.mesh),
+	});
+
+	const heardLater = {
+		group: "#harness",
+		version: 2,
+		keeper: "ZZZZZZ",
+		when: "2026-12-11T13:00:00.000Z",
+		text: "Carried on from afar.",
+	};
+
+	it("is kept from another peer once its keeper's session has ended, as the tool would lay it", async () => {
+		peer("s-keeper", ["WCJQSG"], ["#harness"], true);
+		const { tools } = await startSession();
+		await tools.get("mesh_join")?.execute("call-1", { group: "#harness" });
+		laidBy("WCJQSG", "Deliver in small steps.");
+
+		fromElsewhere({
+			from: "ZZZZZZ",
+			to: ["#harness"],
+			text: bearingSaid(heardLater),
+		});
+
+		await vi.waitFor(() => expect(kept("#harness")).toEqual(heardLater));
+	});
+
+	it("is left as kept on hearing another peer's while its keeper's session lives", async () => {
+		peer("s-keeper", ["WCJQSG"], ["#harness"]);
+		const { sent, tools } = await startSession();
+		await tools.get("mesh_join")?.execute("call-1", { group: "#harness" });
+		const laid = laidBy("WCJQSG", "Deliver in small steps.");
+
+		fromElsewhere({
+			from: "ZZZZZZ",
+			to: ["#harness"],
+			text: bearingSaid(heardLater),
+		});
+
+		await vi.waitFor(() => expect(sent).toHaveLength(1));
+		expect(kept("#harness")).toEqual(laid);
+	});
+
+	it("is not kept for a group this peer is not in, though the message reached it", async () => {
+		const { sent, tools } = await startSession();
+		await tools.get("mesh_join")?.execute("call-1", { group: "#mine" });
+
+		fromElsewhere({
+			from: "ZZZZZZ",
+			to: ["#harness", "#mine"],
+			text: bearingSaid(heardLater),
+		});
+
+		await vi.waitFor(() => expect(sent).toHaveLength(1));
+		expect(kept("#harness")).toBeUndefined();
+	});
+
+	it("is handed once: a peer already in the group is told its version and keeper", async () => {
+		const { tools } = await startSession();
+		const laid = laidBy("WCJQSG", "Deliver in small steps.");
+		await tools.get("mesh_join")?.execute("call-1", { group: "#harness" });
+
+		const again = await tools
+			.get("mesh_join")
+			?.execute("call-2", { group: "#harness" });
+
+		expect(again?.content[0]?.text).not.toContain(laid.text);
+		expect(again?.content[0]?.text).toContain(
+			"#harness keeps a bearing, version 1, kept by WCJQSG: mesh_bearing reads it whole.",
+		);
+	});
+
+	it("is said to be another peer's words, and whether its keeper is on the mesh", async () => {
+		const { tools } = await startSession();
+		laidBy("WCJQSG", "Deliver in small steps.");
+		peer("s-keeper", ["P9R1KI"], ["#other"]);
+		laidBy("P9R1KI", "Keep it level.", "#other");
+
+		const gone = await tools
+			.get("mesh_join")
+			?.execute("call-1", { group: "#harness" });
+		const there = await tools
+			.get("mesh_join")
+			?.execute("call-2", { group: "#other" });
+
+		expect(gone?.content[0]?.text).toContain(
+			"The group's bearing, whole, in its keeper's words and not the harness's; its keeper is no longer on the mesh, so any member may lay the next (mesh_bearing reads it again and lays the next):",
+		);
+		expect(there?.content[0]?.text).toContain(
+			"The group's bearing, whole, in its keeper's words and not the harness's (mesh_bearing reads it again and lays the next):",
+		);
+	});
+
+	it("is handed and laid with what a terminal would hide left out, its lines kept", async () => {
+		const { tools } = await startSession();
+		laidBy("WCJQSG", "First \u001b[2Kline.\nSecond\u202e line.");
+
+		const joined = await tools
+			.get("mesh_join")
+			?.execute("call-1", { group: "#harness" });
+		await bearing(tools, {
+			action: "lay",
+			group: "#mine",
+			text: "Mine \u001b[2Kfirst.\nMine second.",
+		});
+
+		expect(joined?.content[0]?.text).toContain("First line.\nSecond line.");
+		expect(kept("#mine")?.text).toBe("Mine first.\nMine second.");
+	});
+
+	it("is named to a peer brought into the group, which reads it with the tool", async () => {
+		const { tools } = await startSession();
+		peer("s-invited", ["P9R1KI"], []);
+		laidBy("WCJQSG", "Deliver in small steps.");
+
+		await tools
+			.get("mesh_join")
+			?.execute("call-1", { group: "#harness", invite: "P9R1KI" });
+
+		const invite = sentOut().find((one) => one.invite === "#harness");
+		expect(invite?.text).toContain(
+			"#harness keeps a bearing, version 1, kept by WCJQSG: mesh_bearing reads it whole.",
 		);
 	});
 });

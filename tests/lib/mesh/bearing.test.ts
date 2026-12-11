@@ -3,7 +3,13 @@
  * machine that laid or heard it, and read back whole.
  */
 
-import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -12,6 +18,7 @@ import {
 	bearingKept,
 	bearingSaid,
 	bearingsIn,
+	keeperStands,
 	keepHeard,
 	keepsBearing,
 	layBearing,
@@ -206,10 +213,45 @@ describe("a bearing said and heard", () => {
 		expect(bearingHeard(message({ text: bearingSaid(first) }))).toEqual(first);
 	});
 
-	it("is heard behind a node's note of where it was said", () => {
-		const text = `[said on a-room, a worker machine] ${bearingSaid(first)}`;
+	it.each([
+		["one note", "[said on a-room, a worker machine] "],
+		[
+			"a note before a note, as a line carried twice has",
+			"[said on a-room, a worker machine] [said on a-room, a worker machine] ",
+		],
+		[
+			"a note of whose question it answers",
+			"[said on a-room, a worker machine] [said on b-room's asker's question, from a-room, a worker machine] ",
+		],
+	])(
+		"is heard behind a node's words of where it was said: %s",
+		(_what, notes) => {
+			expect(
+				bearingHeard(message({ text: `${notes}${bearingSaid(first)}` })),
+			).toEqual(first);
+		},
+	);
 
-		expect(bearingHeard(message({ text }))).toEqual(first);
+	it("is heard at the most words it holds, and at a version of fifteen digits", () => {
+		const most = { ...first, text: "a".repeat(MOST_BEARING_CHARS) };
+		const far = { ...first, version: 900_000_000_000_000 };
+
+		expect(bearingHeard(message({ text: bearingSaid(most) }))).toEqual(most);
+		expect(bearingHeard(message({ text: bearingSaid(far) }))).toEqual(far);
+	});
+
+	it.each([
+		["every peer's group", "#all"],
+		["a group whose name has an empty part", "#a//b"],
+	])("is not heard for %s, which keeps none", (_what, group) => {
+		const text = bearingSaid({ ...first, group });
+
+		expect(bearingHeard(message({ to: [group], text }))).toBeUndefined();
+		expect(
+			keepHeard(folder, message({ to: [group], text }), everyone),
+			"kept",
+		).toBe(false);
+		expect(existsSync(folder), "a file was written for it").toBe(false);
 	});
 
 	it.each([
@@ -225,6 +267,18 @@ describe("a bearing said and heard", () => {
 
 	it.each([
 		["talk of one", "The BEARING of #portal, version 1, is what we follow."],
+		[
+			"an opening quoted after other words",
+			`He laid this:\n${bearingSaid(first)}`,
+		],
+		[
+			"an opening after more notes than a node writes",
+			`${"[said on a-room, a worker machine] ".repeat(5)}${bearingSaid(first)}`,
+		],
+		[
+			"a version past what a number holds whole",
+			bearingSaid(first).replace("version 1", "version 99999999999999999999"),
+		],
 		["an opening with no words", bearingSaid({ ...first, text: " " })],
 		[
 			"words past the most it holds",
@@ -305,5 +359,152 @@ describe("keeping what was heard", () => {
 
 		expect(kept, "kept").toBe(false);
 		expect(bearingKept(folder, "#portal")).toBeUndefined();
+	});
+});
+
+describe("which of two layings is kept", () => {
+	const said = (over: Partial<typeof first> = {}) =>
+		message({
+			from: over.keeper ?? first.keeper,
+			text: bearingSaid({ ...first, ...over }),
+		});
+	const later = "2026-12-11T13:00:00.000Z";
+
+	it("keeps another's, laid later, once the keeper is gone, whatever its version", () => {
+		keepHeard(folder, said({ version: 7 }), everyone);
+
+		const kept = keepHeard(
+			folder,
+			said({ version: 2, keeper: "OTHERS", when: later, text: "Carried on." }),
+			nobody,
+		);
+
+		expect(kept, "kept").toBe(true);
+		expect(bearingKept(folder, "#portal")?.version).toBe(2);
+	});
+
+	it("leaves the gone keeper's where another's was laid no later", () => {
+		keepHeard(folder, said({ when: later }), everyone);
+
+		const kept = keepHeard(
+			folder,
+			said({ version: 9, keeper: "OTHERS", text: "From before." }),
+			nobody,
+		);
+
+		expect(kept, "kept").toBe(false);
+		expect(bearingKept(folder, "#portal")?.keeper).toBe("KEEPER");
+	});
+
+	it.each([
+		["the smaller address heard second", "KEEPER", "AAAAAA"],
+		["the smaller address heard first", "AAAAAA", "KEEPER"],
+	])(
+		"keeps one of two peers' layings at one version on every machine: %s",
+		(_what, heardFirst, heardSecond) => {
+			keepHeard(
+				folder,
+				said({ keeper: heardFirst, text: heardFirst }),
+				everyone,
+			);
+			keepHeard(
+				folder,
+				said({ keeper: heardSecond, when: later, text: heardSecond }),
+				everyone,
+			);
+
+			expect(bearingKept(folder, "#portal")?.keeper).toBe("AAAAAA");
+		},
+	);
+
+	it("leaves the keeper's on hearing another's at a later version while it stands", () => {
+		keepHeard(folder, said(), everyone);
+
+		const kept = keepHeard(
+			folder,
+			said({ version: 2, keeper: "AAAAAA", when: later }),
+			everyone,
+		);
+
+		expect(kept, "kept").toBe(false);
+		expect(bearingKept(folder, "#portal")?.keeper).toBe("KEEPER");
+	});
+
+	it("keeps nothing for a group the hearer is not in", () => {
+		const kept = keepHeard(folder, said(), everyone, () => false);
+
+		expect(kept, "kept").toBe(false);
+		expect(bearingKept(folder, "#portal")).toBeUndefined();
+	});
+
+	it("says it kept nothing where the folder can't be written, and throws nothing", () => {
+		mkdirSync(join(folder, ".."), { recursive: true });
+		writeFileSync(folder, "a file where the folder would be");
+
+		expect(keepHeard(folder, said(), everyone), "kept").toBe(false);
+	});
+});
+
+describe("whether a keeper still stands", () => {
+	const stands = keeperStands([
+		{ addresses: ["KEEPER", "KEEPR2"] },
+		{ addresses: ["OTHERS"] },
+	]);
+
+	it("does against another peer while it is on the mesh", () => {
+		expect(stands("KEEPER", "OTHERS"), "stands").toBe(true);
+	});
+
+	it("does not against itself under another of its addresses", () => {
+		expect(stands("KEEPER", "KEEPR2"), "stands").toBe(false);
+	});
+
+	it("does not once no peer on the mesh answers to it", () => {
+		expect(stands("GONE00", "OTHERS"), "stands").toBe(false);
+	});
+});
+
+describe("a laying said before it is kept", () => {
+	const laying = { group: "#portal", by: "KEEPER", text: first.text };
+
+	it("is said with what will be kept, while nothing is kept yet", () => {
+		const seen: unknown[] = [];
+
+		layBearing(folder, laying, at(first.when), everyone, (bearing) => {
+			seen.push(bearing, bearingKept(folder, "#portal"));
+		});
+
+		expect(seen).toEqual([first, undefined]);
+		expect(bearingKept(folder, "#portal")).toEqual(first);
+	});
+
+	it("keeps nothing where saying it throws, and passes the throw on", () => {
+		expect(() =>
+			layBearing(folder, laying, at(first.when), everyone, () => {
+				throw new Error("the send failed");
+			}),
+		).toThrow("the send failed");
+		expect(bearingKept(folder, "#portal")).toBeUndefined();
+	});
+
+	it("is laid after the one it replaces where this machine's clock is behind it", () => {
+		keepHeard(
+			folder,
+			message({
+				text: bearingSaid({ ...first, when: "2026-12-11T13:00:00.000Z" }),
+			}),
+			everyone,
+		);
+
+		const outcome = layBearing(
+			folder,
+			{ ...laying, by: "OTHERS" },
+			at(first.when),
+			nobody,
+		);
+
+		expect(outcome).toMatchObject({
+			laid: { version: 2, keeper: "OTHERS", when: "2026-12-11T13:00:00.001Z" },
+		});
 	});
 });
