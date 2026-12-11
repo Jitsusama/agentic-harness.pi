@@ -36,6 +36,9 @@ const TO_DOS = ".local/state/mission/waiting";
 /** Where the desktop shell keeps its own state, in a home folder. */
 const SHELL = ".local/state/quickshell";
 
+/** Where the person's portal keeps its state, in a home folder. */
+const PORTAL = ".local/state/portal";
+
 /** Where the desktop shell caches the code it compiled, in a home folder. */
 const SHELL_CACHE = ".cache/quickshell";
 
@@ -79,6 +82,8 @@ describe.skipIf(bwrap === undefined)(
 			writeFileSync(join(home, ROADS, "push-from-room"), "#!/bin/sh\n");
 			mkdirSync(join(home, SHELL));
 			writeFileSync(join(home, SHELL, "started-in-boot"), "one\n");
+			mkdirSync(join(home, PORTAL));
+			writeFileSync(join(home, PORTAL, "history"), "one\n");
 			mkdirSync(join(home, SHELL_CACHE, "qmlcache"), { recursive: true });
 			writeFileSync(join(home, SHELL_CACHE, "qmlcache/unit.qmlc"), "one\n");
 			mkdirSync(join(home, ".local/state/mission/verdicts"));
@@ -115,6 +120,26 @@ describe.skipIf(bwrap === undefined)(
 			);
 			expect(fenced(`cat ${mark}`), "the mark read").toBe(true);
 			expect(readFileSync(mark, "utf8")).toBe("one\n");
+		});
+
+		it("writes, links, removes and moves nothing of the person's portal's state, and still reads it", () => {
+			const portal = join(home, PORTAL);
+			const history = join(portal, "history");
+			const state = join(home, ".local/state");
+
+			expect(fenced(`echo two >> ${history}`), "its history written").toBe(
+				false,
+			);
+			expect(fenced(`rm ${history}`), "its history removed").toBe(false);
+			expect(
+				fenced(`ln -s ${home}/.ssh/id ${portal}/last`),
+				"a link laid for it to write or read through",
+			).toBe(false);
+			expect(fenced(`mv ${portal} ${state}/moved`), "the folder moved").toBe(
+				false,
+			);
+			expect(fenced(`cat ${history}`), "its history read").toBe(true);
+			expect(readFileSync(history, "utf8")).toBe("one\n");
 		});
 
 		it("writes, removes and moves nothing of the desktop shell's cache, still reads it, and still writes the caches beside it", () => {

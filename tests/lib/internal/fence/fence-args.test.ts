@@ -1050,6 +1050,22 @@ describe("the fence's arguments", () => {
 		).toBe(true);
 	});
 
+	it("keeps the person's portal's state read-only, since the portal writes and reads there outside any fence", () => {
+		const portal = join(place.home, ".local/state/portal");
+
+		expect(pairs("--ro-bind")).toContain(portal);
+		expect(pairs("--bind")).not.toContain(portal);
+		// Made first, so a command inside can't make it, or a link in its
+		// place, where it is not.
+		expect(foldersMadeFirst(place.home), "made before the fence").toContain(
+			portal,
+		);
+		expect(
+			fenceRefusesWrite(join(portal, "history"), place),
+			"pi's own write tool is let in",
+		).toBe(true);
+	});
+
 	it("keeps the desktop shell's cache read-only, since the shell runs the compiled code it finds there", () => {
 		const cache = join(place.home, ".cache/quickshell");
 
