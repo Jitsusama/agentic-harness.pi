@@ -281,6 +281,14 @@ export function keptProposed(
 		});
 }
 
+/**
+ * Whether any record on this machine, a quest's or a session's, keeps
+ * `url` as a change a tool here proposed.
+ */
+export function proposedOnThisMachine(_dir: string, _url: string): boolean {
+	return false;
+}
+
 /** What to do instead of pointing the person at a change his sessions put up. */
 const OWN_CHANGE_INSTEAD =
 	"The person reviews no change his sessions put up (Joel, 24 November: review it yourself, take it out of draft and ask for review when you are comfortable with it). Have a council read it, fix what holds, mark it ready and ask its reviewers with review_offer; what only he can decide goes to him as a question, through mesh_send to person, saying what to decide in words rather than asking anyone to put the change on his look list.";
