@@ -139,7 +139,10 @@ export interface Peer {
 	readonly pausedBy: string | undefined;
 	/** The move its person asked, while it waits for the session to be free. */
 	readonly moving: Moving | undefined;
-	/** Whether a person has written in its session (driven.ts). */
+	/**
+	 * Whether a person has written in its session (driven.ts), or in
+	 * the log it rolled over from.
+	 */
 	readonly driven: boolean;
 	/** Whether it is its person's own window (own-window.ts). */
 	readonly ownWindow: boolean;
@@ -674,8 +677,10 @@ export function localPeer(at: Surroundings): Peer {
 			? before.screen
 			: undefined;
 	// Words a person wrote stay in its log, whichever process holds it,
-	// but never pass to another session, as a carried presence would.
-	let driven = at.presences.of(at.session)?.driven === true;
+	// and a log rolled over into a fresh one is the same conversation,
+	// which holds none of them: so it is read from the presence it
+	// carries on from too, and passes to no other session.
+	let driven = before?.driven === true;
 	// Judged anew by each start, from its window and its log.
 	let ownWindow = false;
 	let parked = false;

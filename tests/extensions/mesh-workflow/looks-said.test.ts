@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	looksSays,
 	sayListedLooks,
+	sayLookCopy,
 	sayLooks,
 } from "../../../extensions/mesh-workflow/looks-clock.ts";
 import { LOOKS_CHECK_MS } from "../../../extensions/mesh-workflow/peer/looks.ts";
@@ -216,5 +217,45 @@ describe("the clock a start sets over a session's looks", () => {
 		vi.useRealTimers();
 
 		await vi.waitFor(() => expect(told.at(-1)).toEqual(["The tour"]));
+	});
+});
+
+describe("a session saying where a look's whole file is kept", () => {
+	const copy = {
+		quest: "QEST-20261211-AB12CD",
+		path: "attachments/looks/0123456789ab-plan.md",
+		sha256: "a".repeat(64),
+	};
+
+	it("keeps it on the look's record and says its looks again", () => {
+		const owner = { session: "S1", quest: "Q1" };
+		const look = pointAt(
+			dir,
+			{ ...shows, kind: "file", target: "/work/plan.md", title: "The plan" },
+			owner,
+			new Date(),
+		);
+		const { told, peer } = hearing();
+		const before = looksSays(peer);
+
+		sayLookCopy(peer, dir, owner, look, copy);
+
+		expect(told).toEqual([[{ ...look, copy }]]);
+		expect(looksIn(dir)).toEqual([{ ...look, copy }]);
+		expect(looksSays(peer), "times its looks were said").toBe(before + 1);
+	});
+
+	it("says its looks as they stand where the look changed meanwhile", () => {
+		const owner = { session: "S1", quest: "Q1" };
+		const look = pointAt(dir, shows, owner, new Date());
+		withdrawLook(dir, owner, shows.kind, shows.target);
+		const { told, peer } = hearing();
+
+		sayLookCopy(peer, dir, owner, look, copy);
+
+		expect(
+			told.at(-1)?.some((one) => "copy" in one),
+			"a copy said",
+		).toBe(false);
 	});
 });

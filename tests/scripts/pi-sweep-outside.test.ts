@@ -70,6 +70,8 @@ const seen = vi.hoisted(() => ({
 	othersFailed: undefined as string | undefined,
 	lockLost: false,
 	left: undefined as number | undefined,
+	/** Whether the run's cgroup holds it alone. */
+	alone: false,
 	idleMs: undefined as number | undefined,
 	stopped: false,
 	heldOnNoWord: false,
@@ -120,6 +122,11 @@ vi.mock("../../extensions/work-integration/sweep.ts", async (original) => ({
 	...(await original<object>()),
 	seesEveryProcess: async () => seen.seesAll,
 	listsFirstProcess: async () => seen.listsFirst,
+}));
+
+vi.mock("../../lib/core/work/sweep-tally.ts", async (original) => ({
+	...(await original<object>()),
+	aloneInCgroup: () => seen.alone,
 }));
 
 vi.mock("../../lib/internal/calls/probe.ts", () => ({
@@ -252,6 +259,7 @@ beforeEach(() => {
 	seen.othersFailed = undefined;
 	seen.lockLost = false;
 	seen.left = undefined;
+	seen.alone = false;
 	seen.idleMs = undefined;
 	seen.stopped = false;
 	seen.heldOnNoWord = false;
@@ -1226,6 +1234,59 @@ it("says nothing of the reads of a run by hand, whose cgroup is its starter's", 
 			.filter((line) => line.includes("its reads by step")),
 		"what it said of its reads",
 	).toEqual([]);
+	expect(
+		said.mock.calls
+			.map(([line]) => String(line))
+			.filter((line) => line.includes("counts no reads")),
+		"why it said nothing of them, once",
+	).toEqual([
+		"pi-sweep: sweep counts no reads by step: its cgroup holds other programs or cgroups, whose reads would be laid on its steps; a unit of its own gives the count\n",
+	]);
+});
+
+it("says so where a run by hand's cgroup stopped being its own as it ran", async () => {
+	const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+	seen.alone = true;
+	seen.runs = async (deps) => {
+		await deps.exec("git", ["--version"]);
+		seen.alone = false;
+	};
+
+	await sweepOutside({ env: { PI_SWEEP_BY_HAND: "1" } });
+
+	expect(
+		said.mock.calls
+			.map(([line]) => String(line))
+			.filter((line) => /reads by step|cgroup/.test(line)),
+		"its reads, then that they may not be its own",
+	).toEqual([
+		expect.stringMatching(/^pi-sweep: sweep its reads by step: git 1 call /),
+		"pi-sweep: sweep its cgroup held more than this run by its end, so the reads above may count another program's\n",
+	]);
+});
+
+it("says where the reads went of a run by hand in a unit of its own", async () => {
+	// A unit that starts the runner by hand, to take a backlog: its
+	// cgroup holds the runner and what started it, and nothing else.
+	const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+	seen.alone = true;
+	seen.runs = async (deps) => {
+		await deps.exec("git", ["--version"]);
+	};
+
+	const ran = await sweepOutside({ env: { PI_SWEEP_BY_HAND: "1" } });
+
+	expect(ran.end, "how its sweep ended").toBe("ran");
+	expect(
+		said.mock.calls
+			.map(([line]) => String(line))
+			.filter((line) => line.includes("its reads by step")),
+		"what it said of its reads",
+	).toEqual([
+		expect.stringMatching(
+			/^pi-sweep: sweep its reads by step: git 1 call \d+\.\d s/,
+		),
+	]);
 });
 
 it("says that a run rested after another sweep's end, and stamps nothing", async () => {

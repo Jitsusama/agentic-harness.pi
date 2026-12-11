@@ -70,6 +70,7 @@ import type { Stamped } from "../../internal/files/stamped-read.ts";
 import { type GivenAnswer, isRaising } from "../../internal/session/wants.ts";
 import { writeWhole } from "../../internal/write-whole.ts";
 import { sessionAddress } from "../address.ts";
+import type { LookCopy } from "./copy.ts";
 import { targetRefusal } from "./target.ts";
 
 /** The kinds of thing a look opens, each in its own place. */
@@ -283,6 +284,13 @@ export interface Look {
 	readonly answeredAt?: string;
 	/** Whether the answer is his own words rather than a choice. */
 	readonly answeredInWords?: boolean;
+	/**
+	 * Where the whole of the file it names lies in a quest's record, for
+	 * a list read on a machine the file is not on (see copy.ts): kept
+	 * once the look's raise has laid it there. A file is whatever was
+	 * written to it, so a reader holds this to its shape before using it.
+	 */
+	readonly copy?: LookCopy;
 }
 
 /** What a session says to point the person at something. */
@@ -1026,6 +1034,20 @@ export function openLook(
 	};
 	writeLook(dir, opened);
 	return opened;
+}
+
+/**
+ * Keep on `look`'s record where the whole of its file lies, while its
+ * file still holds it as read (see {@link rewriteLook}): answers the
+ * look so written, or nothing when he opened, answered or cleared it
+ * meanwhile, or it was pointed at again.
+ */
+export function keepLookCopy(
+	dir: string,
+	look: Look,
+	copy: LookCopy,
+): Look | undefined {
+	return rewriteLook(dir, look, (still) => ({ ...still, copy }));
 }
 
 /**

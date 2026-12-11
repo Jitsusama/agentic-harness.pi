@@ -9,9 +9,11 @@
 
 import { readdirSync } from "node:fs";
 import { isRecord } from "../../lib/internal/record.ts";
+import type { LookCopy } from "../../lib/mesh/looks/copy.ts";
 import {
 	expireLooks,
 	heldBy,
+	keepLookCopy,
 	type Look,
 	leaveSeenLooks,
 	looksIn,
@@ -118,6 +120,29 @@ export function sayLooks(
 ): void {
 	said.set(peer, looksSays(peer) + 1);
 	tell(peer, dir, pointer, looksIn(dir));
+}
+
+/**
+ * Keep on `look`'s record in `dir` where the whole of its file lies,
+ * and say `pointer`'s looks again, so the presence names the place
+ * and a list on another machine opens the file from its own copy of
+ * the quest's record. The look was said once already as it was laid:
+ * the place is known only once its raise has kept the file. It never
+ * throws, and a look changed meanwhile is said as it stands.
+ */
+export function sayLookCopy(
+	peer: Pick<Peer, "setLooks">,
+	dir: string,
+	pointer: Pointer,
+	look: Look,
+	copy: LookCopy,
+): void {
+	try {
+		keepLookCopy(dir, look, copy);
+	} catch {
+		// Unwritable now: the look stands, said without the place.
+	}
+	sayLooks(peer, dir, pointer);
 }
 
 /**

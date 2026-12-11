@@ -80,7 +80,7 @@ describe("this session's peer", () => {
 		expect(at.presences.of(session)?.moveOff).toBeUndefined();
 	});
 
-	it("says a person drives it, kept for its own session in any process and passed to no other", () => {
+	it("says a person drives it, kept for its own session in any process and passed to no other conversation", () => {
 		const at = { ...surroundings(), owner: { pid: 4100, startedAt: 1000 } };
 		const peer = localPeer(at);
 		expect(at.presences.of(session)?.driven, "said either way").toBe(false);
@@ -91,12 +91,43 @@ describe("this session's peer", () => {
 
 		const adopted = localPeer({ ...at, owner: { pid: 5200, startedAt: 2000 } });
 		expect(adopted.driven, "the host's conversation says so too").toBe(true);
-		const fresh = localPeer({
+		const fresh = localPeer({ ...at, session: "01a19244-new" });
+		expect(fresh.driven, "a new session starts undriven").toBe(false);
+	});
+
+	// A seat the person had typed eight lines into said nobody drove
+	// it once its log rolled over (read at their machine, 11 December):
+	// what keeps a seat by whether they write in it would let it go.
+	it("says a person drives the session its log rolled over into, as the same conversation", () => {
+		const at = { ...surroundings(), owner: { pid: 4100, startedAt: 1000 } };
+		localPeer(at).setDriven();
+
+		const rolled = localPeer({
 			...at,
-			session: "01a19244-new",
+			session: "01a19244-rolled",
 			previous: session,
 		});
-		expect(fresh.driven, "a new session starts undriven").toBe(false);
+		const again = localPeer({ ...at, session: "01a19244-rolled" });
+
+		expect(rolled.driven, "the log it rolled over into").toBe(true);
+		expect(
+			at.presences.of("01a19244-rolled")?.driven,
+			"said in its presence",
+		).toBe(true);
+		expect(again.driven, "kept through its next start").toBe(true);
+	});
+
+	it("says nobody drives a session rolled over from one nobody wrote in", () => {
+		const at = { ...surroundings(), owner: { pid: 4100, startedAt: 1000 } };
+		localPeer(at);
+
+		const rolled = localPeer({
+			...at,
+			session: "01a19244-rolled",
+			previous: session,
+		});
+
+		expect(rolled.driven, "the log it rolled over into").toBe(false);
 	});
 
 	// ISXEG8's condition 2: a node carries a session only to a machine

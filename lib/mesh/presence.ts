@@ -399,7 +399,8 @@ export interface Presence {
 	 */
 	readonly moveOff?: MoveOff;
 	/**
-	 * Whether its log holds words a person wrote, so a person drives it
+	 * Whether its log holds words a person wrote, or the log it rolled
+	 * over from did, so a person drives it
 	 * (lib/internal/session/driven.ts); missing from a peer whose harness
 	 * doesn't say.
 	 */

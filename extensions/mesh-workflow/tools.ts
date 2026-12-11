@@ -60,7 +60,7 @@ import {
 	tellLooksThrough,
 	whereSaid,
 } from "./look-want.ts";
-import { sayLooks } from "./looks-clock.ts";
+import { sayLookCopy, sayLooks } from "./looks-clock.ts";
 import { refusedSection } from "./refusals.ts";
 import { sendDrawing } from "./send-drawing.ts";
 import { looksTakenBack, lookTold, waitTold } from "./tools/ask.ts";
@@ -590,13 +590,16 @@ export function registerTools(
 			};
 			// One that stood before this pointing is said again, not opened.
 			const stood = looksToWithdraw(at.looks, pointer, kind, target);
-			const look = pointAt(at.looks, pointing, pointer, now);
-			sayLooks(at.peer, at.looks, pointer);
+			const dir = at.looks;
+			const look = pointAt(dir, pointing, pointer, now);
+			sayLooks(at.peer, dir, pointer);
 			const again = stood.some((one) => one.id === look.id);
 			const told = await lookTold(at, look, again, now);
 			// A look to read can wait beneath what the session asks of him.
 			const where = looksCross()
-				? raisedBy(look, tellPick, ctx, quest)
+				? raisedBy(look, tellPick, ctx, quest, (copy) =>
+						sayLookCopy(at.peer, dir, pointer, look, copy),
+					)
 				: whereSaid(look.title, true);
 			return answer(
 				`${where} ${leavingOf(look)}${look.choices ? " What they pick comes back as a message." : ""}${told.note ? ` ${told.note}` : ""}`,

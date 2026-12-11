@@ -113,6 +113,22 @@ export function opensWithStartWords(
 }
 
 /**
+ * Whether the person wrote in the log `branch` rolled from, as the
+ * mesh said across the roll beside `started`. A rolled log holds none
+ * of their words, and the presence that said so may be gone by the
+ * fresh log's start: a hosted conversation's goes as it ends, and a
+ * plain session's a day after. False for a log that never rolled,
+ * whose own words say it.
+ */
+export function drivenBeforeRoll(
+	branch: readonly unknown[],
+	carry: string = MESH_CARRY,
+): boolean {
+	const said = rolledFrom(branch)?.carried[carry];
+	return isRecord(said) && said.driven === true;
+}
+
+/**
  * Whether a message heeded so starts a turn in its person's own
  * window: only what the session itself waits on, an answer to its own
  * question or word from the peer its last run ended blocked on.

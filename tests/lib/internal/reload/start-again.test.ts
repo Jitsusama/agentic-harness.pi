@@ -274,6 +274,93 @@ describe("a carry asking its seat to start again first", () => {
 		expect(told).toEqual([undefined]);
 	});
 
+	it("tells the ask why how far behind couldn't be read, and refuses nothing where the session stays", async () => {
+		const told: unknown[] = [];
+
+		const first = await startAgainFirst(
+			async (...given: readonly unknown[]) => {
+				told.push(given[1]);
+				return { leaving: false, by: "reload", why: "a move waits" };
+			},
+			() => undefined,
+			CARRY,
+			undefined,
+			"its install keeps no record of when it left it",
+		);
+
+		expect(told, "so its follower reloads it all the same").toEqual([
+			"its install keeps no record of when it left it",
+		]);
+		expect(first, "a doubt refuses nothing").toEqual({
+			leaving: false,
+			say: "It couldn't reload first onto the harness its install has now (a move waits), so it carries on the one it runs, though its install keeps no record of when it left it.",
+		});
+	});
+
+	it("says the session carries on unreloaded where how far behind couldn't be read and it stays for nothing said", async () => {
+		const first = await startAgainFirst(
+			async () => ({ leaving: false, by: "reload" }),
+			() => undefined,
+			CARRY,
+			undefined,
+			"its install keeps no record of when it left it",
+		);
+
+		expect(first, "said, so its journal holds why").toEqual({
+			leaving: false,
+			say: "It carries on the harness it runs with nothing reloading it first, though its install keeps no record of when it left it.",
+		});
+	});
+
+	it("says the same, refusing nothing, where nothing answered the ask", async () => {
+		const first = await startAgainFirst(
+			() => undefined,
+			() => undefined,
+			CARRY,
+			undefined,
+			"its install keeps no record of when it left it",
+		);
+
+		expect(first, "a doubt refuses nothing").toEqual({
+			leaving: false,
+			say: "It carries on the harness it runs with nothing reloading it first, though its install keeps no record of when it left it.",
+		});
+	});
+
+	it("says why how far behind couldn't be read beside what an ask threw, refusing nothing", async () => {
+		const first = await startAgainFirst(
+			() => {
+				throw new Error("This extension ctx is stale.");
+			},
+			() => undefined,
+			CARRY,
+			undefined,
+			"its install keeps no record of when it left it",
+		);
+
+		expect(first).toEqual({
+			leaving: false,
+			say: "It couldn't start again first on the harness its node laid (This extension ctx is stale.), so it carries on the one it runs, though its install keeps no record of when it left it.",
+		});
+	});
+
+	it("tells the ask how far behind it is, not that it couldn't be read, where both are given", async () => {
+		const told: unknown[] = [];
+
+		await startAgainFirst(
+			async (...given: readonly unknown[]) => {
+				told.push(given[1]);
+				return { leaving: true, by: "reload" };
+			},
+			() => undefined,
+			CARRY,
+			BEHIND,
+			"its install keeps no record of when it left it",
+		);
+
+		expect(told).toEqual([BEHIND]);
+	});
+
 	it("takes an ask that throws for a seat that stays, saying what it threw", async () => {
 		const first = await startAgainFirst(
 			() => {
