@@ -5,7 +5,13 @@
  * run that met it ends.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	rmdirSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -153,21 +159,26 @@ describe("a look show_person refuses", () => {
 		]);
 	});
 
-	it("answers a refusal whose line can't be kept, and ends its run", async () => {
+	it("answers a refusal whose line can't be kept, ends its run and counts it no more", async () => {
 		const show = await showing();
 		// A folder where the log's file would be: it can be neither read
 		// nor written over.
-		mkdirSync(join(fixture.paths.quests, QUEST, "harness.log"));
+		const inTheWay = join(fixture.paths.quests, QUEST, "harness.log");
+		mkdirSync(inTheWay);
 
 		expect(await show({ ...pr, target: " " })).toBe(
 			"⊘ Nothing was added. A look needs what it opens. Call show_person again with target set to the pull request's URL, beginning https://.",
 		);
+		// The run's end is not failed by the keeping: this would reject.
+		await show.runEnds();
+		rmdirSync(inTheWay);
+		await show({ ...pr, target: " " });
 		await show.runEnds();
 
 		expect(
-			existsSync(join(fixture.paths.quests, QUEST, "harness.log")),
-			"the folder stands where the log would be",
-		).toBe(true);
+			logged(),
+			"the run whose line was lost is not counted again",
+		).toEqual(["show_person refused: A look needs what it opens"]);
 	});
 });
 
@@ -193,6 +204,29 @@ describe("where a refusal's line is kept", () => {
 			existsSync(join(beside, "harness.log")),
 			"a quest named as a path writes outside the quests",
 		).toBe(false);
+	});
+
+	it("is tried once for a quest whose log can't be written, and still kept for another", () => {
+		const quests = join(fixture.root, "quests");
+		const [heldId, freeId] = ["QEST-20261021-AAAAAA", "QEST-20261021-BBBBBB"];
+		const held = join(quests, heldId);
+		const free = join(quests, freeId);
+		const tried: string[] = [];
+		const refusals = refusalsMet((dir, line) => {
+			tried.push(`${dir === held ? "held" : "free"}: ${line}`);
+			if (dir === held) throw new Error("its lock is held");
+		});
+
+		refusals.answer("A look needs what it opens.", quests, heldId);
+		refusals.answer("A look needs what it is.", quests, heldId);
+		refusals.answer("A look needs its act.", quests, freeId);
+		refusals.keep();
+
+		expect(free, "the two are told apart").not.toBe(held);
+		expect(tried, "a held lock is waited on once a quest").toEqual([
+			"held: show_person refused: A look needs what it opens",
+			"free: show_person refused: A look needs its act",
+		]);
 	});
 
 	it("is nowhere for a session on no quest", () => {

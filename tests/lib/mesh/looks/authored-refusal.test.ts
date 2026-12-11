@@ -13,9 +13,13 @@ import {
 
 const PR = "https://github.com/jitsusama/agentic-harness.pi/pull/2188";
 
-/** The calls that review a session's own change, as a refusal ends on them. */
+/** The calls that review a session's own change, in the order they are made. */
 const REVIEW_IT =
-	"call review_ask with action council and the change, fix what holds, then call review_offer with action ready, and again with action reviewers and who should read it.";
+	"call review_ask, which tool_search loads where it isn't listed, with action council and the change, fix what holds, then call review_offer with action ready and, where others read this repository's changes, again with action reviewers and who should read it.";
+
+/** The call that tells the person of a colleague's change. */
+const TELL_HIM =
+	"call mesh_send with intent question, to person, giving its link, what it is and why he should look.";
 
 /** What a session sure the change is its own is told to do instead. */
 const OWN =
@@ -23,7 +27,7 @@ const OWN =
 	REVIEW_IT;
 
 /** What a session that can't be sure whose change it is is told. */
-const UNSURE = `If someone else wrote it, call mesh_send with intent question, to person, giving its link, what it is and why he should look. If one of his sessions wrote it, review it yourself: ${REVIEW_IT}`;
+const UNSURE = `If one of his sessions wrote it, review it yourself: ${REVIEW_IT} If someone else wrote it, ${TELL_HIM}`;
 
 describe("refusing a look for who wrote its change", () => {
 	it("refuses a change the signed-in account wrote, the rule first and its name after", () => {
@@ -73,13 +77,17 @@ describe("refusing a look for who wrote its change", () => {
 		expect(authoredRefusal({ by: "no-change" }, PR)).toBeUndefined();
 	});
 
+	const signedIn = { by: "signed-in", author: "me" } as const;
+	const unknown = { by: "unknown", why: "no viewer" } as const;
+
 	it.each([
-		["this session's own", OWN_CHANGE_REFUSED],
-		["signed-in", authoredRefusal({ by: "signed-in", author: "me" }, PR)],
-		["unknown", authoredRefusal({ by: "unknown", why: "no viewer" }, PR)],
-		["unanswered", authoredRefusal({ by: "unanswered" }, PR)],
-	])("ends on the calls that work, in plain letters: %s", (_, refused) => {
-		expect(refused?.endsWith(REVIEW_IT), refused).toBe(true);
+		["this session's own", OWN_CHANGE_REFUSED, REVIEW_IT],
+		["signed-in", authoredRefusal(signedIn, PR), REVIEW_IT],
+		["unknown", authoredRefusal(unknown, PR), TELL_HIM],
+		["unanswered", authoredRefusal({ by: "unanswered" }, PR), TELL_HIM],
+	])("ends on a call that works, in plain letters: %s", (_, refused, call) => {
+		expect(refused?.endsWith(call), refused).toBe(true);
+		expect(refused).toContain(REVIEW_IT);
 		expect(refused).toContain("call mesh_send with intent question, to person");
 		expect(refused, "a call is said in words, not as code").not.toContain("`");
 	});

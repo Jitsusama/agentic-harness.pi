@@ -81,8 +81,10 @@ interface Refusals {
 	keep(): void;
 }
 
-/** A session's refusals, none met yet. */
-export function refusalsMet(): Refusals {
+/** A session's refusals, none met yet; `keepLine` writes one to a quest's log. */
+export function refusalsMet(
+	keepLine: (dir: string, line: string) => unknown = appendHarnessLog,
+): Refusals {
 	// By a quest's folder, then by which refusal, how often.
 	const met = new Map<string, Map<string, number>>();
 	return {
@@ -103,7 +105,7 @@ export function refusalsMet(): Refusals {
 				for (const [which, times] of refusals) {
 					const often = times > 1 ? ` (${times} times in one run)` : "";
 					try {
-						appendHarnessLog(dir, `${REFUSED_LINE} ${which}${often}`);
+						keepLine(dir, `${REFUSED_LINE} ${which}${often}`);
 					} catch {
 						// The line is a count for later. A log that can't be
 						// written, its quest's lock held past its wait or its
