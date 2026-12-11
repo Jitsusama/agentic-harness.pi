@@ -5,13 +5,19 @@
  *
  * It is made from the count alone, which holds no word of any line,
  * and it says so: a session reading it must not take the count for
- * the lines, nor this machine's record for every machine's.
+ * the lines, nor this machine's and realm's record for every one's.
+ * It opens by naming the record it reads, since a record is no proof
+ * of who was at a machine, and its first line says where some of the
+ * record went unread, since that line is all a person's row shows.
  */
 
 import type { OwnLinesCounted } from "./own-lines-count.ts";
 
 /** `n` lines, in words. */
 const lines = (n: number) => `${n} ${n === 1 ? "line" : "lines"}`;
+
+/** `n` sessions, in words. */
+const sessions = (n: number) => `${n} ${n === 1 ? "session" : "sessions"}`;
 
 /** `ms` as the record writes a time. */
 const time = (ms: number) => new Date(ms).toISOString();
@@ -22,34 +28,46 @@ export function ownLinesCountedText(
 	from: number,
 	to: number,
 ): string {
-	const span = `Between ${time(from)} and ${time(to)} the person said`;
-	const saidTo = counted.sessions.filter((each) => each.said > 0);
-	const text =
-		saidTo.length === 0
-			? [`${span} no line to any session on this machine.`]
-			: [
-					`${span} ${lines(counted.said)} to ${saidTo.length} ${
-						saidTo.length === 1 ? "session" : "sessions"
-					} on this machine.`,
-				];
-	for (const each of saidTo) {
+	const span = `By the record kept on this machine, between ${time(from)} and ${time(to)} the person said`;
+	const whole =
+		counted.saidTo === 0
+			? `${span} no line to any session.`
+			: `${span} ${lines(counted.said)} to ${sessions(counted.saidTo)}.`;
+	// The first line is all a person's row shows of an answer.
+	const partly = counted.unread > 0 || counted.passedOver.length > 0;
+	const text = [
+		partly ? `${whole} Some of the record was not read, as said below.` : whole,
+	];
+	for (const each of counted.sessions) {
 		const when =
 			each.first === each.last
 				? `at ${each.first}`
 				: `first ${each.first}, last ${each.last}`;
+		const handed =
+			each.started === 0
+				? ""
+				: `, and ${each.started} handed to it as it started`;
 		text.push(
-			`- ${each.address} on ${each.quest ?? "no quest"} (${each.machine}): ${lines(each.said)}, ${when}`,
+			`- ${each.address} on ${each.quest ?? "no quest"}: ${lines(each.said)}, ${when}${handed}`,
+		);
+	}
+	const others = counted.saidTo - counted.sessions.length;
+	if (others > 0) {
+		const theirs =
+			counted.said - counted.sessions.reduce((sum, each) => sum + each.said, 0);
+		text.push(
+			others === 1
+				? `The other session, said ${lines(theirs)}, is not listed: a shorter span lists it.`
+				: `The other ${others} sessions, said ${lines(theirs)} between them, are not listed: a shorter span lists them.`,
 		);
 	}
 	if (counted.started > 0) {
-		const each = counted.sessions
-			.filter((one) => one.started > 0)
-			.map((one) => `${one.started} to ${one.address}`)
-			.join(", ");
 		text.push(
-			`${counted.started} more ${
-				counted.started === 1 ? "line was" : "lines were"
-			} handed to a pi as it started, which nobody at the machine typed: ${each}.`,
+			`${lines(counted.started)} ${
+				counted.started === 1 ? "was" : "were"
+			} handed to ${sessions(counted.startedIn)} as ${
+				counted.startedIn === 1 ? "it" : "they"
+			} started, on a command line by a script, a reopen or a hand: counted apart, since which is not known.`,
 		);
 	}
 	text.push(recordSaid(counted, from));
@@ -57,7 +75,7 @@ export function ownLinesCountedText(
 		text.push(
 			`${lines(counted.unread)} in the files read ${
 				counted.unread === 1 ? "names" : "name"
-			} no time, session or machine as the record writes one, and ${
+			} no time or session as the record writes one, and ${
 				counted.unread === 1 ? "is" : "are"
 			} not counted.`,
 		);
@@ -66,7 +84,7 @@ export function ownLinesCountedText(
 		text.push(`Not read: ${counted.passedOver.join("; ")}.`);
 	}
 	text.push(
-		"No word of any line is read out. A line said at another machine is in that machine's record alone.",
+		"No word of any line is read out. This is the record of this machine and of this session's realm: a line said at another machine, or to a session of another realm, is in that one's record alone.",
 	);
 	return text.join("\n");
 }

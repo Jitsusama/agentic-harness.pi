@@ -141,7 +141,7 @@ describe("the lines said in a span", () => {
 		]);
 	});
 
-	it("count a session handed only a start's line, and list it with no time said to", () => {
+	it("count a session handed only a start's line, and list only the sessions said a line", () => {
 		said(NOON);
 		said(NOON + MINUTE, { session: BRAVO, how: "start" });
 

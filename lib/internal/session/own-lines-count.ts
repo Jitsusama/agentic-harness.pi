@@ -23,9 +23,14 @@
  * The record's writer puts ids in a line, but the folder is the
  * account's, and what any other hand laid there would go out through
  * a count that promises no word. So a line is counted only where its
- * session reads as a session's id, its quest as a quest's and its
- * machine as a machine's name; any other is left uncounted, and a file
- * is never named by more than its day.
+ * session reads as a session's id and its quest as a quest's; any
+ * other is left uncounted. A line's machine is a name of any letters,
+ * so it is never given back, and a file is never named by more than
+ * its day.
+ *
+ * A span may be a year, so what is named is bounded: the sessions
+ * said most and the first files passed over, with a count of the
+ * rest. The totals are of the whole span all the same.
  */
 
 import {
@@ -40,7 +45,6 @@ import { join } from "node:path";
 import { isSessionId } from "../../core/session/roster.ts";
 import { sessionAddress } from "../../mesh/address.ts";
 import { isQuestId } from "../../mesh/hyphae.ts";
-import { isMachineName } from "../machine/machine.ts";
 import { isRecord } from "../record.ts";
 
 /** What one session was said in a span. */
@@ -51,15 +55,13 @@ export interface OwnLinesOfSession {
 	readonly address: string;
 	/** The quest it had loaded at its last line in the span, if any. */
 	readonly quest?: string;
-	/** The machine it runs on. */
-	readonly machine?: string;
 	/** Lines the person said to it: typed, from the launcher, a look's answer or a skill. */
 	readonly said: number;
-	/** Lines handed to pi as it started, which nobody at the machine typed. */
+	/** Lines handed to pi as it started, on its command line, counted apart. */
 	readonly started: number;
-	/** When its first line in the span was read, as an ISO time. */
+	/** When the first line said to it in the span was read, as an ISO time: never a start's. */
 	readonly first: string;
-	/** When its last was. */
+	/** When the last was. */
 	readonly last: string;
 }
 
@@ -67,25 +69,25 @@ export interface OwnLinesOfSession {
 export interface OwnLinesCounted {
 	/** Lines the person said in the span, over every session. */
 	readonly said: number;
-	/** Lines handed to a pi as it started, which nobody typed. */
+	/** Lines handed to a pi as it started, counted apart. */
 	readonly started: number;
-	/** How many sessions the person said a line to. Not yet counted. */
-	readonly saidTo?: number;
-	/** How many sessions were handed a line as they started. Not yet counted. */
-	readonly startedIn?: number;
-	/** The sessions they went to, the one said most first. */
+	/** How many sessions the person said a line to. */
+	readonly saidTo: number;
+	/** How many sessions were handed a line as they started. */
+	readonly startedIn: number;
+	/** The sessions said a line, the one said most first: LISTED_MOST of them at most. */
 	readonly sessions: readonly OwnLinesOfSession[];
 	/** When the record's first line was read, where it holds any. */
 	readonly recordFirst?: string;
 	/** When its last was. */
 	readonly recordLast?: string;
-	/** Lines in the files read that named no time, session or machine as the record writes one. */
+	/** Lines in the files read that named no time or session as the record writes one. */
 	readonly unread: number;
-	/** Files passed over, each by its day with why. */
+	/** What was not read, each file by its day with why: LISTED_MOST at most, then a count of the rest. */
 	readonly passedOver: readonly string[];
 }
 
-/** The most sessions, and the most files passed over, that are named. Not yet held to. */
+/** The most sessions, and the most files passed over, that are named. */
 export const LISTED_MOST = 20;
 
 /** A day's file of one machine, as the record's writer names it. */
@@ -94,8 +96,8 @@ const DAYS_FILE = /^(\d{4}-\d{2}-\d{2})-from-.+\.jsonl$/;
 /** The most of one file that is read: a day of lines is far under it. */
 const FILE_MOST_BYTES = 64 * 1024 * 1024;
 
-/** The longest name a machine has, as a hostname's label is held. */
-const MACHINE_MOST = 63;
+/** The last day a file is named for: a year past it is written in six digits. */
+const LAST_DAY_MS = Date.UTC(9999, 11, 31);
 
 /** A day, the most a person's zone puts a line's file off its UTC day. */
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -109,13 +111,23 @@ interface Read {
 	readonly at: number;
 	readonly session: string;
 	readonly quest?: string;
-	readonly machine: string;
 	readonly started: boolean;
+}
+
+/** What is kept of one session as the lines are read. */
+interface Kept {
+	quest?: string;
+	/** When its latest line of either kind was read, which names its quest. */
+	latest: number;
+	said: number;
+	started: number;
+	first?: number;
+	last?: number;
 }
 
 /**
  * What `line` says but its words, or nothing where it names no time,
- * or a session, quest or machine shaped as none.
+ * or a session or quest shaped as none.
  */
 function readOf(line: string): Read | undefined {
 	let said: unknown;
@@ -127,10 +139,7 @@ function readOf(line: string): Read | undefined {
 	if (!isRecord(said) || typeof said.session !== "string") return undefined;
 	const at = typeof said.at === "string" ? Date.parse(said.at) : Number.NaN;
 	if (Number.isNaN(at) || !isSessionId(said.session)) return undefined;
-	const { quest, machine } = said;
-	if (!isMachineName(machine) || machine.length > MACHINE_MOST) {
-		return undefined;
-	}
+	const { quest } = said;
 	// A line said with no quest loaded says null there.
 	if (
 		quest !== undefined &&
@@ -142,7 +151,6 @@ function readOf(line: string): Read | undefined {
 		at,
 		session: said.session,
 		...(typeof quest === "string" ? { quest } : {}),
-		machine,
 		started: said.how === "start",
 	};
 }
@@ -187,13 +195,19 @@ function linesOf(file: string): readonly string[] | string {
 /** The UTC day of `at`, as a file is named. */
 const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10);
 
-/** The record's day files in `folder`, earliest day first; none where it can't be listed. */
-function dayFiles(folder: string): { day: string; name: string }[] {
+/**
+ * The record's day files in `folder`, earliest day first, or why it
+ * can't be listed; a folder not there yet is a record with no file.
+ */
+function dayFiles(folder: string): { day: string; name: string }[] | string {
 	let names: string[];
 	try {
 		names = readdirSync(folder);
-	} catch {
-		return [];
+	} catch (error) {
+		const code = (error as NodeJS.ErrnoException).code;
+		return code === "ENOENT"
+			? []
+			: `the record's folder can't be listed (${code ?? error})`;
 	}
 	return names
 		.flatMap((name) => {
@@ -201,6 +215,55 @@ function dayFiles(folder: string): { day: string; name: string }[] {
 			return day === undefined ? [] : [{ day, name }];
 		})
 		.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
+
+/** `kept` with `read` taken in: a start's line moves no time said to. */
+function taking(kept: Kept | undefined, read: Read): Kept {
+	const next: Kept = kept ?? { latest: read.at, said: 0, started: 0 };
+	if (read.at >= next.latest) {
+		next.latest = read.at;
+		next.quest = read.quest;
+	}
+	if (read.started) {
+		next.started += 1;
+		return next;
+	}
+	next.said += 1;
+	next.first = Math.min(next.first ?? read.at, read.at);
+	next.last = Math.max(next.last ?? read.at, read.at);
+	return next;
+}
+
+/** The sessions said a line, the one said most first and then the latest. */
+function listed(sessions: ReadonlyMap<string, Kept>): OwnLinesOfSession[] {
+	return [...sessions]
+		.flatMap(([session, kept]) =>
+			kept.first === undefined || kept.last === undefined
+				? []
+				: [{ session, kept, first: kept.first, last: kept.last }],
+		)
+		.sort((a, b) => b.kept.said - a.kept.said || b.last - a.last)
+		.slice(0, LISTED_MOST)
+		.map(({ session, kept, first, last }) => ({
+			session,
+			address: sessionAddress(session),
+			...(kept.quest === undefined ? {} : { quest: kept.quest }),
+			said: kept.said,
+			started: kept.started,
+			first: new Date(first).toISOString(),
+			last: new Date(last).toISOString(),
+		}));
+}
+
+/** `all` up to the bound, then a count of the rest. */
+function named(all: readonly string[]): string[] {
+	const rest = all.length - LISTED_MOST;
+	return rest <= 0
+		? [...all]
+		: [
+				...all.slice(0, LISTED_MOST),
+				`${rest} more ${rest === 1 ? "file" : "files"}`,
+			];
 }
 
 /**
@@ -213,14 +276,15 @@ export function countOwnLines(
 	from: number,
 	to: number,
 ): OwnLinesCounted {
-	const files = dayFiles(folder);
+	const found = dayFiles(folder);
+	const files = typeof found === "string" ? [] : found;
 	const earliest = files[0]?.day;
 	const latest = files.at(-1)?.day;
 	// A file is named for the person's day, at most a day off UTC's.
 	const since = dayOf(from - DAY_MS);
-	const until = dayOf(to + DAY_MS);
-	const sessions = new Map<string, OwnLinesOfSession>();
-	const passedOver: string[] = [];
+	const until = dayOf(Math.min(to + DAY_MS, LAST_DAY_MS));
+	const sessions = new Map<string, Kept>();
+	const passedOver: string[] = typeof found === "string" ? [found] : [];
 	let recordFirst: number | undefined;
 	let recordLast: number | undefined;
 	let unread = 0;
@@ -241,29 +305,16 @@ export function countOwnLines(
 			recordFirst = Math.min(recordFirst ?? read.at, read.at);
 			recordLast = Math.max(recordLast ?? read.at, read.at);
 			if (read.at < from || read.at > to) continue;
-			const before = sessions.get(read.session);
-			const at = new Date(read.at).toISOString();
-			const latestHere = before === undefined || at >= before.last;
-			const quest = latestHere ? read.quest : before?.quest;
-			sessions.set(read.session, {
-				session: read.session,
-				address: sessionAddress(read.session),
-				...(quest === undefined ? {} : { quest }),
-				machine: latestHere ? read.machine : (before?.machine ?? ""),
-				said: (before?.said ?? 0) + (read.started ? 0 : 1),
-				started: (before?.started ?? 0) + (read.started ? 1 : 0),
-				first: before === undefined || at < before.first ? at : before.first,
-				last: latestHere ? at : (before?.last ?? at),
-			});
+			sessions.set(read.session, taking(sessions.get(read.session), read));
 		}
 	}
-	const listed = [...sessions.values()].sort(
-		(a, b) => b.said - a.said || (a.last < b.last ? 1 : -1),
-	);
+	const all = [...sessions.values()];
 	return {
-		said: listed.reduce((sum, each) => sum + each.said, 0),
-		started: listed.reduce((sum, each) => sum + each.started, 0),
-		sessions: listed,
+		said: all.reduce((sum, each) => sum + each.said, 0),
+		saidTo: all.filter((each) => each.said > 0).length,
+		started: all.reduce((sum, each) => sum + each.started, 0),
+		startedIn: all.filter((each) => each.started > 0).length,
+		sessions: listed(sessions),
 		...(recordFirst === undefined
 			? {}
 			: { recordFirst: new Date(recordFirst).toISOString() }),
@@ -271,6 +322,6 @@ export function countOwnLines(
 			? {}
 			: { recordLast: new Date(recordLast).toISOString() }),
 		unread,
-		passedOver,
+		passedOver: named(passedOver),
 	};
 }

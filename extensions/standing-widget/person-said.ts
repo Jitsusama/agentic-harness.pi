@@ -7,8 +7,11 @@
  * a note for the person or judge whether work was seen. It was
  * answered by whoever opened the record, which holds every word they
  * said; a count is all the question needs. The tool is loaded on
- * demand, since few sessions ask, and reads this machine's record
- * alone, which is where the record's writer puts a line.
+ * demand, since few sessions ask, so what every session carries of it
+ * is one short line. It reads this machine's record alone, and of it
+ * the realm's the session runs in, which is where the record's writer
+ * puts a line. Its answer is bounded whatever span is asked: the
+ * count names twenty sessions at most.
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -51,9 +54,9 @@ export function registerPersonSaid(pi: ExtensionAPI): void {
 		exposure: "deferred",
 		label: "Person Said",
 		description:
-			"Count the lines the person said to pi sessions on this machine between two times: how many, to which sessions (each by its address and quest) and when first and last, and where the record of their lines begins and ends. Read from this machine's record of their own lines; never a word of any line, and nothing of a line said at another machine. Use it to answer whether they have typed since a time, and where, rather than reading the record or asking a session that can.",
+			"Count the lines the person said to pi sessions on this machine between two times: how many, to how many sessions, the twenty said most (each by its address and quest, with when first and last), and where the record of their lines begins and ends. Read from this machine's record of their own lines, for this session's realm; never a word of any line, and nothing of a line said at another machine or in another realm. A record is not proof of who was at the machine. Use it to answer whether they have typed since a time, and where, rather than reading the record or asking a session that can.",
 		promptSnippet:
-			"Ask person_said whether the person has said a line since a time, and to which sessions: a count from this machine's record, never a line's words.",
+			"Count the lines the person said since a time, by session, with person_said: never their words.",
 		parameters: Type.Object({
 			from: Type.String({
 				description:
@@ -72,14 +75,24 @@ export function registerPersonSaid(pi: ExtensionAPI): void {
 			const to = params.to === undefined ? Date.now() : timeOf(params.to);
 			if (to === undefined) return answered(noTime("to"));
 			if (to < from) {
-				return answered("`to` is before `from`, so there is no span to count.");
+				return answered(
+					params.to === undefined
+						? "`from` is after now, so there is no span to count yet: check its offset."
+						: "`to` is before `from`, so there is no span to count.",
+				);
 			}
 			const counted = countOwnLines(stateDir("own-lines"), from, to);
 			return answered(ownLinesCountedText(counted, from, to), counted);
 		},
 		renderCall(args, theme, context) {
 			return renderToolCall(
-				{ tool: "person_said", subject: `since ${args.from}` },
+				{
+					tool: "person_said",
+					// Drawn as its arguments arrive, the start not yet among them.
+					subject: `since ${args?.from ?? "..."}${
+						args?.to === undefined ? "" : ` until ${args.to}`
+					}`,
+				},
 				theme,
 				asText(context?.lastComponent),
 			);
