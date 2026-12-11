@@ -44,6 +44,7 @@ import { join } from "node:path";
 import { scrubSecrets } from "../../lib/internal/secrets/secrets.ts";
 import {
 	isKept,
+	KEPT_FOR_MS,
 	type KeptKind,
 	type KeptWant,
 	keptIn,
@@ -60,9 +61,6 @@ import {
 	wholeAsk,
 } from "../../lib/internal/session/wants.ts";
 import { clearWriting } from "../../lib/internal/write-whole.ts";
-
-/** How long a file nothing wrote to is kept: its session is long gone. */
-export const KEPT_FOR_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** How long a write may take before what it staged is taken for left behind. */
 const STAGED_FOR_MS = 60 * 1000;
