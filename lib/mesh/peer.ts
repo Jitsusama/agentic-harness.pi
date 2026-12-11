@@ -139,7 +139,10 @@ export interface Peer {
 	readonly pausedBy: string | undefined;
 	/** The move its person asked, while it waits for the session to be free. */
 	readonly moving: Moving | undefined;
-	/** Whether a person has written in its session (driven.ts). */
+	/**
+	 * Whether a person has written in its session (driven.ts), or in
+	 * the log it rolled over from.
+	 */
 	readonly driven: boolean;
 	/** Whether it is its person's own window (own-window.ts). */
 	readonly ownWindow: boolean;

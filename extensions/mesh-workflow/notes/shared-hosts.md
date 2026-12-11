@@ -50,7 +50,9 @@ reload leaves the note its own move left as it ends. Which host a session goes t
 presence's `driven`: true once a person's words reach it, typed, said
 through the launcher or sent by a client, and read at start from the log
 pi holds, so the cutover need read no log. It stays true for that session
-in any process, and a new session starts without it.
+in any process, and a new session starts without it, but for
+the one a log rolls over into: the same conversation goes on
+there, so the roll's record says it across, beside `started`.
 
 A conversation whose host left its folder untrusted, with nobody there
 to ask, stays untrusted in the plain pi that takes it up, rather than

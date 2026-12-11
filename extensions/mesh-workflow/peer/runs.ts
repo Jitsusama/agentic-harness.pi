@@ -131,9 +131,12 @@ export function onRuns(
 		if (!m.peer || typeof carry?.carried !== "object" || !carry.carried) {
 			return;
 		}
+		// That the person wrote in it goes too: the fresh log holds none
+		// of their words, and this presence may be gone by its start.
 		(carry.carried as Record<string, unknown>)[CARRY_NAME] = {
 			session: m.peer.session,
 			...startedSoFar(m),
+			...(m.peer.driven ? { driven: true } : {}),
 		};
 	});
 
