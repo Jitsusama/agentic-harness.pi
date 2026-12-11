@@ -37,6 +37,7 @@ import {
 	type SideCompletionRequest,
 	type SideCompletionResult,
 } from "./side.ts";
+import { sayingOnce } from "./told.ts";
 import type { CompatModule, CompletionRegistry } from "./types.ts";
 
 export type {
@@ -62,6 +63,9 @@ async function completeSimple(
 }
 
 let machineGone: GoneModels | undefined;
+
+/** What this process has already said, so each notice is said once. */
+const said = new Set<string>();
 
 /** The machine's memory of gone models, opened at first use. */
 function goneOnMachine(): GoneModels {
@@ -95,10 +99,27 @@ export async function runInvestigation(
 	);
 }
 
-/** `request` with the machine's side model and memory of gone models. */
+/**
+ * `request` with the machine's side model and memory of gone models,
+ * its notices said once each in this process, and a setting that
+ * can't be read said among them.
+ */
 async function onMachine<
 	T extends SideCompletionRequest | InvestigationRequest,
 >(request: T): Promise<T> {
-	const named = withSideModel(request, await settledSideModel());
-	return { ...named, gone: request.gone ?? goneOnMachine() };
+	const settled = await settledSideModel();
+	const onNotice =
+		request.onNotice === undefined
+			? undefined
+			: sayingOnce(said, request.onNotice);
+	if (settled.warning !== undefined) {
+		onNotice?.(
+			`Side model setting not read: ${settled.warning}. The side model is guessed by name instead.`,
+		);
+	}
+	return {
+		...withSideModel(request, settled),
+		gone: request.gone ?? goneOnMachine(),
+		onNotice,
+	};
 }

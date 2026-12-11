@@ -293,6 +293,7 @@ export default function advisor(pi: ExtensionAPI) {
 			tools: investigationTools(ctx.cwd, signal),
 			maxSteps: MAX_STEPS,
 			current: ctx.model,
+			onNotice: (text) => ctx.ui.notify(text, "warning"),
 			signal,
 		});
 		// A compaction or reset during the await invalidated the

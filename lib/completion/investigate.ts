@@ -19,6 +19,7 @@
 
 import { type GoneModels, isModelGone, REMEMBERED_GONE } from "./gone.ts";
 import { isModelUnreachable, type ModelRef, rankModels } from "./resolve.ts";
+import { isTold, toldGone, toldMissing } from "./told.ts";
 import type {
 	CompleteSimple,
 	CompletionRegistry,
@@ -48,6 +49,8 @@ export interface InvestigationRequest {
 	readonly maxSteps: number;
 	/** The models a provider said are gone, passed over and added to. */
 	readonly gone?: GoneModels;
+	/** Told, in words for the person, when the named model can't be asked. */
+	readonly onNotice?: (text: string) => void;
 	readonly signal?: AbortSignal;
 }
 
@@ -127,20 +130,24 @@ function toolCallsOf(content: Block[]): Block[] {
  * caller's messages. Once a model has answered a step it is the
  * investigation's model; a later failure is the answer. A model
  * `gone` remembers is passed over unasked, and one whose opening step
- * answers as gone is remembered. When every model gives way, the
- * error names each one with its reason.
+ * answers as gone is remembered. Where the named model is gone or out
+ * of reach, `onNotice` is told (told.ts). When every model gives way,
+ * the error names each one with its reason.
  */
 export async function runInvestigation(
 	registry: CompletionRegistry,
 	request: InvestigationRequest,
 	complete: CompleteSimple,
 ): Promise<InvestigationResult> {
+	const target = { provider: request.provider, model: request.model };
 	const candidates = rankModels(
 		registry.getAvailable(),
 		request.current,
-		{ provider: request.provider, model: request.model },
+		target,
 		(p, m) => registry.find(p, m),
 	);
+	const missing = toldMissing(target, candidates);
+	if (missing !== undefined) request.onNotice?.(missing);
 	const [first] = candidates;
 	if (first === undefined) {
 		return {
@@ -164,7 +171,11 @@ export async function runInvestigation(
 		}
 		const attempt = await investigateOn(model, registry, request, complete);
 		if (!attempt.unreachable) return attempt.result;
-		if (attempt.gone) request.gone?.markGone(model, attempt.result.error ?? "");
+		if (attempt.gone) {
+			const reason = attempt.result.error ?? "";
+			request.gone?.markGone(model, reason);
+			if (isTold(model, target)) request.onNotice?.(toldGone(model, reason));
+		}
 		last = attempt.result;
 		reasons.push(`${model.provider}/${model.id}: ${attempt.result.error}`);
 	}

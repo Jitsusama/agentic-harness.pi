@@ -250,6 +250,7 @@ export default function correctionCapture(pi: ExtensionAPI) {
 				systemPrompt: distillSystemPrompt(),
 				prompt: distillUserPrompt(transcript, params.focus),
 				current: ctx.model,
+				onNotice: (text) => ctx.ui.notify(text, "warning"),
 				signal,
 			});
 			if (!completion.ok) {
