@@ -129,6 +129,10 @@ describe("a session started on the fresh log a rollover made of it", () => {
 		const { restart, sent } = await startSession({}, {}, branch);
 		await saidLooks();
 		const handed = looksIn(dir);
+		// No write can be staged from here on: one tried would be counted
+		// as a look that stayed, and the session told of it.
+		rmSync(join(dir, ".writing"), { recursive: true, force: true });
+		writeFileSync(join(dir, ".writing"), "");
 
 		await restart();
 
@@ -154,7 +158,7 @@ describe("a session started on the fresh log a rollover made of it", () => {
 		});
 	});
 
-	it("starts all the same where a look can't be written over, and is told which stay", async () => {
+	it("starts all the same where a look can't be written over, and is told how many stay", async () => {
 		const dir = looksDir();
 		const own = ownLook(dir);
 		asked(dir);
