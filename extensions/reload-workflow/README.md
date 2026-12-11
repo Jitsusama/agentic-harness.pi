@@ -249,12 +249,17 @@ loads the install and the install is `main`.
     where the conversation was made or ends without starting pi; a
     carry brought it, and its launcher asks where it begins (below);
     or it runs in the tree cut under its sprout's name, where that
-    cut begins it. Any other seat keeps the code it runs, and its
-    entry and its session are told that it follows once its room
-    says so: a hold begun in the folder all trees lie in, a sprout
-    begun under the worker's home and a cut that made no tree all
-    come back in the worker's home. Not held: a seat that parks,
-    whose wake begins the same way.
+    cut begins it. Any other seat keeps the code it runs: a hold
+    begun in the folder all trees lie in, a sprout begun under the
+    worker's home and a cut that made no tree all come back in the
+    worker's home. Its entry says why, and its session is told why
+    and that nothing it does ends the stay: the word is read as a
+    seat starts, so it follows once whoever keeps its room starts it
+    again under a launcher that says the word. So lay a harness
+    holding this on a room only once its launcher says the word, or
+    its sound seats stay too. The last look before the quit judges
+    this again, since a tree may go while the node is asked. Not
+    held: a seat that parks, whose wake begins the same way.
   - A seat a carry brought asks all the same where its launcher set
     `PI_ROOM_BEGINS_CARRIED=1`, which says a start made again begins
     in the folder the seat arrived in: the launcher asks

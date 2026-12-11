@@ -14,19 +14,29 @@
  * what it can tell. A room whose start made again begins where the
  * conversation was made, or ends without starting pi, says so
  * ({@link BEGINS_WHERE_HELD_ENV}). A seat a carry brought is begun
- * where it arrived by its launcher's own asking (laid.ts). And a seat
- * in the tree its room cut under its sprout's name is begun there by
- * that cut (sprout-tree.ts). Any other seat stays on the code it
- * runs: a hold begun in the folder all trees lie in, a sprout begun
- * under the worker's home, and a cut that made no tree all come back
- * in the worker's home, and none can be told from inside.
+ * where it arrived by its launcher's own asking, which is put here
+ * as laid.ts puts it and counts only where it is answered the folder
+ * the record lies for. And a seat in the tree its room cut under its
+ * sprout's name is begun there by that cut (sprout-tree.ts). Any
+ * other seat stays on the code it runs: a hold begun in the folder
+ * all trees lie in, a sprout begun under the worker's home, and a
+ * cut that made no tree all come back in the worker's home, and none
+ * can be told from inside.
  *
- * Not held: a seat that parks, whose wake begins the same way.
+ * The room's word is read from what the seat was started with, so a
+ * seat that stays is not freed by a word its room says later: it
+ * follows once it is started again under that word. So a harness
+ * holding this is laid on a room only once its launcher says the
+ * word, or the sound seats there (a hold begun in a tree's folder,
+ * which comes back where it was) stay too, on this code for good.
+ *
+ * Not held: a seat that parks, whose wake begins the same way. Not
+ * seen: a tree's folder and its name are the session's own to make,
+ * so a seat can make itself look vouched for; it then follows as
+ * every seat did before this, and harms no seat but itself.
  */
 
-import { realpathSync } from "node:fs";
-import { dirname } from "node:path";
-import type { BeginsCarried } from "./laid.ts";
+import { type BeginsCarried, START_MISSES, startMisses } from "./laid.ts";
 import { inSproutsTree } from "./sprout-tree.ts";
 
 /**
@@ -39,9 +49,12 @@ export const BEGINS_WHERE_HELD_ENV = "PI_ROOM_BEGINS_WHERE_HELD";
 export const BEGINS_UNTOLD =
 	"nothing says a start made again would begin in the folder its conversation was made in, and one begun elsewhere stops at a question nobody answers";
 
-/** How that stay ends. */
+/**
+ * How that stay ends: by another's hand, since the word is read as
+ * the seat starts and nothing the session does says it.
+ */
 export const BEGINS_ROADS =
-	"It follows once its room says a start made again begins where the conversation was made, as a newer room does, or once its work is moved to such a room; ending a run changes nothing";
+	"Nothing this session does ends that: its room's word is read as a seat starts. It follows once whoever keeps its room starts it again under a launcher that says a start made again begins where the conversation was made, or moves its work to a room that says so; ending a run changes nothing";
 
 /** What a seat's start made again is judged by. */
 interface Begun {
@@ -65,17 +78,21 @@ export function beginsElsewhere(
 	env: NodeJS.ProcessEnv = process.env,
 ): string | undefined {
 	if (env[BEGINS_WHERE_HELD_ENV] === "1") return undefined;
-	if (liesBeneath(seat.record, seat.reads)) return undefined;
+	if (carriedWhere(seat)) return undefined;
 	return inSproutsTree(seat.folder) ? undefined : BEGINS_UNTOLD;
 }
 
-/** Whether `record` lies in a folder of its own, as a carry lays one. */
-function liesBeneath(record: string | undefined, reads: string): boolean {
-	if (record === undefined) return false;
-	try {
-		return realpathSync(dirname(record)) !== realpathSync(reads);
-	} catch {
-		// A folder that isn't there says nothing of how it arrived.
-		return false;
-	}
+/**
+ * Whether a carry brought `seat`'s record and its launcher begins a
+ * start made again where it lies: a start that reads no further than
+ * its own folder misses the record, and the launcher's asking finds
+ * it. Read as the seat's own check of its record reads it, so the two
+ * never differ on what a folder is.
+ */
+function carriedWhere({ record, reads, begins }: Begun): boolean {
+	return (
+		begins !== undefined &&
+		startMisses(record, reads) === START_MISSES &&
+		startMisses(record, reads, begins) === undefined
+	);
 }
