@@ -11,6 +11,7 @@ import {
 	noPersonHere,
 	noPersonSaid,
 } from "../../../../lib/internal/session/no-person.ts";
+import { installTestHost } from "../../../support/session-host.ts";
 
 const ROOM = { MYCELIUM_WORKER_SOCKET: "/run/mycelium/worker.sock" };
 
@@ -89,6 +90,26 @@ describe("a session started with no person", () => {
 			expect(noPersonHere(), "the node's word alone").toBe(false);
 		},
 	);
+
+	// The hold a host's process runs in is the host's, so its node's
+	// answer would be of every conversation there at once.
+	it("asks nothing under a host, and reads a person there with no conversation around", async () => {
+		const host = installTestHost();
+		try {
+			let asks = 0;
+
+			const none = await learnNoPerson(ROOM, async () => {
+				asks += 1;
+				return true;
+			});
+
+			expect(none, "what the asking answers").toBe(false);
+			expect(asks, "the host's hold is not the session's").toBe(0);
+			expect(noPersonHere(), "read without throwing").toBe(false);
+		} finally {
+			host.dispose();
+		}
+	});
 
 	it("says what a road to the person answers there, and what to do", () => {
 		expect(NO_PERSON).toBe("no person here: decide from what you have or end");
