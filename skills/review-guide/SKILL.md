@@ -393,13 +393,25 @@ override the repo's own policy. Where you do choose, prefer a merge
 commit: the individual commits carry why a change was made and what
 drove it, and a squash throws that away.
 
-**Never delete the branch as part of merging.** `gh pr merge
+**Never delete the branch as part of merging by hand.** `gh pr merge
 --delete-branch` deletes through a second API call, and GitHub
 permanently closes every open PR based on that branch. Closed that way
 they cannot be reopened, so one flag can destroy the rest of a stack
 with no way back. `review_offer merge` does not offer the flag, and the
-shell form is blocked. Merge, confirm nothing is based on the branch,
-then delete it.
+shell form is blocked.
+
+`review_offer merge` ends the branch itself once the change has
+merged, where that is safe, and says in one line what became of it. It
+takes the branch from origin and from the checkout only for a change a
+tool on this machine proposed, with no open change based on it or
+proposing it too, and only while origin still has it at the commit
+that merged. A branch another merged change was based on or proposed
+stays too, taken for one kept beyond this change. Anything else stays,
+and the line says why. Where it stays for a reason that has passed,
+confirm nothing is based on the branch and that it is not one the
+repository keeps, then delete it. A line naming a commit says where a
+branch that went stood: `git push origin <commit>:refs/heads/<branch>`
+puts a wrong one back.
 
 Merging the bottom of a stack retargets nothing on its own. Read
 `review_see stack` afterwards and check each remaining change points at

@@ -19,6 +19,7 @@ import {
 	ownChangesBeside,
 	proposedIn,
 	proposedKey,
+	proposedOnThisMachine,
 	proposingQuest,
 } from "../../../../lib/mesh/looks/own-changes.ts";
 
@@ -161,6 +162,25 @@ describe("the record of what a quest proposed", () => {
 		expect(proposingQuest(dir, PR)).toBeUndefined();
 		expect(proposingQuest(dir, `${PR}3`)).toBeUndefined();
 		expect(proposingQuest(join(dir, "none"), PR)).toBeUndefined();
+	});
+
+	it("says a change any record here keeps was proposed on this machine", () => {
+		const dir = records();
+		keepProposed(dir, "0193-session", [PR]);
+		keepProposed(dir, "QEST-20261115-FZ9MFJ", [`${PR}3`]);
+
+		expect(
+			proposedOnThisMachine(dir, `${PR.toUpperCase()}/`),
+			"a session's",
+		).toBe(true);
+		expect(proposedOnThisMachine(dir, `${PR}3`), "a quest's").toBe(true);
+		expect(proposedOnThisMachine(dir, `${PR}4`), "nobody's").toBe(false);
+		expect(proposedOnThisMachine(dir, "https://github.com"), "no change").toBe(
+			false,
+		);
+		expect(proposedOnThisMachine(join(dir, "none"), PR), "no record").toBe(
+			false,
+		);
 	});
 
 	it("keeps every change, and an owner's id never names a folder outside the record", () => {
