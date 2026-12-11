@@ -118,6 +118,7 @@ import {
 	saidOnScreen,
 	saidUnseen,
 } from "../../lib/internal/carry/stayed-said.ts";
+import { tellOfUnnamedBy } from "../../lib/internal/carry/stays-unnamed.ts";
 import { tellWhatStays } from "../../lib/internal/carry/stays-unsaid.ts";
 import {
 	type Act,
@@ -616,6 +617,16 @@ async function carriedOut(
 	);
 	await tellOfLeft(gathered.left, places.note);
 	await tellAboveLeft(gathered.aboveLeft, to, places.note);
+	// The repositories under its folders that none of the above names.
+	await tellOfUnnamedBy(
+		{ session: id, cwd: ctx.sessionManager.getCwd(), quest, to },
+		[
+			...gathered.trees,
+			...gathered.along,
+			...gathered.left.map((one) => one.path),
+		],
+		places,
+	);
 	// The harness that makes this carry, where another is in its place.
 	const harness = await tellOfBehind(
 		places.root ?? packageRoot(),

@@ -17,9 +17,11 @@
 import type { ConcludedEvent } from "../../lib/internal/quest/fields/concluded.ts";
 import type { LineNotice } from "../../lib/internal/session/line-notice.ts";
 import type { NoModelEvent } from "../../lib/internal/session/no-model.ts";
+import { isAddress, sessionAddress } from "../../lib/mesh/address.ts";
 import { homeOf } from "../../lib/mesh/group.ts";
 import type { Message } from "../../lib/mesh/message.ts";
 import { senderIdentity } from "../../lib/mesh/message.ts";
+import { oneLine } from "../../lib/mesh/one-line.ts";
 import type { Peer } from "../../lib/mesh/peer.ts";
 import type { Presence } from "../../lib/mesh/presence.ts";
 import type { OrderedCarry } from "../../lib/mesh/steer-who.ts";
@@ -121,13 +123,25 @@ export type OrderedBy = Pick<OrderedCarry, "by" | "to" | "itself">;
  * chose, or one whose `by` is no peer's address.
  */
 export function tellOrderer(
-	_peer: Peer | undefined,
-	_transport: Transport,
-	_ordered: OrderedBy,
-	_said: string,
-	_everyone: readonly Presence[],
+	peer: Peer | undefined,
+	transport: Transport,
+	ordered: OrderedBy,
+	said: string,
+	everyone: readonly Presence[],
 ): Message | undefined {
-	return undefined;
+	if (!peer || ordered.itself) return undefined;
+	const own = sessionAddress(peer.session);
+	const by = ordered.by.toUpperCase();
+	// A node's own name has no address's shape, so it is told nothing.
+	if (by === own || !isAddress(by)) return undefined;
+	return told(
+		peer,
+		by,
+		transport,
+		everyone,
+		"fyi",
+		`${own}, whose carry to ${oneLine(ordered.to)} you ordered, was told this before it went:\n${said}`,
+	);
 }
 
 /**

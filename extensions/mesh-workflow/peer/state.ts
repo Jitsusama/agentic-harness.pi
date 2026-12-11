@@ -115,7 +115,7 @@ import { createTalks, talkUnwritten } from "../talks.ts";
 import type { HubTiming } from "../tools/above.ts";
 import { uncountedTelling } from "../uncounted-told.ts";
 import { type Waiting, watchSettling } from "../wait.ts";
-import { carryNoteBy } from "./carry-tells.ts";
+import { carryNoteBy, carryTells } from "./carry-tells.ts";
 import { handLinesSaid } from "./hand-lines.ts";
 import type { Left, MeshPaths, MeshState } from "./mesh.ts";
 import { createWaits } from "./waits.ts";
@@ -546,7 +546,7 @@ export function createState(
 				...(orderedHold ? { hold: orderedHold } : { timing: { lapsed } }),
 				judged: true,
 				neverLeft,
-				note: carryNoteBy(pi),
+				...carryTells(pi, m, ordered),
 				...(notBefore === undefined ? {} : { notBefore }),
 			});
 		},

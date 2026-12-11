@@ -5,7 +5,7 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import type { OrderedBy } from "../tells.ts";
+import { type OrderedBy, tellOrderer } from "../tells.ts";
 import type { MeshState } from "./mesh.ts";
 
 /** What a note a carry writes into its conversation is typed as. */
@@ -30,16 +30,23 @@ type Telling = Pick<MeshState, "peer" | "transport" | "presences" | "seen">;
  */
 export function carryTells(
 	pi: Pick<ExtensionAPI, "sendMessage">,
-	_m: Telling,
-	_ordered: OrderedBy,
+	m: Telling,
+	ordered: OrderedBy,
 ): {
 	readonly note: (text: string) => void;
 	readonly orderer: (text: string) => void;
 } {
 	return {
 		note: carryNoteBy(pi),
-		orderer: () => {
-			// Nobody yet.
+		orderer: (text) => {
+			const message = tellOrderer(
+				m.peer,
+				m.transport,
+				ordered,
+				text,
+				m.presences.all(),
+			);
+			if (message) m.seen.add(message.id);
 		},
 	};
 }

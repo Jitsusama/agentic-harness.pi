@@ -31,6 +31,7 @@
  */
 
 import { lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import {
 	EXIT_TIMED_OUT,
@@ -41,8 +42,12 @@ import {
 import { codesShown, oneLine } from "../../mesh/one-line.ts";
 import { count } from "../../ui/count.ts";
 import { automatedText } from "../automated.ts";
+import { thisMachine } from "../machine/machine.ts";
+import { questWorkspacesRoot } from "../quest/workspace/workspace-root.ts";
 import { ownSettingsAside } from "../sandbox/own-settings.ts";
+import { isMissing } from "./beside-record.ts";
 import { messageOf } from "./message.ts";
+import { sessionFolders } from "./session-folders.ts";
 
 /**
  * How long each git of a read may take. What it gives: a carry never
@@ -281,7 +286,9 @@ export function repositoriesUnder(
 		try {
 			at = realpathSync(folder);
 		} catch (error) {
-			notWalked.push({ folder, why: unreadable(error) });
+			// One that isn't there, as a quest's scratch never made, holds
+			// no repository: only one that is there and unread is said.
+			if (!isMissing(error)) notWalked.push({ folder, why: unreadable(error) });
 			continue;
 		}
 		if (seen.has(at)) continue;
@@ -517,9 +524,25 @@ export interface Tellings {
  * as left.
  */
 export async function tellOfUnnamedBy(
-	_carried: Carried,
-	_named: readonly string[],
-	_tellings: Tellings,
+	carried: Carried,
+	named: readonly string[],
+	tellings: Tellings,
 ): Promise<void> {
-	// Nothing yet.
+	if (tellings.note === undefined && tellings.orderer === undefined) return;
+	await tellOfUnnamed(
+		{
+			exec: readsBounded(),
+			folders: sessionFolders(
+				carried.session,
+				carried.cwd,
+				join(questWorkspacesRoot(), carried.quest),
+			),
+			named,
+			home: tellings.home ?? homedir(),
+			to: carried.to,
+			here: thisMachine(),
+		},
+		tellings.note,
+		tellings.orderer,
+	);
 }
