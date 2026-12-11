@@ -2437,12 +2437,19 @@ describe("a session asking for a tree a sweep is removing", () => {
 	/**
 	 * A broker whose provider says, of each ask, whether a sweep was
 	 * still removing the tree, and a record for `request`'s tree, cut by
-	 * a session now gone, that the sweep has marked going.
+	 * a session now gone, that the sweep has marked going. Its provider's
+	 * release throws what `fails` makes, where given, removing nothing;
+	 * `recuts` holds each tree the broker said it cut afresh.
 	 */
-	async function removing(request: TreeRequest, goingWaitMs: number) {
+	async function removing(
+		request: TreeRequest,
+		goingWaitMs: number,
+		fails?: () => Error,
+	) {
 		const memory = memoryAt();
 		const asks: boolean[] = [];
 		const released: string[] = [];
+		const recuts: string[] = [];
 		const made = provider(released);
 		const broker = createTreeBroker({
 			providers: [
@@ -2452,10 +2459,16 @@ describe("a session asking for a tree a sweep is removing", () => {
 						asks.push(memory.recall().some((one) => one.going !== undefined));
 						return made.ensure(asked, options);
 					},
+					async release(held, options) {
+						if (fails === undefined) return made.release(held, options);
+						released.push(held.path);
+						throw fails();
+					},
 				},
 			],
 			memory,
 			goingWaitMs,
+			recut: (was) => recuts.push(was.path),
 		});
 		const path = join(root, "trees", request.purpose);
 		mkdirSync(path, { recursive: true });
@@ -2469,8 +2482,12 @@ describe("a session asking for a tree a sweep is removing", () => {
 		const sweep = running();
 		const before = await memory.holdWhileUnheld(path, sweep.lock);
 		if (before === undefined) throw new Error("the sweep didn't mark it");
-		return { memory, broker, asks, released, tree, sweep };
+		return { memory, broker, asks, released, recuts, tree, sweep };
 	}
+
+	/** What a release throws to say its tree stands. */
+	const standing = () =>
+		Object.assign(new Error("it holds work"), { treeStands: true });
 
 	/** After `ms`, as a sweep in another process ends its removal. */
 	const later = (ms: number, then: () => Promise<unknown>): Promise<unknown> =>
@@ -2542,8 +2559,16 @@ describe("a session asking for a tree a sweep is removing", () => {
 	 * asked for, at the path its provider hands back for that ask, as
 	 * World files one tree under two keys.
 	 */
-	async function removingTwin(purpose: string, goingWaitMs: number) {
-		const removal = await removing(asked(purpose, "filed-apart"), goingWaitMs);
+	async function removingTwin(
+		purpose: string,
+		goingWaitMs: number,
+		fails?: () => Error,
+	) {
+		const removal = await removing(
+			asked(purpose, "filed-apart"),
+			goingWaitMs,
+			fails,
+		);
 		return { ...removal, request: asked(purpose) };
 	}
 
@@ -2614,6 +2639,63 @@ describe("a session asking for a tree a sweep is removing", () => {
 		).toEqual([treeIdentity(request).key]);
 		expect(found[0]?.going, "the fresh record's mark").toBeUndefined();
 		expect(found[0]?.owners?.map((one) => one.pid)).toContain(process.pid);
+	});
+
+	// What its release meant to do first couldn't be done, so the tree is
+	// whole: left stopped, every ask would be refused it for good.
+	it("takes up as it stands a tree whose stopped removal's release says the tree stands", async () => {
+		const request = asked("stands");
+		const { memory, broker, asks, released, recuts, tree, sweep } =
+			await removing(request, 5000, standing);
+		await memory.endGoing(tree, true, sweep.lock);
+		sweep.end();
+
+		const held = await broker.ensure(request);
+
+		expect(released, "what the provider was asked to release").toEqual([
+			tree.path,
+		]);
+		expect(held.path).toBe(tree.path);
+		expect(asks, "each ask, whether the tree was still going").toEqual([false]);
+		expect(recuts, "the trees said to be cut afresh").toEqual([]);
+		const found = memory.recall();
+		expect(
+			found.map((one) => one.going),
+			"each record's mark",
+		).toEqual([undefined]);
+		expect(
+			found[0]?.owners?.map((one) => one.pid),
+			"whom its record names",
+		).toEqual([GONE.pid, process.pid]);
+	});
+
+	it("takes up beside its twin a tree whose stopped removal, marked on the twin, says the tree stands", async () => {
+		const { memory, broker, released, recuts, tree, sweep, request } =
+			await removingTwin("twin-stands", 5000, standing);
+		await memory.endGoing(tree, true, sweep.lock);
+		sweep.end();
+
+		const held = await broker.ensure(request);
+
+		expect(released, "what the provider was asked to release").toEqual([
+			tree.path,
+		]);
+		expect(held.path).toBe(tree.path);
+		expect(recuts, "the trees said to be cut afresh").toEqual([]);
+		const found = new Map(
+			memory.recall().map((one) => [one.identity.key, one]),
+		);
+		const twin = found.get(tree.identity.key);
+		const ours = found.get(treeIdentity(request).key);
+		expect([twin?.going, ours?.going], "each record's mark").toEqual([
+			undefined,
+			undefined,
+		]);
+		expect(
+			twin?.owners?.map((one) => one.pid),
+			"whom the twin's record names",
+		).toEqual([GONE.pid]);
+		expect(ours?.owners?.map((one) => one.pid)).toContain(process.pid);
 	});
 
 	it("stops looking once the wait runs out, whatever the record's own file says", async () => {

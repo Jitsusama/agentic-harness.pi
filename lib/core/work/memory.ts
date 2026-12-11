@@ -350,7 +350,12 @@ export interface TreeMemory {
 	 * `release` through a `provider` whose release needs the folder that
 	 * throws once the folder is gone forgets the records as
 	 * {@link endGoing} does, throwing nothing, so the caller cuts the tree
-	 * afresh. Throws {@link TreeGoing} when another removal of it runs, and
+	 * afresh. One that throws saying the tree stands
+	 * ({@link saysTreeStands}) throws nothing either: the records are
+	 * cleared of their marks, naming whom they named before the removal
+	 * began, and the caller takes the tree up as it stands, unless a
+	 * mark doesn't say whom it replaced, which stays stopped and throws
+	 * on. Throws {@link TreeGoing} when another removal of it runs, and
 	 * {@link TreeInUse}, releasing nothing, while a session that joined it
 	 * since the mark still runs, or one holding a record at its path left
 	 * unmarked; does nothing when none stopped. A tree a session worked in

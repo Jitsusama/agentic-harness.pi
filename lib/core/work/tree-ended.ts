@@ -51,8 +51,10 @@ export interface TreeEndedOptions extends TreeCallOptions {
  * as a tree still, nothing of it removed by this release or by any
  * before it, as where what it meant to do first, putting the tree's
  * work aside, couldn't be done. A provider that can't know what an
- * earlier release of the tree took must not say it of a removal it is
- * finishing: such a release is handed the tree with its `going` set.
+ * earlier release of the tree took must not say it. It knows that by
+ * a record of its own, kept from before it first changes the tree:
+ * the tree a release is handed doesn't always carry its removal's
+ * mark, so a removal being finished can't be told by it.
  *
  * The tree is then kept as it stood, its records naming whom they
  * named before the removal began: a sweep judges it again on its next
