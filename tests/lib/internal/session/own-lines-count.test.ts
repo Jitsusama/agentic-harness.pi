@@ -177,7 +177,32 @@ describe("what can't be read", () => {
 		expect(counted).toMatchObject({ said: 2, unread: 2 });
 	});
 
-	it("is passed over and named where a file is a link", () => {
+	// The record's writer puts ids there, but the folder is the account's:
+	// a line laid in it by another hand would send its own text out
+	// through a count that promises no word.
+	it("is counted, and nothing of it given back, where a line's session, quest or machine is shaped as none", () => {
+		said(NOON);
+		const day = new Date(NOON).toISOString();
+		const laid = [
+			{ at: day, session: SECRET, machine: "saturn", how: "typed" },
+			{ at: day, session: ALPHA, quest: SECRET, machine: "saturn" },
+			{ at: day, session: ALPHA, machine: SECRET, how: "typed" },
+			{ at: day, session: ALPHA, machine: "m".repeat(64), how: "typed" },
+			{ at: day, session: ALPHA, how: "typed" },
+		];
+		writeFileSync(
+			join(folder, "2026-12-11-from-saturn.jsonl"),
+			laid.map((line) => `${JSON.stringify(line)}\n`).join(""),
+			{ flag: "a" },
+		);
+
+		const counted = countOwnLines(folder, NOON - HOUR, NOON + HOUR);
+
+		expect(counted).toMatchObject({ said: 1, unread: 5 });
+		expect(JSON.stringify(counted)).not.toContain(SECRET);
+	});
+
+	it("is passed over and named by its day where a file is a link", () => {
 		said(NOON);
 		const elsewhere = join(folder, "..", "elsewhere.jsonl");
 		writeFileSync(
@@ -190,7 +215,8 @@ describe("what can't be read", () => {
 
 		expect(counted.said).toBe(1);
 		expect(counted.passedOver).toHaveLength(1);
-		expect(counted.passedOver[0]).toContain("2026-12-11-from-pluto.jsonl");
+		// By its day alone: a file's name is whatever laid it there.
+		expect(counted.passedOver).toEqual(["2026-12-11 is a link"]);
 	});
 
 	it("is left alone where a name in the folder is no day's file", () => {
