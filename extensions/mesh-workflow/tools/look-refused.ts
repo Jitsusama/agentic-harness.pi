@@ -34,6 +34,9 @@ export function whichRefusal(refused: string): string {
 	return (refused.split(CLAUSE_END, 1)[0] ?? "").trim();
 }
 
+/** Keep the refusals met since the last keeping. Not yet: each is kept as it is met. */
+export function keepRefusals(): void {}
+
 /**
  * Answer a look refused for `refused`, keeping which refusal it was in
  * the harness log of `quest`, a folder of `quests`, where the session is
