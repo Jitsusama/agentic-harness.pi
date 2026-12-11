@@ -5,7 +5,13 @@
  * as its own.
  */
 
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -304,21 +310,21 @@ describe("one look handed on", () => {
 		});
 	});
 
-	it("is left where he cleared or opened it since it was listed", () => {
+	it("is left where he cleared it since it was listed, and handed on opened where he opened it", () => {
 		const cleared = point(1);
 		const opened = point(2);
 		clearLook(dir, cleared.id);
 		openLook(dir, opened.id);
 
 		expect(handOn(dir, cleared, AFTER), "the cleared one").toBe(false);
-		expect(handOn(dir, opened, AFTER), "the opened one").toBe(false);
+		expect(handOn(dir, opened, AFTER), "the opened one").toBe(true);
 
 		expect(fileOf(cleared.id)).toMatchObject({
 			session: BEFORE,
 			state: "cleared",
 		});
 		expect(fileOf(opened.id)).toMatchObject({
-			session: BEFORE,
+			session: AFTER,
 			state: "opened",
 		});
 	});
@@ -327,18 +333,56 @@ describe("one look handed on", () => {
 		["state", "opened"],
 		["raised", 2],
 		["openedAt", "2026-12-11T09:31:00.000Z"],
+		["openedAt", { no: "time" }],
 		["resolvedAt", "2026-12-11T09:32:00.000Z"],
 		["answeredAt", "2026-12-11T09:33:00.000Z"],
-	])("is left where its file alone says another %s by now", (part, now) => {
+	])("is handed on keeping another %s its file says by now", (part, now) => {
 		const listed = point(1);
 		writeFileSync(
 			join(dir, `${listed.id}.json`),
 			JSON.stringify({ ...listed, [part]: now }),
 		);
 
+		expect(handOn(dir, listed, AFTER), "it was written").toBe(true);
+
+		expect(fileOf(listed.id)).toMatchObject({ session: AFTER, [part]: now });
+	});
+
+	/** What a look's file may say of it that is not standing. */
+	const ended = ["cleared", "resolved", "expired", "a state no look has"];
+
+	it.each(ended)("is left where its file says it is %s by now", (state) => {
+		const listed = point(1);
+		writeFileSync(
+			join(dir, `${listed.id}.json`),
+			JSON.stringify({ ...listed, state }),
+		);
+
 		expect(handOn(dir, listed, AFTER), "it was written").toBe(false);
 
-		expect(fileOf(listed.id)).toMatchObject({ session: BEFORE, [part]: now });
+		expect(fileOf(listed.id)).toMatchObject({ session: BEFORE, state });
+	});
+
+	it("is left where its file says it was pointed at another time by now", () => {
+		const listed = point(1);
+		const at = new Date(ROLLED + 60_000).toISOString();
+		writeFileSync(
+			join(dir, `${listed.id}.json`),
+			JSON.stringify({ ...listed, at }),
+		);
+
+		expect(handOn(dir, listed, AFTER), "it was written").toBe(false);
+
+		expect(fileOf(listed.id)).toMatchObject({ session: BEFORE, at });
+	});
+
+	it("is not taken for gone where its file is there and can't be read", () => {
+		const listed = point(1);
+		// There, and no file to read: a folder under the look's name.
+		rmSync(join(dir, `${listed.id}.json`));
+		mkdirSync(join(dir, `${listed.id}.json`));
+
+		expect(() => handOn(dir, listed, AFTER)).toThrow(/EISDIR/);
 	});
 
 	it("keeps what it opens where that is no window, though it reads as the session", () => {
@@ -381,7 +425,11 @@ describe("one look handed on", () => {
 		const torn = point(2);
 		const taken = point(3);
 		rmSync(join(dir, `${gone.id}.json`));
+		const nothing = point(4);
+		const list = point(5);
 		writeFileSync(join(dir, `${torn.id}.json`), "[1, 2");
+		writeFileSync(join(dir, `${nothing.id}.json`), "null");
+		writeFileSync(join(dir, `${list.id}.json`), "[1, 2]");
 		writeFileSync(
 			join(dir, `${taken.id}.json`),
 			JSON.stringify({ ...taken, session: OTHER }),
@@ -389,6 +437,8 @@ describe("one look handed on", () => {
 
 		expect(handOn(dir, gone, AFTER), "the one gone").toBe(false);
 		expect(handOn(dir, torn, AFTER), "the torn one").toBe(false);
+		expect(handOn(dir, nothing, AFTER), "one that says null").toBe(false);
+		expect(handOn(dir, list, AFTER), "one that is a list").toBe(false);
 		expect(handOn(dir, taken, AFTER), "the one taken").toBe(false);
 
 		expect(readFileSync(join(dir, `${torn.id}.json`), "utf8")).toBe("[1, 2");

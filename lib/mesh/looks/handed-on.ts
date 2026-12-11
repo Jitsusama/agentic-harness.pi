@@ -32,9 +32,9 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { isGone } from "../../internal/files/errno.ts";
 import { isRecord } from "../../internal/record.ts";
 import { rolledFrom } from "../../internal/session/rollover.ts";
-import { isRaising } from "../../internal/session/wants.ts";
 import { writeWhole } from "../../internal/write-whole.ts";
 import { sessionAddress } from "../address.ts";
 import { type Look, standingLooksListed } from "./looks.ts";
@@ -71,24 +71,13 @@ export function rolledAt(branch: readonly unknown[], header: unknown): number {
 }
 
 /**
- * What of a look's file says it is as it was listed: which look it
- * holds, whose it is and how it stands.
+ * What of a look's file says it is the look that was listed as due:
+ * which look it holds, whose it is and when it was pointed at.
  */
-const AS_LISTED = [
-	"id",
-	"session",
-	"state",
-	"openedAt",
-	"resolvedAt",
-	"answeredAt",
-] as const;
+const AS_LISTED = ["id", "session", "at"] as const;
 
-/**
- * The showing a look's file says, as a listing reads it: a count, or
- * none where it says none or one that is no count.
- */
-const showing = (said: unknown): number | undefined =>
-	isRaising(said) ? said : undefined;
+/** What a look's file says of one that still stands on his list. */
+const STANDS: readonly unknown[] = ["waiting", "opened"];
 
 /**
  * What `still`, a look at a window, opens once it is `to`'s: the new
@@ -114,26 +103,28 @@ function opening(
  * Hand the one look `listed` on to `to`: its file, read again at
  * once, written over as it holds it then, naming `to` wherever it
  * named the session `listed` says. Answers whether it was written. It
- * is not where the file is gone, torn or no longer as listed (he
- * opened, answered or cleared it meanwhile, or another session took
- * its place), since a write from the listing would undo that; the
- * read and the write are not one step, so it narrows that and no
- * more. A showing is held to the listing as the listing reads one, so
- * a file that says one that is no count is still as listed, and is
- * written with what it says. Throws where the file can't be written.
+ * is not where the file is gone or torn, or holds a look no longer
+ * due: one that stands no more (he answered or cleared it meanwhile),
+ * another session's, or pointed at again since. One he only opened,
+ * or that was shown again, is still due and is written as he left
+ * it, since the write is of what the file holds and undoes nothing.
+ * The read and the write are not one step, so a change landing
+ * between them, from another process, is written over. Throws where
+ * the file is there and can't be read, or can't be written.
  */
 export function handOn(dir: string, listed: Look, to: string): boolean {
 	const file = join(dir, `${listed.id}.json`);
 	let still: unknown;
 	try {
 		still = JSON.parse(readFileSync(file, "utf8"));
-	} catch {
+	} catch (error) {
 		// Gone or torn since it was listed: nothing of it is handed on.
-		return false;
+		// Any other failure says nothing of the look, which stays.
+		if (isGone(error) || error instanceof SyntaxError) return false;
+		throw error;
 	}
-	if (!isRecord(still)) return false;
+	if (!isRecord(still) || !STANDS.includes(still.state)) return false;
 	if (!AS_LISTED.every((part) => still[part] === listed[part])) return false;
-	if (showing(still.raised) !== listed.raised) return false;
 	const from = listed.session;
 	const own = {
 		...still,
@@ -151,9 +142,10 @@ export function handOn(dir: string, listed: Look, to: string): boolean {
 /**
  * Hand every look `from` has standing in `dir`, pointed at no later
  * than `rolled`, on to `to`, the session the roll made of it; answers
- * how many it handed on and how many it could not write over, which
- * stay as they stood while the rest are tried. One left because its
- * file is no longer as listed is neither. No look is as early as a
+ * how many it handed on and how many it could not read or write
+ * over, which stay as they stood while the rest are tried. One left
+ * because its file is gone, torn or holds a look no longer due is
+ * neither. No look is as early as a
  * roll that says no time, so the folder is not read for one. It is
  * listed off the thread, and each look's own file is read again as it
  * is written ({@link handOn}).
@@ -175,7 +167,8 @@ export async function handLooksOn(
 		try {
 			if (handOn(dir, look, to)) handed += 1;
 		} catch {
-			// It can't be written over: it stays, counted, and the rest are tried.
+			// It can't be read or written over: it stays, counted, and the
+			// rest are tried.
 			stayed += 1;
 		}
 	}
