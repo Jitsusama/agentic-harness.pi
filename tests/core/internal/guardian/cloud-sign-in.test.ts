@@ -357,6 +357,46 @@ describe("kubectl", () => {
 		expect(refused("kubectl --context dev kuberc view")).toBeUndefined();
 	});
 
+	// An output read from a file is read by kubectl as the keeper, past
+	// what the session itself may read, and a file that is no template
+	// is printed as it stands, once for each thing listed.
+	it.each([
+		"kubectl get ns -o go-template-file=/home/keeper/.ssh/id_ed25519",
+		"kubectl get ns -ogo-template-file=/etc/passwd",
+		"kubectl get ns -o=go-template-file=/etc/passwd",
+		"kubectl get ns --output go-template-file=/etc/passwd",
+		"kubectl get ns --output=go-template-file=/etc/passwd",
+		"kubectl get ns -o go-template-file --template=/etc/passwd",
+		"kubectl get ns -o go-template-file --template /etc/passwd",
+		"kubectl get ns -o templatefile=/etc/passwd",
+		"kubectl get ns -o jsonpath-file=/etc/passwd",
+		"kubectl get ns -o custom-columns-file=/etc/passwd",
+		"kubectl get ns -Ao jsonpath-file=/etc/passwd",
+		"kubectl get ns -Aojsonpath-file=/etc/passwd",
+		"kubectl get ns -o GO-TEMPLATE-FILE=/etc/passwd",
+		"kubectl --context dev get ns -o jsonpath-file=/etc/passwd",
+		"kubectl config view -o go-template-file=/etc/passwd",
+		"kubectl kuberc view -o jsonpath-file=/etc/passwd",
+	])(
+		"refuses %s, an output kubectl reads from a file of this machine",
+		(call) => {
+			expect(refused(call)).toMatch(/reads a file/);
+		},
+	);
+
+	it("passes an output whose template is in the call's own words", () => {
+		expect(refused("kubectl get ns -o json")).toBeUndefined();
+		expect(refused("kubectl get ns -o go-template={{.kind}}")).toBeUndefined();
+		expect(refused("kubectl get ns -o jsonpath={.items}")).toBeUndefined();
+		expect(
+			refused("kubectl get ns -o custom-columns=NAME:.metadata.name"),
+		).toBeUndefined();
+		expect(
+			refused("kubectl get ns -o go-template --template={{.kind}}"),
+		).toBeUndefined();
+		expect(refused("kubectl get cm go-template-files")).toBeUndefined();
+	});
+
 	it.each([
 		"kubectl proxy",
 		"kubectl proxy --port=8001",
