@@ -16,7 +16,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { loadableIndex } from "../../../extensions/loadout-workflow/loadable.ts";
+import {
+	loadableIndex,
+	namedIn,
+} from "../../../extensions/loadout-workflow/loadable.ts";
+import { senseRefusal } from "../../../lib/mesh/sense.ts";
 import { startSession } from "./support/mesh.ts";
 import { cell, holding, record, useCells } from "./support/sense.ts";
 
@@ -117,35 +121,58 @@ describe("the review skill, read by a session handed a change", () => {
 		expect(description).toMatch(/watch or monitor a PR/u);
 	});
 
-	// A skill that names a tool whole loads it as the skill is read.
-	it("names mesh_sense, so reading it loads the tool", () => {
-		expect(skill).toContain("`mesh_sense`");
-		expect(skill).toMatch(/^## Being Told When a Change Moves$/mu);
+	// What loads a tool as a skill is read is the loadout's own reading
+	// of the skill's text.
+	it("names mesh_sense as the loadout reads a name, so reading it loads the tool", () => {
+		expect(
+			namedIn(skill, [
+				{ name: "mesh_sense", description: "", exposure: "deferred" },
+			]),
+		).toEqual(["mesh_sense"]);
+	});
+
+	it("shows a want the grammar takes, and sends checks to the watch that needs no sense", () => {
+		const shown = [
+			...skill.matchAll(/^mesh_sense want +(changes\/.*)$/gmu),
+		].map((found) => found[1] ?? "");
+
+		expect(shown).toEqual([
+			"changes/HOST/OWNER/NAME/NUMBER on=review,threads,state",
+		]);
+		expect(shown.map(senseRefusal)).toEqual([undefined]);
+		expect(skill.replace(/\s*\n\s*/gu, " ")).toContain(
+			"For its checks alone, `review_see checks` with `watch` is the one call",
+		);
 	});
 });
 
 describe("a Slack want the node refuses", () => {
-	it("says in one line that this machine can't watch it, and what to do", async () => {
-		const { call } = cell(
-			{
-				read: holding(
-					record({ state: "refused", told: [], why: "no Slack here" }),
-				),
-			},
-			{},
-			45,
-		);
+	/** What a refused Slack want ends on, whatever the node's reason. */
+	const ENDS_ON =
+		"The node senses nothing for this want, so tell whoever asked, in one line, that it isn't being watched, and read the thread with the Slack tools when its news is needed.";
 
-		const said = await call({
-			action: "want",
-			said: "slack/acme/channels/C0123ABCD/1796497200.000200",
-		});
+	// The line says no cause: a node that does sense Slack refuses a
+	// workspace it doesn't know, and the reason is the node's to give.
+	it.each(["no Slack here", "no such workspace"])(
+		"says in one line that it isn't watched and what to do, refused for %s",
+		async (why) => {
+			const { call } = cell(
+				{ read: holding(record({ state: "refused", told: [], why })) },
+				{},
+				45,
+			);
 
-		expect(said).toMatch(/^⊘ Not taken: .*no Slack here/u);
-		expect(said).toContain(
-			"This machine's node senses no Slack for it, so tell whoever asked, in one line, that it can't be watched from here and what the node said, and read the thread with the Slack tools when its news is needed.",
-		);
-	});
+			const said = await call({
+				action: "want",
+				said: "slack/acme/channels/C0123ABCD/1796497200.000200",
+			});
+
+			expect(said).toMatch(/^⊘ Not taken: /u);
+			expect(said).toContain(why);
+			expect(said.endsWith(ENDS_ON), said).toBe(true);
+			expect(said).not.toContain("senses no Slack");
+		},
+	);
 
 	it("says no such line of a change", async () => {
 		const { call } = cell(
