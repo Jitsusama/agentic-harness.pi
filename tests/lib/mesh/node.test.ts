@@ -527,11 +527,17 @@ describe("asking the node where work goes", () => {
 
 	it("says why when no node answers, or none is named", async () => {
 		const none = join(root, "none.sock");
+		// Said as unreached, so its asker asks no second time for the
+		// same nothing.
 		expect(await placeAt(none, [])).toEqual({
 			ok: false,
 			reason: `no mycelium node answered at ${none}`,
+			unreached: true,
 		});
-		expect(await placeAt(undefined, [])).toMatchObject({ ok: false });
+		expect(await placeAt(undefined, [])).toMatchObject({
+			ok: false,
+			unreached: true,
+		});
 	});
 });
 

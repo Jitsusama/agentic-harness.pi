@@ -65,12 +65,14 @@ function placing(machine: string | undefined) {
 const plain = { resumes: false };
 
 describe("the machine a spawn starts on by default", () => {
-	it("is where the node places work needing nothing, when that is another machine", async () => {
+	it("is where the node places work needing a cloud machine, when it names neither", async () => {
 		const { asked, place } = placing("equilibrius");
 		expect(await machineByDefault(undefined, [], plain, place)).toBe(
 			"equilibrius",
 		);
-		expect(asked, "the node is asked with no needs").toEqual([[]]);
+		expect(asked, "the node is asked for a cloud machine").toEqual([
+			[{ kind: "cloud" }],
+		]);
 	});
 
 	// Joel, 1 December: agents "need to be running in mycelium, not
@@ -264,7 +266,7 @@ describe("what spawn asks the machine's node", () => {
 	it("asks only where for a fresh spawn, whose start the node counts", async () => {
 		const asked = await nodeHere();
 		await machineByDefault(undefined, [], plain);
-		expect(asked).toEqual([{ Place: { needs: [] } }]);
+		expect(asked).toEqual([{ Place: { needs: ["cloud"] } }]);
 	});
 
 	it("asks for a place to start for an idle session it would reopen here itself", async () => {
@@ -276,7 +278,7 @@ describe("what spawn asks the machine's node", () => {
 	it("asks only where for a plan, which starts nothing", async () => {
 		const asked = await nodeHere();
 		await machineByDefault(undefined, [], { ...plain, dryRun: true });
-		expect(asked).toEqual([{ Place: { needs: [] } }]);
+		expect(asked).toEqual([{ Place: { needs: ["cloud"] } }]);
 	});
 
 	it("asks only where for work with needs, whose start the node counts", async () => {
