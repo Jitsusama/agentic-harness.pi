@@ -12,6 +12,11 @@ import { recordOutsideWrites } from "../../../../extensions/quest-workflow/outsi
 import { createQuestState } from "../../../../extensions/quest-workflow/state.ts";
 import { handle } from "../../../../extensions/quest-workflow/transitions.ts";
 import { defaultWorkspaceRoot } from "../../../../extensions/quest-workflow/workspace.ts";
+import { stateDir } from "../../../../lib/internal/paths.ts";
+import {
+	keepProposed,
+	ownChangesBeside,
+} from "../../../../lib/mesh/looks/own-changes.ts";
 import {
 	clearRefTypes,
 	registerBuiltinRefTypes,
@@ -258,6 +263,36 @@ describe("conclude / retire scope", () => {
 		if (!result.ok) throw new Error(result.guidance);
 		expect(result.message).toContain(said);
 		expect(journeyOf(dirname(a.path))).toContain(said);
+	});
+
+	for (const action of ["conclude", "retire"] as const) {
+		it(`names on ${action} the changes the quest proposed that still stand open`, async () => {
+			const state = buildState();
+			const a = await loadedQuest(state, `Left Open On ${action}`);
+			const left = `https://github.com/acme/widgets/pull/${action === "conclude" ? 41 : 42}`;
+			keepProposed(ownChangesBeside(stateDir("looks")), a.id, [left]);
+
+			const result = await act(state, {
+				action,
+				id: a.id,
+				...(action === "retire" ? { reason: "superseded" } : {}),
+			});
+
+			const said = `1 change it proposed stood open when last read or was never read, and nothing closes it with the quest: ${left}.`;
+			if (!result.ok) throw new Error(result.guidance);
+			expect(result.message).toContain(said);
+			expect(journeyOf(dirname(a.path))).toContain(said);
+		});
+	}
+
+	it("says nothing of open changes on concluding a quest that proposed none", async () => {
+		const state = buildState();
+		const a = await loadedQuest(state, "Proposed Nothing");
+
+		const result = await act(state, { action: "conclude", id: a.id });
+
+		if (!result.ok) throw new Error(result.guidance);
+		expect(result.message).not.toContain("it proposed");
 	});
 
 	it("cascades on conclude: resets priority to someday and seals documents", async () => {
