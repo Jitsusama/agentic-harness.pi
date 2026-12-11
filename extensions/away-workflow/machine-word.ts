@@ -77,6 +77,7 @@ import {
 	firstPromptPending,
 	isStartPrompt,
 } from "../../lib/internal/session/first-prompt.ts";
+import type { PersonWord } from "../../lib/internal/session/person-word.ts";
 import type { ReturnHow } from "./messages.ts";
 
 /** End this conversation's absence, saying how the person came back. */
@@ -103,7 +104,7 @@ export interface MachineVoice {
 	 * Tell every session on the machine the person is away, with `goal`
 	 * or this session's own. False when a word was wanted and couldn't
 	 * be written, and on a room, whose seats are told nothing by one
-	 * another.
+	 * another: there it is said for the person's own machine to hear.
 	 */
 	readonly publishAway: (ctx: ExtensionContext, goal?: string) => boolean;
 	/**
@@ -156,11 +157,14 @@ export interface MachineVoice {
 
 /**
  * The machine's word for a conversation that ends its absence by
- * `endAway`; `letGo` is told a goal a room's session held and let go.
+ * `endAway`; `letGo` is told a goal a room's session held and let go,
+ * and `say` what the person said outright in a room's seat, that they
+ * left or are back, which its presence carries to their own machine.
  */
 export function machineVoice(
 	endAway: EndAway,
 	letGo: (goal: string) => void = () => {},
+	say: (ctx: ExtensionContext, word: PersonWord) => void = () => {},
 ): MachineVoice {
 	// This session's own absence when it has one: one still away was told
 	// of no new leave, since a line typed here would have brought it back
@@ -168,10 +172,18 @@ export function machineVoice(
 	// back alone. The void, never away, says the leave began now.
 	const publishAway = (ctx: ExtensionContext, goal?: string) => {
 		if (!ctx.hasUI && !hosted()) return false;
-		// A room keeps no word: its seats follow the person's own machine.
-		if (onRoom()) return false;
 		const now = snapshot();
 		const said = goal ?? now.goal;
+		// A room keeps no word: its seats follow the person's own machine,
+		// which hears what they said here through this seat's presence.
+		if (onRoom()) {
+			say(ctx, {
+				mark: "away",
+				since: now.since ?? new Date().toISOString(),
+				...(said !== undefined ? { goal: said } : {}),
+			});
+			return false;
+		}
 		return publishMachineWord({
 			since: now.since ?? new Date().toISOString(),
 			...(!hosted() && said !== undefined ? { goal: said } : {}),
@@ -243,8 +255,15 @@ export function machineVoice(
 		how?: ReturnHow,
 	) => {
 		// A room's seat is back alone, and stays back while home's mark
-		// still says they left.
-		if (onRoom()) backHereAlone(homeAway);
+		// still says they left. What they said here goes home through the
+		// seat's presence; a return taken from home's own mark is not
+		// theirs to send back.
+		if (onRoom()) {
+			backHereAlone(homeAway);
+			if (how !== "home") {
+				say(ctx, { mark: "here", since: new Date().toISOString() });
+			}
+		}
 		if (isAway()) endAway(ctx, how);
 		return publishHere(ctx, why);
 	};

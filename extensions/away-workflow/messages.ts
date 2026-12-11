@@ -39,7 +39,7 @@ export function awayNow(
 	alone = false,
 ): string {
 	const on = alone
-		? "Away mode is on, in this session alone: the others here follow the user's own machine."
+		? "Away mode is on in this session, and is said to the user's own machine, which the others here follow."
 		: "Away mode is on, for every session on this machine.";
 	return [
 		already ? "Away mode was already on." : on,
@@ -87,9 +87,9 @@ export const BACK_EVERYWHERE =
 export const BACK_HERE_ONLY =
 	"Away mode has ended in this session, but the others on this machine couldn't be told. Deal with what the user said first.";
 
-/** Said on a room, whose seats tell one another nothing. */
+/** Said on a room, whose seats hear of it from the person's own machine. */
 export const BACK_THIS_SEAT =
-	"Away mode has ended in this session. No other was told: each session on this machine follows the user's own machine. Deal with what the user said first.";
+	"Away mode has ended in this session, and the user's own machine is told they are back, which each other session follows. Deal with what the user said first.";
 
 /**
  * Said on a room where the model passes on a return the person never

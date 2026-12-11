@@ -56,6 +56,7 @@ import { readmeFor } from "../internal/quest/workspace/above.ts";
 import { isRecord } from "../internal/record.ts";
 import { eventsFrom, type SessionEvent } from "../internal/session/events.ts";
 import { isLanding, type Landing } from "../internal/session/landings.ts";
+import type { PersonWord } from "../internal/session/person-word.ts";
 import {
 	type RefusedWake,
 	readRefusedWake,
@@ -89,6 +90,7 @@ import { watchSessions } from "./node-watch.ts";
 import { oneLine } from "./one-line.ts";
 import { type Code, codeSaid } from "./presence-code.ts";
 import { looksSaid, type SaidLook } from "./presence-looks.ts";
+import { personSaid } from "./presence-person.ts";
 import { type QuestRead, refusesRoomsSaid } from "./presence-rooms.ts";
 import { type ScreenFocus, screenSaid } from "./presence-screen.ts";
 import { questShared, type Share, sharesSaid } from "./presence-shares.ts";
@@ -370,6 +372,12 @@ export interface Presence {
 	 * (presence-strip.ts). Missing while it says no line.
 	 */
 	readonly strip?: Strip;
+	/**
+	 * What the person said in it of themselves: that they left, or are
+	 * back, and since when (presence-person.ts). A dated state, kept
+	 * through a start; missing where they said neither in it.
+	 */
+	readonly person?: PersonWord;
 	/**
 	 * The looks it has standing on the person's list, longest standing
 	 * first: said on every machine, so a list of looks is drawn from
@@ -1352,6 +1360,7 @@ export function presenceFrom(value: unknown): Presence | undefined {
 		...(isUsage(one.usage) ? { usage: one.usage } : {}),
 		...waitsSaid(one.waits),
 		...stripSaid(one.strip),
+		...personSaid(one.person),
 		...looksSaid(one.looks),
 		...codeSaid(one.code),
 		...(movingFrom(one.moving) ? { moving: movingFrom(one.moving) } : {}),

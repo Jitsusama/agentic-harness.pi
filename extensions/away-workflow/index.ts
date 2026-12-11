@@ -103,6 +103,7 @@ import { isPersonsOwnText } from "../../lib/internal/session/driven.ts";
 import { endingOf, restingLine } from "../../lib/internal/session/ending.ts";
 import { readKept, writeKept } from "../../lib/internal/session/kept-wants.ts";
 import { sessionLeft } from "../../lib/internal/session/left.ts";
+import { sayPersonWord } from "../../lib/internal/session/person-word.ts";
 import { ROLLOVER_CARRY } from "../../lib/internal/session/rollover.ts";
 import {
 	UNWOKEN_ENTRY,
@@ -364,16 +365,22 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		start,
 		follow,
 		homeSays,
-	} = machineVoice(endAway, (goal) => {
-		try {
-			pi.appendEntry(GOAL_LET_GO_ENTRY, {
-				goal,
-				at: new Date().toISOString(),
-			});
-		} catch {
-			// A stale runtime has no log to write to.
-		}
-	});
+	} = machineVoice(
+		endAway,
+		(goal) => {
+			try {
+				pi.appendEntry(GOAL_LET_GO_ENTRY, {
+					goal,
+					at: new Date().toISOString(),
+				});
+			} catch {
+				// A stale runtime has no log to write to.
+			}
+		},
+		(ctx, word) => {
+			sayPersonWord(pi.events, ctx.sessionManager.getSessionId(), word);
+		},
+	);
 
 	/**
 	 * What the model hears for passing on that the person is back: only
@@ -857,7 +864,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 			if (off || on) {
 				const told = backEverywhere(ctx, off ? "ran /away off" : "ran /away");
 				const untold = onRoom()
-					? "Away mode ended in this session; it moves no other."
+					? "Away mode ended in this session; your own machine is told, which the others follow."
 					: "Away mode ended here; the others couldn't be told.";
 				ctx.ui.notify(
 					told ? "Away mode ended everywhere. Welcome back." : untold,

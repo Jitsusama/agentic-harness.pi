@@ -495,7 +495,7 @@ describe("a session on a room", () => {
 		expect(isAway(), "the seat is away").toBe(true);
 		expect(snapshot().goal).toBe("carry on my own order");
 		expect(readMachineWord(), "no word is written").toBe(undefined);
-		expect(told).toContain("in this session alone");
+		expect(told).toContain("said to the user's own machine");
 	});
 
 	// Joel, 11 December: an away said in a room's seat held that seat
@@ -534,6 +534,8 @@ describe("a session on a room", () => {
 		await room.fire("input", { text: "what stands?", source: "interactive" });
 		const typed = heard.length;
 		await room.goAway("carry on my own order");
+		// A line typed in the instant they left is no return.
+		aSecondLater();
 		await room.fire("input", { text: "I'm back", source: "interactive" });
 		await room.fire("agent_start");
 		await room.sayBack();
@@ -1011,7 +1013,7 @@ describe("a session on a room", () => {
 		expect(untyped, "a return nobody typed here is not taken").toContain(
 			"Away mode stays on",
 		);
-		expect(told).toContain("No other was told");
+		expect(told).toContain("own machine is told they are back");
 		expect(isAway(), "it stays back while home says they left").toBe(false);
 		expect(readMachineWord(), "no word is written").toBe(undefined);
 	});
@@ -1027,7 +1029,7 @@ describe("a session on a room", () => {
 		const told = await room.sayBack();
 
 		expect(still, "their words alone end no absence").toBe(true);
-		expect(told).toContain("No other was told");
+		expect(told).toContain("own machine is told they are back");
 		expect(isAway(), "the telling ends it").toBe(false);
 	});
 
@@ -1078,7 +1080,7 @@ describe("a session on a room", () => {
 
 		expect(isAway(), "the seat is back").toBe(false);
 		expect(room.notices).toContain(
-			"Away mode ended in this session; it moves no other.",
+			"Away mode ended in this session; your own machine is told, which the others follow.",
 		);
 		expect(readMachineWord(), "no word is written").toBe(undefined);
 	});
