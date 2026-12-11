@@ -446,7 +446,27 @@ describe("a look refused because it would cross as words alone", () => {
 		expect(
 			crossingRefusal({ kind: "terminal", target: "S9", title: "It" }, own),
 		).toBe(
-			`A terminal opens by its session's id. A look from this machine reaches the person only so. This session's own is ${own}.`,
+			`A terminal opens by its session's id. A look from this machine reaches the person only so. Call show_person again with target set to the session's id, or this session's own mesh address for its own terminal. This session's own is ${own}.`,
+		);
+	});
+
+	it("ends on the call that takes a diff", () => {
+		expect(
+			crossingRefusal({ kind: "diff", target: "lib/mesh", title: "It" }, own),
+		).toBe(
+			"A diff opens by its URL or its absolute path. A look from this machine reaches the person only so. Call show_person again with target set to the diff's URL, beginning https://, or its file's absolute path, beginning with a slash.",
+		);
+	});
+
+	it("ends on the call that takes a look whose parts hold marks", () => {
+		expect(
+			crossingRefusal({
+				kind: "page",
+				target: "https://x.test/tour",
+				title: "The bar \u200d narrowed",
+			}),
+		).toBe(
+			`A look from this machine reaches the person only with its title, target and thread in plain characters, with no control or format marks (an emoji joined from several among them), each at most ${LOOK_PART_CHARS} characters. Call show_person again with title, target and thread so written.`,
 		);
 	});
 
