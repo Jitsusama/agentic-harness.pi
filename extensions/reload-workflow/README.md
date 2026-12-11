@@ -151,7 +151,9 @@ loads the install and the install is `main`.
     checkout has been still for three seconds. An install named by a
     link is also read every 30 seconds and at every settle: a watch
     can be lost without a word, and on 29 October nine sessions stayed
-    five installs behind for five hours.
+    five installs behind for five hours. A version removed from
+    under its session is read as a move too, while the link leads
+    on: it is known by where it sat in the install.
   - Its own reload, handed to the command and waiting ten minutes with
     none under way, is asked again. The first time, a `reload-held`
     entry in the session's log says what held it.
