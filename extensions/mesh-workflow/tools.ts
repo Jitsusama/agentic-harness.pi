@@ -75,6 +75,7 @@ import {
 	tiesText,
 } from "./tools/groups.ts";
 import { type Answer, answer, type Local, peers } from "./tools/local.ts";
+import { lookRefused } from "./tools/look-refused.ts";
 import { NEED_GRANTS_NOTHING } from "./tools/need.ts";
 import {
 	type AsksFrom,
@@ -566,7 +567,7 @@ export function registerTools(
 			const refused =
 				refusalOf(pointing) ??
 				(looksCross() ? crossingRefusal(pointing, at.peer.session) : undefined);
-			if (refused) return answer(`⊘ ${refused} Nothing was added.`);
+			if (refused) return lookRefused(refused, at.quests, quest);
 			// Whatever kind it is said as: a page look at the change opens it
 			// all the same.
 			const proposed = [
@@ -574,7 +575,7 @@ export function registerTools(
 				...keptProposed(ownChangesBeside(at.looks), [quest, at.peer.session]),
 			];
 			if (opensOneOf(pointing.target, proposed)) {
-				return answer(`⊘ ${OWN_CHANGE_REFUSED} Nothing was added.`);
+				return lookRefused(OWN_CHANGE_REFUSED, at.quests, quest);
 			}
 			// No record of a proposal survives every compaction and rollover,
 			// so the change's host is asked too: one the person's own account
@@ -587,7 +588,7 @@ export function registerTools(
 					await askAuthored(pi.events, asked),
 					asked,
 				);
-				if (authored) return answer(`⊘ ${authored} Nothing was added.`);
+				if (authored) return lookRefused(authored, at.quests, quest);
 			}
 			const now = new Date();
 			const pointer = {

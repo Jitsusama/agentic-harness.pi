@@ -151,6 +151,7 @@ export function registerLocal(m: MeshState, f: Waits & Hearing) {
 						slackOfThePerson,
 					),
 					...(m.paths.looks ? { looks: m.paths.looks } : {}),
+					...(m.paths.quests ? { quests: m.paths.quests } : {}),
 					asks: join(m.paths.mesh, "asks"),
 					bearings: bearingsIn(m.paths.mesh),
 					asksRun,
