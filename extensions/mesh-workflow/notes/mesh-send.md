@@ -51,7 +51,7 @@ every other peer as no answer, so each goes on to answer the
 question too. A send is not refused
 for a field that doesn't hold: an id nobody has, another
 peer's message to replace, or what cannot be a group is left
-out and said. Three sends are refused for what they say: one to the home of a
+out and said. Four sends are refused for what they say: one to the home of a
 peer that stopped this one (see [Stop](stop.md)), and a question to the
 orchestrator that asks for the person's hands (a touch, a
 paste, a sign-in, a sitting) without a line "his acts: N;
@@ -66,7 +66,18 @@ probe within five seconds, and anything unread lets the
 question through
 ([`done-acts.ts`](../../../lib/orchestration/done-acts.ts)).
 On 16 November at 19:24 he was asked to post a draft he
-had posted at 19:18.
+had posted at 19:18. And a question with a named group in
+where it goes, named by its sender or picked by routing: a
+question starts a turn in every member of a named group,
+whoever else it names, and on 11 December one put to a group
+of seven woke each to say it was not theirs. The refusal says
+to leave the group out where peers are named beside it, and
+otherwise to name the peer that must answer or send to
+`need`; it keeps what the send had found by then. A question
+under a hold goes where the hold went, a question put right
+by a replacement where it went, and the machine's group says
+its own refusal
+([`askedWhole`](../../../lib/mesh/thread.ts)).
 
 One send goes and is said to its sender: an orchestrator's
 pivot or question that limits a verdict in the person's

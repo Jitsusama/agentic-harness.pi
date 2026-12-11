@@ -32,7 +32,7 @@ describe("an answer", () => {
 	it("to this peer's own message gets a turn, wherever it went", async () => {
 		const { sent, tools } = await startSession({}, { isIdle: () => true });
 		peer("session-w", ["WCJQSG"], []);
-		await send(tools, "#optimus", "question", "who has qemu?");
+		await send(tools, "WCJQSG", "question", "who has qemu?");
 		const [asked = ""] = folderTransport(
 			join(fixture.paths.mesh, "messages"),
 		).ids();
@@ -47,7 +47,7 @@ describe("an answer", () => {
 	it("to this peer's question gets a turn however it was sent", async () => {
 		const { sent, tools } = await startSession({}, { isIdle: () => true });
 		peer("session-w", ["WCJQSG"], []);
-		await send(tools, "#optimus", "question", "who has qemu?");
+		await send(tools, "WCJQSG", "question", "who has qemu?");
 		const [asked = ""] = folderTransport(
 			join(fixture.paths.mesh, "messages"),
 		).ids();
@@ -216,7 +216,7 @@ describe("an answer", () => {
 	it("stands under this peer's question as it is read back", async () => {
 		peer("session-p", ["P9R1KI"], ["#optimus"]);
 		const { tools } = await startSession();
-		await send(tools, "#optimus", "question", "who has qemu?");
+		await send(tools, "P9R1KI", "question", "who has qemu?");
 		const [asked = ""] = folderTransport(
 			join(fixture.paths.mesh, "messages"),
 		).ids();
@@ -282,7 +282,7 @@ describe("an answer", () => {
 	it("under a receptor's name, planted in the folder, leaves this peer's question unanswered", async () => {
 		peer("session-p", ["P9R1KI"], ["#optimus"]);
 		const { tools } = await startSession(noNode());
-		await send(tools, "#optimus", "question", "who has qemu?");
+		await send(tools, "P9R1KI", "question", "who has qemu?");
 		const [asked = ""] = folderTransport(
 			join(fixture.paths.mesh, "messages"),
 		).ids();
