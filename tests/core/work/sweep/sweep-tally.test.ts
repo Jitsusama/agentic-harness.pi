@@ -274,8 +274,11 @@ const members = (
 	starters: Record<number, string> = {},
 ): Record<string, string> => ({
 	"/proc/self/cgroup": "0::/user.slice/sweep.service\n",
-	"/proc/self/stat": "100 (node) S 95 100 100 0 -1 4194304",
+	// The runner's own line reads the same under either of its names.
+	"/proc/self/stat": starters[100] ?? "100 (node) S 95 100 100 0 -1 4194304",
 	"/sys/fs/cgroup/user.slice/sweep.service/cgroup.procs": procs,
+	"/sys/fs/cgroup/user.slice/sweep.service/cgroup.stat":
+		"nr_descendants 0\nnr_dying_descendants 0\n",
 	...Object.fromEntries(
 		Object.entries(starters).map(([pid, stat]) => [`/proc/${pid}/stat`, stat]),
 	),
@@ -303,6 +306,83 @@ it("holds it alone beside the processes that started it", () => {
 		aloneInCgroup({ text: (path) => files[path] }),
 		"each other member started it",
 	).toBe(true);
+});
+
+it("holds it alone beside what it started itself, however far down", () => {
+	// Asked again as a run ends, its own git may still be there.
+	const files = members("90\n100\n200\n201\n", {
+		100: "100 (node) S 90 100 100 0 -1 4194304",
+		90: "90 (sh) S 1 90 90 0 -1 4194304",
+		200: "200 (git) S 100 100 100 0 -1 4194304",
+		201: "201 (git) R 200 100 100 0 -1 4194304",
+	});
+
+	expect(
+		aloneInCgroup({ text: (path) => files[path] }),
+		"a child of the run and a child of that",
+	).toBe(true);
+});
+
+it("does not hold alone a cgroup with cgroups below it", () => {
+	// The kernel's count of reads takes in every cgroup below, and the
+	// list of members names only the cgroup's own.
+	const stat = "/sys/fs/cgroup/user.slice/sweep.service/cgroup.stat";
+	const below = { ...members("100\n"), [stat]: "nr_descendants 1\n" };
+	const unsaid = members("100\n");
+	delete unsaid[stat];
+
+	expect(
+		aloneInCgroup({ text: (path) => below[path] }),
+		"one cgroup below it",
+	).toBe(false);
+	expect(
+		aloneInCgroup({ text: (path) => unsaid[path] }),
+		"no count of the cgroups below it",
+	).toBe(false);
+});
+
+it("does not hold alone a cgroup with a member it can't name", () => {
+	// The kernel lists a member of another process namespace as 0, and
+	// gives 0 as the starter of a namespace's first process.
+	const foreign = members("0\n100\n", {
+		100: "100 (node) S 0 100 100 0 -1 4194304",
+	});
+	const selfless = {
+		...members("0\n"),
+		"/proc/self/stat": "",
+	};
+
+	expect(
+		aloneInCgroup({ text: (path) => foreign[path] }),
+		"a member of another namespace",
+	).toBe(false);
+	expect(
+		aloneInCgroup({ text: (path) => selfless[path] }),
+		"a run that can't read its own id",
+	).toBe(false);
+});
+
+it("follows starters only so far, either way", () => {
+	// A chain of forty: 100 started by 99, down to 61 started by 60.
+	const chain: Record<number, string> = {};
+	for (let pid = 100; pid > 60; pid--) {
+		chain[pid] = `${pid} (sh) S ${pid - 1} ${pid} ${pid} 0 -1 4194304`;
+	}
+	const above = members("60\n100\n", chain);
+	// The run is 60 here, and 100 a far descendant of it.
+	const beneath = {
+		...members("60\n100\n", chain),
+		"/proc/self/stat": "60 (node) S 1 60 60 0 -1 4194304",
+	};
+
+	expect(
+		aloneInCgroup({ text: (path) => above[path] }),
+		"a starter forty above the run",
+	).toBe(false);
+	expect(
+		aloneInCgroup({ text: (path) => beneath[path] }),
+		"a process forty below the run",
+	).toBe(false);
 });
 
 it("does not hold alone a cgroup with a process that didn't start it", () => {

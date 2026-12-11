@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { sweepAndLog } from "../../../extensions/work-integration/sweep.ts";
-import { talliesReads } from "../../../extensions/work-integration/sweep-call.ts";
+import { readsAsked } from "../../../extensions/work-integration/sweep-call.ts";
 import type { Exec } from "../../../lib/core/exec/index.ts";
 
 const stand = vi.hoisted(() => ({
@@ -113,18 +113,84 @@ it("hands the sweep a reader of what it has read only where its reads are tallie
 it("tallies a run by hand's reads where its cgroup is its own", () => {
 	const byHand = { PI_SWEEP_BY_HAND: "1" };
 
+	const alone = () => true;
+
 	expect(
-		talliesReads({}, () => false),
+		readsAsked({}, { alone: () => false }),
 		"the timer's run, as before",
-	).toBe(true);
+	).toEqual({ readsTallied: true });
 	expect(
-		talliesReads(byHand, () => true),
-		"by hand, in a unit of its own",
-	).toBe(true);
+		readsAsked(byHand, { alone }),
+		"by hand, in a unit of its own, asked again at its end",
+	).toEqual({ readsTallied: true, readsStillOwn: alone });
 	expect(
-		talliesReads(byHand, () => false),
+		readsAsked(byHand, { alone: () => false }),
 		"by hand, in its starter's cgroup",
-	).toBe(false);
+	).toEqual({ readsTallied: false });
+});
+
+// The night this was written for said nothing of its reads and nothing
+// of why: a run that withholds the count says so, once.
+it("says why a run by hand counts no reads, and only such a run", () => {
+	const byHand = { PI_SWEEP_BY_HAND: "1" };
+	const told: string[] = [];
+	const hears = { told: (why: string) => told.push(why) };
+
+	readsAsked({}, { alone: () => false, ...hears });
+	readsAsked(byHand, { alone: () => true, ...hears });
+	expect(told, "the timer's run, and one in a unit of its own").toEqual([]);
+	readsAsked(byHand, { alone: () => false, ...hears });
+
+	expect(told).toEqual([
+		"counts no reads by step: its cgroup holds other programs or cgroups, whose reads would be laid on its steps; a unit of its own gives the count",
+	]);
+});
+
+it("says after its reads that its cgroup stopped being its own", async () => {
+	const told: string[] = [];
+	const asked: string[] = [];
+	await sweepAndLog({
+		claimed: () => ({ held: [], untilSpent: [] }),
+		swept() {},
+		told: (why) => told.push(why),
+		readsTallied: true,
+		readsStillOwn: () => {
+			asked.push(`after ${told.length} lines`);
+			return false;
+		},
+	});
+
+	expect(asked, "asked once, after the reads were said").toEqual([
+		"after 2 lines",
+	]);
+	expect(told).toHaveLength(3);
+	expect(told[2]).toBe(
+		"its cgroup held more than this run by its end, so the reads above may count another program's",
+	);
+});
+
+it("says nothing more of a cgroup still its own, or of reads not tallied", async () => {
+	const told: string[] = [];
+	let asked = 0;
+	const still = (own: boolean) => () => {
+		asked += 1;
+		return own;
+	};
+	const asks = {
+		claimed: () => ({ held: [], untilSpent: [] }),
+		swept() {},
+		told: (why: string) => told.push(why),
+	};
+
+	await sweepAndLog({
+		...asks,
+		readsTallied: true,
+		readsStillOwn: still(true),
+	});
+	await sweepAndLog({ ...asks, readsStillOwn: still(false) });
+
+	expect(told.filter((line) => line.includes("cgroup"))).toEqual([]);
+	expect(asked, "asked only where reads were tallied").toBe(1);
 });
 
 it("writes on a failed sweep's line what it had read by step and share", async () => {

@@ -1176,6 +1176,35 @@ it("says nothing of the reads of a run by hand, whose cgroup is its starter's", 
 			.filter((line) => line.includes("its reads by step")),
 		"what it said of its reads",
 	).toEqual([]);
+	expect(
+		said.mock.calls
+			.map(([line]) => String(line))
+			.filter((line) => line.includes("counts no reads")),
+		"why it said nothing of them, once",
+	).toEqual([
+		"pi-sweep: sweep counts no reads by step: its cgroup holds other programs or cgroups, whose reads would be laid on its steps; a unit of its own gives the count\n",
+	]);
+});
+
+it("says so where a run by hand's cgroup stopped being its own as it ran", async () => {
+	const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+	seen.alone = true;
+	seen.runs = async (deps) => {
+		await deps.exec("git", ["--version"]);
+		seen.alone = false;
+	};
+
+	await sweepOutside({ env: { PI_SWEEP_BY_HAND: "1" } });
+
+	expect(
+		said.mock.calls
+			.map(([line]) => String(line))
+			.filter((line) => /reads by step|cgroup/.test(line)),
+		"its reads, then that they may not be its own",
+	).toEqual([
+		expect.stringMatching(/^pi-sweep: sweep its reads by step: git 1 call /),
+		"pi-sweep: sweep its cgroup held more than this run by its end, so the reads above may count another program's\n",
+	]);
 });
 
 it("says where the reads went of a run by hand in a unit of its own", async () => {
