@@ -40,6 +40,9 @@ const ID = "a";
 /** A spread no case waits out, so only an ask brings a reload. */
 const DAY_MS = 24 * 60 * 60_000;
 
+/** How far behind its install a carry found the conversation, past the bar. */
+const BEHIND = "it runs harness aaaa, which its install left 60 minutes ago";
+
 /** The conversation's side of its follower, as its host runs it. */
 interface Conversation {
 	readonly ctx: object;
@@ -128,9 +131,14 @@ function offered(one: Conversation) {
 	return withSession(ID, () => startAgainOf(one.ctx as never));
 }
 
-/** Ask as a carry does, handing `before` to run as it goes. */
+/**
+ * Ask as a carry does that found the conversation past the bar,
+ * handing `before` to run as it goes.
+ */
 function ask(one: Conversation, before?: () => void) {
-	return withSession(ID, () => startAgainOf(one.ctx as never)?.now(before));
+	return withSession(ID, () =>
+		startAgainOf(one.ctx as never)?.now(before, BEHIND),
+	);
 }
 
 /** Ask as a carry does that found the conversation inside the bar. */

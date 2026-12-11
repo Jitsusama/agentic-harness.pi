@@ -404,20 +404,25 @@ describe("an ordered carry of a seat that can start again first", () => {
 		expect(one.refused).toEqual([]);
 	});
 
-	it("doesn't read how far behind it is where nothing followed at its first look, which reads it itself", async () => {
+	it("reads how far behind it is once, whatever follows it, and whether anything does once before its run is waited on", async () => {
 		let reads = 0;
+		let asks = 0;
 		const one = seat({
-			again: () => LEAVING,
-			followed: () => false,
+			again: () => ({ leaving: false }),
+			followed: () => {
+				asks += 1;
+				return true;
+			},
 			behind: () => {
 				reads += 1;
-				return "it runs harness aaaa, which its install left 60 minutes ago";
+				return undefined;
 			},
 		});
 
 		await one.ordering.order(ORDER, () => undefined);
 
-		expect(reads).toBe(0);
+		expect(reads, "the bar is judged at its first look alone").toBe(1);
+		expect(asks, "at its first look, and as it comes to ask").toBe(2);
 		expect(one.refused).toEqual([]);
 	});
 
