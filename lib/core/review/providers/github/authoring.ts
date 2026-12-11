@@ -439,6 +439,12 @@ export function githubAuthoring(exec: Exec): AuthoringFacet {
 			);
 		},
 
+		keptHead(ref: ChangeRef): string | undefined {
+			// GitHub keeps every pull request's head under a ref of the
+			// pull request's own, whatever becomes of its branch.
+			return /^[1-9]\d*$/.test(ref.id) ? `refs/pull/${ref.id}/head` : undefined;
+		},
+
 		async merge(ref: ChangeRef, request: MergeRequest): Promise<MergeOutcome> {
 			const method = request.method ?? (await allowedMethod(ref.repo));
 			const message = await mergeMessage(ref, method, request.trailer);

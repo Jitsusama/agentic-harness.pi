@@ -48,6 +48,24 @@ the commit it stood at, so a wrong one can be put back by it. A
 branch that can't be ended never fails the merge, and its host
 is waited on for twenty seconds a question, no longer.
 
+A close ends its branch the same way, held to all of that, and
+to one thing more, since a closed change's commits are on no
+trunk: the branch goes from origin only where the change's host
+keeps its head under a ref of the change's own (`keptHead`,
+GitHub's `refs/pull/N/head`), and origin shows that ref at the
+very head that closed. The checkout's own branch always stays:
+nothing merged it. A reopen of a change that reads as closed
+puts the branch back on origin from that ref first, since a host
+opens no change whose branch is gone. It is held to what the
+delete was: origin is the change's repository where the checkout
+fetches and where it pushes, the ref stands at the change's own
+head, and the push is taken only while origin has no such
+branch. A change no tool here proposed has no branch looked for,
+and one that merged has none put back. What became of the branch
+is said even where the host then refuses the reopen. Each gate
+says it before the yes: the close's that the branch may go, the
+reopen's that it is put back.
+
 ## Whose Change It Is Decides What Is Posted
 
 Every session posts under the person's own account, so what it

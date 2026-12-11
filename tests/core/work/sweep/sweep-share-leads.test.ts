@@ -38,6 +38,20 @@ afterEach(disposeAll);
 /** A minute, in milliseconds. */
 const MINUTE = 60_000;
 
+/** What a worktree's status reads off disk here, in bytes. */
+const STATUS_READS = 3 * 1024 * 1024;
+
+/** What a take of another provider's tree reads off disk here, in bytes. */
+const TAKE_READS = 5 * 1024 * 1024;
+
+/** What asking which trees a process stands in reads here, in bytes. */
+const STANDING_READS = 7 * 1024 * 1024;
+
+/** What a run that failed had counted, as it is told to whoever asked. */
+type Reached = Parameters<
+	NonNullable<Parameters<typeof sweepEndedTrees>[0]["failedWith"]>
+>[0];
+
 /**
  * Three ended worktrees, each changed so every run keeps it and each
  * status a minute long, beside three spent trees of another provider
@@ -60,6 +74,8 @@ async function bothShares(share: number | "none" = MINUTE) {
 	);
 	for (const tree of spent) settleFolder(tree);
 	let clock = 0;
+	// What the machine says the run has read off disk so far.
+	let read = 0;
 	const led = join(dirname(setup.lockPath), SHARE_LED);
 	const run = async (
 		during: {
@@ -71,6 +87,17 @@ async function bothShares(share: number | "none" = MINUTE) {
 			holdersAsked?: () => void;
 			/** Whether its moment is over as it begins. */
 			over?: boolean;
+			/**
+			 * Whether the machine says what the run has read off disk, or
+			 * what it says in place of the fixture's own count.
+			 */
+			counted?: boolean | (() => number | undefined);
+			/** How long it may judge, where not two minutes. */
+			moment?: number;
+			/** As the trees a process stands in are asked, a second long. */
+			standingAsked?: () => void;
+			/** Told what a run that failed had counted. */
+			failedWith?: (reached: Reached) => void;
 		} = {},
 	) => {
 		const began = clock;
@@ -87,6 +114,7 @@ async function bothShares(share: number | "none" = MINUTE) {
 				if (asked.length === 0) during.firstStatus?.();
 				asked.push(tree);
 				clock += MINUTE;
+				read += STATUS_READS;
 			}
 			return answer;
 		};
@@ -110,11 +138,32 @@ async function bothShares(share: number | "none" = MINUTE) {
 				elsewhere(undefined, async (held) => {
 					if (takes++ === 0) during.firstTake?.();
 					clock += MINUTE;
+					read += TAKE_READS;
 					rmSync(held.path, { recursive: true, force: true });
 				}),
 			],
 			awake: () => clock,
-			stopsJudgingAt: during.over ? began : began + 2 * MINUTE,
+			...(during.counted === undefined || during.counted === false
+				? {}
+				: {
+						readBytes: during.counted === true ? () => read : during.counted,
+					}),
+			...(during.standingAsked === undefined
+				? {}
+				: {
+						standingIn: async () => {
+							read += STANDING_READS;
+							clock += 1000;
+							during.standingAsked?.();
+							return [];
+						},
+					}),
+			...(during.failedWith === undefined
+				? {}
+				: { failedWith: during.failedWith }),
+			stopsJudgingAt: during.over
+				? began
+				: began + (during.moment ?? 2 * MINUTE),
 			asksWithinMs: 2 * MINUTE,
 			...(share === "none" ? {} : { othersFirstWithinMs: share }),
 		});
@@ -279,6 +328,116 @@ describe("the two shares of a bounded sweep's ended trees", () => {
 			branches: 0,
 			heldAgain: 0,
 		});
+	});
+
+	it("says what each step and each share read off disk, where the machine keeps count", async () => {
+		// On 11 December a run at home read 4085 MB in no step it named:
+		// its line timed the steps, and counted reads only around git.
+		const { run } = await bothShares();
+		await run();
+
+		const { outcome } = await run({ counted: true });
+
+		expect(outcome.readBytes, "what each read").toEqual({
+			before: 0,
+			held: 0,
+			listed: 0,
+			orphans: 0,
+			stopped: 0,
+			readied: 0,
+			othersFirst: TAKE_READS,
+			ended: STATUS_READS,
+			branches: 0,
+			heldAgain: 0,
+			idle: 0,
+			afterIdle: 0,
+			roots: 0,
+		});
+		expect(outcome.afterIdleMs, "the pass after the idle phase").toBe(0);
+	});
+
+	it("says what the pass after the idle phase read, and the idle roots apart from it", async () => {
+		// The stretch that run's line was silent on: 49.8 s and most of
+		// what it read, in two pieces of work no figure told apart.
+		const { run } = await bothShares();
+		await run();
+
+		const { outcome } = await run({
+			counted: true,
+			moment: 5 * MINUTE,
+			standingAsked: () => {},
+		});
+
+		// The share took one of the three; the pass takes the two it left.
+		expect(outcome.readBytes?.afterIdle, "the pass over the others").toBe(
+			2 * TAKE_READS,
+		);
+		expect(outcome.readBytes?.roots, "the idle roots").toBe(STANDING_READS);
+		expect(outcome.afterIdleMs, "the pass's own time").toBe(2 * MINUTE);
+		expect(outcome.rootsMs, "the roots' own time").toBe(1000);
+		const said = Object.values(outcome.readBytes ?? {});
+		expect(
+			said.reduce((sum, bytes) => sum + bytes, 0),
+			"its figures add up to all it read",
+			// Who stands where is asked as it begins and again for the roots.
+		).toBe(3 * TAKE_READS + 2 * STATUS_READS + 2 * STANDING_READS);
+	});
+
+	it("tells whoever asked what a run that fails had read, the stretch it failed in apart", async () => {
+		// The outcome dies with the throw, and the runs that fail are the
+		// ones whose reads are asked after.
+		const { run } = await bothShares();
+		await run();
+		const reached: Reached[] = [];
+		let asks = 0;
+
+		const failing = run({
+			counted: true,
+			// Asked as the run begins, and again for the idle roots.
+			standingAsked: () => {
+				if (asks++ > 0) throw new Error("the processes can't be listed");
+			},
+			failedWith: (one) => reached.push(one),
+		});
+
+		await expect(failing).rejects.toThrow("the processes can't be listed");
+		expect(reached, "told once").toHaveLength(1);
+		expect(reached[0]?.readBytes).toMatchObject({
+			othersFirst: TAKE_READS,
+			ended: STATUS_READS,
+			faulted: STANDING_READS,
+		});
+		expect(reached[0]?.stepsMs?.ended, "and its steps' times").toBe(MINUTE);
+	});
+
+	it("runs as ever where the count of its reads can't be read", async () => {
+		const { run } = await bothShares();
+
+		const { outcome, asked } = await run({
+			counted: () => {
+				throw new Error("io.stat can't be read");
+			},
+		});
+
+		expect(asked, "the worktrees judged as ever").toHaveLength(2);
+		expect(outcome.readBytes, "and no read said").toBeUndefined();
+	});
+
+	it("says nothing of reads where the machine is asked and keeps no count", async () => {
+		const { run } = await bothShares();
+
+		const { outcome } = await run({ counted: () => undefined });
+
+		expect(outcome.readBytes, "what each read").toBeUndefined();
+	});
+
+	it("says nothing of reads where the machine keeps no count", async () => {
+		const { run } = await bothShares();
+
+		const { outcome } = await run();
+
+		expect(outcome.readBytes, "what each read").toBeUndefined();
+		expect(outcome.afterIdleMs, "the pass after the idle phase").toBe(0);
 	});
 
 	it.each([

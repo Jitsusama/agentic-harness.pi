@@ -70,19 +70,49 @@ export type GateEdit = FieldEdit<string> | SetEdit<string>;
 export function closePanel(gate: {
 	label: string;
 	comment?: string;
+	/** Whether the close may take the change's branch from origin. */
+	endsBranch?: boolean;
 }): GatePanel {
-	return {
-		destination: gate.label,
-		...(gate.comment ? { payload: { body: gate.comment } } : {}),
+	const consequence = [
 		// Said rather than left absent: nothing on a closed change reads as
 		// abandonment to whoever finds it later.
 		...(gate.comment
-			? {}
-			: {
+			? []
+			: ["No reason will be left on it, which reads as abandonment."]),
+		// Part of what is approved, so said before the yes and not after.
+		...(gate.endsBranch
+			? [
+					"Its branch leaves origin too, where nothing is lost by it.",
+					"A reopen puts the branch back.",
+				]
+			: []),
+	];
+	return {
+		destination: gate.label,
+		...(gate.comment ? { payload: { body: gate.comment } } : {}),
+		...(consequence.length > 0 ? { consequence } : {}),
+	};
+}
+
+/**
+ * Draw the reopen gate. Where a close through this tool may have
+ * taken the change's branch, the reopen pushes it back to origin
+ * first, which is part of what is approved.
+ */
+export function reopenPanel(gate: {
+	label: string;
+	/** Whether the reopen may put the change's branch back on origin. */
+	restoresBranch?: boolean;
+}): GatePanel {
+	return {
+		destination: gate.label,
+		...(gate.restoresBranch
+			? {
 					consequence: [
-						"No reason will be left on it, which reads as abandonment.",
+						"Its branch is put back on origin first, where it went.",
 					],
-				}),
+				}
+			: {}),
 	};
 }
 

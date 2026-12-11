@@ -13,6 +13,7 @@ import type { BoundTarget, Change } from "../../../lib/core/review/index.ts";
 import {
 	type BranchEnding,
 	endMergedBranch,
+	type MergedChange,
 } from "../../../lib/core/work/merged-ending.ts";
 import { loadPackageConfig } from "../../../lib/internal/config/loader.ts";
 import { coAuthorTrailer } from "../../../lib/internal/guardian/commit-trailer.ts";
@@ -183,9 +184,27 @@ async function endBranchOf(
 			said: "Its branch stays, since the change couldn't be read again to name it.",
 		};
 	}
+	return await endMergedBranch(
+		branchEndExec,
+		checkout,
+		endedChange(bound, change, read),
+	);
+}
+
+/**
+ * A change whose work has ended, merged or closed, as the act that
+ * ended it knows it, read back as `read`: its branch, the head it
+ * ended at, and what its forge is asked of what still stands on the
+ * branch and of whether it is kept beyond this change.
+ */
+export function endedChange(
+	bound: BoundTarget,
+	change: NonNullable<ReturnType<typeof hostedChange>>,
+	read: Change,
+): MergedChange {
 	const branch = read.head;
 	const changes = bound.provider.changes;
-	return await endMergedBranch(branchEndExec, checkout, {
+	return {
 		branch,
 		head: read.headCommit,
 		base: read.base,
@@ -230,7 +249,7 @@ async function endBranchOf(
 				return undefined;
 			}
 		},
-	});
+	};
 }
 
 /**

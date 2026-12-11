@@ -13,9 +13,14 @@ import { createQuestState } from "../../../../extensions/quest-workflow/state.ts
 import { handle } from "../../../../extensions/quest-workflow/transitions.ts";
 import { QUEST_PARAMETERS } from "../../../../extensions/quest-workflow/wiring/parameters.ts";
 import { defaultWorkspaceRoot } from "../../../../extensions/quest-workflow/workspace.ts";
+import { stateDir } from "../../../../lib/internal/paths.ts";
 import { harnessLogPath } from "../../../../lib/internal/quest/documents/harness-log.ts";
 import { mutateQuestFrontMatter } from "../../../../lib/internal/quest/fields/mutate.ts";
 import { ensureQuestScratchDir } from "../../../../lib/internal/quest/workspace/scratch.ts";
+import {
+	keepProposed,
+	ownChangesBeside,
+} from "../../../../lib/mesh/looks/own-changes.ts";
 import { fakePi } from "../../../support/fake-pi.ts";
 import { journeyOf } from "../_helpers.ts";
 
@@ -156,6 +161,24 @@ describe("sweeping quests by id", () => {
 			}
 		});
 	}
+
+	it("names under each swept quest the changes it proposed that still stand open", async () => {
+		const { state, ids, sweep } = await twoQuests();
+		const [first, second] = ids;
+		if (first === undefined || second === undefined) throw new Error("two");
+		const left = "https://github.com/acme/widgets/pull/51";
+		keepProposed(ownChangesBeside(stateDir("looks")), first, [left]);
+
+		const result = await sweep("conclude");
+
+		const said = `1 change it proposed stood open when last read or was never read, and nothing closes it with the quest: ${left}.`;
+		if (!result.ok) throw new Error(result.guidance);
+		expect(result.message).toContain(`- ${first}: ${said}`);
+		expect(result.message).not.toContain(`- ${second}: 1 change`);
+		expect(
+			readFileSync(harnessLogPath(join(state.questsRoot, first)), "utf8"),
+		).toContain(said);
+	});
 
 	it("says in its answer that each scratch folder went and undo keeps only status and priority", async () => {
 		const { ids, sweep } = await twoQuests();
