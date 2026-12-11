@@ -4,7 +4,7 @@
  * names of it where the session lands.
  */
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -51,6 +51,18 @@ describe("what a running session waits on, for its carry to name", () => {
 		writeFileSync(join(dir, "s-cut.json"), '{"wants":[{"kind":"quest');
 
 		expect(standingWants("s-cut", dir)).toBeUndefined();
+	});
+
+	it("is unsaid where its file holds what is no kept file", () => {
+		writeFileSync(join(dir, "s-list.json"), "[]");
+
+		expect(standingWants("s-list", dir)).toBeUndefined();
+	});
+
+	it("is unsaid where what lies at its file can't be read as one", () => {
+		mkdirSync(join(dir, "s-folder.json"));
+
+		expect(standingWants("s-folder", dir)).toBeUndefined();
 	});
 });
 
@@ -141,6 +153,26 @@ describe("the wants a done file names, as where it lands keeps them", () => {
 
 		expect(line.length, "longer than a listing shows").toBeGreaterThan(120);
 		expect(kept?.said).toBe(line);
+	});
+
+	it("keeps the ask of a long one-line want, which says more than the line as shown", () => {
+		const line = `Should ${"the old bar ".repeat(16)}come back tonight?`;
+
+		const [kept] = carriedWants(
+			[{ kind: "question", said: line, asked: line, since: SINCE }],
+			NOW,
+		);
+
+		expect(kept?.asked).toBe(line);
+	});
+
+	it("folds a line that came on several, and cuts it as a listing shows it", () => {
+		const [kept] = carriedWants(
+			[{ kind: "blocked", said: "stuck\nat the door", since: SINCE }],
+			NOW,
+		);
+
+		expect(kept?.said).toBe("stuck at the door");
 	});
 
 	it("leaves out a want whose line says nothing", () => {

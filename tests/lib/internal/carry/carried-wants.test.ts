@@ -14,6 +14,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { keepArrivedWants } from "../../../../lib/internal/carry/arrived-wants.ts";
 import { carryAway } from "../../../../lib/internal/carry/carry-away.ts";
 import {
 	doneFileOf,
@@ -38,17 +39,25 @@ const { carried, arriveAt } = arrivals(made);
 
 const QUEST = "QEST-20261211-WANTS1";
 
+/**
+ * How long before this run a want here first stood, in hours: arriving
+ * holds when one did to the clock it arrives by, so these are told
+ * from that clock and not written as dates that would age past it.
+ */
+const hoursAgo = (hours: number): string =>
+	new Date(Date.now() - hours * 3_600_000).toISOString();
+
 const QUESTION: KeptWant = {
 	kind: "question",
 	said: "Should the old bar come back tonight?",
 	asked: "Two ways are open.\n\nShould the old bar come back tonight?",
-	since: "2026-12-11T05:06:55.000Z",
+	since: hoursAgo(1),
 };
 
 const BLOCKED: KeptWant = {
 	kind: "blocked",
 	said: "its sign-in ran out",
-	since: "2026-12-10T22:00:00.000Z",
+	since: hoursAgo(8),
 };
 
 /** What carrying the session `id` of a fresh home away takes. */
@@ -386,5 +395,29 @@ describe("what a carried session waits on, where it lands", () => {
 		expect(whole, "the arrival is whole").toBe(true);
 		expect(left, "said once").toHaveLength(1);
 		expect(left[0]).toContain("waits on nothing couldn't be kept");
+	});
+
+	it("says so, and keeps what stood, where what its done file names can't be read at all", async () => {
+		const dir = join(folder(made, "state"), "wants");
+		keeping(dir, [BLOCKED]);
+		const { from } = await carriedWaiting([QUESTION]);
+		const handover = readHandover(doneFileOf(from, SESSION));
+		if (!handover) throw new Error("the carry wrote no done file");
+		const wants: unknown[] = [QUESTION];
+		Object.defineProperty(wants, 0, {
+			get() {
+				throw new Error("no reading it");
+			},
+		});
+		const left: string[] = [];
+
+		keepArrivedWants({ ...handover, wants }, dir, (why) => {
+			left.push(why);
+		});
+
+		expect(keptIn(dir), "what stood here stays").toEqual([BLOCKED]);
+		expect(left).toEqual([
+			`What its done file says session ${SESSION} waits on couldn't be read here (no reading it): its start here says what an earlier stay or its log's newest roll left instead.`,
+		]);
 	});
 });

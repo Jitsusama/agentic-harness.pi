@@ -16,10 +16,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QUIET_MS } from "../../../extensions/away-workflow/carry-on.ts";
 import awayWorkflow from "../../../extensions/away-workflow/index.ts";
-import {
-	KEPT_FOR_MS,
-	WANTS_CARRY,
-} from "../../../extensions/away-workflow/kept-wants.ts";
+import { WANTS_CARRY } from "../../../extensions/away-workflow/kept-wants.ts";
 import { sessionEnv, withSession } from "../../../lib/core/session/index.ts";
 import { automatedText } from "../../../lib/internal/automated.ts";
 import {
@@ -47,6 +44,7 @@ import {
 } from "../../../lib/internal/away/state.ts";
 import { PERSON_TALKED } from "../../../lib/internal/priority/typed.ts";
 import {
+	KEPT_FOR_MS,
 	keptWantsDir,
 	readKept,
 	writeKept,

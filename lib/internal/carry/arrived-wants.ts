@@ -14,7 +14,9 @@
  * A done file that says nothing of them, as an older harness's and a
  * resting session's that kept no file do, leaves what is kept here as
  * it was. One that names them is written over whatever lies here, none
- * included: it is the later word.
+ * included: it is the later word. One that names a list in which
+ * nothing reads as a want says nothing either: none that could be read
+ * is not none.
  */
 
 import {
@@ -48,9 +50,10 @@ const named = (want: KeptWant): string =>
  * Keeps what `handover` says its session waits on as that session's
  * own under `into`, this machine's state where none is named. Its
  * caller has held the done file to the session asked to arrive, since
- * the file kept is named for the session it names. A write that fails
- * is told to `left`, with what it waited on, and nothing is thrown: the
- * arrival is whole without it.
+ * the file kept is named for the session it names. A reading or a
+ * write that fails is told to `left`, with what it waited on where
+ * that was read, and nothing is thrown: the arrival is whole without
+ * it.
  */
 export function keepArrivedWants(
 	handover: WaitingHandover,
@@ -58,15 +61,28 @@ export function keepArrivedWants(
 	left: ((why: string) => void) | undefined,
 ): void {
 	if (!Array.isArray(handover.wants)) return;
-	const wants = carriedWants(handover.wants);
+	let wants: KeptWant[] | undefined;
 	try {
+		wants = carriedWants(handover.wants);
+		if (wants.length === 0 && handover.wants.length > 0) return;
 		writeKept(handover.session, wants, into);
 	} catch (error) {
 		// Its work and its log still arrive; whoever reads this says the rest.
-		left?.(
-			wants.length === 0
-				? `That session ${handover.session} waits on nothing couldn't be kept here, so its start may say again what an earlier stay here left: ${messageOf(error)}`
-				: `What session ${handover.session} waits on its person for couldn't be kept here, so its start says none of it: ${messageOf(error)} It waited on ${wants.map(named).join("; ")}`,
-		);
+		const instead =
+			"its start here says what an earlier stay or its log's newest roll left instead.";
+		const why = `(${messageOf(error)}): ${instead}`;
+		if (wants === undefined) {
+			left?.(
+				`What its done file says session ${handover.session} waits on couldn't be read here ${why}`,
+			);
+		} else if (wants.length === 0) {
+			left?.(
+				`That session ${handover.session} waits on nothing couldn't be kept here ${why}`,
+			);
+		} else {
+			left?.(
+				`What session ${handover.session} waits on its person for couldn't be kept here ${why} It waited on ${wants.map(named).join("; ")}`,
+			);
+		}
 	}
 }
