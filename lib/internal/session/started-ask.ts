@@ -56,7 +56,11 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { type SessionRef, sessionSlot } from "../../core/session/index.ts";
-import { type PersonAsked, personAskedStart } from "../../mesh/started-own.ts";
+import {
+	type PersonAsked,
+	personAskedStart,
+	type TypedBy,
+} from "../../mesh/started-own.ts";
 import { workerSocket } from "../../mesh/worker-socket.ts";
 import { stateDir } from "../paths.ts";
 import { seedAskHash, seedAskText } from "../quest/sessions/sprout-seed.ts";
@@ -79,6 +83,8 @@ export interface StartedAsk {
 	readonly words: string;
 	/** The first words the start says to the session. */
 	readonly firstWords: string;
+	/** Set where a cell asked the start for a line it says they typed. */
+	readonly typed?: TypedBy;
 }
 
 /**
@@ -288,6 +294,35 @@ export async function seatAskedByPerson(
  * Where a start made again read its seed: `handed` it as it started,
  * or from its own `log`, which whoever writes that log chose.
  */
+/**
+ * How long a pi its command line started with words waits on its node
+ * to say whose they are. Short beside what a seeded start waits: every
+ * pi a worker's lane starts with words asks, and most are no person's.
+ */
+export const TYPED_START_WITHIN_MS = 3_000;
+
+/**
+ * Keep, for a pi its command line started with the words `first` and
+ * no seed, the ask a cell handed on with its start: a lane a session's
+ * own sprout began is handed no seed, only words, so its node says
+ * whose ask it was of those words as pi was handed them, one line feed
+ * after. Kept only where the node says a cell asked it for a line the
+ * person typed there ({@link TypedBy}), within the same day and clocks
+ * as a seeded start's. A start with no such word keeps nothing, and
+ * its words stay whoever started pi's.
+ */
+export async function keepTypedStart(
+	session: SessionRef,
+	first: string | undefined,
+	env: NodeJS.ProcessEnv,
+	now: number = Date.now(),
+	ask: (socket: string) => Promise<PersonAsked | undefined> = (socket) =>
+		personAskedStart(socket, TYPED_START_WITHIN_MS),
+): Promise<void> {
+	// Stands in until the fix: keeps nothing.
+	void [session, first, env, now, ask];
+}
+
 export type SeedFrom = "handed" | "log";
 
 /** The ask a seat that started again was started with. */
@@ -300,6 +335,8 @@ export interface SeatsAsk {
 	readonly from: string;
 	/** The hash the node said, which names the ask. */
 	readonly words: string;
+	/** Set where a cell asked the start for a line it says they typed. */
+	readonly typed?: TypedBy;
 }
 
 /**

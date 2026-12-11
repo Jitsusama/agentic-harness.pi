@@ -29,6 +29,7 @@ import {
 	unreadAnswer,
 } from "./node.ts";
 import { NOTHING_SHOWN, replyIn, shownLines } from "./shown-line.ts";
+import type { TypedClaim } from "./typed-claim.ts";
 
 /** New work to sprout, as the person or the session says it. */
 export interface Sprouting {
@@ -63,6 +64,13 @@ export interface Sprouting {
 	 * own cell itself.
 	 */
 	readonly worker?: boolean;
+	/**
+	 * What the session says of the line its person typed, where the run
+	 * this start is made in follows one that asks a review of changes it
+	 * names (typed-claim.ts). A node keeps it beside its own word of who
+	 * asked, and the seat started takes the two together.
+	 */
+	readonly typed?: TypedClaim;
 }
 
 /** A lane a worker's sprout began: its machine, and its hold there. */

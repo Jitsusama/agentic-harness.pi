@@ -423,6 +423,23 @@ describe("a sprouted session's start, where its node says who asked it", () => {
 		});
 	});
 
+	// A cell the person typed to started this seat: the ask is theirs
+	// by that cell's word, and what it handed on is kept beside it.
+	it("keeps what a cell said the person typed with the ask its node vouches", async () => {
+		const typed = {
+			cell: "CELL42",
+			line: "d".repeat(64),
+			at: persons.at - 1000,
+			changes: ["github.com acme/world#281"],
+		};
+		const { words } = await start(
+			{ words: "review the change", id: "A9" },
+			{ personAsked: async () => ({ ...persons, typed }) },
+		);
+
+		expect(taken(words)?.typed).toEqual(typed);
+	});
+
 	it("says a link the words already hold once", async () => {
 		const { words } = await start(
 			{

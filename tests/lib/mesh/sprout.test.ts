@@ -8,12 +8,20 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+	type Ran,
 	runProgram,
 	shapedAsName,
 	sprout,
 	sproutArguments,
 } from "../../../lib/mesh/sprout.ts";
-import { answering, STARTED } from "./support/sprout.ts";
+import { answering, inTurn, STARTED } from "./support/sprout.ts";
+
+/** A claim as a session's harness makes one of a typed line. */
+const CLAIM = {
+	line: "c".repeat(64),
+	at: 1_797_000_000_000,
+	changes: ["github.com acme/world#281"],
+};
 
 describe("a sprout's arguments", () => {
 	it("asks for JSON and puts the words after two dashes, so a dash starts none", () => {
@@ -66,6 +74,19 @@ describe("a sprout's arguments", () => {
 		]);
 	});
 
+	it("hands on the session's claim of a typed line, joined to its flag", () => {
+		expect(
+			sproutArguments({ words: "review it", worker: true, typed: CLAIM }),
+		).toEqual([
+			"sprout",
+			"-o",
+			"json",
+			`--typed=${JSON.stringify(CLAIM)}`,
+			"--",
+			"review it",
+		]);
+	});
+
 	it("leaves out a folder or machine given as blank", () => {
 		expect(sproutArguments({ words: "tea", folder: " ", on: "" })).toEqual([
 			"sprout",
@@ -74,6 +95,80 @@ describe("a sprout's arguments", () => {
 			"--",
 			"tea",
 		]);
+	});
+});
+
+describe("sprouting with a claim of a typed line", () => {
+	const started: Ran = { code: 0, stdout: `${STARTED}\n`, stderr: "" };
+	/** How clap refuses a flag an older mycelium's sprout doesn't take. */
+	const unknown: Ran = {
+		code: 2,
+		stdout: "",
+		stderr:
+			"error: unexpected argument '--typed' found\n\nUsage: mycelium sprout [OPTIONS] [WORDS]...\n",
+	};
+
+	it("asks once, with the claim, where mycelium takes it", async () => {
+		const { run, asked } = inTurn([started]);
+
+		const answer = await sprout({ words: "tea", typed: CLAIM }, "/", run);
+
+		expect(answer.ok, "the start is answered").toBe(true);
+		expect(asked).toHaveLength(1);
+		expect(asked[0]?.args).toContain(`--typed=${JSON.stringify(CLAIM)}`);
+	});
+
+	// A machine whose mycelium is from before the flag refused every
+	// start that named it, where the same start with no claim began.
+	it("asks again without it where this machine's mycelium takes no such flag", async () => {
+		const { run, asked } = inTurn([unknown, started]);
+
+		const answer = await sprout({ words: "tea", typed: CLAIM }, "/", run);
+
+		expect(answer.ok, "the second ask is the answer").toBe(true);
+		expect(asked).toHaveLength(2);
+		expect(
+			asked[1]?.args.some((arg) => arg.startsWith("--typed")),
+			`the second ask hands on no claim: ${JSON.stringify(asked[1]?.args)}`,
+		).toBe(false);
+		expect(asked[1]?.args.at(-1)).toBe("tea");
+	});
+
+	it.each([
+		[
+			"the node refused",
+			{ code: 1, stdout: '{"Err":"no room takes --typed work"}\n', stderr: "" },
+		],
+		[
+			"it ended on another flag",
+			{
+				code: 2,
+				stdout: "",
+				stderr: "error: unexpected argument '--need' found",
+			},
+		],
+		[
+			"it ran past its patience",
+			{ code: null, stdout: "", stderr: "", timedOut: true },
+		],
+	] as const)(
+		"asks once where %s, since the ask may be with the node",
+		async (_what, ran) => {
+			const { run, asked } = inTurn([ran, started]);
+
+			const answer = await sprout({ words: "tea", typed: CLAIM }, "/", run);
+
+			expect(answer.ok, "the first answer stands").toBe(false);
+			expect(asked).toHaveLength(1);
+		},
+	);
+
+	it("asks once where no claim was handed on, whatever mycelium says of the flag", async () => {
+		const { run, asked } = inTurn([unknown, started]);
+
+		await sprout({ words: "tea" }, "/", run);
+
+		expect(asked).toHaveLength(1);
 	});
 });
 

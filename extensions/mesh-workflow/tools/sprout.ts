@@ -19,6 +19,7 @@ import {
 	shapedAsName,
 	sprout,
 } from "../../../lib/mesh/sprout.ts";
+import type { TypedClaim } from "../../../lib/mesh/typed-claim.ts";
 import { type Answer, answer } from "./local.ts";
 
 /** What mesh_sprout is called with. */
@@ -36,6 +37,11 @@ export interface Seat {
 	readonly worker: boolean;
 	/** A name for one start, when the call brings none. */
 	readonly name?: () => string;
+	/**
+	 * What the session says of the line its person typed, where the run
+	 * this call is made in follows one (lib/mesh/typed-claim.ts).
+	 */
+	readonly typed?: TypedClaim;
 }
 
 /** A person's own machine, whose sessions ask the node itself. */

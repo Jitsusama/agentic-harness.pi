@@ -38,6 +38,27 @@ export interface PersonAsked {
 	readonly words: string;
 	/** The machine whose node said the person asked. */
 	readonly from: string;
+	/**
+	 * Set where a cell asked the start and said the person typed for
+	 * it: whose word that is, and what it reaches.
+	 */
+	readonly typed?: TypedBy;
+}
+
+/**
+ * A cell's word that the person typed a line in its window asking a
+ * review of `changes`, kept by the node that counted the start it
+ * then asked.
+ */
+export interface TypedBy {
+	/** The cell that asked the start, as the counting node stamped it. */
+	readonly cell: string;
+	/** The typed line's hash, as the cell said it. */
+	readonly line: string;
+	/** When the cell says the line was typed, in milliseconds. */
+	readonly at: number;
+	/** The changes the cell's harness read out of that line. */
+	readonly changes: readonly string[];
 }
 
 /**
