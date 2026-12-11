@@ -63,17 +63,35 @@ describe("a look refused for naming what the person can't place", () => {
 		);
 	});
 
-	it("says so of a look in its first form", () => {
+	it.each([
+		["why", { why: "WCJQSG wants it read." }],
+		["ask", { ask: "Ask WCJQSG, or just see." }],
+	])("says so of a look in its first form: %s", (named, part) => {
 		expect(
 			refusalOf({
 				kind: "pr",
 				target: bar.target,
 				title: bar.title,
-				why: "WCJQSG wants it read.",
+				why: "Yours to read.",
 				ask: "Nothing, just to see.",
+				...part,
 			}),
 		).toBe(
-			`A look names a session's address, which the person can't place. ${PLAIN} ${AGAIN} why written without it.`,
+			`A look names a session's address, which the person can't place. ${PLAIN} ${AGAIN} ${named} written without it.`,
+		);
+	});
+
+	// The kinds of talk are read in one order and its parts within each,
+	// so of two parts that name it the refusal says one, the same each time.
+	it("says one part where two name it, by the talk read first", () => {
+		expect(
+			refusalOf({
+				...bar,
+				happened: "See `git log` for what moved",
+				matters: "WCJQSG wants it read.",
+			}),
+		).toBe(
+			`A look names a session's address, which the person can't place. ${PLAIN} ${AGAIN} matters written without it.`,
 		);
 	});
 
@@ -93,10 +111,7 @@ describe("a look refused for what it opens", () => {
 			"diff",
 			"the diff's URL, beginning https://, or its file's absolute path, beginning with a slash",
 		],
-		[
-			"terminal",
-			"the session's id, or this session's own mesh address for its own terminal",
-		],
+		["terminal", "the session's id"],
 	] as const)("says what a %s's target is where it has none", (kind, is) => {
 		expect(refusalOf({ ...bar, kind, target: " " })).toBe(
 			`A look needs what it opens. ${AGAIN} target set to ${is}.`,

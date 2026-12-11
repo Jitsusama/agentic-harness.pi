@@ -4,7 +4,11 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { ownTerminal, type Sayer } from "../../../../lib/mesh/looks/target.ts";
+import {
+	ownTerminal,
+	type Sayer,
+	targetCall,
+} from "../../../../lib/mesh/looks/target.ts";
 
 const ID = "01a15f3a-2255-7463-9909-afa624b025fe";
 const sayer: Sayer = { session: ID, signature: "7M6JKG" };
@@ -34,6 +38,14 @@ describe("the terminal a look opens, said by its own session", () => {
 	it("takes no address of a session that has none", () => {
 		expect(ownTerminal("terminal", "", { session: ID, signature: "" })).toBe(
 			"",
+		);
+	});
+});
+
+describe("the call that takes a look refused for what it opens", () => {
+	it("says a target of a kind it knows nothing of as what it opens", () => {
+		expect(targetCall("sketch")).toBe(
+			"Call show_person again with target set to what it opens.",
 		);
 	});
 });
