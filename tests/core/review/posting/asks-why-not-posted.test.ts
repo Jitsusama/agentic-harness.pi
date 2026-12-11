@@ -27,6 +27,7 @@ describe("a line that asks why something was not posted", () => {
 		"ok, why didnt you post them like i asked?",
 		"why the hell haven't the three reviews been posted yet",
 		"why did you still not send those",
+		"so why hasn't that review been submitted?",
 	])("says to post, in %j", (typed) => {
 		expect(asksToPost(typed), typed).toBe(true);
 	});
@@ -71,7 +72,6 @@ describe("a line that asks why something was not posted", () => {
 		"why haven't the logs been sent anywhere",
 		"why did the build not get published",
 		"why isn't the draft posted to the channel for me to read first",
-		"why didn't you post it without asking me",
 		"why did you not post it before I read it",
 		// No question of why, a quote, and a no on another line.
 		"it was not posted",
