@@ -1,6 +1,7 @@
 /**
  * Whether the tree a sprout's seat runs in is still the one a start
- * made again on its room would take.
+ * made again on its room would take, and whether a folder lies in
+ * such a tree at all.
  *
  * A seat a sprout started on a room runs in a tree cut under the
  * sprout's name, and its room cuts that tree again before every start
@@ -29,8 +30,9 @@
  * or a line of the packed ones.
  *
  * Not seen. A start that brought a name of its own, since no shape
- * tells such a name from any other folder's: its seat follows as
- * before, and its room's word is what cures it. A seat a carry
+ * tells such a name from any other folder's: nothing here stays it,
+ * and it asks only where its room says where a start made again
+ * begins (begins-held.ts). A seat a carry
  * brought into a folder under a sprout's name is judged by that tree
  * though its hold enters another. And a seat that parks asks nothing
  * of its tree, though its wake is cut the same way.
@@ -120,6 +122,25 @@ export function treeMoved(
 			: `its tree was cut as ${name} and holds no branch of that name, ${untaken}`;
 	}
 	return undefined;
+}
+
+/**
+ * Whether `folder` lies in a tree cut under a sprout's name: a tree
+ * stands beneath the folder named for its sprout, on the way to it.
+ * Its room's cut names such a tree as where a start made again
+ * begins; a sprout's folder with no tree beneath names none.
+ */
+export function inSproutsTree(folder: string | undefined): boolean {
+	if (folder === undefined || !isAbsolute(folder)) return false;
+	const parts = folder.split(sep);
+	const at = parts.findIndex((part) => NAMED_FOR_A_SPROUT.test(part));
+	if (at < 0) return false;
+	for (let depth = at + 1; depth <= parts.length; depth++) {
+		const kept = keptAt(parts.slice(0, depth).join(sep));
+		// One that says a tree is there and not where is none to begin in.
+		if (kept !== undefined) return kept !== null;
+	}
+	return false;
 }
 
 /** A branch's name as it is said: so far and no further, or that none is. */
