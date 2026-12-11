@@ -27,8 +27,8 @@ node that keeps the tray and can't wait on it is read in the
 wait's place, a quarter minute apart. A wait already under way
 asks past the record meanwhile, so a refusal is said once, at
 its want. The words
-a session reads before it loads the tool name Slack too: the
-description's first sentence, and `mesh_send`'s line. A
+a session reads before it loads the tool name Slack too: the tool's
+line in the index of tools to load, and `mesh_send`'s line. A
 sense waits on no person, so it is never the presence's `wants`,
 and it is kept across a start. `read` shows each sense with the
 node's record of it, read through `mycelium sensed`, which answers
@@ -70,11 +70,15 @@ Loaded on demand.
 The tool loads on demand, so a session is led to it by three
 things alone: its line in the index of tools to load, the line
 `mesh_send` says of it, and what a search of tools matches, its
-description. Each carries the words a person asks in (receptor,
-watch, monitor, pull request, PR, Slack thread), after Joel wrote
-on 11 December that he found it "very hard to tell cells to setup
+description. Its own line and its description's opening carry
+the words a person asks in (receptor, watch, monitor, pull
+request, PR, Slack thread), and `mesh_send`'s line says receptor,
+monitors, pull request, PR and Slack, after Joel wrote on 11
+December that he found it "very hard to tell cells to setup
 receptors": a search for "monitor a PR" had loaded another tool.
 The review skill names it too, so a session handed a change loads
-it by reading the skill. A Slack want the node refuses says, in
-one line, to tell whoever asked that it can't be watched from this
-machine and to read the thread with the Slack tools instead.
+it by reading the skill. A Slack want the node refuses in the time
+`want` waits says, in one line, to tell whoever asked that it
+isn't being watched and to read the thread with the Slack tools
+instead; a refusal that comes later, by `wait` or `read`, says the
+node's reason alone.

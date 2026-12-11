@@ -425,12 +425,18 @@ you try, on the checks line.
 
 ## Being Told When a Change Moves
 
-Asked to watch or monitor a PR (its checks, a review, new threads,
-its merge), set up a receptor with `mesh_sense` rather than reading
-the change again and again:
+Asked to watch or monitor a PR, be told when it moves rather than
+reading it again and again.
+
+For its checks alone, `review_see checks` with `watch` is the one
+call: it returns at once, and the result arrives later as a
+message of its own.
+
+For anything else (a review, new threads, its merge), set up a
+receptor with `mesh_sense`:
 
 ```text
-mesh_sense want  changes/HOST/OWNER/NAME/NUMBER on=checks,state
+mesh_sense want  changes/HOST/OWNER/NAME/NUMBER on=review,threads,state
 mesh_sense wait
 ```
 
@@ -442,9 +448,8 @@ lists the fields `on=` takes.
 
 What comes back is states and counts, never a title or a comment's
 text, so read the change with `review_see` once told. Where the
-answer says nothing senses for it, no word will come: for checks,
-`review_see checks` with `watch` still tells you when they settle,
-and anything else you look at yourself.
+answer says nothing senses for it, no word will come, and you look
+at the change yourself.
 
 ## Findings You Fix Rather Than Say
 

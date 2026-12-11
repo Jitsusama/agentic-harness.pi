@@ -7,11 +7,14 @@
 /**
  * What a refused want ends on where it is Slack's: told "refused"
  * and no more, a session has nothing to say to whoever asked for the
- * watch and nothing to do in its place.
+ * watch and nothing to do in its place. It names no cause, which is
+ * the node's to give and stands before it: a node that senses Slack
+ * refuses a workspace it doesn't know. Nor does it ask for the node's
+ * reason to be passed on, since that may be another machine's words.
  */
 export const slackUnsensed = (said: string) =>
 	said.startsWith("slack/")
-		? " This machine's node senses no Slack for it, so tell whoever asked, in one line, that it can't be watched from here and what the node said, and read the thread with the Slack tools when its news is needed."
+		? " The node senses nothing for this want, so tell whoever asked, in one line, that it isn't being watched, and read the thread with the Slack tools when its news is needed."
 		: "";
 
 /**
