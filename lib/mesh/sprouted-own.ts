@@ -20,6 +20,9 @@
  * a guess and the answer says so, once.
  */
 
+import { isRecord } from "../internal/record.ts";
+import { isAddress } from "./address.ts";
+
 /** A lane a session sprouted, as its node's book names it. */
 export interface SproutedLane {
 	/** The machine it landed on. */
@@ -62,30 +65,188 @@ export interface LanesAsking {
 	readonly questEnded: (quest: string) => boolean | undefined;
 }
 
-/** The lanes in what a node answered `SproutedOwn`, or nothing where it says none whole. */
+/** A machine's name, as a node says one. */
+const MACHINE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u;
+
+/** A hold's id, as a node says one: no path, no space. */
+const HELD = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/u;
+
+/** The most lanes read from one answer; a longer list is out of shape. */
+const MOST_LANES = 256;
+
+/** The most of a node's own words kept of why it refused. */
+const MOST_WHY = 200;
+
+/**
+ * The lanes in what a node answered `SproutedOwn`, or nothing where it
+ * says none whole: a refusal, a list missing, or any lane out of shape,
+ * since a list read in part would end some lanes and name the rest
+ * nowhere.
+ */
 export function sproutedLanesIn(
-	_answer: unknown,
+	answer: unknown,
 ): readonly SproutedLane[] | undefined {
-	return undefined;
+	const done = isRecord(answer) ? answer.Ok : undefined;
+	const sprouted = isRecord(done) ? done.SproutedOwn : undefined;
+	const listed = isRecord(sprouted) ? sprouted.lanes : undefined;
+	if (!Array.isArray(listed) || listed.length > MOST_LANES) return undefined;
+	const lanes: SproutedLane[] = [];
+	for (const one of listed) {
+		const lane = laneIn(one);
+		if (lane === undefined) return undefined;
+		lanes.push(lane);
+	}
+	return lanes;
 }
 
-/** How `lane`'s cell stands, by who is present and what their quests say. */
+/** One lane of a node's list, or nothing where it is out of shape. */
+function laneIn(one: unknown): SproutedLane | undefined {
+	if (!isRecord(one)) return undefined;
+	const { machine, held, address } = one;
+	if (typeof machine !== "string" || !MACHINE.test(machine)) return undefined;
+	if (typeof held !== "string" || !HELD.test(held)) return undefined;
+	if (address === undefined || address === null) return { machine, held };
+	if (typeof address !== "string" || !isAddress(address)) return undefined;
+	return { machine, held, address };
+}
+
+/**
+ * How `lane`'s cell stands, by who is present and what their quests
+ * say. Only a cell seen here with no quest loaded, or with a quest
+ * read here as ended, is spent; anything short of that is untold, so
+ * a lane is never ended for want of news of it.
+ */
 export function laneStands(
-	_lane: SproutedLane,
-	_present: readonly LanesCell[],
-	_questEnded: (quest: string) => boolean | undefined,
+	lane: SproutedLane,
+	present: readonly LanesCell[],
+	questEnded: (quest: string) => boolean | undefined,
 ): LaneStands {
-	return { as: "untold", why: "" };
+	const { address } = lane;
+	if (address === undefined) {
+		return { as: "untold", why: "its node keeps no address for it" };
+	}
+	const cell = present.find((one) => one.addresses.includes(address));
+	if (cell === undefined) {
+		return { as: "untold", why: "no cell answering to it is seen here" };
+	}
+	if (cell.quest === undefined) return { as: "spent" };
+	const ended = questEnded(cell.quest);
+	if (ended === undefined) {
+		return { as: "untold", why: `its quest ${cell.quest} can't be read here` };
+	}
+	return ended ? { as: "spent" } : { as: "working", quest: cell.quest };
 }
 
-/** End, as their starter, each lane this session sprouted whose work is over. */
+/**
+ * End, as their starter, each lane this session sprouted whose work is
+ * over. The node is asked once which lanes those are and once for each
+ * end, in turn; nothing is asked twice, and an end the node refuses or
+ * never answers is kept with why and the next lane is gone on to.
+ */
 export async function endSpentLanes(
-	_asking: LanesAsking,
+	asking: LanesAsking,
 ): Promise<LanesOutcome> {
-	return { ended: [], refused: [], working: [], untold: [] };
+	const ended: SproutedLane[] = [];
+	const refused: { lane: SproutedLane; why: string }[] = [];
+	const working: { lane: SproutedLane; quest: string }[] = [];
+	const untold: { lane: SproutedLane; why: string }[] = [];
+	const outcome = { ended, refused, working, untold };
+	const answer = readLine(await asking.ask({ SproutedOwn: {} }));
+	if (answer === undefined) {
+		return { ...outcome, cantTell: "its node said nothing that reads" };
+	}
+	const lanes = sproutedLanesIn(answer);
+	if (lanes === undefined) {
+		const refusal = isRecord(answer) ? answer.Err : undefined;
+		return {
+			...outcome,
+			cantTell:
+				typeof refusal === "string"
+					? `its node refused the ask: ${plain(refusal)}`
+					: "its node answered what doesn't read as its lanes",
+		};
+	}
+	const present = asking.present();
+	for (const lane of lanes) {
+		const stands = laneStands(lane, present, asking.questEnded);
+		if (stands.as === "working") working.push({ lane, quest: stands.quest });
+		else if (stands.as === "untold") untold.push({ lane, why: stands.why });
+		else {
+			const why = await endOne(asking, lane);
+			if (why === undefined) ended.push(lane);
+			else refused.push({ lane, why });
+		}
+	}
+	return outcome;
 }
 
-/** What a quest's end says of the lanes its session sprouted, or nothing where it sprouted none. */
-export function lanesSaid(_outcome: LanesOutcome): string | undefined {
-	return undefined;
+/** End one lane as its starter: nothing where the node said it ended, else why not. */
+async function endOne(
+	asking: LanesAsking,
+	lane: SproutedLane,
+): Promise<string | undefined> {
+	const answer = readLine(
+		await asking.ask({ EndStarted: { held: lane.held } }),
+	);
+	if (answer === undefined) return "its node said nothing that reads";
+	if (!isRecord(answer)) return "its node answered what doesn't read";
+	if (typeof answer.Err === "string") return plain(answer.Err);
+	const done = isRecord(answer.Ok) ? answer.Ok.Ended : undefined;
+	if (isRecord(done) && done.held === lane.held) return undefined;
+	return "its node answered what doesn't read as an end of it";
+}
+
+/** A node's one line read as JSON, or nothing where none came or it doesn't read. */
+function readLine(line: string | undefined): unknown {
+	if (line === undefined) return undefined;
+	try {
+		const read: unknown = JSON.parse(line);
+		return read ?? undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/** A node's own words on one line, cut to what a sentence can carry. */
+function plain(words: string): string {
+	const line = words.replace(/\s+/gu, " ").trim();
+	return line.length > MOST_WHY ? `${line.slice(0, MOST_WHY)}...` : line;
+}
+
+/** A lane by its cell's address where it has one, and its hold and machine. */
+function named(lane: SproutedLane): string {
+	const where = `hold ${lane.held} on ${lane.machine}`;
+	return lane.address === undefined ? where : `${lane.address} (${where})`;
+}
+
+/**
+ * What a quest's end says of the lanes its session sprouted, or nothing
+ * where it sprouted none: each ended, each left working with its quest
+ * and how it ends, each the node would not end, and each nothing here
+ * could tell of.
+ */
+export function lanesSaid(outcome: LanesOutcome): string | undefined {
+	if (outcome.cantTell !== undefined) {
+		return `Whether this session sprouted lanes that still run can't be told here (${outcome.cantTell}), so none was ended on a guess.`;
+	}
+	const said: string[] = [];
+	if (outcome.ended.length > 0) {
+		said.push(
+			`Ended, as their starter, the spent lanes this session sprouted: ${outcome.ended.map(named).join(", ")}.`,
+		);
+	}
+	for (const { lane, quest } of outcome.working) {
+		said.push(
+			`${named(lane)}, sprouted here, still works on ${quest} and was left: it ends itself once that quest is concluded, or retired with \`quest retire\`, id ${quest} and a reason.`,
+		);
+	}
+	for (const { lane, why } of outcome.refused) {
+		said.push(`${named(lane)}, sprouted here, was not ended: ${why}.`);
+	}
+	for (const { lane, why } of outcome.untold) {
+		said.push(
+			`${named(lane)}, sprouted here, was left, since whether its work is over can't be told (${why}).`,
+		);
+	}
+	return said.length > 0 ? said.join(" ") : undefined;
 }
