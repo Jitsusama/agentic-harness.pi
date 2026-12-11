@@ -94,3 +94,48 @@ approval at most twice, so it grows by at most twice the text
 while the look stands, under 200 KB at the worst, well inside
 what a node takes of one presence. A room's session log keeps its
 presence at each reload, park and end, the text with it.
+
+A diff named by a path is a file as much, and carries its words
+the same way. Beside the words the look says the file's size as
+`bytes`, and `binary: true` where it is not text, so a launcher
+can say what it can't open rather than open nothing.
+
+Words that are cut are not the file, so the look also says where
+the whole of it lies ([`look-copy.ts`](../look-copy.ts),
+[`copy.ts`](../../../lib/mesh/looks/copy.ts)): as `copy`, a quest's
+id, a path within that quest's folder and the file's SHA-256. A
+quest's record is carried between the machines that hold the
+quest, so the reader joins the id and the path onto its own
+quests folder and opens what it finds only where the hash is the
+one said; the look never names a path on the reader's machine. A
+file that already lies in a quest's folder is said where it lies,
+text or not. Any other is copied whole into the session's own
+quest, at `attachments/looks/` under the head of its hash and one
+plain name, once however often it is pointed at. The hash is the
+session's word: it ties the file to the look and proves nothing
+of who wrote the file.
+
+The copy is pi's own write, outside any fence, into a folder
+fenced commands read and the record carries elsewhere. So it is
+made only of a plain file, found with each link followed and then
+opened following none; only of text an attachment may be, at most
+1 MiB; never of a file where the scrub would change a character;
+never of one a fence would hide, whatever sandbox the session
+asked; only where the session's own write tool may write; through
+no link at `attachments`, at `looks` or at the name; and never
+over a file of other bytes. What is not kept is said to the
+session with why.
+
+The tool's answer tells the session what the person gets: the
+words whole; their first 32,000 characters and where the whole
+file lies, or why it is kept nowhere and what to point at
+instead; or none of it, and that the row leads only to the
+session's window. A page or a change not named by `https` is said
+to open nowhere else.
+
+Known gaps. A quest born on a room is on no other machine until
+it is shared, so its copy is opened nowhere yet. A file written
+again after it is pointed at no longer has the hash said, and the
+reader falls back to the carried words. The folders are looked at
+and then written to, not held open, so a link laid in that moment
+is written through. Copies stay with the quest until it goes.

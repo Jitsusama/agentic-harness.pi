@@ -25,13 +25,18 @@
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { sessionCell } from "../../lib/core/session/index.ts";
-import { sessionFileRefusal } from "../../lib/internal/sandbox/session-file-fence.ts";
+import { questsDir } from "../../lib/internal/paths.ts";
+import {
+	fenceReadRefusal,
+	sessionFileRefusal,
+} from "../../lib/internal/sandbox/session-file-fence.ts";
 import { scrubSecrets } from "../../lib/internal/secrets/secrets.ts";
 import {
 	type GivenAnswer,
 	LOOK_PART_CHARS,
 	LOOK_TEXT_CHARS,
 	lookFrom,
+	namesFile,
 	SEEN,
 	sessionWants,
 	type WantChoice,
@@ -46,9 +51,10 @@ import {
 import {
 	headOfText,
 	type LookText,
-	lookTextOf,
+	lookFileOf,
 } from "../../lib/mesh/looks/text.ts";
 import { workerSocket } from "../../lib/mesh/worker-socket.ts";
+import { type Keeping, type Kept, keptCopy } from "./look-copy.ts";
 
 /**
  * Whether a look also goes as a want: on a machine whose node serves its
@@ -229,6 +235,47 @@ export function readableBy(
 }
 
 /**
+ * How the session of `ctx` keeps a look's whole file in a quest's
+ * record under `root`: in `quest`, its own; only a file a fence would
+ * let be read, whatever sandbox the session asked; and only where its
+ * own write tool may write.
+ */
+function keepingBy(
+	ctx: ExtensionContext | undefined,
+	root: string,
+	quest: string | undefined,
+): Keeping {
+	return {
+		root,
+		quest,
+		mayCopy: (path) =>
+			ctx !== undefined && fenceReadRefusal(path, ctx) === undefined,
+		mayWrite: (path) =>
+			ctx !== undefined && sessionFileRefusal("write", path, ctx) === undefined,
+	};
+}
+
+/**
+ * Raise `look` for the session of `ctx`, on `quest` where it is on
+ * one, telling it of a pick through `tell`, and answer what its
+ * pointing agent reads.
+ */
+export function raisedBy(
+	look: Look,
+	tell: (text: string) => void,
+	ctx: ExtensionContext | undefined,
+	quest: string | undefined,
+): string {
+	tellLooksThrough(tell);
+	return raisedSaid(
+		look,
+		tell,
+		readableBy(ctx),
+		keepingBy(ctx, questsDir(), quest),
+	);
+}
+
+/**
  * How far past the bound a file is read before its text is scrubbed,
  * so a secret the bound falls inside is still whole when it is looked
  * for. Longer than any key the scrub knows; a secret longer still,
@@ -236,13 +283,111 @@ export function readableBy(
  */
 const SCRUB_MARGIN_CHARS = 8_192;
 
-/** The text of the file at `path` as a look carries it: scrubbed, then cut. */
-function textCarried(path: string): LookText | undefined {
-	const read = lookTextOf(path, LOOK_TEXT_CHARS + SCRUB_MARGIN_CHARS);
-	if (read === undefined) return undefined;
+/** `read` as a look carries it: scrubbed, then cut. */
+function scrubbedHead(read: LookText): LookText {
 	const scrubbed = scrubSecrets(read.text).text;
 	const text = headOfText(scrubbed, LOOK_TEXT_CHARS);
 	return { text, cut: read.cut || text.length < scrubbed.length };
+}
+
+/**
+ * What of the file a look names goes with it to another machine: its
+ * words, whole or only their start, or why none go; its size; and
+ * where the whole of it is kept in a quest's record, or why it is not.
+ */
+interface Carried {
+	readonly text?: LookText;
+	/** Why no words go, where none do. */
+	readonly wordless?: string;
+	readonly bytes?: number;
+	readonly binary?: true;
+	readonly kept?: Kept;
+}
+
+/**
+ * What goes with `look` of the file it names, or nothing where it
+ * names none. The file is read only where `mayRead` says the session
+ * may read it, and kept in a quest's record only where `keeping` says
+ * how.
+ */
+function carriedBy(
+	look: Look,
+	mayRead: (path: string) => boolean,
+	keeping: Keeping | undefined,
+): Carried | undefined {
+	if (!namesFile(look.kind, look.target)) return undefined;
+	if (!mayRead(look.target)) {
+		return { wordless: "this session may not read the file" };
+	}
+	const file = lookFileOf(look.target, LOOK_TEXT_CHARS + SCRUB_MARGIN_CHARS);
+	if (file === undefined) {
+		return { wordless: "no file is there that can be read" };
+	}
+	const { bytes } = file;
+	if (bytes === 0) return { wordless: "the file is empty", bytes };
+	const text = file.text === undefined ? undefined : scrubbedHead(file.text);
+	// Words that go whole need no copy to be read whole.
+	if (text?.cut === false) return { text, bytes };
+	const kept =
+		keeping === undefined ? undefined : keptCopy(look.target, keeping);
+	const more = { bytes, ...(kept === undefined ? {} : { kept }) };
+	return text === undefined
+		? { wordless: "the file is not text", binary: true, ...more }
+		: { text, ...more };
+}
+
+/** The parts of a want's look that say what `carried` holds. */
+function carriedParts(carried: Carried | undefined) {
+	if (carried === undefined) return {};
+	const { text, bytes, binary, kept } = carried;
+	return {
+		...(text === undefined ? {} : { text: text.text }),
+		...(text?.cut === true ? { cut: true } : {}),
+		...(bytes === undefined ? {} : { bytes }),
+		...(binary === true ? { binary: true as const } : {}),
+		...(kept !== undefined && "copy" in kept ? { copy: kept.copy } : {}),
+	};
+}
+
+/** What only an address by https opens on another machine. */
+const HTTPS = /^https:\/\//;
+
+/**
+ * What the pointing agent reads of what a look raised as a want gives
+ * the person on another machine, after where it stands: nothing more
+ * for one their launcher opens as it is named. The session laid a
+ * look and was told it was on the person's list, whatever of it
+ * could open there (11 December).
+ */
+function carriedSaid(look: Look, carried: Carried | undefined): string {
+	if (carried === undefined) {
+		const web = look.kind === "pr" || look.kind === "page";
+		return web && !HTTPS.test(look.target)
+			? " Its address is not https, which is all a launcher on another machine opens: their row leads only to this session's window."
+			: "";
+	}
+	const { text, kept } = carried;
+	const lies =
+		kept !== undefined && "copy" in kept
+			? ` The whole file is in the record of ${kept.copy.quest} at ${kept.copy.path}, which each machine that holds that quest has.`
+			: "";
+	const unkept =
+		kept !== undefined && "none" in kept
+			? ` The whole file is kept in no quest's record, since ${kept.none}.`
+			: "";
+	if (text !== undefined && !text.cut) {
+		return " Its words go with it whole, so a launcher on another machine opens a copy.";
+	}
+	if (text !== undefined) {
+		const most = LOOK_TEXT_CHARS.toLocaleString("en-CA");
+		const rest =
+			lies ||
+			`${unkept} To show the rest, point at a file within the quest's folder, or at shorter files.`;
+		return ` Only its first ${most} characters go with it, of ${carried.bytes} bytes.${rest}`;
+	}
+	const rest =
+		lies || `${unkept} Their row leads only to this session's window.`;
+	return ` None of its words go with it, since ${carried.wordless}.${rest}`;
 }
 
 /**
@@ -260,7 +405,35 @@ export function raiseLook(
 	tell: (text: string) => void,
 	wants: Wants = sessionWants(),
 	mayRead: (path: string) => boolean = () => false,
+	keeping: Keeping | undefined = undefined,
 ): boolean {
+	return raised(look, tell, wants, mayRead, keeping).listed;
+}
+
+/**
+ * Raise `look` as {@link raiseLook} does, and answer what its
+ * pointing agent reads: where it stands, and what of it the person
+ * gets on another machine.
+ */
+export function raisedSaid(
+	look: Look,
+	tell: (text: string) => void,
+	mayRead: (path: string) => boolean,
+	keeping: Keeping | undefined,
+	wants: Wants = sessionWants(),
+): string {
+	const { listed, carried } = raised(look, tell, wants, mayRead, keeping);
+	return `${whereSaid(look.title, listed)}${carriedSaid(look, carried)}`;
+}
+
+/** Raise `look`, answering whether it is said now and what it carries. */
+function raised(
+	look: Look,
+	tell: (text: string) => void,
+	wants: Wants,
+	mayRead: (path: string) => boolean,
+	keeping: Keeping | undefined,
+): { listed: boolean; carried: Carried | undefined } {
 	const thread = look.thread?.trim() || undefined;
 	const replaced = (one: Raised) =>
 		(one.kind === look.kind && one.target === look.target) ||
@@ -270,10 +443,7 @@ export function raiseLook(
 	// with it: a launcher on another machine opens the words. Only where
 	// the session may read the file itself: this read is pi's own,
 	// outside the fence, and what it reads is said to every peer.
-	const carried =
-		look.kind === "file" && mayRead(look.target)
-			? textCarried(look.target)
-			: undefined;
+	const carried = carriedBy(look, mayRead, keeping);
 	// Taken only once the person answers, long after the raise returned.
 	const lower: () => void = wants.raise(
 		"approval",
@@ -288,8 +458,7 @@ export function raiseLook(
 				target: look.target,
 				title: look.title,
 				...(thread === undefined ? {} : { thread }),
-				...(carried === undefined ? {} : { text: carried.text }),
-				...(carried?.cut === true ? { cut: true } : {}),
+				...carriedParts(carried),
 			},
 			take(given) {
 				// Told before it is lowered, so a pick that can't be told leaves
@@ -311,7 +480,7 @@ export function raiseLook(
 		lower,
 	});
 	// Wants kept by a copy from before they could say are taken as saying it.
-	return wants.saidNow?.(lower) ?? true;
+	return { listed: wants.saidNow?.(lower) ?? true, carried };
 }
 
 /** Lower the want a look at this thing raised, if one stands. */

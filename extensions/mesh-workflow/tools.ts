@@ -55,8 +55,7 @@ import {
 	LOOK_PICKED,
 	looksCross,
 	lowerLook,
-	raiseLook,
-	readableBy,
+	raisedBy,
 	targetSaid,
 	tellLooksThrough,
 	whereSaid,
@@ -593,13 +592,11 @@ export function registerTools(
 			const again = stood.some((one) => one.id === look.id);
 			const told = await lookTold(at, look, again, now);
 			// A look to read can wait beneath what the session asks of him.
-			let listed = true;
-			if (looksCross()) {
-				tellLooksThrough(tellPick);
-				listed = raiseLook(look, tellPick, undefined, readableBy(ctx));
-			}
+			const where = looksCross()
+				? raisedBy(look, tellPick, ctx, quest)
+				: whereSaid(look.title, true);
 			return answer(
-				`${whereSaid(look.title, listed)} ${leavingOf(look)}${look.choices ? " What they pick comes back as a message." : ""}${told.note ? ` ${told.note}` : ""}`,
+				`${where} ${leavingOf(look)}${look.choices ? " What they pick comes back as a message." : ""}${told.note ? ` ${told.note}` : ""}`,
 				{ look, ...(told.record ? { ask: told.record } : {}) },
 			);
 		}),
