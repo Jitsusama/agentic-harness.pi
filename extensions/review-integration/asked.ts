@@ -788,25 +788,31 @@ function keep(
  * the first words of a start the person asked, as the session's node
  * says (lib/internal/session/started-ask.ts), the words that start
  * was asked with are kept as their ask, as {@link noteAsk} keeps a
- * typed line. Answers whether it was those first words.
+ * typed line. Answers nothing where it was not those first words,
+ * and else with the words they asked the start with, as a line of
+ * theirs typed when they asked: none where the ask has lapsed.
  */
 export function noteStartedAsk(
 	session: ExtensionContext,
 	text: string,
-): boolean {
+): { line?: { text: string; at: number; start: true } } | undefined {
 	const started = takeStartedAsk(session, text);
-	if (started === undefined) return false;
+	if (started === undefined) return undefined;
 	const state = asked(session);
 	delete state.pointing;
 	// One that has lapsed reaches nothing, so no read is said to be on it.
-	if (started.at <= Date.now() - ASKED_FOR_MS) return true;
+	if (started.at <= Date.now() - ASKED_FOR_MS) return {};
 	const taken = keep(state, startHeard(started));
 	const ask = state.asks.at(-1);
 	if (taken && ask !== undefined) {
 		state.seat = { ...state.seat, ask, words: started.words };
 		keepSeat(state);
 	}
-	return true;
+	// Where a cell asked the start for a line it says they typed, the
+	// start's words are the cell's, and no line of the person's.
+	return started.typed === undefined
+		? { line: { text: started.text.trim(), at: started.at, start: true } }
+		: {};
 }
 
 /**

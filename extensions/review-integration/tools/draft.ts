@@ -34,11 +34,12 @@ import {
 	targetKey,
 	type Verdict,
 } from "../../../lib/core/review/index.ts";
+import { asItStands } from "../../../lib/core/review/posting/as-shown.ts";
 import { sessionCwd } from "../../../lib/core/session/index.ts";
 import { draftDir, reviewEngine } from "../engine.ts";
 import { type ReadSays, saidOnRead } from "../posting.ts";
 import { anchorLabel, GLYPH, readSaysLine } from "../render.ts";
-import { asItStands, noteDrafted, noteShown } from "../typed.ts";
+import { noteDrafted, noteShown } from "../typed.ts";
 import { decideFinding } from "./draft-decide.ts";
 import { walkFixes } from "./draft-fixes.ts";
 import { planOrPublish, publishStack } from "./draft-publish.ts";

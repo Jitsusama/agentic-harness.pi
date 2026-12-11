@@ -388,16 +388,26 @@ and on which line of theirs, and the tool's answer says the same.
 
 What the program holds to is small, so the person types what they
 would say to a person. The draft was rendered by the tool, in a
-window a person has, and has not changed since: one changed is
-shown again first, as is one on a change that has taken commits
-since, where its host says its head. The render says first, above
+window a person has, and its own words have not changed since:
+its remarks, its verdict and its summary
+(`lib/core/review/posting/as-shown.ts`). One changed is shown
+again first. The head of its change is no part of that: until
+11 December a push by the change's author, or a head the showing
+could not read, made a draft "changed" with not a word of it
+different, and Joel typed "post both" three times for two
+approvals. A review that goes on a later head than it was shown
+against says so, to them and in the tool's answer. The render
+says first, above
 the document, what a publish sends that the document leaves out: the
 verdict, and each thread it resolves or reopens and each reaction
 (`renderSends`). The line is the last thing they typed here,
 came after the showing or in the run that showed it, and holds a
 word that says to post (post,
 send, publish, submit, ship, go ahead, or land with a review as
-what is landed), outside a quoted line, or it asks why a review
+what is landed), outside a quoted line; or, typed after the
+showing, it is a yes and nothing else ("yes", "do it", "you have
+my word": `lib/core/review/posting/plain-yes.ts`), since the
+showing is the question it answers; or it asks why a review
 was not posted: on 11 December "why the fuck did you not post?"
 was read as a no, and they had to type "post it". That question
 is read whole and narrowly (`why-not-posted.ts`): the line opens
@@ -464,7 +474,8 @@ you typed: ..."). What the program reads the line for:
   checks", "close it", "land it", "reply to Sam"), of the change
   it names or, naming none, of whichever the session is at. A
   line that names other changes alone says nothing of this one.
-- Or it names the change, by its link or as `owner/name#12`, and
+- Or it names the change, by its link, as `owner/name#12`, as
+  `name#12` where the name is its repository's or as `PR#12`, and
   the act posts nothing and lands nothing: an edit, draft and
   ready, reviewers, a rerun, a reopen, a move in a stack.
 - A merge, a close and a comment each take their own word, said
@@ -508,6 +519,51 @@ With no such line the refusal says so and where to turn: to the
 person, or to their steward as a question, naming the change and
 the act. It never tells a session to have the person do it by
 hand.
+
+And their plain yes is their word for what was refused. On
+11 December Joel typed "you have my word" to a session he had
+started for three acts on a change another account wrote, was
+refused again, and was handed a line to type that named each
+act: "that is not my rule." The rule is that the word is theirs,
+typed in the session's window, and never that it has a wording.
+So an act refused for want of their word is kept
+(`lib/guardian/wanted.ts`) and said to them there, once ("Held
+for your word: merging ... A yes as your next line here does
+it."), and the refusal tells the session so. That telling is a
+question, and the next line they type there answers it. Where
+it is a yes and nothing else ("yes", "do it", "go ahead", "you
+have my word", "ok, do all three":
+`lib/core/review/posting/plain-yes.ts`) it is their word for
+each act held, and they are told what it took ("Your yes takes:
+..."). Any other line ends the wait: the act, tried again, is
+held and said again.
+
+Our council and our security desk read the first cut the same
+day. Its yes answered all that had been held in twelve hours,
+whatever they had typed since, and a word of thanks was a yes:
+"ok thanks" in the evening would have merged what a session
+tried at noon. So a yes is narrow (a word that only
+acknowledges, as "fine", "sounds good" or "ok thanks", is
+none, nor is one with a condition beside it); it answers only
+what waits as it is typed; and it stands for half an hour, as
+often as the act takes, through a line typed into the run it
+began, until a line of theirs begins other work or says no. A
+merge, a close and a comment are each held by themselves; a yes
+to any other act is a yes to every act on that change that lands
+and posts nothing, as a line naming the change is. A refusal on
+their own line that says not to is held for no yes. Nothing is
+held in a session with no window: no yes can be typed there, so
+none is promised.
+
+The words of a start the person asked, where the session's node
+says so, are read as a line typed in its window is, dated when
+they asked, for an act that lands and posts nothing. A merge, a
+close and a comment they ask for there are held for a yes typed
+in the window: a start is theirs on a node's word, and on a
+machine where a command can borrow that word it would otherwise
+land a change on words nobody said. Not read at all where a cell
+asked the start for a line it says they typed: the start's words
+are then the cell's.
 
 Not told apart: a thing pasted with no fence or quote mark reads
 as their own words. Heard as an ask where it may be none: a

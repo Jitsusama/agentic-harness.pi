@@ -114,6 +114,7 @@ beforeEach(() => {
 	for (const kept of [
 		"pi:review-typed-words",
 		"pi:review-shown-and-typed",
+		"pi:held-for-the-persons-word",
 		"pi:review-asked:2",
 		"agentic-harness.pi/first-prompt",
 	]) {
