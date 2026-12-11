@@ -10,6 +10,7 @@ import {
 	askWakeForMessage,
 	isParked,
 } from "../../../lib/internal/session/park.ts";
+import { bearingsIn } from "../../../lib/mesh/bearing.ts";
 import { cross } from "../../../lib/mesh/crossing.ts";
 import { crossAt } from "../../../lib/mesh/flow.ts";
 import { goneElsewhere } from "../../../lib/mesh/gone-elsewhere.ts";
@@ -151,6 +152,7 @@ export function registerLocal(m: MeshState, f: Waits & Hearing) {
 					),
 					...(m.paths.looks ? { looks: m.paths.looks } : {}),
 					asks: join(m.paths.mesh, "asks"),
+					bearings: bearingsIn(m.paths.mesh),
 					asksRun,
 					...(m.waiting ? { waiting: m.waiting } : {}),
 				}
