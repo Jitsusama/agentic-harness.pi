@@ -27,7 +27,9 @@ describe("a change handed on with a start", () => {
 		);
 
 		expect(named).toHaveLength(2);
-		expect(handedIn(named.map(handedOn))).toEqual(named);
+		expect(handedIn(named.flatMap((one) => handedOn(one) ?? []))).toEqual(
+			named,
+		);
 	});
 
 	// What a line can name is wider than what a seat reads back, and a

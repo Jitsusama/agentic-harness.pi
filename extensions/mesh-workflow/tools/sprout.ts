@@ -122,17 +122,26 @@ export async function sproutFrom(
 				: { ...answered, reason: `${answered.reason}. ${fell.first}` },
 		);
 	}
-	if ("sprouted" in answered) return began(answered.sprouted, name);
+	// Said where the claim never left, or nobody knows why its seat waits.
+	const whole = (said: Answer): Answer =>
+		answered.unclaimed ? saying(said, UNCLAIMED) : said;
+	if ("sprouted" in answered) return whole(began(answered.sprouted, name));
 	// A worker's ask names no cell to tie to, and its seat has no launcher.
 	const said = started(
 		answered.started,
 		seat.worker ? undefined : address,
 		seat,
 	);
-	return fell === undefined
-		? said
-		: saying(said, fell.landed(answered.started.machine));
+	return whole(
+		fell === undefined
+			? said
+			: saying(said, fell.landed(answered.started.machine)),
+	);
 }
+
+/** What a start says whose claim of a typed line this machine's mycelium took none of. */
+const UNCLAIMED =
+	"This machine's mycelium is from before a start could say which review its person typed for, so that went unsaid: a review seat this starts waits for a line typed in its own window.";
 
 /** The need a start the node places says, in the node's word. */
 const CLOUD = "cloud";

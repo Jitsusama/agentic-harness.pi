@@ -108,6 +108,8 @@ import {
 	asksToPost,
 	asksToPostAReview,
 	reviewsAskedFor,
+	reviewsTakenBack,
+	takesEveryReviewBack,
 } from "../../lib/core/review/posting/posting.ts";
 import { hosted, sessionSlot } from "../../lib/core/session/index.ts";
 import { reportGuard } from "../../lib/guardian/report.ts";
@@ -288,15 +290,23 @@ function isStartPrompt(state: Heard, text: string): boolean {
 
 /**
  * What a start `ctx`'s session makes now hands on of the line its
- * person typed (lib/mesh/typed-claim.ts): its newest line's claim,
- * while that line still stands as an ask and the run going follows
- * it. A run another session's words began follows those words, so a
- * start made in it is no ask of the person's.
+ * person typed (lib/mesh/typed-claim.ts): the claim of the newest
+ * line that asked a review of a change, for a day, with every start
+ * the session makes in a run its person's words began. It is held to
+ * no one run: a seat started an hour on, for other work, is handed it
+ * too, and reaches the changes that line named and no other. A run
+ * another session's words began follows those words, so a start made
+ * in it is no ask of the person's.
  */
 function claimOf(ctx: ExtensionContext): TypedClaim | undefined {
 	const claim = heard(ctx).claim;
 	if (claim === undefined || begunByOthers(ctx)) return undefined;
 	return claim.at > Date.now() - CLAIMED_FOR_MS ? claim : undefined;
+}
+
+/** Whether `text` takes a review back: of every change, or of one it names. */
+function takesBack(text: string): boolean {
+	return takesEveryReviewBack(text) || reviewsTakenBack(text).length > 0;
 }
 
 /** How long a typed line is handed on with a start: as long as an ask stands. */
@@ -429,12 +439,20 @@ export function hearTypedWords(pi: ExtensionAPI): void {
 		keepTypedLine(ctx, text, Date.now());
 		// And for a seat this session starts on it: the changes the line
 		// asks a review of, as read here and never as a model says them.
-		state.claim = typedClaimOf(
+		const claim = typedClaimOf(
 			text,
 			Date.now(),
-			reviewsAskedFor(text).map(handedOn),
+			reviewsAskedFor(text).flatMap((named) => handedOn(named) ?? []),
 		);
-		if (state.claim === undefined) delete state.claim;
+		if (claim !== undefined) state.claim = claim;
+		// A line that asks no review ends the one before it, but for a
+		// line read into the run under way or queued behind it, which
+		// speaks to the work going ("use the careful model for it"): the
+		// seat that run then starts is still for the review asked, unless
+		// this line takes a review back.
+		else if (event.streamingBehavior === undefined || takesBack(text)) {
+			delete state.claim;
+		}
 		offerTypedClaim(() => claimOf(ctx), ctx);
 		const lines = linesOf(state);
 		lines.push({ text, at: Date.now() });
@@ -483,6 +501,9 @@ export function forgetTypedWords(session: ExtensionContext): void {
 	state.drafted?.clear();
 	delete state.last;
 	delete state.lines;
+	// What a start hands on is read from here as it is made, so the
+	// session it becomes hands on none of this one's.
+	delete state.claim;
 	forgetAsks(session);
 	forgetTypedLines(session);
 }

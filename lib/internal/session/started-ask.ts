@@ -137,6 +137,19 @@ export function keepStartedAsk(session: SessionRef, ask: StartedAsk): void {
 	started(session).ask = ask;
 }
 
+/**
+ * Keep `words`, the seed's, beside a cell's ask kept for `session`. A
+ * cell's claim names the changes its person typed for there, and the
+ * seed's words may ask for more: on 9 December he typed "make sure
+ * we do a strong review" in a seat a cell had started, and his line
+ * took up what that start was for. A claim that came with the start
+ * takes none of that from him: the words name nothing by themselves,
+ * and a line he types in the seat's own window still takes them up.
+ */
+export function keepStartWords(session: SessionRef, words: string): void {
+	started(session).words = words;
+}
+
 /** Forget what `session` kept of its start, as it becomes another session. */
 export function forgetStartedAsk(session: SessionRef): void {
 	const kept = started(session);
@@ -174,9 +187,8 @@ export function takeStartedAsk(
 				? "taken"
 				: "unwritten";
 		// Their words stay, for a line they type here to take up. A
-		// cell's words are not theirs, and stay for none.
+		// cell's stay only where they were kept beside its ask.
 		if (ask.typed === undefined) kept.words = ask.text;
-		else delete kept.words;
 		return undefined;
 	}
 	return ask;
@@ -312,15 +324,17 @@ export async function seatAskedByPerson(
 }
 
 /**
- * Where a start made again read its seed: `handed` it as it started,
- * or from its own `log`, which whoever writes that log chose.
- */
-/**
  * How long a pi its command line started with words waits on its node
  * to say whose they are. Short beside what a seeded start waits: every
  * pi a worker's lane starts with words asks, and most are no person's.
  */
 export const TYPED_START_WITHIN_MS = 3_000;
+
+/** Why a cell's ask a node spoke of was not kept, as the log says it. */
+const TYPED_NOT_KEPT = {
+	other: "of other words than this pi was handed",
+	lapsed: "a day or more ago, or at times that can't both be so",
+} as const;
 
 /**
  * Keep, for a pi its command line started with the words `first` and
@@ -330,7 +344,10 @@ export const TYPED_START_WITHIN_MS = 3_000;
  * after. Kept only where the node says a cell asked it for a line the
  * person typed there ({@link TypedBy}), within the same day and clocks
  * as a seeded start's. A start with no such word keeps nothing, and
- * its words stay whoever started pi's.
+ * its words stay whoever started pi's. Where the node did speak of a
+ * cell's ask and it is not kept, or the node couldn't be asked, why
+ * is noted for the refusal that follows and said once in the log, or
+ * a seat that waits could not be told from one nobody asked.
  */
 export async function keepTypedStart(
 	session: SessionRef,
@@ -347,18 +364,27 @@ export async function keepTypedStart(
 		asked = await ask(socket);
 	} catch {
 		// A node that can't be asked says nothing: the words are nobody's.
+		noteStartUnasked(session, "node");
 		return;
 	}
 	// A start with no seed is no road a person's own ask comes by: a
 	// node that relays one hands the session its seed.
 	if (asked?.typed === undefined) return;
+	const missed = (why: "other" | "lapsed"): void => {
+		noteStartUnasked(session, why);
+		process.stderr.write(
+			`[review] a start's node says a cell asked it for a line its person typed, but ${TYPED_NOT_KEPT[why]}, so its words are taken as nobody's ask\n`,
+		);
+	};
 	const handed = createHash("sha256")
 		.update(`${first}\n`, "utf8")
 		.digest("hex");
-	if (asked.words !== handed) return;
+	if (asked.words !== handed) return missed("other");
 	const since = now - STARTED_ASK_FOR_MS;
-	if (asked.at <= since || asked.at > now + CLOCKS_APART_MS) return;
-	if (typedApart(asked)) return;
+	if (asked.at <= since || asked.at > now + CLOCKS_APART_MS) {
+		return missed("lapsed");
+	}
+	if (typedApart(asked)) return missed("lapsed");
 	keepStartedAsk(session, {
 		text: first,
 		at: asked.at,
@@ -369,6 +395,10 @@ export async function keepTypedStart(
 	});
 }
 
+/**
+ * Where a start made again read its seed: `handed` it as it started,
+ * or from its own `log`, which whoever writes that log chose.
+ */
 export type SeedFrom = "handed" | "log";
 
 /** The ask a seat that started again was started with. */

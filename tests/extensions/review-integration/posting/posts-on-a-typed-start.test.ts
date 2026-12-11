@@ -16,7 +16,10 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { setGuardReportSink } from "../../../../lib/guardian/report.ts";
-import { keepStartedAsk } from "../../../../lib/internal/session/started-ask.ts";
+import {
+	keepStartedAsk,
+	keepStartWords,
+} from "../../../../lib/internal/session/started-ask.ts";
 import { typedClaimFor } from "../../../../lib/mesh/typed-claim.ts";
 import { WORKER_SOCKET_VARIABLE } from "../../../../lib/mesh/worker-socket.ts";
 import { dir, node, useStandInNode } from "../../../support/worker-node.ts";
@@ -138,6 +141,25 @@ describe("a review typed for in the session that started this one", () => {
 
 		expect(await reviews(935)).toMatch(REFUSED);
 		expect(posts()).toBe(0);
+	});
+
+	// Joel, 9 December: in a seat a cell had started he typed "make
+	// sure we do a strong review", and his line took up what that start
+	// was for. A claim that came with the start takes none of that away.
+	it("posts on a change the start's words name once a line typed in its own window takes them up", async () => {
+		const { begins, hears, reviews, posts } = typedFor(
+			[936, 937],
+			`review ${link(937)}`,
+			[handed(936)],
+		);
+		keepStartWords(WINDOW, `review ${link(937)}`);
+		begins();
+		hears("make sure we do a strong review");
+
+		expect(await reviews(937)).toContain(
+			"because the person asked for a review of it",
+		);
+		expect(posts()).toBe(1);
 	});
 
 	it("posts nothing on a change read while answering a link the start's words point at", async () => {

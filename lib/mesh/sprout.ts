@@ -65,10 +65,12 @@ export interface Sprouting {
 	 */
 	readonly worker?: boolean;
 	/**
-	 * What the session says of the line its person typed, where the run
-	 * this start is made in follows one that asks a review of changes it
-	 * names (typed-claim.ts). A node keeps it beside its own word of who
-	 * asked, and the seat started takes the two together.
+	 * What the session says of the newest line its person typed that
+	 * asks a review of changes it names, for a day, in a run others'
+	 * words did not begin (typed-claim.ts): it goes with each start the
+	 * session makes then, whatever the start is for. A node keeps it
+	 * beside its own word of who asked, and the seat started takes the
+	 * two together.
 	 */
 	readonly typed?: TypedClaim;
 }
@@ -80,13 +82,22 @@ export interface Lane {
 	readonly held: string;
 }
 
+/**
+ * Said of a start whose claim of a typed line was left out of the
+ * ask, since this machine's mycelium takes none: a review seat it
+ * starts waits for a line typed in its own window.
+ */
+interface Unclaimed {
+	readonly unclaimed?: true;
+}
+
 /** A start that didn't begin, or may have, and why. */
 type Unstarted = Extract<StartAnswer, { readonly ok: false }>;
 
 /** What a sprout comes to: a start's answer, or the lane a worker's began. */
 export type SproutAnswer =
-	| Extract<StartAnswer, { readonly ok: true }>
-	| { readonly ok: true; readonly sprouted: Lane }
+	| (Extract<StartAnswer, { readonly ok: true }> & Unclaimed)
+	| ({ readonly ok: true; readonly sprouted: Lane } & Unclaimed)
 	| (Unstarted & {
 			/**
 			 * The name it was asked under, where mycelium took one and ran:
@@ -279,7 +290,8 @@ export async function sprout(
 			...(signal ? { signal } : {}),
 		});
 	let ran = await asks(sprouting);
-	if (sprouting.typed !== undefined && knowsNoClaim(ran)) {
+	const unclaimed = sprouting.typed !== undefined && knowsNoClaim(ran);
+	if (unclaimed) {
 		// Its own parser turned the flag away, so no node was asked and no
 		// lane can have begun: the same start is asked with no claim, as
 		// it would have been before a session said one.
@@ -289,11 +301,12 @@ export async function sprout(
 	const never = neverRan(ran, cwd);
 	if (never) return { ok: false, reason: never };
 	const answer = answered(ran, sprouting, patience);
+	if (answer.ok) return unclaimed ? { ...answer, unclaimed: true } : answer;
 	// It ran, so its ask may be with the node whatever it came to: the
 	// name goes back with every ending, since a fresh one on the next
 	// ask would begin a second lane beside one this ask did begin.
 	const name = nameOf(sprouting);
-	return answer.ok || !name ? answer : { ...answer, under: name };
+	return name ? { ...answer, under: name } : answer;
 }
 
 /**
@@ -308,7 +321,8 @@ function knowsNoClaim(ran: Ran): boolean {
 		ran.code === 2 &&
 		ran.timedOut !== true &&
 		ran.stopped !== true &&
-		/unexpected argument '--typed/u.test(ran.stderr)
+		// The parser's own line, not the same words quoted further in.
+		/^error: unexpected argument '--typed/mu.test(ran.stderr)
 	);
 }
 

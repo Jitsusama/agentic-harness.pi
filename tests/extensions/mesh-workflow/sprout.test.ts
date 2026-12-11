@@ -188,6 +188,50 @@ describe("mesh_sprout", () => {
 		}
 	});
 
+	// A mycelium from before the claim turns its flag away, and the
+	// start is asked again without it: the seat then waits for a line in
+	// its own window, and only this answer can say why.
+	it("says where this machine's mycelium took no word of the typed line", async () => {
+		const { run, args } = inTurn([
+			{
+				code: 2,
+				stdout: "",
+				stderr: "error: unexpected argument '--typed' found\n",
+			},
+			{ code: 0, stdout: STARTED, stderr: "" },
+		]);
+
+		const answer = await sproutFrom(
+			{ words: "review it" },
+			"/",
+			"42P0R4",
+			run,
+			undefined,
+			{ worker: false, typed: CLAIM },
+		);
+
+		expect(args, "asked with the claim, then without").toHaveLength(2);
+		expect(said(answer)).toMatch(/^Sprouted on skiff/u);
+		expect(said(answer)).toMatch(
+			/went unsaid: a review seat this starts waits for a line typed in its own window\.$/u,
+		);
+	});
+
+	it("says nothing of a claim where it went with the ask", async () => {
+		const { run } = answering({ code: 0, stdout: STARTED, stderr: "" });
+
+		const answer = await sproutFrom(
+			{ words: "review it" },
+			"/",
+			"42P0R4",
+			run,
+			undefined,
+			{ worker: false, typed: CLAIM },
+		);
+
+		expect(said(answer)).not.toMatch(/went unsaid/u);
+	});
+
 	it("ties nothing from a session off the mesh", async () => {
 		const { run, args } = answering({ code: 0, stdout: STARTED, stderr: "" });
 		const answer = await sproutFrom({ words: "tea" }, "/", undefined, run);

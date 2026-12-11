@@ -637,38 +637,49 @@ describe("a pi started with a cell's words on its command line and no seed", () 
 
 	// A seat whose review then waits can say why: its node spoke of a
 	// cell's ask, and which bound it missed.
+	// Read one after another: off a host every session shares one cell.
 	it("notes why a cell's ask its node spoke of was not kept", async () => {
-		const other = fresh();
-		const old = fresh();
-		const apart = fresh();
+		const session = fresh();
 		const trimmed = createHash("sha256").update(FIRST, "utf8").digest("hex");
 
-		await keepTypedStart(other, FIRST, ROOM, NOW, cells({ words: trimmed }));
-		await keepTypedStart(old, FIRST, ROOM, NOW, cells({ at: NOW - 25 * HOUR }));
+		await keepTypedStart(session, FIRST, ROOM, NOW, cells({ words: trimmed }));
+		const other = startUnasked(session);
+		forgetStartedAsk(session);
 		await keepTypedStart(
-			apart,
+			session,
+			FIRST,
+			ROOM,
+			NOW,
+			cells({ at: NOW - 25 * HOUR }),
+		);
+		const old = startUnasked(session);
+		forgetStartedAsk(session);
+		await keepTypedStart(
+			session,
 			FIRST,
 			ROOM,
 			NOW,
 			cells({ typed: { ...typed, at: NOW - 26 * HOUR } }),
 		);
+		const apart = startUnasked(session);
+		forgetStartedAsk(session);
 
-		expect(startUnasked(other)).toBe("other");
-		expect(startUnasked(old)).toBe("lapsed");
-		expect(startUnasked(apart)).toBe("lapsed");
+		expect([other, old, apart]).toEqual(["other", "lapsed", "lapsed"]);
 	});
 
 	it("notes that its node couldn't be asked, and nothing where no cell asked", async () => {
-		const unasked = fresh();
-		const plain = fresh();
+		const session = fresh();
 
-		await keepTypedStart(unasked, FIRST, ROOM, NOW, async () => {
+		await keepTypedStart(session, FIRST, ROOM, NOW, async () => {
 			throw new Error("no node");
 		});
-		await keepTypedStart(plain, FIRST, ROOM, NOW, async () => undefined);
+		const unasked = startUnasked(session);
+		forgetStartedAsk(session);
+		await keepTypedStart(session, FIRST, ROOM, NOW, async () => undefined);
+		const plain = startUnasked(session);
+		forgetStartedAsk(session);
 
-		expect(startUnasked(unasked)).toBe("node");
-		expect(startUnasked(plain)).toBeUndefined();
+		expect([unasked, plain]).toEqual(["node", undefined]);
 	});
 
 	it("keeps nothing where the start was asked a day ago or is stamped ahead", async () => {

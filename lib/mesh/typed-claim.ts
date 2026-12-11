@@ -108,5 +108,11 @@ export function offerTypedClaim(
  * no line of its person's.
  */
 export function typedClaimFor(ref?: SessionRef): TypedClaim | undefined {
-	return sessionCell<() => TypedClaim | undefined>(CELL, ref).get()?.();
+	try {
+		return sessionCell<() => TypedClaim | undefined>(CELL, ref).get()?.();
+	} catch {
+		// What says it reads a session that has gone: it says nothing, and
+		// the start is made as any start.
+		return undefined;
+	}
 }

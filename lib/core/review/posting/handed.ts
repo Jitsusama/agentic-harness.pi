@@ -9,7 +9,11 @@
  * repository and number as a label says them. Only what
  * `reviewsAskedFor` read out of the line is written, and a seat reads
  * back nothing that isn't in this shape, so no words of the start
- * itself can name a change.
+ * itself can name a change. A line can name more than the shape
+ * takes (a host with a port, a repository with a tilde), and a seat
+ * reads back none of a list that holds one thing out of it: so such
+ * a change is not handed on, and its review waits for a line typed
+ * in the seat's own window, where the others go.
  */
 
 import type { NamedChange } from "./posting.ts";
@@ -18,10 +22,11 @@ import type { NamedChange } from "./posting.ts";
 const HANDED =
 	/^(?:([a-z0-9][a-z0-9.-]{0,252}) )?([a-z0-9][a-z0-9_./-]{0,200})#(\d{1,12})$/u;
 
-/** `change` as it is handed on with a start. */
-export function handedOn(change: NamedChange): string {
+/** `change` as it is handed on with a start; nothing where no seat would read it back. */
+export function handedOn(change: NamedChange): string | undefined {
 	const name = `${change.repo}#${change.number}`;
-	return change.host === undefined ? name : `${change.host} ${name}`;
+	const text = change.host === undefined ? name : `${change.host} ${name}`;
+	return HANDED.test(text) ? text : undefined;
 }
 
 /**
