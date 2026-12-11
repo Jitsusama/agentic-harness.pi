@@ -12,6 +12,12 @@
  * reload starts, and goes from there; where the session stays, the
  * answer says why, and the carry judges by what it read itself
  * whether the session is too far behind to go as it is.
+ *
+ * Only a session the carry found past that bar is reloaded for it,
+ * which the ask says: inside it the carry goes on the code it runs,
+ * and a reload there would spend the turn of a machine the carry is
+ * easing, and could fail a carry that was fit to go. A reload already
+ * on its way is waited for all the same, whatever the ask says.
  */
 
 import { messageOf } from "../../lib/internal/carry/message.ts";
@@ -51,13 +57,18 @@ export function reloadNow(hands: ReloadHands): StartAgain {
 		leaving: false,
 		...(why === undefined ? {} : { by: "reload" as const, why }),
 	});
-	const ask = (before?: () => void): Promise<StartAgainAnswer> => {
+	const ask = (
+		before: (() => void) | undefined,
+		behind: string | undefined,
+	): Promise<StartAgainAnswer> => {
 		if (!hands.moved()) return Promise.resolve(stays());
 		if (hands.onItsWay()) {
 			before?.();
 			told = true;
 			return Promise.resolve(LEAVES);
 		}
+		// Inside the bar, as its carry read it: it goes as it is.
+		if (behind === undefined) return Promise.resolve(stays());
 		const held = hands.held();
 		if (held !== undefined) return Promise.resolve(stays(held));
 		return new Promise((answer) => {
@@ -80,9 +91,9 @@ export function reloadNow(hands: ReloadHands): StartAgain {
 		});
 	};
 	return {
-		async now(before) {
+		async now(before, behind) {
 			try {
-				return await ask(before);
+				return await ask(before, behind);
 			} catch (error) {
 				// A context gone stale, or what the carry gave throwing.
 				return stays(messageOf(error));

@@ -8,6 +8,7 @@ import {
 	offerStartAgain,
 	type StartAgain,
 	startAgainFirst,
+	startAgainFor,
 	startAgainOf,
 	withdrawStartAgain,
 } from "../../../../lib/internal/reload/start-again.ts";
@@ -49,6 +50,47 @@ describe("what answers an ask to start again", () => {
 		withdrawStartAgain();
 
 		expect(startAgainOf()).toBeUndefined();
+	});
+});
+
+describe("a carry's asks of whatever follows its session", () => {
+	it("hand on what it gives to run and how far behind it found the session", async () => {
+		const given: unknown[][] = [];
+		offerStartAgain({
+			now: async (...all) => {
+				given.push(all);
+				return { leaving: true, by: "reload" };
+			},
+		});
+		const back = () => undefined;
+
+		const answer = await startAgainFor(() => undefined).again(back, BEHIND);
+
+		expect(answer).toEqual({ leaving: true, by: "reload" });
+		expect(given).toEqual([[back, BEHIND]]);
+	});
+
+	it("answer nothing, and say nothing follows, where no follower left an answer", () => {
+		const asked = startAgainFor(() => undefined);
+
+		expect(asked.again(() => undefined, BEHIND)).toBeUndefined();
+		expect(asked.followed(), "nothing follows").toBe(false);
+	});
+
+	it("read which session is asked at each ask, not as they are made", async () => {
+		let reads = 0;
+		const asked = startAgainFor(() => {
+			reads += 1;
+			return undefined;
+		});
+		offerStartAgain(STAYS);
+
+		expect(reads, "none as they are made").toBe(0);
+		expect(asked.followed(), "one follows it").toBe(true);
+		expect(reads, "one as it is asked whether anything follows").toBe(1);
+		await asked.again(() => undefined);
+
+		expect(reads, "one more as it is asked to start again").toBe(2);
 	});
 });
 
@@ -197,6 +239,39 @@ describe("a carry asking its seat to start again first", () => {
 
 		expect(first.leaving, "it reloads first").toBe(true);
 		expect(first.refuse).toBeUndefined();
+	});
+
+	it("tells the ask how far behind the carry found the session", async () => {
+		const told: unknown[] = [];
+
+		await startAgainFirst(
+			async (...given: readonly unknown[]) => {
+				told.push(given[1]);
+				return { leaving: true, by: "reload" };
+			},
+			() => undefined,
+			CARRY,
+			BEHIND,
+		);
+
+		expect(told, "so its follower knows a reload is asked for").toEqual([
+			BEHIND,
+		]);
+	});
+
+	it("tells the ask nothing of it where the carry found the session inside the bar", async () => {
+		const told: unknown[] = [];
+
+		await startAgainFirst(
+			async (...given: readonly unknown[]) => {
+				told.push(given[1]);
+				return { leaving: false };
+			},
+			() => undefined,
+			CARRY,
+		);
+
+		expect(told).toEqual([undefined]);
 	});
 
 	it("takes an ask that throws for a seat that stays, saying what it threw", async () => {
