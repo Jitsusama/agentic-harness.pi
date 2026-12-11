@@ -18,7 +18,9 @@
  * has the tool start something local as the keeper (an editor, an
  * interactive shell, a component's installer, git, ssh with a flag of
  * the caller's, a program kustomize is told to run), one that prints
- * its requests with the token in them, and one that serves the
+ * its requests with the token in them, one that has the tool read a
+ * file of the keeper's and print it (a kubectl output whose template
+ * is a file), and one that serves the
  * account's reach on a local port (`kubectl proxy`). These are the
  * ways known here. It is a list, so it holds only what it names: a way
  * it misses passes, and what closes those is a door that puts the
@@ -135,6 +137,55 @@ function writesKuberc(path: readonly string[]): boolean {
 			next !== undefined && !(after.length === 1 && KUBERC_PASSES.has(next))
 		);
 	});
+}
+
+/**
+ * kubectl's outputs that take their template from a file of this
+ * machine, as an output's value says one: the name alone, or the
+ * name, a `=` and the file. kubectl reads the file as the keeper,
+ * past what its caller may read, and one that is no template is
+ * printed as it stands, once for each thing listed: a listing would
+ * print any file the keeper can read. The name is matched in any
+ * case, since a refusal of a spelling kubectl would itself turn
+ * down costs nothing. An output whose template is in the call's own
+ * words (`go-template=`, `jsonpath=`, `custom-columns=`) does the
+ * same work and passes. kubectl 1.35 reads a file for an output in
+ * these four alone, and takes a `--template` given with no output
+ * as the template's own words (cli-runtime, print_flags.go), unless
+ * a preferences file of the keeper's gives the output: nothing here
+ * reads that file. kubectl reads other files as the keeper too,
+ * `--from-file`, `--from-env-file`, `-f`, `-k`, `--patch-file`,
+ * `--cert`, `--key` and `cp` among them, and this list names none
+ * of those: whatever runs the program must refuse a path of the
+ * keeper's in any argument, behind a `=` as well as at its start.
+ */
+const KUBE_FILE_OUTPUT =
+	/^(?:go-template-file|templatefile|jsonpath-file|custom-columns-file)(?:=|$)/i;
+
+/**
+ * kubectl's short flags that hold a value wherever they are given.
+ * In a run of short flags what follows one of these is its value
+ * and no further flag, so `-lrepo=x` is a selector and holds no
+ * `-o`. Anything else in a run, a letter that is not here or what
+ * is no letter at all, is taken to stand alone, which reads an `o`
+ * after it as the output: the refusing side.
+ */
+const KUBE_SHORT_HOLDS = /[lnLv]/;
+
+/**
+ * What `flag` gives kubectl as its output, or nothing where it is no
+ * output: the value of `--output`, or what follows the first `o` of
+ * a run of short flags none of which holds a value before it. A
+ * reading writes an output and its value as one word
+ * (cloud-readings.ts), so a word that is no flag is never one, and
+ * kubectl takes none from past a `--`.
+ */
+function kubeOutput(flag: string): string | undefined {
+	const long = /^--output=(.*)$/s.exec(flag);
+	if (long) return long[1];
+	const short = /^-([^-=]*?)o=?(.*)$/s.exec(flag);
+	if (!short || KUBE_SHORT_HOLDS.test(short[1] ?? "")) return undefined;
+	return short[2];
 }
 
 /** `gcloud auth` commands that print a token of the sign-in's. */
@@ -281,6 +332,14 @@ function kubectlHandsOver(parts: ReadingParts): string | undefined {
 	}
 	if (parts.flags.some((flag) => KUSTOMIZE_RUNS.test(flag))) {
 		return "this flag has kubectl's kustomize start a program on this machine";
+	}
+	// Among the call's own flags alone: a reading joins an output to
+	// its flag, and the words past a `--` are no flags of kubectl's.
+	const fromFile = parts.flags.some((flag) =>
+		KUBE_FILE_OUTPUT.test(kubeOutput(flag) ?? ""),
+	);
+	if (fromFile) {
+		return "this output reads a file of this machine as the keeper and prints it (say the template in the call itself, with `-o go-template=`, `-o jsonpath=` or `-o custom-columns=`)";
 	}
 	if (writesKuberc(parts.path)) {
 		return "`kubectl kuberc` writes change the preferences every later call is read by, and can name a server for the token";
