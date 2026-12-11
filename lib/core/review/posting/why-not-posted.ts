@@ -63,13 +63,17 @@ const POST = "(?:post|send|publish|submit)(?:ed|ted)?|sent";
 
 /**
  * A word after the word to post that keeps the post for the person,
- * sends it to them, or turns the line: with one, the line is read
- * as it was before this question was heard.
+ * sends it to them, says to hold, or turns the line: with one, the
+ * line is read as it was before this question was heard.
  */
-const TURNS = `(?:me|us|i|we|myself|before|until|unless|without|first|but|not|never|no|dont|cannot|\\w+n${APOSTROPHE}t)\\b`;
+const TURNS = `(?:me|us|i|we|myself|before|until|unless|without|first|but|not|never|no|nothing|dont|cannot|\\w+n${APOSTROPHE}t|wait|hold|stop|leave|keep|cancel|later|when|if|instead|back)\\b`;
 
-/** What may follow the word to post: at most eight plain words. */
-const REST = `(?:\\s+(?!${TURNS})[\\w'\u2019-]+,?){0,8}\\s*[?!.\u2026]*\\s*$`;
+/**
+ * What may follow the word to post: at most eight plain words and no
+ * comma, since what follows one is another thing said ("why did you
+ * not post it, wait").
+ */
+const REST = `(?:\\s+(?!${TURNS})[\\w'\u2019-]+){0,8}\\s*[?!.\u2026]*\\s*$`;
 
 /**
  * The words the person may add after it, which say the review was
