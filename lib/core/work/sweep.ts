@@ -56,7 +56,7 @@ import { dirname, join } from "node:path";
 import type { Exec } from "../exec/index.ts";
 import { isLockHeld } from "../internal/file-lock.ts";
 import { type ProcessFacts, systemFacts } from "../process/index.ts";
-import { type HeldTree, saysTreeStands, type TreeProvider } from "./broker.ts";
+import type { HeldTree, TreeProvider } from "./broker.ts";
 import { dropIdleDevShellRoots } from "./dev-shell-roots.ts";
 import { createGitHistory } from "./history.ts";
 import {
@@ -172,6 +172,7 @@ import {
 	orphanedTrees,
 } from "./tidy.ts";
 import { pinnedCommit } from "./tree.ts";
+import { saysTreeStands } from "./tree-ended.ts";
 import { asideWereItSpent, countedHere, talliedHere } from "./unknown-here.ts";
 
 /** The provider a git worktree's record names. */

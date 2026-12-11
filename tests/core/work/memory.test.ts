@@ -2063,6 +2063,58 @@ describe("a tree a sweep is removing", () => {
 		);
 	});
 
+	/** What a release throws to say its tree stands. */
+	const standing = () =>
+		Object.assign(new Error("it holds work"), { treeStands: true });
+
+	it("clears a stopped removal's marks, its record as before them, where finishing it fails saying the tree stands", async () => {
+		const memory = memoryAt();
+		const tree = ended("snapshot");
+		memory.remember(tree);
+		const { lock } = running();
+		await memory.holdWhileUnheld(tree.path, lock, sweeping());
+		await memory.endGoing(tree, true);
+
+		await memory.finishGoing(
+			tree,
+			async () => {
+				throw standing();
+			},
+			sweeping(),
+		);
+
+		expect(memory.recall(), "its record").toEqual([tree]);
+		// An ordinary tree again, which its asker takes up as it stands.
+		await expect(
+			memory.rememberHeldByUs(tree, sweeping()),
+		).resolves.toBeUndefined();
+	});
+
+	// Marked by code from before a mark said whom it replaced: cleared,
+	// its record would name its finisher and no session.
+	it("leaves stopped a removal whose mark doesn't say whom it replaced, whatever its release says", async () => {
+		const memory = memoryAt();
+		const { owners: _, ...bare } = ended("snapshot");
+		memory.remember({ ...bare, going: { at: Date.now(), by: ENDED } });
+
+		await expect(
+			memory.finishGoing(
+				bare,
+				async () => {
+					throw standing();
+				},
+				sweeping(),
+			),
+		).rejects.toThrow("it holds work");
+
+		const [found] = memory.recall();
+		expect(found?.going?.was, "whom its mark says it replaced").toBeUndefined();
+		expect(found?.owners ?? [], "its holders").toEqual([]);
+		await expect(memory.rememberHeldByUs(bare, sweeping())).rejects.toThrow(
+			TreeHalfGone,
+		);
+	});
+
 	it("finishes nothing while another removal of it runs, or when none stopped", async () => {
 		const memory = memoryAt();
 		const tree = ended("snapshot");

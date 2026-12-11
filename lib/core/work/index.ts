@@ -35,7 +35,6 @@ export type {
 	HeldTree,
 	TreeBroker,
 	TreeCallOptions,
-	TreeEndedOptions,
 	TreeProvider,
 } from "./broker.ts";
 export { createTreeBroker } from "./broker.ts";
@@ -148,3 +147,4 @@ export type {
 export { orphanedTrees, tidyPlan } from "./tidy.ts";
 export type { TreeIdentity, TreeRequest, TreeSource } from "./tree.ts";
 export { satisfies, treeIdentity, treeSource } from "./tree.ts";
+export type { TreeEndedOptions } from "./tree-ended.ts";

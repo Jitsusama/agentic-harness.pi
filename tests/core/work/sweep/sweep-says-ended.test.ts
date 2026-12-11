@@ -400,6 +400,29 @@ describe("a release that fails saying the tree stands", () => {
 		]);
 	});
 
+	// Such a mark names nobody its record could go back to, and what
+	// the release that stopped took is not its provider's to know.
+	it("is refused, its removal left stopped, where its mark is from before marks said whom they replaced", async () => {
+		const setup = await setUp();
+		const tree = endedTree(setup);
+		const [record] = setup.memory.recall();
+		if (record === undefined) throw new Error("no record was written");
+		const { owners: _, sessions: __, ...bare } = record;
+		setup.memory.remember({ ...bare, going: { at: Date.now(), by: ENDED } });
+		const provider = telling([], {
+			releasing: () => {
+				throw standing("it holds work");
+			},
+		});
+
+		const outcome = await sweep(setup, provider, node([line(tree)]));
+
+		expect(outcome.refused).toEqual([{ path: tree, why: "it holds work" }]);
+		const [found] = setup.memory.recall();
+		expect(found?.going === undefined, "whether its mark went").toBe(false);
+		expect(found?.owners ?? [], "its holders").toEqual([]);
+	});
+
 	// Only code from before marks joins a marked tree, and it is kept
 	// beside whom the mark replaced, as a removal left stopped keeps it.
 	it("keeps whoever joined its record since the mark beside whom it named before", async () => {
