@@ -270,10 +270,28 @@ describe("what a carried session waits on, where it lands", () => {
 		const { from } = await carriedWaiting([
 			{ kind: "question", said: "Which?", since: 1765432015000 },
 		]);
+		const left: string[] = [];
 
-		await arriveKeeping(from, dir);
+		await arriveKeeping(from, dir, left);
 
 		expect(keptIn(dir), "none it could read is not none").toEqual([BLOCKED]);
+		expect(left, "and it is said, once").toEqual([
+			`What its done file says session ${SESSION} waits on names nothing that reads as a question or a Blocked, so none of it is kept here: its start here says what an earlier stay or its log's newest roll left instead.`,
+		]);
+	});
+
+	it("names a want it couldn't keep by its line as a listing shows it, however long", async () => {
+		const dir = join(folder(made, "state"), "wants");
+		writeFileSync(dir, "");
+		const long = `Should ${"the old bar ".repeat(16)}come back tonight?`;
+		const { from } = await carriedWaiting([{ ...QUESTION, said: long }]);
+		const left: string[] = [];
+
+		await arriveKeeping(from, dir, left);
+
+		expect(left).toHaveLength(1);
+		expect(left[0]).toContain(`${long.slice(0, 119).trimEnd()}\u2026`);
+		expect(left[0]).not.toContain(long);
 	});
 
 	it("keeps them before its log is placed, so no start of it there finds them unkept", async () => {

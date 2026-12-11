@@ -59,6 +59,22 @@ describe("what a running session waits on, for its carry to name", () => {
 		expect(standingWants("s-list", dir)).toBeUndefined();
 	});
 
+	it("is unsaid where its file names a list in which nothing reads as a want", () => {
+		writeFileSync(
+			join(dir, "s-odd.json"),
+			'{"wants":[{"kind":"question","said":7}]}',
+		);
+
+		expect(standingWants("s-odd", dir)).toBeUndefined();
+	});
+
+	it("is none where a file stands where its folder would be", () => {
+		const file = join(dir, "no-folder");
+		writeFileSync(file, "");
+
+		expect(standingWants("s-1", file)).toEqual([]);
+	});
+
 	it("is unsaid where what lies at its file can't be read as one", () => {
 		mkdirSync(join(dir, "s-folder.json"));
 
@@ -166,7 +182,99 @@ describe("the wants a done file names, as where it lands keeps them", () => {
 		expect(kept?.asked).toBe(line);
 	});
 
-	it("folds a line that came on several, and cuts it as a listing shows it", () => {
+	it("keeps a one-line want whole at a whole ask's length, and cuts one a character longer", () => {
+		const atBound = `${"word ".repeat(799)}words`;
+
+		const [whole] = carriedWants(
+			[{ kind: "question", said: atBound, since: SINCE }],
+			NOW,
+		);
+		const [cut] = carriedWants(
+			[{ kind: "question", said: `${atBound}s`, since: SINCE }],
+			NOW,
+		);
+
+		expect(atBound).toHaveLength(4000);
+		expect(whole?.said).toBe(atBound);
+		expect(cut?.said).toHaveLength(120);
+	});
+
+	it("cuts a one-line want that its scrubbing made longer than a whole ask", () => {
+		// A shape a mark stands for in more characters than it had.
+		const token = ["xoxb", "0".repeat(10)].join("-");
+		const said = Array.from({ length: 250 }, () => token).join(" ");
+
+		const [kept] = carriedWants(
+			[{ kind: "question", said, since: SINCE }],
+			NOW,
+		);
+
+		expect(said.length, "within the bound as it came").toBeLessThan(4001);
+		expect(kept?.said).not.toContain(token);
+		expect(kept?.said.length, "cut as a listing shows it").toBeLessThan(121);
+	});
+
+	it("reads an ask no further than a whole ask's length", () => {
+		const atBound = `${"word ".repeat(799)}words`;
+
+		const [kept] = carriedWants(
+			[
+				{
+					kind: "question",
+					said: "Which?",
+					asked: `${atBound} and what came after`,
+					since: SINCE,
+				},
+			],
+			NOW,
+		);
+
+		expect(kept?.asked, "none of what lay past it, and no cut said").toBe(
+			atBound,
+		);
+	});
+
+	it("keeps no one-line want whole that could redraw a screen or hide in a line", () => {
+		const kept = carriedWants(
+			[
+				{ kind: "question", said: "Which\u001b[2J one?", since: SINCE },
+				{ kind: "blocked", said: "a\u202eb\u200bc", since: SINCE },
+			],
+			NOW,
+		);
+
+		expect(kept.map((want) => want.said)).toEqual([
+			"Which [2J one?",
+			"a b c",
+		]);
+	});
+
+	it("keeps no lone half of a pair in a line, which a strict reader refuses whole", () => {
+		const [crafted] = carriedWants(
+			[{ kind: "question", said: "Which?\ud83d", since: SINCE }],
+			NOW,
+		);
+		// The pair lies across where a listing's cut falls.
+		const [cut] = carriedWants(
+			[
+				{
+					kind: "blocked",
+					said: `${"x".repeat(118)}\u{1F600} and more\nand a second line`,
+					since: SINCE,
+				},
+			],
+			NOW,
+		);
+
+		expect(crafted?.said).not.toMatch(/\p{Cs}/u);
+		expect(crafted?.said.startsWith("Which?"), "the rest is kept").toBe(true);
+		expect(cut?.said).not.toMatch(/\p{Cs}/u);
+		expect(cut?.said.startsWith("x".repeat(118)), "the rest is kept").toBe(
+			true,
+		);
+	});
+
+	it("folds a line that came on several into one", () => {
 		const [kept] = carriedWants(
 			[{ kind: "blocked", said: "stuck\nat the door", since: SINCE }],
 			NOW,
