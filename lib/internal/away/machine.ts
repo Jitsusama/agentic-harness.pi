@@ -93,6 +93,29 @@ export interface MachineWord {
 	 * that ended with nobody at the machine can be traced.
 	 */
 	readonly by?: string;
+	/**
+	 * The seat on another machine this word was taken from, and when
+	 * the person said it there as the seat told it, so the same word
+	 * is taken once (from-seats.ts). Missing from a word said here.
+	 */
+	readonly from?: WordFrom;
+}
+
+/** A seat on another machine and when its word was said there. */
+export interface WordFrom {
+	readonly session: string;
+	readonly machine: string;
+	readonly since: string;
+}
+
+/** The seat `value` names as where a word came from, or none. */
+function fromOf(value: unknown): { from?: WordFrom } {
+	if (typeof value !== "object" || value === null) return {};
+	if (!("session" in value) || typeof value.session !== "string") return {};
+	if (!("machine" in value) || typeof value.machine !== "string") return {};
+	if (!("since" in value) || typeof value.since !== "string") return {};
+	const { session, machine, since } = value;
+	return { from: { session, machine, since } };
 }
 
 /** Where the machine's word is kept. */
@@ -131,10 +154,20 @@ export function readMachineWord(
 		const value: unknown = JSON.parse(text);
 		if (!isWord(value)) return undefined;
 		// JSON has no undefined, so a present person is stored as null.
-		if (value.away) return value;
-		return typeof value.by === "string"
-			? { at: value.at, by: value.by }
-			: { at: value.at };
+		const from = fromOf("from" in value ? value.from : undefined);
+		if (value.away) {
+			const { since, goal } = value.away;
+			return {
+				away: { since, ...(goal !== undefined ? { goal } : {}) },
+				at: value.at,
+				...from,
+			};
+		}
+		return {
+			at: value.at,
+			...(typeof value.by === "string" ? { by: value.by } : {}),
+			...from,
+		};
 	} catch {
 		return undefined;
 	}
@@ -153,7 +186,8 @@ export function machineWordUnreadable(
 /**
  * Say to every session that the person is away, with the absence's
  * start and goal, or that they are here when `away` is undefined,
- * with `by` saying what brought them back and where. Best-effort: a
+ * with `by` saying what brought them back and where, and `from` the
+ * seat on another machine the word was taken from. Best-effort: a
  * session that cannot write still keeps its own absence, which is how
  * it behaved before the word was shared. Returns whether the word was
  * written; the mark beside it is kept to the same side once it is.
@@ -163,11 +197,13 @@ export function publishMachineWord(
 	now: Date = new Date(),
 	path: string = machineAwayPath(),
 	by?: string,
+	from?: WordFrom,
 ): boolean {
 	const word = {
 		away: away ? { since: away.since, goal: away.goal } : null,
 		at: now.toISOString(),
 		...(!away && by !== undefined ? { by } : {}),
+		...(from !== undefined ? { from } : {}),
 	};
 	// Read before the write: a leave said again from a later start is
 	// a new leave, which a session back alone from the last must hear.

@@ -27,7 +27,12 @@
  * machines need to be treated the same"). Leaving or coming back said
  * in a room's seat moves that seat alone, since the seats of a room
  * are unrelated work and the person's word for them all is said at
- * home. An absence they said in a seat is theirs until home says,
+ * home. So that home hears it, a seat says the word in its presence
+ * where their command or a line of their own is behind it, dated and
+ * with no goal, and home takes it up as its own within a minute
+ * (`lib/internal/away/from-seats.ts`; Joel, 11 December, said he was
+ * leaving in a room's seat and his machine rang for him nine minutes
+ * on). An absence they said in a seat is theirs until home says,
  * later, that they are here, or they type a line in it. One a call
  * began in a run no line of theirs began or joined is nobody's, and
  * the model's word ends it where home, asked then, says they are
@@ -77,6 +82,7 @@ import {
 	firstPromptPending,
 	isStartPrompt,
 } from "../../lib/internal/session/first-prompt.ts";
+import type { PersonWord } from "../../lib/internal/session/person-word.ts";
 import type { ReturnHow } from "./messages.ts";
 
 /** End this conversation's absence, saying how the person came back. */
@@ -103,9 +109,28 @@ export interface MachineVoice {
 	 * Tell every session on the machine the person is away, with `goal`
 	 * or this session's own. False when a word was wanted and couldn't
 	 * be written, and on a room, whose seats are told nothing by one
-	 * another.
+	 * another: there it is said for the person's own machine to take
+	 * up, with no goal and dated `at`, and only where `crosses`.
 	 */
-	readonly publishAway: (ctx: ExtensionContext, goal?: string) => boolean;
+	readonly publishAway: (
+		ctx: ExtensionContext,
+		goal?: string,
+		theirs?: boolean,
+		at?: Date,
+	) => boolean;
+	/**
+	 * Whether what the person says in this seat now is said for their
+	 * own machine: on a room, in a window of theirs, and with their
+	 * word behind it, which is their command (`theirs`) or a line of
+	 * their own in the run or waiting to begin one. A call the model
+	 * made by itself, in a run a peer's message or a finished job
+	 * woke, moves this seat alone. Never off a room.
+	 */
+	readonly crosses: (ctx: ExtensionContext, theirs?: boolean) => boolean;
+	/** Words of the person's own reached this seat from outside its window. */
+	readonly spoke: () => void;
+	/** A run began in this seat. */
+	readonly runStarted: () => void;
 	/**
 	 * The person is back in this conversation alone, having `done` so.
 	 * Nothing on a room, where a run is stopped by more than them.
@@ -124,12 +149,14 @@ export interface MachineVoice {
 	 * The person said they are back: end the absence on every session.
 	 * False when this session couldn't tell the others: it has no window,
 	 * the word couldn't be written, or it is a room's seat, which is
-	 * back alone.
+	 * back alone. There it is said for their own machine where
+	 * `crosses`, and never for a return home's own mark gave.
 	 */
 	readonly backEverywhere: (
 		ctx: ExtensionContext,
 		why: string,
 		how?: ReturnHow,
+		theirs?: boolean,
 	) => boolean;
 	/**
 	 * Agree with the machine's word as this session starts, and keep
@@ -156,22 +183,45 @@ export interface MachineVoice {
 
 /**
  * The machine's word for a conversation that ends its absence by
- * `endAway`; `letGo` is told a goal a room's session held and let go.
+ * `endAway`; `letGo` is told a goal a room's session held and let go,
+ * and `say` what the person said outright in a room's seat, that they
+ * left or are back, which its presence carries to their own machine.
+ *
+ * Only their own word is said. One council on this said a call the
+ * model made in a run nobody's line began sent the person's machine
+ * away, and one in a seat never away brought it back, so a word
+ * crosses only by their command or with a line of their own in the
+ * run; and what a seat was left to do is never said, since a goal
+ * read from a presence is no order for the sessions of another
+ * machine.
  */
 export function machineVoice(
 	endAway: EndAway,
 	letGo: (goal: string) => void = () => {},
+	say: (ctx: ExtensionContext, word: PersonWord) => void = () => {},
 ): MachineVoice {
 	// This session's own absence when it has one: one still away was told
 	// of no new leave, since a line typed here would have brought it back
 	// first, so it says the start it holds and wakes no session that came
 	// back alone. The void, never away, says the leave began now.
-	const publishAway = (ctx: ExtensionContext, goal?: string) => {
+	const publishAway = (
+		ctx: ExtensionContext,
+		goal?: string,
+		theirs = false,
+		at: Date = new Date(),
+	) => {
 		if (!ctx.hasUI && !hosted()) return false;
-		// A room keeps no word: its seats follow the person's own machine.
-		if (onRoom()) return false;
 		const now = snapshot();
 		const said = goal ?? now.goal;
+		// A room keeps no word: its seats follow the person's own machine,
+		// which hears what they said here through this seat's presence.
+		// Dated by its saying, not by an absence this seat was already in.
+		if (onRoom()) {
+			if (crosses(ctx, theirs)) {
+				say(ctx, { mark: "away", since: at.toISOString() });
+			}
+			return false;
+		}
 		return publishMachineWord({
 			since: now.since ?? new Date().toISOString(),
 			...(!hosted() && said !== undefined ? { goal: said } : {}),
@@ -201,6 +251,27 @@ export function machineVoice(
 	 * from, as the machine's is at home.
 	 */
 	let homeAway: string | undefined;
+
+	/**
+	 * Whether a line of the person's own waits to begin a run, and
+	 * whether one was in the run under way: theirs whether it joins
+	 * that run or begins the next, since which is not known here.
+	 */
+	const own = { pending: false, inRun: false };
+
+	const spoke = () => {
+		own.pending = true;
+	};
+
+	const runStarted = () => {
+		own.inRun = own.pending;
+		own.pending = false;
+	};
+
+	const crosses = (ctx: ExtensionContext, theirs = false): boolean =>
+		onRoom() &&
+		Boolean(ctx.hasUI || hosted()) &&
+		(theirs || own.pending || own.inRun);
 
 	const backAlone = (ctx: ExtensionContext, done: string) => {
 		const room = onRoom();
@@ -241,10 +312,18 @@ export function machineVoice(
 		ctx: ExtensionContext,
 		why: string,
 		how?: ReturnHow,
+		theirs = false,
 	) => {
 		// A room's seat is back alone, and stays back while home's mark
-		// still says they left.
-		if (onRoom()) backHereAlone(homeAway);
+		// still says they left. What they said here goes home through the
+		// seat's presence; a return taken from home's own mark is not
+		// theirs to send back.
+		if (onRoom()) {
+			backHereAlone(homeAway);
+			if (how !== "home" && crosses(ctx, theirs)) {
+				say(ctx, { mark: "here", since: new Date().toISOString() });
+			}
+		}
 		if (isAway()) endAway(ctx, how);
 		return publishHere(ctx, why);
 	};
@@ -296,7 +375,9 @@ export function machineVoice(
 		// A room has no desk to prove a sitting at, and no word to tell its
 		// other seats by: their line brings back the seat they typed it in.
 		if (onRoom()) {
-			if (isAway() && typedOnRoom(ctx, text)) backAlone(ctx, "typed here");
+			if (!typedOnRoom(ctx, text)) return;
+			spoke();
+			if (isAway()) backAlone(ctx, "typed here");
 			return;
 		}
 		const { back: why, lacked = "" } = proven(ctx, text);
@@ -403,6 +484,9 @@ export function machineVoice(
 
 	return {
 		publishAway,
+		crosses,
+		spoke,
+		runStarted,
 		backHere,
 		typedHere,
 		backEverywhere,
