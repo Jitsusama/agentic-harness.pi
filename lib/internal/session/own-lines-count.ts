@@ -17,7 +17,15 @@
  * of its latest, so an empty span is told from a record that never
  * covered it. A file is read as it is written: through no link, only
  * a plain file of this account's, and never waiting on a pipe; one
- * that isn't, or is too large to read whole, is passed over and named.
+ * that isn't, or is too large to read whole, is passed over and named
+ * by its day.
+ *
+ * The record's writer puts ids in a line, but the folder is the
+ * account's, and what any other hand laid there would go out through
+ * a count that promises no word. So a line is counted only where its
+ * session reads as a session's id, its quest as a quest's and its
+ * machine as a machine's name; any other is left uncounted, and a file
+ * is never named by more than its day.
  */
 
 import {
@@ -29,7 +37,10 @@ import {
 	readSync,
 } from "node:fs";
 import { join } from "node:path";
+import { isSessionId } from "../../core/session/roster.ts";
 import { sessionAddress } from "../../mesh/address.ts";
+import { isQuestId } from "../../mesh/hyphae.ts";
+import { isMachineName } from "../machine/machine.ts";
 import { isRecord } from "../record.ts";
 
 /** What one session was said in a span. */
@@ -64,9 +75,9 @@ export interface OwnLinesCounted {
 	readonly recordFirst?: string;
 	/** When its last was. */
 	readonly recordLast?: string;
-	/** Lines in the files read that named no time or no session. */
+	/** Lines in the files read that named no time, session or machine as the record writes one. */
 	readonly unread: number;
-	/** Files passed over, each with why. */
+	/** Files passed over, each by its day with why. */
 	readonly passedOver: readonly string[];
 }
 
@@ -75,6 +86,9 @@ const DAYS_FILE = /^(\d{4}-\d{2}-\d{2})-from-.+\.jsonl$/;
 
 /** The most of one file that is read: a day of lines is far under it. */
 const FILE_MOST_BYTES = 64 * 1024 * 1024;
+
+/** The longest name a machine has, as a hostname's label is held. */
+const MACHINE_MOST = 63;
 
 /** A day, the most a person's zone puts a line's file off its UTC day. */
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -92,7 +106,10 @@ interface Read {
 	readonly started: boolean;
 }
 
-/** What `line` says but its words, or nothing where it names no time or session. */
+/**
+ * What `line` says but its words, or nothing where it names no time,
+ * or a session, quest or machine shaped as none.
+ */
 function readOf(line: string): Read | undefined {
 	let said: unknown;
 	try {
@@ -102,12 +119,23 @@ function readOf(line: string): Read | undefined {
 	}
 	if (!isRecord(said) || typeof said.session !== "string") return undefined;
 	const at = typeof said.at === "string" ? Date.parse(said.at) : Number.NaN;
-	if (Number.isNaN(at) || said.session === "") return undefined;
+	if (Number.isNaN(at) || !isSessionId(said.session)) return undefined;
+	const { quest, machine } = said;
+	if (!isMachineName(machine) || machine.length > MACHINE_MOST) {
+		return undefined;
+	}
+	// A line said with no quest loaded says null there.
+	if (
+		quest !== undefined &&
+		quest !== null &&
+		(typeof quest !== "string" || !isQuestId(quest))
+	)
+		return undefined;
 	return {
 		at,
 		session: said.session,
-		...(typeof said.quest === "string" ? { quest: said.quest } : {}),
-		machine: typeof said.machine === "string" ? said.machine : "",
+		...(typeof quest === "string" ? { quest } : {}),
+		machine,
 		started: said.how === "start",
 	};
 }
@@ -194,7 +222,7 @@ export function countOwnLines(
 		if (!inSpan && day !== earliest && day !== latest) continue;
 		const lines = linesOf(join(folder, name));
 		if (typeof lines === "string") {
-			passedOver.push(`${name} ${lines}`);
+			passedOver.push(`${day} ${lines}`);
 			continue;
 		}
 		for (const line of lines) {

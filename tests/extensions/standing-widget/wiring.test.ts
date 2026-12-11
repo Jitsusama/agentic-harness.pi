@@ -61,8 +61,9 @@ function loaded(
 			on: () => () => {},
 		},
 		on: (event: string, handler: Handler) => handlers.set(event, handler),
-		registerTool: (registered: typeof tool) => {
-			tool = registered;
+		// The strip's own tool: the extension gives a second, asked for by name.
+		registerTool: (registered: typeof tool & { name?: string }) => {
+			if (registered.name === "standing") tool = registered;
 		},
 		appendEntry: (customType: string, data: unknown) =>
 			entries.push({ customType, data }),

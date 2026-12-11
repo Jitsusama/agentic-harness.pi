@@ -112,6 +112,7 @@ import {
 	runBegan,
 	turnEnded,
 } from "./passed.ts";
+import { registerPersonSaid } from "./person-said.ts";
 import {
 	oneLine,
 	STANDING_ENTRY,
@@ -649,6 +650,7 @@ export default function standingWidget(
 			);
 		},
 	});
+	registerPersonSaid(pi);
 }
 
 /** What a call says of each line, from its arguments. */
