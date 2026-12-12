@@ -19,6 +19,9 @@ its last session here and those it leaves, `stayed-said.ts` for
 how a carry that went says what it left,
 `stays-unsaid.ts`, `above-left.ts`, `set-aside.ts`,
 `second-name.ts`,
+`closed-here.ts` for whether a carry closed a session on this
+machine with nothing starting it here since, which whoever acts on
+a session having ended here asks first,
 `stays-unnamed.ts` for the git repositories under the session's
 folders (`session-folders.ts`) that a carry names nowhere, which
 the session and whoever ordered its carry are told,
