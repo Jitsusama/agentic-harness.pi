@@ -9,9 +9,16 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	freshCarryOn,
+	takeBackOnNothingLeft,
+} from "../../../extensions/away-workflow/carry-on.ts";
 import { hereWants } from "../../../extensions/away-workflow/here.ts";
-import { keptWants } from "../../../extensions/away-workflow/kept-wants.ts";
+import {
+	keptWants,
+	type TookBack,
+} from "../../../extensions/away-workflow/kept-wants.ts";
 import {
 	readKept,
 	writeKept,
@@ -44,11 +51,21 @@ function session(id: string | null = "sess-1") {
 			said.push([kind, null]);
 		},
 	};
-	const wants = keptWants(inner, {
-		session: () => id ?? undefined,
-		load: (one) => readKept(one, dir) ?? [],
-		save: (one, all) => writeKept(one, all, dir),
-	});
+	let tookBack: ReturnType<TookBack["get"]>;
+	const wants = keptWants(
+		inner,
+		{
+			session: () => id ?? undefined,
+			load: (one) => readKept(one, dir) ?? [],
+			save: (one, all) => writeKept(one, all, dir),
+		},
+		{
+			get: () => tookBack,
+			set: (taken) => {
+				tookBack = taken;
+			},
+		},
+	);
 	const ctx = { sessionManager: { getSessionId: () => "sess-1" } };
 	const here = hereWants(wants, (kind) => live.has(kind));
 	return {
@@ -98,6 +115,37 @@ describe("a run that ends again on the ask it last said", () => {
 		ends("A peer wrote.\n\nBlocked: the login needs his hands");
 
 		expect(said).toHaveLength(1);
+	});
+});
+
+// On 12 December a session's question had stood ninety minutes when
+// its reply to a peer ended `Needs you: nothing`; twelve minutes on it
+// asked again in near words, and the ask reached his launcher as new.
+describe("a session that takes its ask back and asks it again", () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it("asks the one ask, from when it first stood", () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(new Date("2026-12-12T06:41:36.000Z"));
+		const { ends, wants } = session();
+		const since = () => readKept("sess-1", dir)?.[0]?.since;
+
+		ends("The head is ready.\n\nNeeds you: merge it now, or hold it?");
+		const first = since();
+		vi.setSystemTime(new Date("2026-12-12T07:58:36.000Z"));
+		const unsaid = "A peer wrote.\n\nNeeds you: nothing, the peer has it.";
+		takeBackOnNothingLeft(unsaid, wants, freshCarryOn());
+		ends(unsaid);
+		expect(since(), "taken back").toBeUndefined();
+		vi.setSystemTime(new Date("2026-12-12T08:11:09.000Z"));
+		ends(
+			"Still ready.\n\nNeeds you: merge it now, or hold it for the release?",
+		);
+
+		expect(first).toBe("2026-12-12T06:41:36.000Z");
+		expect(since()).toBe(first);
 	});
 });
 

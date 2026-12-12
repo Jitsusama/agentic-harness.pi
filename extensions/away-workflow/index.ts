@@ -148,7 +148,12 @@ import {
 	settledAborted,
 	summarize,
 } from "./keep-going.ts";
-import { carriedKept, keptWants, WANTS_CARRY } from "./kept-wants.ts";
+import {
+	carriedKept,
+	keptWants,
+	sessionTookBack,
+	WANTS_CARRY,
+} from "./kept-wants.ts";
 import { restoreAway, STATUS_KEY, saveAway, statusText } from "./lifecycle.ts";
 import { GOAL_LET_GO_ENTRY, machineVoice } from "./machine-word.ts";
 import {
@@ -230,17 +235,21 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 	// ended asking. The same ones across a reload, which comes just when
 	// a session rests on one of these, and its question and `Blocked:`
 	// kept on disk for the start after a park (kept-wants.ts).
-	const wanting = keptWants(ownWants("away-workflow"), {
-		// Only a session someone can read says a want at all.
-		session: () =>
-			latest && (latest.hasUI || hosted())
-				? latest.sessionManager.getSessionId()
-				: undefined,
-		load: (session) =>
-			readKept(session) ??
-			(latest ? carriedKept(latest.sessionManager.getBranch()) : []),
-		save: writeKept,
-	});
+	const wanting = keptWants(
+		ownWants("away-workflow"),
+		{
+			// Only a session someone can read says a want at all.
+			session: () =>
+				latest && (latest.hasUI || hosted())
+					? latest.sessionManager.getSessionId()
+					: undefined,
+			load: (session) =>
+				readKept(session) ??
+				(latest ? carriedKept(latest.sessionManager.getBranch()) : []),
+			save: writeKept,
+		},
+		sessionTookBack(),
+	);
 	// A roll's fresh log has another name, so what stands goes in its
 	// record for the session that starts on it (kept-wants.ts).
 	const unlistenCarry = pi.events.on(ROLLOVER_CARRY, (data) => {

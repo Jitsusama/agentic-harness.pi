@@ -41,6 +41,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { sessionCell } from "../../lib/core/session/index.ts";
 import { scrubSecrets } from "../../lib/internal/secrets/secrets.ts";
 import {
 	isKept,
@@ -165,6 +166,13 @@ export interface KeptWants extends OwnWants {
 	 * kept: the line compared is the one a say of it would write.
 	 */
 	says(kind: KeptKind, said: string): boolean;
+	/**
+	 * End this kind on the session's own word that nothing is left for
+	 * its person. Unlike a settle, which their word or their look
+	 * brings, it is remembered: the same ask said again, with no word
+	 * of theirs between, is the one that stood, from when it first did.
+	 */
+	takeBack(kind: "question"): void;
 	/** All that stands, for a roll's record to carry. */
 	all(): readonly KeptWant[];
 	/**
@@ -176,6 +184,37 @@ export interface KeptWants extends OwnWants {
 	restore(stands: (kind: WantKind) => boolean): void;
 }
 
+/** A question a session took back, and the session whose it was. */
+interface TakenQuestion {
+	readonly session: string;
+	readonly want: KeptWant;
+}
+
+/**
+ * Where the question a session last took back is held: for the
+ * session, so the copy loaded after a reload reads what the one
+ * before it took back.
+ */
+export interface TookBack {
+	get(): TakenQuestion | undefined;
+	set(taken: TakenQuestion | undefined): void;
+}
+
+/** The name of the session's cell that holds what it took back. */
+const TOOK_BACK = "agentic-harness.away-workflow.took-back";
+
+/** What this session took back, in its own cell. */
+export function sessionTookBack(): TookBack {
+	return {
+		get: () => sessionCell<TakenQuestion>(TOOK_BACK).get(),
+		set: (taken) => {
+			const cell = sessionCell<TakenQuestion>(TOOK_BACK);
+			if (taken === undefined) cell.clear();
+			else cell.set(taken);
+		},
+	};
+}
+
 /**
  * `wants` with its question and `Blocked:` written through `store` as
  * each is said, changes or ends. Nothing is written for a say that
@@ -183,7 +222,11 @@ export interface KeptWants extends OwnWants {
  * that fails leaves the want standing in memory, as it was before any
  * was kept.
  */
-export function keptWants(wants: OwnWants, store: KeptStore): KeptWants {
+export function keptWants(
+	wants: OwnWants,
+	store: KeptStore,
+	_tookBack: TookBack,
+): KeptWants {
 	const held = new Map<KeptKind, KeptWant>();
 	let heldFor: string | undefined;
 	/** The session, its file taken up the first time it is known. */
@@ -268,6 +311,9 @@ export function keptWants(wants: OwnWants, store: KeptStore): KeptWants {
 			session();
 			wants.settle(kind);
 			if (isKept(kind) && held.delete(kind)) save();
+		},
+		takeBack(kind) {
+			this.settle(kind);
 		},
 		standing(kind) {
 			session();
