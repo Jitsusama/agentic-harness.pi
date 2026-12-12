@@ -134,6 +134,32 @@ gate_here() {
   return "$status"
 }
 
+# How many cases asked twice a gate names before it stops.
+GATE_TWICE_NAMED=20
+
+# The cases a run of test:host here asked twice and passed the second
+# time, as its reporter named them in $1 (tests/host/end-to-end/support/
+# every-case-ran.mts): the reporter's line, said as host-gate's own, and
+# the names under it, or nothing. A timing case off its head no longer
+# costs a whole gate run again, so the gate's own lines are where it is
+# seen and counted.
+gate_here_twice() {
+  awk -v most="$GATE_TWICE_NAMED" '
+    /^pnpm test:host asked [0-9]+ case\(s\) twice, / {
+      sub(/^pnpm /, "host-gate: ")
+      naming = 1
+      named = 0
+      print
+      next
+    }
+    naming && /^  [^ ]/ {
+      if (named++ < most) print
+      next
+    }
+    { naming = 0 }
+  ' "$1" | shown
+}
+
 # The end of what a run here said, as it may reach the terminal.
 gate_here_said() {
   tail -n 40 "$1" | shown

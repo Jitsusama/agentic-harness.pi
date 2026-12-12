@@ -4,7 +4,8 @@
 # commit holds host/uninstalled.ts, then the suite, which says what it
 # ran at, on and with, notes the run in $FAKE_RUNS, and fails where the
 # commit holds host/broken.ts. Where it holds host/twice.ts, the suite
-# says, as its reporter does, which cases it asked twice.
+# says, as its reporter does, which cases it asked twice, and where it
+# holds host/twice-many.ts, twenty-five of them.
 if [[ $1 == install ]]; then
   [[ ! -e host/uninstalled.ts ]]
   exit
@@ -21,5 +22,10 @@ if [[ -e host/twice.ts ]]; then
   echo "  tests/host/end-to-end/early-attach.test.ts: draws a window"
   echo "  tests/host/engine/engine.test.ts: opens"
   echo " Test Files  1 passed (1)"
+  echo "  Duration  3.00s"
+fi
+if [[ -e host/twice-many.ts ]]; then
+  echo "pnpm test:host asked 25 case(s) twice, each passing the second time:"
+  for nth in {1..25}; do echo "  engine.test.ts: case $nth"; done
 fi
 exit 0

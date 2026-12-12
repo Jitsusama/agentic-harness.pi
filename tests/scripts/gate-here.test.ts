@@ -537,7 +537,21 @@ describe("host-gate.sh on a cloud room", () => {
 				"",
 			].join("\n"),
 		);
+		// The names end at the first line that isn't one.
 		expect(answered.said).not.toContain("Test Files");
+		expect(answered.said).not.toContain("Duration");
+	});
+
+	it("names the first twenty of the cases asked twice, under their whole count", async () => {
+		const on = await machine();
+		const sha = await change(on, "host/twice-many.ts");
+
+		const answered = await answer(on, HOST_GATE, sha);
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.said).toContain("test:host asked 25 case(s) twice");
+		expect(answered.said).toContain("  engine.test.ts: case 20\n");
+		expect(answered.said).not.toContain("engine.test.ts: case 21");
 	});
 
 	it("says nothing of asking twice where no case was", async () => {

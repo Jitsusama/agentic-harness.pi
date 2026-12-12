@@ -1,4 +1,4 @@
-// A vitest reporter for `pnpm test:host`, failing the run when any host case skipped, naming each and why.
+// A vitest reporter for `pnpm test:host`, failing the run when any host case skipped, naming each and why, and naming each case asked twice.
 /**
  * `pnpm test:host` is the host's one gate, and no CI runs it, so a case
  * that skipped there is a check nobody made. An ordinary run skips a host
@@ -10,6 +10,15 @@
  * only a Linux run clears a merge, so every case must run there, and a
  * case marked as only a Mac's, or any other
  * platform's, is refused like any other skip (LINUX_ONLY_ON_A_MAC).
+ *
+ * `pnpm test:host` asks a failed case once more in the same run. On 12
+ * December 2026 one timing case of 248 failed off its head, and the
+ * whole gate ran again to re-ask it: 25 minutes of the one seat that
+ * gates merges, with three finished heads standing behind it. A case
+ * that passes at its second asking fails no run, and is never hidden:
+ * the reporter names each in one block, which the gate says in its own
+ * lines (scripts/gate-here.sh), so a case that needs asking twice often
+ * is counted and mended.
  */
 import { relative } from "node:path";
 import type { Reporter, TestModule } from "vitest/node";
@@ -63,21 +72,37 @@ export function skipsIn(
 
 /**
  * Each case that was asked twice and passed the second time, as a line
- * naming its file and its name. Stubbed: names none until the fix.
+ * naming its file (from `root`, when given) and its name.
  */
-export function twiceIn(_modules: readonly Ran[], _root = ""): string[] {
-	return [];
+export function twiceIn(modules: readonly Ran[], root = ""): string[] {
+	const twice: string[] = [];
+	for (const module of modules)
+		for (const test of module.children.allTests())
+			if (test.diagnostic()?.flaky === true)
+				twice.push(
+					`${root ? relative(root, module.moduleId) : module.moduleId}: ${test.fullName}`,
+				);
+	return twice;
 }
 
 /** Fails the run, listing them, when any case skipped but one only Linux runs on a Mac. */
 export default class EveryCaseRan implements Reporter {
 	onTestRunEnd(modules: readonly TestModule[]): void {
 		const { refused, elsewhere } = skipsIn(modules, process.cwd());
+		const twice = twiceIn(modules, process.cwd());
+		// What passed, though not plainly: each a block of its own.
+		const letBy: string[] = [];
+		if (twice.length > 0)
+			letBy.push(
+				`pnpm test:host asked ${twice.length} case(s) twice, each passing the second time:\n${indented(twice)}`,
+			);
 		if (elsewhere.length > 0)
-			// biome-ignore lint/suspicious/noConsole: the gate says what it let by, as vitest's own reporters do.
-			console.info(
+			letBy.push(
 				`pnpm test:host let by ${elsewhere.length} only Linux runs:\n${indented(elsewhere)}`,
 			);
+		if (letBy.length > 0)
+			// biome-ignore lint/suspicious/noConsole: the gate says what it let by, as vitest's own reporters do.
+			console.info(letBy.join("\n"));
 		if (refused.length === 0) return;
 		// biome-ignore lint/suspicious/noConsole: the gate says what it refused, as vitest's own reporters do.
 		console.error(

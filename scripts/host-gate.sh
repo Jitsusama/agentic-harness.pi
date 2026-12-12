@@ -275,6 +275,7 @@ if [[ $kept == "$NO_KEEPER" ]] && gate_on_room; then
   set -e
   if [[ $ended == 0 ]]; then
     echo "host-gate: test:host passed here at $sha on $runtime"
+    gate_here_twice "$said"
     exit 0
   fi
   gate_here_said "$said" >&2

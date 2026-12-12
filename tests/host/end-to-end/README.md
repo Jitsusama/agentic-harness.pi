@@ -423,6 +423,16 @@ lets by is a case only Linux can run, written with `itOnlyOn("linux",
 Linux's /proc are listed as let by, and the run proves the rest. On
 Linux, where merges are gated, nothing is let by.
 
+`pnpm test:host` asks a failed case once more in the same run
+(`--retry=1`), since a timing case that failed off its head cost the
+whole gate run again: 25 minutes on 12 December 2026, with three
+finished heads standing behind it. A case that passes at its second
+asking fails no run and is never hidden: the reporter names each in
+one block, and a room's gate says that block in its own lines
+(`gate_here_twice`, scripts/gate-here.sh). A case named there often
+is one to mend, not one to live with. A run on a lent builder says
+the block in the run's own output only.
+
 The rollout runs `pnpm test:host` against the re-pinned piHostRuntime
 before any machine names a realm for a host.
 

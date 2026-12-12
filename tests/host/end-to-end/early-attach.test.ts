@@ -52,6 +52,25 @@ const HOLDING = "holding";
 /** How long a viewer waits between tries to reach a host not yet listening. */
 const REACH_EVERY_MS = 100;
 
+/**
+ * How `attaching` ended, once it has: with a window, or with the error
+ * that refused it. A case that finds an attach ended while its start was
+ * held then says which: on 12 December 2026 one did, once in 87 runs,
+ * and "the host answered" could not tell a window from a failure.
+ */
+function endOf(attaching: Promise<unknown>): { how: string | undefined } {
+	const ended: { how: string | undefined } = { how: undefined };
+	void attaching.then(
+		() => {
+			ended.how = "with a window";
+		},
+		(error: unknown) => {
+			ended.how = `with an error: ${String(error)}`;
+		},
+	);
+	return ended;
+}
+
 let sealed: Seal;
 let host: ScreenHost;
 let work: Folders;
@@ -78,16 +97,13 @@ describe.skipIf(!packageDir)(
 				const cwd = heldAtStart();
 				const opening = host.open(cwd, "held start");
 				const sessionId = await listed();
-				let answered = false;
-				const attaching = attach(host.path, sessionId, ROWS, COLUMNS).finally(
-					() => {
-						answered = true;
-					},
-				);
+				const attaching = attach(host.path, sessionId, ROWS, COLUMNS);
+				const ended = endOf(attaching);
 				await quietFor(ANSWER_MS, 10);
-				expect(answered, "the host answered before the screen existed").toBe(
-					false,
-				);
+				expect(
+					ended.how,
+					"the attach ended before the screen existed",
+				).toBeUndefined();
 
 				writeFileSync(join(cwd, GO_ON), "");
 				await opening;
@@ -115,10 +131,8 @@ describe.skipIf(!packageDir)(
 				rmSync(join(cwd, HOLDING), { force: true });
 
 				const starting = startScreenHost(sealed, packageDir);
-				let answered = false;
-				const attaching = attachOnceListening(path, sessionId).finally(() => {
-					answered = true;
-				});
+				const attaching = attachOnceListening(path, sessionId);
+				const ended = endOf(attaching);
 				try {
 					// The conversation is being built, whether the start resumes it
 					// or the attach wakes it from a park, and the attach waits on it.
@@ -130,9 +144,10 @@ describe.skipIf(!packageDir)(
 					// Past the fixture host's half a second, so it journals the wait;
 					// that line shows the attach reached the host and was held there.
 					await quietFor(ANSWER_MS, 10);
-					expect(answered, "the host answered while the start was held").toBe(
-						false,
-					);
+					expect(
+						ended.how,
+						"the attach ended while the start was held",
+					).toBeUndefined();
 				} finally {
 					// Let the start go however the held part ended, so a failure
 					// leaves a host the suite's end can stop, not one held for good.
