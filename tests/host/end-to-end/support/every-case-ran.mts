@@ -20,6 +20,7 @@ interface Ended {
 	readonly fullName: string;
 	result(): { readonly state: string; readonly note?: string | undefined };
 	meta(): { readonly [ONLY_ON_KEY]?: unknown };
+	diagnostic(): { readonly flaky?: boolean } | undefined;
 }
 
 /** A test file as the reporter reads it. */
@@ -58,6 +59,14 @@ export function skipsIn(
 			else refused.push(line);
 		}
 	return { refused, elsewhere };
+}
+
+/**
+ * Each case that was asked twice and passed the second time, as a line
+ * naming its file and its name. Stubbed: names none until the fix.
+ */
+export function twiceIn(_modules: readonly Ran[], _root = ""): string[] {
+	return [];
 }
 
 /** Fails the run, listing them, when any case skipped but one only Linux runs on a Mac. */

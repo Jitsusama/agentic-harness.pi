@@ -4,6 +4,7 @@
  * by only a case whose meta names Linux as its own, on a Mac.
  */
 
+import { readFileSync } from "node:fs";
 import {
 	afterEach,
 	describe,
@@ -14,7 +15,7 @@ import {
 	vi,
 } from "vitest";
 import type { TestModule } from "vitest/node";
-import EveryCaseRan, { skipsIn } from "./every-case-ran.mts";
+import EveryCaseRan, { skipsIn, twiceIn } from "./every-case-ran.mts";
 import { onlyOnBody, onlyOnNote } from "./only-on.mts";
 
 /** A case as a file ended it: its name, its state, and its note and meta if any. */
@@ -23,6 +24,8 @@ interface Case {
 	readonly state: string;
 	readonly note?: string;
 	readonly onlyOn?: string;
+	/** Whether it failed once and passed when asked again. */
+	readonly twice?: boolean;
 }
 
 /** A file whose cases ended as given. */
@@ -31,11 +34,14 @@ function file(moduleId: string, cases: readonly Case[]) {
 		moduleId,
 		children: {
 			*allTests() {
-				for (const { name, state, note, onlyOn } of cases)
+				for (const { name, state, note, onlyOn, twice } of cases)
 					yield {
 						fullName: name,
 						result: () => (note === undefined ? { state } : { state, note }),
 						meta: () => (onlyOn === undefined ? {} : { onlyOn }),
+						// vitest says nothing of a case that never ran.
+						diagnostic: () =>
+							state === "skipped" ? undefined : { flaky: twice === true },
 					};
 			},
 		},
@@ -152,6 +158,42 @@ describe("skipsIn", () => {
 	});
 });
 
+// 12 December 2026: one timing case of 248 failed off its head and the
+// whole gate ran again, 25 minutes, with three heads standing behind it.
+describe("twiceIn", () => {
+	it("names each case that passed only when asked again, from the root", () => {
+		expect(
+			twiceIn(
+				[
+					file("/repo/tests/host/end-to-end/early-attach.test.ts", [
+						{ name: "answers once the screen exists", state: "passed" },
+						{ name: "draws a window", state: "passed", twice: true },
+					]),
+					file("/repo/tests/host/engine/engine.test.ts", [
+						{ name: "opens", state: "passed", twice: true },
+					]),
+				],
+				"/repo",
+			),
+		).toEqual([
+			"tests/host/end-to-end/early-attach.test.ts: draws a window",
+			"tests/host/engine/engine.test.ts: opens",
+		]);
+	});
+
+	it("names none where each case passed at its first asking, failed or skipped", () => {
+		expect(
+			twiceIn([
+				file("engine.test.ts", [
+					{ name: "opens", state: "passed" },
+					{ name: "aborts", state: "failed" },
+					{ name: "resumes", state: "skipped", note: "No pi built" },
+				]),
+			]),
+		).toEqual([]);
+	});
+});
+
 describe("the reporter", () => {
 	const exitCode = process.exitCode;
 	afterEach(() => {
@@ -192,6 +234,43 @@ describe("the reporter", () => {
 		);
 		expect(exitCode).toBe(1);
 		expect(said).toContain("engine.test.ts: resumes: No pi built");
+	});
+
+	it("passes a run a case was asked twice in, and says which in one block", () => {
+		const { exitCode, said } = report(
+			[
+				file("early-attach.test.ts", [
+					{ name: "draws a window", state: "passed", twice: true },
+					{ name: "answers", state: "passed" },
+				]),
+			],
+			"linux",
+		);
+		expect(exitCode).toBe(0);
+		expect(said).toBe(
+			"pnpm test:host asked 1 case(s) twice, each passing the second time:\n  early-attach.test.ts: draws a window",
+		);
+	});
+
+	it("is given a second asking to name: test:host asks a failed case once more", () => {
+		const { scripts } = JSON.parse(
+			readFileSync(
+				new URL("../../../../package.json", import.meta.url),
+				"utf8",
+			),
+		) as { scripts: Record<string, string> };
+
+		expect(scripts["test:host"]).toContain(
+			" vitest run --project process --retry=1 --reporter=default ",
+		);
+	});
+
+	it("says nothing of asking twice where no case was", () => {
+		const { said } = report(
+			[file("engine.test.ts", [{ name: "opens", state: "passed" }])],
+			"linux",
+		);
+		expect(said).toBe("");
 	});
 
 	it("passes a Mac's run whose only skips are Linux's, naming them", () => {
