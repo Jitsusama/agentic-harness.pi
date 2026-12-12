@@ -463,14 +463,14 @@ export function flakeThere(
 /**
  * The flake to send for a copy of a tree, as `git archive` and `git init`
  * make one, where `there` takes a folder. QGB4ON built four VM checks
- * that way on optimus on 30 October while it was at load 43.
+ * that way on the desktop on 30 October while it was at load 43.
  *
  * A `path:` build is of the folder as it is, which is what `there` sends
  * for `path:<folder>`, so it goes when no origin is known: a repository
  * with none, one with no commit yet, or no repository. Any other build
  * goes only from the top folder of a repository git says has no origin,
- * as its tracked files; one git didn't answer for may be as big as a
- * monorepo. A repository with an origin is `flakeThere`'s to decide.
+ * as its tracked files; one git didn't answer for may be very large. A
+ * repository with an origin is `flakeThere`'s to decide.
  */
 export function copyThere(
 	repository: Repository | undefined,

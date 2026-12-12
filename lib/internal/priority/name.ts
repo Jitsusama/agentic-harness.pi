@@ -6,8 +6,8 @@
  * launcher can't show it. The names live in the Nix installables the
  * command builds: `.#checks.x86_64-linux.vm-desktop-launcher-answers`
  * is the check `vm-desktop-launcher-answers`, and
- * `.#nixosConfigurations.penelope.config.system.build.toplevel` is the
- * machine `penelope`. Read from a running job's own processes, they
+ * `.#nixosConfigurations.skiff.config.system.build.toplevel` is the
+ * machine `skiff`. Read from a running job's own processes, they
  * are the expanded ones; read from `what`, only those written out.
  */
 

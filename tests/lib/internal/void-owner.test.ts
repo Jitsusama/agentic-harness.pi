@@ -14,19 +14,19 @@ const GIT: OpenQuest = {
 	body: "",
 	repos: ["world"],
 };
-const AQUIFER: OpenQuest = {
+const CISTERN: OpenQuest = {
 	id: "QEST-20261101-WM4KSZ",
-	title: "Aquifer, Part Deux",
+	title: "Cistern, Part Two",
 	aliases: [],
 	body: "",
 	repos: ["world"],
 };
 const SITE: OpenQuest = {
 	id: "QEST-20261109-EO6QV7",
-	title: "SITE: A Quick Site for Aquifer Part Deux's Vision",
-	parent: AQUIFER.id,
+	title: "SITE: A Quick Site for Cistern Part Two's Vision",
+	parent: CISTERN.id,
 	aliases: [],
-	body: "Live at https://aquifer-part-deux.quick.shopify.io/ and its pages.",
+	body: "Live at https://cistern-part-two.quick.harbour.test/ and its pages.",
 	repos: [],
 };
 const SLEEP: OpenQuest = {
@@ -44,11 +44,11 @@ const ROWS: OpenQuest = {
 	body: "",
 	repos: ["core.nix"],
 };
-const QUESTS = [GIT, AQUIFER, SITE, SLEEP, ROWS];
+const QUESTS = [GIT, CISTERN, SITE, SLEEP, ROWS];
 
-const ZONE = "delta.shopify.io/shop/world/tree/main/areas/incubating/aquifer";
+const ZONE = "delta.example/quay/world/tree/main/areas/incubating/cistern";
 const ZONED: OpenQuest = {
-	...AQUIFER,
+	...CISTERN,
 	aliases: [{ type: "url", value: ZONE }],
 };
 
@@ -81,17 +81,17 @@ describe("reading a line", () => {
 		const said = readLine(
 			line(
 				"make this sparser",
-				"window: Google Chrome · Mark Edges Sparsely · shop/world#2430582 - Google Chrome",
-				"tab: Mark Edges Sparsely · shop/world#2430582 · https://delta.shopify.io/shop/world/pull/2430582",
+				"window: Google Chrome · Mark Edges Sparsely · quay/world#2430582 - Google Chrome",
+				"tab: Mark Edges Sparsely · quay/world#2430582 · https://delta.example/quay/world/pull/2430582",
 			),
 		);
 
 		expect(said.words).toBe("make this sparser");
 		expect(said.attached.tabTitle).toBe(
-			"Mark Edges Sparsely · shop/world#2430582",
+			"Mark Edges Sparsely · quay/world#2430582",
 		);
 		expect(said.attached.tabUrl).toBe(
-			"https://delta.shopify.io/shop/world/pull/2430582",
+			"https://delta.example/quay/world/pull/2430582",
 		);
 	});
 
@@ -116,26 +116,26 @@ describe("placing a line", () => {
 	it("sends a pull request to the quest that holds it as an alias", () => {
 		const claimed = {
 			...GIT,
-			aliases: [{ type: "delta-pr", value: "shop/world#2430582" }],
+			aliases: [{ type: "delta-pr", value: "quay/world#2430582" }],
 		};
 		const text = line(
 			"we don't want new git flags",
-			"tab: Mark Edges Sparsely · https://delta.shopify.io/shop/world/pull/2430582",
+			"tab: Mark Edges Sparsely · https://delta.example/quay/world/pull/2430582",
 		);
 
-		expect(addresses(text, sources([claimed, AQUIFER]))).toEqual(["2AF2DH"]);
+		expect(addresses(text, sources([claimed, CISTERN]))).toEqual(["2AF2DH"]);
 	});
 
 	it("sends a pull request no quest holds to the session that wrote of it", () => {
 		const text = line(
 			"we don't want new git flags",
-			"tab: Mark Edges Sparsely · shop/world#2430582 · https://delta.shopify.io/shop/world/pull/2430582",
+			"tab: Mark Edges Sparsely · quay/world#2430582 · https://delta.example/quay/world/pull/2430582",
 		);
 		const mesh = [
-			{ from: "2AF2DH", text: "opened shop/world#2430582 as a draft" },
-			{ from: "2AF2DH", text: "pushed shop/world#2430582 again" },
-			{ from: "WCJQSG", text: "Joel said of shop/world#2430582" },
-			{ from: "5FWIUS", text: "saw shop/world#2430582 go by" },
+			{ from: "2AF2DH", text: "opened quay/world#2430582 as a draft" },
+			{ from: "2AF2DH", text: "pushed quay/world#2430582 again" },
+			{ from: "WCJQSG", text: "Joel said of quay/world#2430582" },
+			{ from: "5FWIUS", text: "saw quay/world#2430582 go by" },
 		];
 
 		const placement = placeLine(text, sources(QUESTS, mesh));
@@ -143,14 +143,14 @@ describe("placing a line", () => {
 		expect(placement.candidates[0]).toEqual({
 			address: "2AF2DH",
 			title: GIT.title,
-			how: "wrote of shop/world#2430582 on the mesh",
+			how: "wrote of quay/world#2430582 on the mesh",
 		});
 	});
 
 	it("sends a page to the quest whose README names its site, then the quest above it", () => {
 		const text = line(
 			"the drawings look blown up",
-			"tab: How a sandbox works · https://aquifer-part-deux.quick.shopify.io/sandbox.html",
+			"tab: How a sandbox works · https://cistern-part-two.quick.harbour.test/sandbox.html",
 		);
 
 		expect(addresses(text)).toEqual(["EO6QV7", "WM4KSZ"]);
@@ -160,14 +160,14 @@ describe("placing a line", () => {
 		const threads = {
 			...ROWS,
 			id: "QEST-20261113-KQL3KB",
-			body: "saw aquifer-part-deux.quick.shopify.io",
+			body: "saw cistern-part-two.quick.harbour.test",
 		};
 		const text = line(
 			"give the five access",
-			"tab: Aquifer · https://aquifer-part-deux.quick.shopify.io/",
+			"tab: Cistern · https://cistern-part-two.quick.harbour.test/",
 		);
 
-		expect(addresses(text, sources([SITE, threads, AQUIFER]))).toEqual([
+		expect(addresses(text, sources([SITE, threads, CISTERN]))).toEqual([
 			"EO6QV7",
 			"WM4KSZ",
 			"KQL3KB",
@@ -176,12 +176,12 @@ describe("placing a line", () => {
 
 	it("takes a site claimed as an alias over one only named in a README", () => {
 		const claimed = {
-			...AQUIFER,
-			aliases: [{ type: "quick-site", value: "aquifer-part-deux" }],
+			...CISTERN,
+			aliases: [{ type: "quick-site", value: "cistern-part-two" }],
 		};
 		const text = line(
 			"give the five access",
-			"tab: Aquifer · https://aquifer-part-deux.quick.shopify.io/",
+			"tab: Cistern · https://cistern-part-two.quick.harbour.test/",
 		);
 
 		expect(addresses(text, sources([claimed, SITE]))[0]).toBe("WM4KSZ");
@@ -205,7 +205,7 @@ describe("placing a line", () => {
 	it("never offers a relay, and says what it tried when nothing fits", () => {
 		const text = line(
 			"under now, weather has no drawer",
-			"pi session: Bootstrap optimus · WCJQSG",
+			"pi session: Bootstrap osprey · WCJQSG",
 		);
 
 		const placement = placeLine(text, sources());
@@ -219,8 +219,8 @@ describe("placing a line", () => {
 });
 
 describe("placing a pull request by the zone it touches", () => {
-	const PULL = "https://delta.shopify.io/shop/world/pull/2431000";
-	const KEY = "delta.shopify.io/shop/world#2431000";
+	const PULL = "https://delta.example/quay/world/pull/2431000";
+	const KEY = "delta.example/quay/world#2431000";
 	const text = line(
 		"why is this one stuck?",
 		`tab: Tidy the sandbox · ${PULL}`,
@@ -229,8 +229,8 @@ describe("placing a pull request by the zone it touches", () => {
 	it("sends it to the quest that claims the tree its files sit under", () => {
 		const files = {
 			[KEY]: [
-				"areas/incubating/aquifer/sandbox/main.rs",
-				"areas/incubating/aquifer/README.md",
+				"areas/incubating/cistern/sandbox/main.rs",
+				"areas/incubating/cistern/README.md",
 			],
 		};
 
@@ -238,14 +238,14 @@ describe("placing a pull request by the zone it touches", () => {
 
 		expect(placement.candidates[0]).toEqual({
 			address: "WM4KSZ",
-			title: AQUIFER.title,
-			how: "claims areas/incubating/aquifer, where 2 of its 2 files sit",
+			title: CISTERN.title,
+			how: "claims areas/incubating/cistern, where 2 of its 2 files sit",
 		});
 	});
 
 	it("puts the zone's owner before the session that wrote of it", () => {
-		const files = { [KEY]: ["areas/incubating/aquifer/api/lib.rs"] };
-		const mesh = [{ from: "2AF2DH", text: "pushed shop/world#2431000" }];
+		const files = { [KEY]: ["areas/incubating/cistern/api/lib.rs"] };
+		const mesh = [{ from: "2AF2DH", text: "pushed quay/world#2431000" }];
 
 		expect(addresses(text, sources([GIT, ZONED], mesh, files))).toEqual([
 			"WM4KSZ",
@@ -258,7 +258,7 @@ describe("placing a pull request by the zone it touches", () => {
 			...SITE,
 			aliases: [{ type: "url", value: `https://${ZONE}/deploy` }],
 		};
-		const files = { [KEY]: ["areas/incubating/aquifer/deploy/v3.nix"] };
+		const files = { [KEY]: ["areas/incubating/cistern/deploy/v3.nix"] };
 
 		expect(addresses(text, sources([ZONED, deeper], [], files))[0]).toBe(
 			"EO6QV7",
@@ -272,12 +272,12 @@ describe("placing a pull request by the zone it touches", () => {
 
 		expect(placement.candidates).toEqual([]);
 		expect(placement.tried[0]).toBe(
-			"the pull request shop/world#2431000 (no quest claims it or a tree its 1 file sits under, no session wrote of it)",
+			"the pull request quay/world#2431000 (no quest claims it or a tree its 1 file sits under, no session wrote of it)",
 		);
 	});
 
 	it("never takes a sibling folder sharing the tree's name for the tree", () => {
-		const files = { [KEY]: ["areas/incubating/aquifer-old/x.rs"] };
+		const files = { [KEY]: ["areas/incubating/cistern-old/x.rs"] };
 
 		expect(addresses(text, sources([ZONED], [], files))).toEqual([]);
 	});
@@ -368,7 +368,7 @@ describe("placing a page under a claimed tree", () => {
 	it("sends a file's page in the tree to the quest that claims it", () => {
 		const text = line(
 			"this README is out of date",
-			"tab: README · https://delta.shopify.io/shop/world/blob/main/areas/incubating/aquifer/README.md",
+			"tab: README · https://delta.example/quay/world/blob/main/areas/incubating/cistern/README.md",
 		);
 
 		expect(addresses(text, sources([GIT, ZONED]))[0]).toBe("WM4KSZ");
@@ -377,7 +377,7 @@ describe("placing a page under a claimed tree", () => {
 	it("never lets a tree's claim take every page on its host", () => {
 		const text = line(
 			"what's this?",
-			"tab: Git · https://delta.shopify.io/shop/world/tree/main/areas/tools/git",
+			"tab: Git · https://delta.example/quay/world/tree/main/areas/tools/git",
 		);
 
 		expect(addresses(text, sources([ZONED]))).toEqual([]);

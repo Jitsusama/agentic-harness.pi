@@ -296,8 +296,8 @@ describe("which pis are in the first stage", () => {
 	});
 
 	// A user manager that imported a login's environment hands TERM to
-	// every host's service, as optimus's does, so TERM says nothing of a
-	// terminal (#2554's round, A).
+	// every host's service, as the desktop's does, so TERM says nothing of
+	// a terminal (#2554's round, A).
 	it("calls a pi a terminal's by its terminal, never by TERM or an inherited key", () => {
 		joinEveryone("everyone", folder);
 		const unmarked = { TERM: "linux", PI_HOST_KEY: "work-background" };

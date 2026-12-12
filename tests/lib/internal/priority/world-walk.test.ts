@@ -42,8 +42,8 @@ describe("a walk of World's objects", () => {
 
 	it("reads git's object walks run in a World checkout as a walk", () => {
 		// 11-04, 08:04 to 08:22: six OOM kills while 3 to 5 of these ran at
-		// once from different sessions' World trees, each mapping 3 to 6 GB
-		// of packs, with no turn.
+		// once from different sessions' World checkouts, each mapping 3 to
+		// 6 GB of packs, with no turn.
 		for (const walking of [
 			"git push delta HEAD:refs/heads/x",
 			"timeout 3600 git push --force-with-lease origin x > $L 2>&1",
@@ -104,7 +104,7 @@ describe("a walk of World's objects", () => {
 		for (const other of [
 			"git push",
 			"git fetch origin main",
-			"cd ~/src/dotfiles && git pull",
+			"cd ~/src/settings && git pull",
 		]) {
 			expect(kindOf(other, elsewhere), other).toBeUndefined();
 		}

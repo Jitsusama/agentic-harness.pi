@@ -437,16 +437,16 @@ describe("a working folder the sandbox won't let commands write", () => {
 		).toContain(`which lies in ${join(home, ".config")}, a path`);
 	});
 
-	it("names the closed path a link leads from, as a stowed dotfiles folder holds", () => {
+	it("names the closed path a link leads from, as a stowed dotfile folder holds", () => {
 		// From the home's real path, so the link's target is spelled as the
 		// folder is, and could be named first.
 		const at = realpathSync(home);
 		const place = { treesRoot: join(at, "trees"), mac: false };
-		const dotfiles = join(at, "src/dotfiles");
-		mkdirSync(dotfiles, { recursive: true });
-		writeFileSync(join(dotfiles, "zshrc"), "");
-		symlinkSync(join(dotfiles, "zshrc"), join(at, ".zshrc"));
-		expect(unfencedFolder(dotfiles, at, ASKED, place)).toContain(
+		const settings = join(at, "src/settings");
+		mkdirSync(settings, { recursive: true });
+		writeFileSync(join(settings, "zshrc"), "");
+		symlinkSync(join(settings, "zshrc"), join(at, ".zshrc"));
+		expect(unfencedFolder(settings, at, ASKED, place)).toContain(
 			`which holds ${join(at, ".zshrc")}, a path`,
 		);
 	});

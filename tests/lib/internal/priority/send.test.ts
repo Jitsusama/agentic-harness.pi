@@ -481,7 +481,7 @@ describe("whether a changed-checks run sends itself to the builder", () => {
 		it("reads elsewhere's where answer, and anything else as here", () => {
 			expect(
 				placesFar(
-					'{"because":"placed","here":false,"kind":"harness-check","machine":"equilibrius","programs":["pnpm"],"schema":"elsewhere.where/1"}',
+					'{"because":"placed","here":false,"kind":"harness-check","machine":"kestrel","programs":["pnpm"],"schema":"elsewhere.where/1"}',
 				),
 				"an answer placed far reads as far",
 			).toBe(true);

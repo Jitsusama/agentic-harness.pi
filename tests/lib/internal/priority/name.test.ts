@@ -13,9 +13,9 @@ describe("the plain name of what a job builds", () => {
 		);
 		expect(
 			workNameIn([
-				'nix build -L "path:/w/zone-next3#nixosConfigurations.penelope.config.system.build.toplevel"',
+				'nix build -L "path:/w/zone-next3#nixosConfigurations.skiff.config.system.build.toplevel"',
 			]),
-		).toBe("penelope");
+		).toBe("skiff");
 		expect(workNameIn(["nix build .#devShells.x86_64-linux.default"])).toBe(
 			"default",
 		);

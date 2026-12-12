@@ -186,7 +186,7 @@ const COMPILES_NOTHING = String.raw`(?![^\n|]*\s(?:--version|-h|--help|--all|--i
  * A type check: a checker by its name, or by its path in a bin folder,
  * or TypeScript's own entry run by node, over a project or files, each
  * holding a gigabyte and a core for minutes. Two took no turn on
- * equilibrius at load 155 to 264 on 16 November (VRZKID). Only a bin
+ * the Mac at load 155 to 264 on 16 November (VRZKID). Only a bin
  * folder's path counts, since `rm -rf dist/tsc` works on a folder
  * named tsc rather than running one; a path is read only from the start
  * of its word, so a long one costs a single pass.
@@ -322,8 +322,8 @@ const KINDS: readonly (readonly [ReadsRuns, Kind])[] = [
 				// A test suite's workers fill the cores as a build does: vitest as
 				// a program, not a file named for it, and the package scripts
 				// that run it. Several ran at once at 21:09 on 7 November. npm's
-				// test is left alone: Acceluary's deploy waits on its, which is
-				// timed work rather than bulk (N3Q98W).
+				// test is left alone: a work project's deploy waits on its, which
+				// is timed work rather than bulk (N3Q98W).
 				/(?<![\w./-])vitest(?![\w.-])|\bpnpm\s+(?:run\s+)?(?:check|test(?::[\w-]+)?)(?![\w:-])/,
 				TYPE_CHECK,
 				TYPE_CHECK_SCRIPT,
@@ -400,7 +400,7 @@ function kindWithin(
  * `markedStepsOf` reads them, each one {@link kindOf} reads as
  * heavy work runs, in order,
  * read in one pass over them: each step by the patterns kindOf reads,
- * with what kindOf reads off the rest of the command (Acceluary's
+ * with what kindOf reads off the rest of the command (a work project's
  * folder, a system the command's quotes evaluate, the folders and
  * variables before a walk). Reading kindOf over each run of steps
  * instead costs the square of their count, and a quoted expression the
@@ -468,11 +468,11 @@ function testsOneFile(step: string): boolean {
 	return files.length === 1 && /\.test\.[cm]?tsx?$/.test(files[0] ?? "");
 }
 
-/** The suite a deploy of Acceluary's or Estuary's runs as its stamp. */
+/** The suite each of two work projects' deploys runs as its stamp. */
 const STAMP_SUITE =
 	/(?<![\w.-])node\s+(?:\S*\/)?(?:deploy|estero)\/suite\.mjs(?![\w.-])/;
 
-/** npm's test, which in Acceluary's checkout runs the deploy's suite. */
+/** npm's test, which in a work project's checkout runs the deploy's suite. */
 const NPM_TEST = /(?<![\w.-])npm\s+(?:run\s+)?test(?![\w:-])/;
 
 /** A folder of Acceluary's: its checkout, or a tree or snapshot of it. */
@@ -480,7 +480,7 @@ const ACCELUARY = /(?:^|\/)[^/\s]*acceluary[^/\s]*(?:\/|$)/;
 
 /**
  * Whether a command runs a deploy's stamp: the suite by its file, or
- * `npm test` from Acceluary's own folder, named by where the command
+ * `npm test` from a work project's own folder, named by where the command
  * runs or the `cd` it makes. Elsewhere `npm test` is somebody's tests.
  */
 function stamps(runs: string, where: Where): boolean {
@@ -488,12 +488,12 @@ function stamps(runs: string, where: Where): boolean {
 	return NPM_TEST.test(runs) && runsInAcceluary(runs, where);
 }
 
-/** Acceluary's wrapper every timed run goes through, by its file. */
+/** A work project's wrapper every timed run goes through, by its file. */
 const TIMED_RUN = /(?<![\w.-])node\s+(?:\S*\/)?tools\/timed\.mjs(?![\w.-])/;
 
 /**
- * Whether a command runs one of Acceluary's timed runs: its wrapper,
- * from Acceluary's own folder. Elsewhere a `tools/timed.mjs` is
+ * Whether a command runs one of a work project's timed runs: its wrapper,
+ * from that project's own folder. Elsewhere a `tools/timed.mjs` is
  * somebody else's.
  */
 function timesARun(runs: string, where: Where): boolean {
