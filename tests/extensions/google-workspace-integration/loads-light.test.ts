@@ -13,8 +13,8 @@ vi.mock("google-auth-library", async (original) => {
 });
 
 /**
- * A first import of the whole extension, transformed cold: on penelope's
- * full run, 991 files beside it, it passed 5 s (8 November). What this
+ * A first import of the whole extension, transformed cold: on a lent
+ * builder's full run, 991 files beside it, it passed 5 s (8 November). What this
  * test holds is what loads, not how fast, so it waits for the import.
  */
 const COLD_IMPORT_MS = 60_000;

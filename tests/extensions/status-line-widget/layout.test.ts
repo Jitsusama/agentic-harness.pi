@@ -42,7 +42,7 @@ function facts(over: Partial<Facts> = {}): Facts {
 	return {
 		place: {
 			lead: "",
-			parts: ["dotfiles", "modules", "neovim"],
+			parts: ["settings", "modules", "neovim"],
 			first: "text",
 		},
 		git: CLEAN,
@@ -125,7 +125,7 @@ describe("pi's status line in a broker's worktree", () => {
 describe("pi's status line at its full width", () => {
 	it("says where, the model and how hard it thinks, the meter and the branch", () => {
 		expect(read(facts(), 200)).toBe(
-			"dotfiles/modules/neovim  claude-opus-5-5 T high | ◑ 45.2k ∂ $0.04 Σ $1.23  B jitsusama/status-line-language",
+			"settings/modules/neovim  claude-opus-5-5 T high | ◑ 45.2k ∂ $0.04 Σ $1.23  B jitsusama/status-line-language",
 		);
 	});
 
@@ -133,7 +133,7 @@ describe("pi's status line at its full width", () => {
 		const { left } = layout(facts(), 200);
 
 		expect(left.slice(0, 3)).toEqual([
-			{ role: "text", text: "dotfiles" },
+			{ role: "text", text: "settings" },
 			{ role: "muted", text: "/modules/" },
 			{ role: "strong", text: "neovim" },
 		]);
@@ -241,7 +241,7 @@ describe("pi's status line as the window narrows", () => {
 		const full = widthAt(facts(), 300);
 
 		expect(read(facts(), full - 1)).toBe(
-			"dotfiles/modules/neovim  claude-opus-5-5 T high | ◑ 45.2k ∂ $0.04  B jitsusama/status-line-language",
+			"settings/modules/neovim  claude-opus-5-5 T high | ◑ 45.2k ∂ $0.04  B jitsusama/status-line-language",
 		);
 	});
 
@@ -253,14 +253,14 @@ describe("pi's status line as the window narrows", () => {
 		}
 
 		expect(seen).toEqual([
-			"dotfiles/modules/neovim  claude-opus-5-5 T high | ◑ 45.2k ∂ $0.04 Σ $1.23  B jitsusama/status-line-language",
-			"dotfiles/modules/neovim  claude-opus-5-5 T high | ◑ 45.2k ∂ $0.04  B jitsusama/status-line-language",
-			"dotfiles/modules/neovim  claude-opus-5-5 T high | ◑ 45.2k ∂ $0.04  B jitsus…anguage",
-			"dotfiles/…/neovim  claude-opus-5-5 T high | ◑ 45.2k ∂ $0.04  B jitsus…anguage",
-			"dotfiles/…/neovim  claude-opus-5-5 T high | ◑ 23% ∂ $0.04  B jitsus…anguage",
-			"dotfiles/…/neovim  opus-5-5 T high | ◑ 23% ∂ $0.04  B jitsus…anguage",
-			"dotfiles/…/neovim  opus-5-5 | ◑ 23% ∂ $0.04  B jitsus…anguage",
-			"dotfiles/…/neovim  opus-5-5 | ◑ 23% ∂ $0.04  B",
+			"settings/modules/neovim  claude-opus-5-5 T high | ◑ 45.2k ∂ $0.04 Σ $1.23  B jitsusama/status-line-language",
+			"settings/modules/neovim  claude-opus-5-5 T high | ◑ 45.2k ∂ $0.04  B jitsusama/status-line-language",
+			"settings/modules/neovim  claude-opus-5-5 T high | ◑ 45.2k ∂ $0.04  B jitsus…anguage",
+			"settings/…/neovim  claude-opus-5-5 T high | ◑ 45.2k ∂ $0.04  B jitsus…anguage",
+			"settings/…/neovim  claude-opus-5-5 T high | ◑ 23% ∂ $0.04  B jitsus…anguage",
+			"settings/…/neovim  opus-5-5 T high | ◑ 23% ∂ $0.04  B jitsus…anguage",
+			"settings/…/neovim  opus-5-5 | ◑ 23% ∂ $0.04  B jitsus…anguage",
+			"settings/…/neovim  opus-5-5 | ◑ 23% ∂ $0.04  B",
 			"…/neovim  opus-5-5 | ◑ 23% ∂ $0.04  B",
 			"…/neovim | ◑ 23% ∂ $0.04  B",
 			"…/neovim | ◑ 23% ∂ $0.04",
@@ -279,8 +279,8 @@ describe("pi's status line as the window narrows", () => {
 		}
 
 		expect(seen.slice(0, 2), "words go before the line's own fields").toEqual([
-			`dotfiles/modules/neovim  claude-opus-5-5 T high | ⚑  ${WORDS}  ⧗ 2  ◑ 45.2k ∂ $0.04  B jitsusama/status-line-language`,
-			"dotfiles/modules/neovim  claude-opus-5-5 T high | ⚑  ⧗ 2  ◑ 45.2k ∂ $0.04  B jitsusama/status-line-language",
+			`settings/modules/neovim  claude-opus-5-5 T high | ⚑  ${WORDS}  ⧗ 2  ◑ 45.2k ∂ $0.04  B jitsusama/status-line-language`,
+			"settings/modules/neovim  claude-opus-5-5 T high | ⚑  ⧗ 2  ◑ 45.2k ∂ $0.04  B jitsusama/status-line-language",
 		]);
 		expect(seen.slice(-7), "marks go after the model, the last first").toEqual([
 			"…/neovim | ⚑  ⧗ 2  ◑ 23% ∂ $0.04  B",
@@ -341,10 +341,10 @@ describe("pi's status line as the window narrows", () => {
 		}
 
 		expect(seen).toEqual([
-			"dotfiles/modules/neovim  claude-opus-5-5 | ◑ 45.2k ∂ $0.04",
-			"dotfiles/…/neovim  claude-opus-5-5 | ◑ 45.2k ∂ $0.04",
-			"dotfiles/…/neovim  claude-opus-5-5 | ◑ 23% ∂ $0.04",
-			"dotfiles/…/neovim  opus-5-5 | ◑ 23% ∂ $0.04",
+			"settings/modules/neovim  claude-opus-5-5 | ◑ 45.2k ∂ $0.04",
+			"settings/…/neovim  claude-opus-5-5 | ◑ 45.2k ∂ $0.04",
+			"settings/…/neovim  claude-opus-5-5 | ◑ 23% ∂ $0.04",
+			"settings/…/neovim  opus-5-5 | ◑ 23% ∂ $0.04",
 			"…/neovim  opus-5-5 | ◑ 23% ∂ $0.04",
 			"…/neovim | ◑ 23% ∂ $0.04",
 			"neovim | ◑ 23% ∂ $0.04",
@@ -356,11 +356,11 @@ describe("pi's status line as the window narrows", () => {
 });
 
 describe("pi's status line in Joel's windows", () => {
-	// kitty's windows on optimus at 21:05 on 11 November: 78 at 76 columns
-	// and one at 134. At 76, with the budget's and mesh quiet's words, the
-	// line was the word dotfiles alone.
+	// kitty's windows on his desktop at 21:05 on 11 November: 78 at 76
+	// columns and one at 134. At 76, with the budget's and mesh quiet's
+	// words, the line was the folder's one word alone.
 	const his = facts({
-		place: { lead: "", parts: ["dotfiles"], first: "text" },
+		place: { lead: "", parts: ["settings"], first: "text" },
 		git: { ...CLEAN, branch: "main", unstaged: true },
 		statuses: [
 			"⚑",
@@ -374,7 +374,7 @@ describe("pi's status line in Joel's windows", () => {
 		(columns) => {
 			const line = read(his, columns);
 
-			for (const kept of ["dotfiles", "opus-5-5", "∂ $0.04", "B main *", "⚑"]) {
+			for (const kept of ["settings", "opus-5-5", "∂ $0.04", "B main *", "⚑"]) {
 				expect(line, `${kept} at ${columns} columns`).toContain(kept);
 			}
 			expect(

@@ -104,7 +104,7 @@ describe("resolveParentPiInstall", () => {
 		expect(install.packageDir).toBeUndefined();
 	});
 
-	// Shopify's pi wrapper deletes ~/.pi/pkg/pi-<version> on an upgrade,
+	// The work's pi wrapper deletes ~/.pi/pkg/pi-<version> on an upgrade,
 	// while every pi started through it still names that link. The wrapper
 	// starts node on the entry script's store path, inside the very package
 	// the link named, so that script outlives the link.

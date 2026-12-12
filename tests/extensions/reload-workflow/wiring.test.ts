@@ -324,12 +324,12 @@ function dispatchedForTheInstall(): void {
 	slot.dispatchedAt = Date.now();
 }
 
-/** Ask `now` to reload onto `next` while the session's work is carried to penelope. */
+/** Ask `now` to reload onto `next` while the session's work is carried elsewhere. */
 async function reloadUnderCarry(
 	now: ReturnType<typeof runtime>,
 	next: { start: () => Promise<void> },
 ): Promise<void> {
-	const hold = holdForCarry(SESSION_ID, "penelope");
+	const hold = holdForCarry(SESSION_ID, "skiff");
 	try {
 		await now.command("reload", next);
 	} finally {
@@ -412,7 +412,7 @@ describe("the agent asking for a reload", LANDS, () => {
 
 		expect(reloads, "nothing reloads under the carry").toBe(0);
 		expect(now.notices).toContain(
-			"Did not reload: its work is being carried to penelope, and a reload would end the carry part-way.",
+			"Did not reload: its work is being carried to skiff, and a reload would end the carry part-way.",
 		);
 		expect(
 			reloadSlot().request,
@@ -624,7 +624,7 @@ describe("the agent asking for a reload", LANDS, () => {
 		expect(
 			now.hidden.filter((text) => text.startsWith("Did not reload")),
 		).toEqual([
-			"Did not reload: its work is being carried to penelope, and a reload would end the carry part-way. Nothing was reloaded; ask again if this session is still here once the carry has ended.",
+			"Did not reload: its work is being carried to skiff, and a reload would end the carry part-way. Nothing was reloaded; ask again if this session is still here once the carry has ended.",
 		]);
 		const told = now.sent.find((one) =>
 			one.message.content.startsWith("Did not reload"),
@@ -990,7 +990,7 @@ describe("a reload waiting for the session to be still", LANDS, () => {
 	it("leaves a moment something else took first, and gives none back", async () => {
 		// Under a carry its reload loads nothing, so a moment it had
 		// wrongly kept would go back.
-		const hold = holdForCarry(SESSION_ID, "penelope");
+		const hold = holdForCarry(SESSION_ID, "skiff");
 		try {
 			const { now, command, returned } = await waiting();
 
@@ -1019,7 +1019,7 @@ describe("a reload waiting for the session to be still", LANDS, () => {
 	});
 
 	it("leaves the moment once its command has ended, though one is asked for again", async () => {
-		const hold = holdForCarry(SESSION_ID, "penelope");
+		const hold = holdForCarry(SESSION_ID, "skiff");
 		try {
 			const { now, command } = await waiting();
 			await cut(now);
@@ -1069,7 +1069,7 @@ describe("a reload waiting for the session to be still", LANDS, () => {
 	});
 
 	it("gives the moment back when its reload is called off", async () => {
-		const hold = holdForCarry(SESSION_ID, "penelope");
+		const hold = holdForCarry(SESSION_ID, "skiff");
 		try {
 			const { now, command, returned } = await waiting();
 			moment();
@@ -1135,7 +1135,7 @@ describe("a reload waiting for the session to be still", LANDS, () => {
 	});
 
 	it("gives it back once, and nothing where it took none", async () => {
-		const hold = holdForCarry(SESSION_ID, "penelope");
+		const hold = holdForCarry(SESSION_ID, "skiff");
 		try {
 			const { now, command, returned } = await waiting();
 			await cut(now);

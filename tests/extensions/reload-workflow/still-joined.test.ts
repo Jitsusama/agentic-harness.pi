@@ -231,7 +231,7 @@ describe(
 		});
 
 		it("called off, resumes the run the compaction cut, once", async () => {
-			const hold = holdForCarry(SESSION_ID, "penelope");
+			const hold = holdForCarry(SESSION_ID, "skiff");
 			try {
 				const reload = await reloadAtItsWait();
 
