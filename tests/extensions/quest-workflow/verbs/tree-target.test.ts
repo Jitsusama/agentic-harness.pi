@@ -215,11 +215,11 @@ describe("the tree an expand acts on", () => {
 		const result = await handle(state, fakePi(), fakeCtx(tmpRoot), {
 			action: "tree-expand",
 			cwd: second,
-			ref: "system/gitstream",
+			ref: "system/longshore",
 		});
 
 		expect(result).toMatchObject({ ok: true });
-		expect(seen.expanded).toEqual([{ path: second, zone: "system/gitstream" }]);
+		expect(seen.expanded).toEqual([{ path: second, zone: "system/longshore" }]);
 	});
 
 	it("reaches the provider that made the tree, not whichever wins today", async () => {
@@ -246,7 +246,7 @@ describe("the tree an expand acts on", () => {
 
 		const result = await handle(state, fakePi(), fakeCtx(tmpRoot), {
 			action: "tree-expand",
-			ref: "system/gitstream",
+			ref: "system/longshore",
 		});
 
 		expect(result).toMatchObject({ ok: true });
@@ -262,7 +262,7 @@ describe("the tree an expand acts on", () => {
 
 		const result = await handle(state, fakePi(), fakeCtx(tmpRoot), {
 			action: "tree-expand",
-			ref: "system/gitstream",
+			ref: "system/longshore",
 		});
 
 		expect(result).toMatchObject({ ok: false });

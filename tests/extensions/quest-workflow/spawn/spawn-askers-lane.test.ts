@@ -285,7 +285,7 @@ describe("a start asked of a machine that is no room from the asker's lane", () 
 	it("names no folder, so it begins in that machine's home", async () => {
 		const { asked, start } = node();
 		const outcome = await spawnHeld(
-			asking(WITHIN_IT, { machine: "equilibrius" }),
+			asking(WITHIN_IT, { machine: "kestrel" }),
 			start,
 			share,
 			named(),
@@ -298,7 +298,7 @@ describe("a start asked of a machine that is no room from the asker's lane", () 
 	it("names the lane where the call chose it", async () => {
 		const { asked, start } = node();
 		await spawnHeld(
-			asking(WITHIN_IT, { machine: "equilibrius", cwdSource: "given" }),
+			asking(WITHIN_IT, { machine: "kestrel", cwdSource: "given" }),
 			start,
 			share,
 			named(),

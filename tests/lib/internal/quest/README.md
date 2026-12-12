@@ -17,7 +17,8 @@ tests, as the library groups them:
   restart, a boot's end or another machine's.
 - `support/`: helpers the discovery tests share.
 
-`discovery-seed.test.ts` stays at the top, as the module it tests stays
-at the top of the library. The tests of `creation/`, of `io.ts` and of
-some of `fields/` (ranking, orchestration) are in `tests/lib/quest/`,
-so `creation/` has no folder here.
+`discovery-seed.test.ts` and `share-asked.test.ts` stay at the top, as
+the modules they test stay at the top of the library. The tests of
+`creation/`, of `io.ts` and of some of `fields/` (ranking,
+orchestration) are in `tests/lib/quest/`, so `creation/` has no folder
+here.

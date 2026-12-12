@@ -19,8 +19,8 @@ import {
 } from "../../../../lib/core/review/posting/asked-acts.ts";
 
 const CHANGE = {
-	label: "shop/world#31",
-	url: "https://github.com/shop/world/pull/31",
+	label: "quay/world#31",
+	url: "https://github.com/quay/world/pull/31",
 };
 
 describe("a line that says the act", () => {
@@ -42,11 +42,11 @@ describe("a line that says the act", () => {
 	});
 
 	it("asks for it of the change it names, and of no other", () => {
-		const line = "merge shop/world#31 when the queue is quiet";
+		const line = "merge quay/world#31 when the queue is quiet";
 
 		expect(actAskedFor([line], "merge", CHANGE)).toEqual({ line });
 		expect(
-			actAskedFor([line], "merge", { label: "shop/world#32" }),
+			actAskedFor([line], "merge", { label: "quay/world#32" }),
 			"another change",
 		).toBeUndefined();
 	});
@@ -60,7 +60,7 @@ describe("a line that says the act", () => {
 			expect(actAskedFor([line], act, CHANGE), act).toEqual({ line });
 		}
 		expect(
-			actAskedFor([line], "merge", { label: "shop/world#32" }),
+			actAskedFor([line], "merge", { label: "quay/world#32" }),
 			"another number",
 		).toBeUndefined();
 		expect(
@@ -153,12 +153,12 @@ describe("a line that says a merge, a close or a comment's word of something els
 });
 
 describe("a line that names the change and says no act", () => {
-	const line = "get https://github.com/shop/world/pull/31 into shape";
+	const line = "get https://github.com/quay/world/pull/31 into shape";
 
 	it.each([
-		"is shop/world#31 ready?",
-		"don't forget shop/world#31",
-		"see shop/world#31",
+		"is quay/world#31 ready?",
+		"don't forget quay/world#31",
+		"see quay/world#31",
 	])(
 		"asks for nothing where it asks nothing done or holds a no: %s",
 		(other) => {
@@ -166,7 +166,7 @@ describe("a line that names the change and says no act", () => {
 		},
 	);
 
-	it.each(["leave shop/world#31 alone", "hands off shop/world#31"])(
+	it.each(["leave quay/world#31 alone", "hands off quay/world#31"])(
 		"turns every act down where it says to leave it: %s",
 		(other) => {
 			expect(actAskedFor(["fix the title", other], "edit", CHANGE)).toEqual({
@@ -249,7 +249,7 @@ describe("a line that says not to", () => {
 	});
 
 	it("is heard of this change where the change it names is what it waits on", () => {
-		const line = "don't merge it until shop/world#32 lands";
+		const line = "don't merge it until quay/world#32 lands";
 
 		expect(actAskedFor(["merge it", line], "merge", CHANGE)).toEqual({
 			not: line,
@@ -280,7 +280,7 @@ describe("a line that says not to", () => {
 
 	it("takes nothing back where it names another change", () => {
 		expect(
-			actAskedFor(["merge it", "don't merge shop/world#32"], "merge", CHANGE),
+			actAskedFor(["merge it", "don't merge quay/world#32"], "merge", CHANGE),
 		).toEqual({ line: "merge it" });
 	});
 
@@ -323,7 +323,7 @@ describe("a line that says a merge or a close and names no change", () => {
 		["merge", "merge it once all the checks pass"],
 		["merge", "merge it, that's all for today"],
 		["merge", "merge"],
-		["close", "close it, superseded by shop/world#40"],
+		["close", "close it, superseded by quay/world#40"],
 	] as const)(
 		"speaks of one change whatever else the line says, as a %s: %s",
 		(act, line) => {
@@ -343,7 +343,7 @@ describe("a line that says a merge or a close and names no change", () => {
 	);
 
 	it("is held to nothing where it names its change, or the act is another", () => {
-		expect(speaksOfOne("merge shop/world#31", "merge"), "named").toBe(false);
+		expect(speaksOfOne("merge quay/world#31", "merge"), "named").toBe(false);
 		expect(speaksOfOne("fix the title", "edit"), "an edit").toBe(false);
 	});
 });
@@ -399,7 +399,7 @@ describe("what the person never typed for", () => {
 	});
 
 	it("is asked of this change by a line that names another only as what replaced it", () => {
-		const line = "close it, superseded by shop/world#40";
+		const line = "close it, superseded by quay/world#40";
 
 		expect(actAskedFor([line], "close", CHANGE)).toEqual({ line });
 	});
@@ -417,24 +417,24 @@ describe("what the person never typed for", () => {
 	});
 
 	it("is asked by a line that names it, whatever a line beside it says of another", () => {
-		const typed = "merge shop/world#31\ndon't merge shop/world#32";
+		const typed = "merge quay/world#31\ndon't merge quay/world#32";
 
 		expect(actAskedFor([typed], "merge", CHANGE)).toEqual({ line: typed });
 	});
 
 	it("is not asked by a line beside one that names another change", () => {
-		const typed = "For shop/world#32:\nmerge it";
+		const typed = "For quay/world#32:\nmerge it";
 
 		expect(actAskedFor([typed], "merge", CHANGE)).toBeUndefined();
 		expect(
-			actAskedFor([typed], "merge", { label: "shop/world#32" }),
+			actAskedFor([typed], "merge", { label: "quay/world#32" }),
 			"the change it names",
 		).toEqual({ line: typed });
 	});
 
 	it("is not asked by a line that names another change alone", () => {
 		expect(
-			actAskedFor(["get shop/world#32 into shape"], "edit", CHANGE),
+			actAskedFor(["get quay/world#32 into shape"], "edit", CHANGE),
 		).toBeUndefined();
 	});
 });
@@ -631,7 +631,7 @@ describe("a line our security desk found heard where nothing was asked", () => {
 	it.each([
 		"reply on both PRs",
 		"thank the author on each change",
-		"comment on shop/world#31",
+		"comment on quay/world#31",
 		"reply on all his changes",
 		"comment on the PRs",
 	])("holds a comment's line to no one change: %s", (line) => {

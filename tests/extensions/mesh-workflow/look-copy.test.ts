@@ -6,6 +6,7 @@
  */
 import { createHash } from "node:crypto";
 import {
+	chmodSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -21,6 +22,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	carried,
+	groupReads,
 	type Keeping,
 	type Kept,
 	keptCopy,
@@ -126,6 +129,123 @@ describe("a look's file that lies within a quest's folder", () => {
 				sha256: hashOf(PLAN),
 			},
 		});
+	});
+});
+
+describe("a look's file within a quest that only its owner may read", () => {
+	/** A picture laid in the quest as a screenshot is: its owner's alone. */
+	function ownersAlone(): string {
+		const at = join(quest, "attachments", "page.md");
+		writeFileSync(at, PLAN, { mode: 0o600 });
+		chmodSync(at, 0o600);
+		return at;
+	}
+
+	it("is copied whole where its quest's folder lets in a group that can't read it, and is left as it was", () => {
+		// A node carries a record as the folder's group, so the file as
+		// it lies would stay behind: the copy is what is carried.
+		chmodSync(quest, 0o750);
+		const at = ownersAlone();
+
+		const kept = keptCopy(at, keeping());
+
+		const path = `${LOOKS_KEPT}/${keptName("page.md")}`;
+		expect(kept).toEqual({
+			copy: { quest: QUEST, path, sha256: hashOf(PLAN) },
+		});
+		expect(statSync(at).mode & 0o777, "the file itself").toBe(0o600);
+		expect(
+			statSync(join(quest, path)).mode & 0o040,
+			"the copy's group read",
+		).toBe(0o040);
+	});
+
+	it("is said where it lies where its quest's folder lets no group in", () => {
+		chmodSync(quest, 0o700);
+		const at = ownersAlone();
+
+		expect(keptCopy(at, keeping())).toEqual({
+			copy: { quest: QUEST, path: "attachments/page.md", sha256: hashOf(PLAN) },
+		});
+		expect(statSync(at).mode & 0o777, "the file itself").toBe(0o600);
+	});
+
+	it("is said where it lies where the folder's group can read it", () => {
+		chmodSync(quest, 0o750);
+		const at = ownersAlone();
+		chmodSync(at, 0o640);
+
+		expect(keptCopy(at, keeping())).toEqual({
+			copy: { quest: QUEST, path: "attachments/page.md", sha256: hashOf(PLAN) },
+		});
+	});
+
+	it("is said with why where a fence hides it, and is left as it was", () => {
+		chmodSync(quest, 0o750);
+		const at = ownersAlone();
+
+		const kept = keptCopy(at, keeping({ mayCopy: () => false }));
+
+		expect(kept).toMatchObject({ shut: true });
+		expect(statSync(at).mode & 0o777, "the file itself").toBe(0o600);
+	});
+});
+
+describe("whether a quest's folder's group can read a file in it", () => {
+	const folder = { gid: 7, mode: 0o2750 };
+
+	it("can where the folder lets no group in, since none carries it so", () => {
+		expect(
+			groupReads({ gid: 7, mode: 0o600 }, { gid: 7, mode: 0o700 }),
+			"an owner's file in an owner's folder",
+		).toBe(true);
+	});
+
+	it("can by the group's read where the file is the folder's group's", () => {
+		expect(
+			groupReads({ gid: 7, mode: 0o640 }, folder),
+			"with the group's read",
+		).toBe(true);
+		expect(
+			groupReads({ gid: 7, mode: 0o604 }, folder),
+			"with everyone's read alone",
+		).toBe(false);
+	});
+
+	it("can by everyone's read where the file is another group's, as one moved in is", () => {
+		expect(
+			groupReads({ gid: 8, mode: 0o644 }, folder),
+			"with everyone's read",
+		).toBe(true);
+		expect(
+			groupReads({ gid: 8, mode: 0o640 }, folder),
+			"with its own group's read alone",
+		).toBe(false);
+	});
+
+	it("counts a folder its group can list and not enter as letting none in", () => {
+		expect(
+			groupReads({ gid: 7, mode: 0o600 }, { gid: 7, mode: 0o740 }),
+			"a folder of mode 740",
+		).toBe(true);
+	});
+});
+
+describe("whether a file is carried with its quest as it lies", () => {
+	it("is where it can't be looked at, so it is said where it lies as before", () => {
+		expect(
+			carried(join(quest, "gone.md"), join(root, "QEST-20261212-GONE00")),
+			"a file and a folder that are not there",
+		).toBe(true);
+	});
+
+	it("is not where the folder's group can't read it", () => {
+		chmodSync(quest, 0o750);
+		const at = join(quest, "attachments", "page.md");
+		writeFileSync(at, PLAN, { mode: 0o600 });
+		chmodSync(at, 0o600);
+
+		expect(carried(at, quest), "an owner's file").toBe(false);
 	});
 });
 

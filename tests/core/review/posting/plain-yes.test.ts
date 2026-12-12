@@ -126,9 +126,9 @@ describe("a plain no", () => {
 
 describe("what a yes to an act is kept under", () => {
 	it("is the act's own for a merge, a close and a comment", () => {
-		expect(yesKey("merge", "Shop/World#1")).toBe("merge:shop/world#1");
-		expect(yesKey("close", "Shop/World#1")).toBe("close:shop/world#1");
-		expect(yesKey("say", "Shop/World#1")).toBe("say:shop/world#1");
+		expect(yesKey("merge", "Quay/World#1")).toBe("merge:quay/world#1");
+		expect(yesKey("close", "Quay/World#1")).toBe("close:quay/world#1");
+		expect(yesKey("say", "Quay/World#1")).toBe("say:quay/world#1");
 		expect(takesItsOwnYes("merge"), "a merge").toBe(true);
 	});
 
@@ -143,16 +143,16 @@ describe("what a yes to an act is kept under", () => {
 				"reopen",
 				"retarget",
 			] as const
-		).map((act) => yesKey(act, "shop/world#1"));
+		).map((act) => yesKey(act, "quay/world#1"));
 
 		expect(new Set(keys).size).toBe(1);
-		expect(keys[0]).not.toBe(yesKey("merge", "shop/world#1"));
+		expect(keys[0]).not.toBe(yesKey("merge", "quay/world#1"));
 		expect(takesItsOwnYes("edit"), "an edit").toBe(false);
 	});
 
 	it("is another for another change", () => {
-		expect(yesKey("merge", "shop/world#1")).not.toBe(
-			yesKey("merge", "shop/world#2"),
+		expect(yesKey("merge", "quay/world#1")).not.toBe(
+			yesKey("merge", "quay/world#2"),
 		);
 	});
 });

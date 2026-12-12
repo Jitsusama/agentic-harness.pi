@@ -64,7 +64,7 @@ describe("locateOwner", () => {
 		const docId = state.documentId as string;
 		await handle(state, fakePi(), fakeCtx(), {
 			action: "alias-add",
-			ref: "github-pr:Shopify/world#123",
+			ref: "github-pr:Harbour/world#123",
 		});
 
 		const byQuest = locateOwner(state, questId);
@@ -75,7 +75,7 @@ describe("locateOwner", () => {
 		expect(byDoc).toHaveLength(1);
 		expect(byDoc[0]).toMatchObject({ questId, matchKind: "document" });
 
-		const byAlias = locateOwner(state, "github-pr:Shopify/world#123");
+		const byAlias = locateOwner(state, "github-pr:Harbour/world#123");
 		expect(byAlias).toHaveLength(1);
 		expect(byAlias[0]).toMatchObject({ questId, matchKind: "alias" });
 
@@ -155,13 +155,13 @@ describe("locateOwner", () => {
 			mkdirSync(dir, { recursive: true });
 			writeFileSync(
 				join(dir, "README.md"),
-				`---\nid: ${id}\nkind: quest\nparent: null\nstatus: active\npriority: someday\nrank: 1\nstarted: 2026-01-01\nupdated: 2026-01-01\naliases:\n  - type: github-pr\n    value: shop/world#9\n---\n\n# ${id}\n\nBody.\n`,
+				`---\nid: ${id}\nkind: quest\nparent: null\nstatus: active\npriority: someday\nrank: 1\nstarted: 2026-01-01\nupdated: 2026-01-01\naliases:\n  - type: github-pr\n    value: quay/world#9\n---\n\n# ${id}\n\nBody.\n`,
 			);
 		};
 		write("QEST-20260101-OWNER1");
 		write("QEST-20260101-OWNER2");
 
-		const hits = locateOwner(state, "github-pr:shop/world#9");
+		const hits = locateOwner(state, "github-pr:quay/world#9");
 		expect(hits).toHaveLength(2);
 		expect(hits.filter((h) => h.matchKind !== "alias")).toEqual([]);
 		expect(hits.map((h) => h.questId).sort()).toEqual([

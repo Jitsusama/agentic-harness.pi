@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { treeRequestFrom } from "../../../lib/core/work/index.ts";
 
-const repo = { key: "github:Shopify/world", localPath: "/checkout" };
+const repo = { key: "github:Harbour/world", localPath: "/checkout" };
 
 /** Narrow an outcome to its request, failing loudly when refused. */
 function granted(outcome: ReturnType<typeof treeRequestFrom>) {
@@ -113,7 +113,7 @@ describe("treeRequestFrom", () => {
 	it("leaves a repo that is neither on disk nor remote to the provider", () => {
 		const outcome = treeRequestFrom({
 			intent: "worktree",
-			repo: { key: "github:Shopify/world" },
+			repo: { key: "github:Harbour/world" },
 			purpose: "fix",
 			branch: "topic",
 		});
@@ -121,7 +121,7 @@ describe("treeRequestFrom", () => {
 		expect(outcome).toEqual({
 			request: {
 				intent: "worktree",
-				repo: { key: "github:Shopify/world" },
+				repo: { key: "github:Harbour/world" },
 				purpose: "fix",
 				branch: "topic",
 			},

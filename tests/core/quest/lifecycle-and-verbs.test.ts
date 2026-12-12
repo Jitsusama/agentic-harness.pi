@@ -118,24 +118,24 @@ describe("aliasAdd / aliasRemove", () => {
 
 		const added = aliasAdd(state, {
 			action: "alias-add",
-			ref: "github-pr:shop/world#47281,github-issue:shop/world#100",
+			ref: "github-pr:quay/world#47281,github-issue:quay/world#100",
 		});
 		expect(added).toMatchObject({ ok: true });
 
 		const dupe = addAliasesToQuest(state.questDir ?? "", [
-			{ type: "github-pr", value: "shop/world#47281" },
+			{ type: "github-pr", value: "quay/world#47281" },
 		]);
 		expect(dupe.ok && dupe.already).toEqual([
-			{ type: "github-pr", value: "shop/world#47281" },
+			{ type: "github-pr", value: "quay/world#47281" },
 		]);
 
 		const removed = aliasRemove(state, {
 			action: "alias-remove",
-			ref: "github-pr:shop/world#47281",
+			ref: "github-pr:quay/world#47281",
 		});
 		expect(removed).toMatchObject({ ok: true });
 		const remaining = removeAliasesFromQuest(state.questDir ?? "", [
-			{ type: "github-issue", value: "shop/world#100" },
+			{ type: "github-issue", value: "quay/world#100" },
 		]);
 		expect(remaining.ok && remaining.removed).toHaveLength(1);
 	});

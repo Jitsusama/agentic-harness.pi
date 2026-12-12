@@ -24,9 +24,9 @@ import { at } from "../../../support/at.ts";
 
 const change: ChangeRef = {
 	provider: "github",
-	repo: { key: "github:Shopify/world" },
+	repo: { key: "github:Harbour/world" },
 	id: "42",
-	label: "Shopify/world#42",
+	label: "Harbour/world#42",
 };
 const other: ChangeRef = { ...change, id: "43" };
 
@@ -223,13 +223,13 @@ describe("finding a council that read a change's commits", () => {
 	let root: string;
 	const range: ChangeRef = {
 		provider: "local-range",
-		repo: { key: "github:Shopify/world" },
+		repo: { key: "github:Harbour/world" },
 		id: "origin/main..topic",
 		label: "origin/main..topic",
 	};
 	const elsewhere: ChangeRef = {
 		...change,
-		repo: { key: "github:Shopify/other" },
+		repo: { key: "github:Harbour/other" },
 	};
 	const read = (witness: string, over: Partial<AskRun> = {}) =>
 		run({ id: `council-${witness}`, witness, ...over });
@@ -247,7 +247,7 @@ describe("finding a council that read a change's commits", () => {
 		await store.record(range, read("aaa"));
 
 		const found = await store.witnessed(
-			"github:Shopify/world",
+			"github:Harbour/world",
 			new Set(["aaa"]),
 		);
 
@@ -266,7 +266,7 @@ describe("finding a council that read a change's commits", () => {
 		);
 
 		const found = await store.witnessed(
-			"github:Shopify/world",
+			"github:Harbour/world",
 			new Set(["aaa", "bbb"]),
 		);
 
@@ -287,7 +287,7 @@ describe("finding a council that read a change's commits", () => {
 		);
 
 		const found = await store.witnessed(
-			"github:Shopify/world",
+			"github:Harbour/world",
 			new Set(["aaa", "bbb"]),
 		);
 
@@ -303,11 +303,11 @@ describe("finding a council that read a change's commits", () => {
 
 		for (const sha of ["low", "tip"]) {
 			expect(
-				(await store.witnessed("github:Shopify/world", new Set([sha])))?.id,
+				(await store.witnessed("github:Harbour/world", new Set([sha])))?.id,
 			).toBe("stack-1");
 		}
 		expect(
-			await store.witnessed("github:Shopify/world", new Set(["other"])),
+			await store.witnessed("github:Harbour/world", new Set(["other"])),
 		).toBeUndefined();
 	});
 
@@ -317,13 +317,13 @@ describe("finding a council that read a change's commits", () => {
 		const store = createRunStore(root);
 		await store.record(range, read("zzz"));
 		expect(
-			await store.witnessed("github:Shopify/world", new Set(["aaa"])),
+			await store.witnessed("github:Harbour/world", new Set(["aaa"])),
 		).toBeUndefined();
 
 		await store.record(range, read("aaa"));
 
 		expect(
-			(await store.witnessed("github:Shopify/world", new Set(["aaa"])))?.id,
+			(await store.witnessed("github:Harbour/world", new Set(["aaa"])))?.id,
 		).toBe("council-aaa");
 	});
 
@@ -336,7 +336,7 @@ describe("finding a council that read a change's commits", () => {
 		writeFileSync(path, JSON.stringify(ledger));
 
 		expect(
-			(await store.witnessed("github:Shopify/world", new Set(["aaa"])))?.id,
+			(await store.witnessed("github:Harbour/world", new Set(["aaa"])))?.id,
 		).toBe("council-aaa");
 	});
 
@@ -346,7 +346,7 @@ describe("finding a council that read a change's commits", () => {
 		await store.record(elsewhere, read("aaa"));
 
 		expect(
-			await store.witnessed("github:Shopify/world", new Set(["aaa"])),
+			await store.witnessed("github:Harbour/world", new Set(["aaa"])),
 		).toBeUndefined();
 	});
 
@@ -358,11 +358,11 @@ describe("finding a council that read a change's commits", () => {
 		const store = createRunStore(root, () => clock);
 		await store.record(range, read("a2", { open: true, outcomes: [] }));
 		expect(
-			(await store.witnessed("github:Shopify/world", new Set(["a2"])))?.id,
+			(await store.witnessed("github:Harbour/world", new Set(["a2"])))?.id,
 		).toBe("council-a2");
 		clock = Date.parse("2026-07-30T02:00:00.000Z");
 		expect(
-			await store.witnessed("github:Shopify/world", new Set(["a2"])),
+			await store.witnessed("github:Harbour/world", new Set(["a2"])),
 			"open past two hours says only that nobody closed it",
 		).toBeUndefined();
 		await store.record(
@@ -370,7 +370,7 @@ describe("finding a council that read a change's commits", () => {
 			read("a8", { open: true, outcomes: [], startedAt: "not a time" }),
 		);
 		expect(
-			await store.witnessed("github:Shopify/world", new Set(["a8"])),
+			await store.witnessed("github:Harbour/world", new Set(["a8"])),
 			"one still asking whose start can't be read",
 		).toBeUndefined();
 		await store.record(
@@ -382,7 +382,7 @@ describe("finding a council that read a change's commits", () => {
 			}),
 		);
 		expect(
-			await store.witnessed("github:Shopify/world", new Set(["a9"])),
+			await store.witnessed("github:Harbour/world", new Set(["a9"])),
 			"one still asking whose start is ahead of the clock",
 		).toBeUndefined();
 		clock = Date.parse("2026-07-30T00:30:00.000Z");
@@ -391,7 +391,7 @@ describe("finding a council that read a change's commits", () => {
 			read("a7", { open: true, outcomes: [], unpinned: "read the checkout" }),
 		);
 		expect(
-			await store.witnessed("github:Shopify/world", new Set(["a7"])),
+			await store.witnessed("github:Harbour/world", new Set(["a7"])),
 			"one still asking that read the checkout, not the commit",
 		).toBeUndefined();
 	});
@@ -425,7 +425,7 @@ describe("finding a council that read a change's commits", () => {
 
 		expect(
 			await store.witnessed(
-				"github:Shopify/world",
+				"github:Harbour/world",
 				new Set(["a1", "a3", "a4", "a5", "a6"]),
 			),
 		).toBeUndefined();
@@ -461,7 +461,7 @@ describe("finding a council that read a change's commits", () => {
 
 		for (const sha of ["b1", "b2"]) {
 			expect(
-				(await store.witnessed("github:Shopify/world", new Set([sha])))?.id,
+				(await store.witnessed("github:Harbour/world", new Set([sha])))?.id,
 			).toBe(`council-${sha}`);
 		}
 	});
@@ -490,7 +490,7 @@ describe("finding a council that read a change's commits", () => {
 
 		expect(
 			await store.witnessed(
-				"github:Shopify/world",
+				"github:Harbour/world",
 				new Set(["c1", "c2", "c3"]),
 			),
 		).toBeUndefined();
@@ -502,7 +502,7 @@ describe("finding a council that read a change's commits", () => {
 		writeFileSync(join(root, "torn.json"), "{");
 
 		const found = await store.witnessed(
-			"github:Shopify/world",
+			"github:Harbour/world",
 			new Set(["aaa"]),
 		);
 

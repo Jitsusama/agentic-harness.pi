@@ -125,7 +125,8 @@ describe("a diff the provider's own route refuses", () => {
 
 	it("diffs against the base the provider names, not a guessed default", async () => {
 		// A repo whose trunk is not called main is the ordinary case in a
-		// monorepo, and guessing it wrong reads as an empty change.
+		// repository of many projects, and guessing it wrong reads as an empty
+		// change.
 		const { provider } = capped({ base: "release/24" });
 		const { engine, calls } = engineOver(provider, [
 			{ when: ["diff"], stdout: "" },

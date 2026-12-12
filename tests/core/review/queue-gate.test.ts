@@ -21,12 +21,12 @@ import {
 } from "../../../lib/core/review/index.ts";
 import { fakeExec } from "../../support/fake-exec.ts";
 
-const REPO = { key: "github:Shopify/world" };
+const REPO = { key: "github:Harbour/world" };
 const CHANGE = {
 	provider: "github",
 	repo: REPO,
 	id: "42",
-	label: "Shopify/world#42",
+	label: "Harbour/world#42",
 };
 
 /** The REST body `fetch` reads, trimmed to what it looks at. */
@@ -49,7 +49,7 @@ function graphql(pullRequest: unknown): string {
 /** Read the proposal back through the provider, with a scripted CLI. */
 async function proposalWith(pullRequest: unknown) {
 	const { exec } = fakeExec([
-		{ when: ["api", "repos/Shopify/world/pulls/42"], stdout: REST },
+		{ when: ["api", "repos/Harbour/world/pulls/42"], stdout: REST },
 		{ when: ["api", "graphql"], stdout: graphql(pullRequest) },
 	]);
 	const provider = createGitHubProvider({ exec });
@@ -95,7 +95,7 @@ describe("reading a merge queue through the provider", () => {
 		// An older GitHub, or a token without the scope. The change itself
 		// must survive, since reading must not depend on authoring.
 		const { exec } = fakeExec([
-			{ when: ["api", "repos/Shopify/world/pulls/42"], stdout: REST },
+			{ when: ["api", "repos/Harbour/world/pulls/42"], stdout: REST },
 		]);
 		const proposal = await createGitHubProvider({ exec }).changes?.fetch(
 			CHANGE,

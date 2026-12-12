@@ -12,8 +12,8 @@ import {
 } from "../../../lib/core/review/index.ts";
 import { claimingProvider, stubProvider } from "../../support/stub-provider.ts";
 
-const world = { key: "gitstream:shop/world" };
-const mirror = { key: "github:Shopify/world" };
+const world = { key: "longshore:quay/world" };
+const mirror = { key: "github:Harbour/world" };
 
 const hosted: ReviewTarget = {
 	kind: "change",
@@ -21,7 +21,7 @@ const hosted: ReviewTarget = {
 		provider: "meteorite",
 		repo: world,
 		id: "2000970",
-		label: "shop/world#2000970",
+		label: "quay/world#2000970",
 	},
 };
 
@@ -226,7 +226,7 @@ describe("resolving a local target from what the probe found", () => {
 					return (probe.remoteUrls ?? []).some((url) =>
 						url.includes("github.com"),
 					)
-						? { key: "github:Shopify/world" }
+						? { key: "github:Harbour/world" }
 						: null;
 				},
 			}),
@@ -235,14 +235,14 @@ describe("resolving a local target from what the probe found", () => {
 		const resolution = resolveTarget(localRange, {
 			probe: {
 				repoRoot: "/src/app",
-				remoteUrls: ["git@github.com:Shopify/world.git"],
+				remoteUrls: ["git@github.com:Harbour/world.git"],
 			},
 		});
 
-		expect(seen).toEqual([["git@github.com:Shopify/world.git"]]);
+		expect(seen).toEqual([["git@github.com:Harbour/world.git"]]);
 		expect(resolution).toMatchObject({ resolved: true });
 		expect(resolution.resolved && resolution.repo.key).toBe(
-			"github:Shopify/world",
+			"github:Harbour/world",
 		);
 	});
 
@@ -261,7 +261,7 @@ describe("resolving a checkout with nothing to review yet", () => {
 	// change. Answering it used to require inventing a base and a head.
 	const probe = {
 		repoRoot: "/src/app",
-		remoteUrls: ["git@github.com:Shopify/world.git"],
+		remoteUrls: ["git@github.com:Harbour/world.git"],
 	};
 
 	it("answers with the provider that claims the checkout", () => {
@@ -278,7 +278,7 @@ describe("resolving a checkout with nothing to review yet", () => {
 		registerReviewProvider(claimingProvider("github", 10, mirror));
 		registerReviewProvider(claimingProvider("meteorite", 900, world));
 		const config: ReviewConfig = {
-			repos: [{ match: "Shopify/world", providers: ["meteorite"] }],
+			repos: [{ match: "Harbour/world", providers: ["meteorite"] }],
 		};
 
 		const resolution = resolveRepo(probe, { config });

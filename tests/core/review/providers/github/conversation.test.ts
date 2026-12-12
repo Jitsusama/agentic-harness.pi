@@ -13,12 +13,12 @@ import {
 	type Reply,
 } from "../../../../support/fake-exec.ts";
 
-const repo = { key: "github:Shopify/world" };
+const repo = { key: "github:Harbour/world" };
 const ref: ChangeRef = {
 	provider: "github",
 	repo,
 	id: "123",
-	label: "Shopify/world#123",
+	label: "Harbour/world#123",
 };
 
 function provider(replies: Reply[]) {

@@ -261,15 +261,8 @@ describe("restore verb", () => {
 						address: "SAK9FZ",
 						title: "Steer Across Machines",
 						quest: "QEST-20261029-SAK9FZ",
-						machine: "equilibrius",
-						attach: [
-							"ssh",
-							"-t",
-							"equilibrius",
-							"mycelium",
-							"attach",
-							"9f2c1a07",
-						],
+						machine: "kestrel",
+						attach: ["ssh", "-t", "kestrel", "mycelium", "attach", "9f2c1a07"],
 						cwd: "/home/me",
 					},
 				],
@@ -280,7 +273,7 @@ describe("restore verb", () => {
 
 		expect(result.message).toContain("No session here was running");
 		expect(result.message).toContain(
-			"QEST-20261029-SAK9FZ on equilibrius: ssh -t equilibrius mycelium attach 9f2c1a07",
+			"QEST-20261029-SAK9FZ on kestrel: ssh -t kestrel mycelium attach 9f2c1a07",
 		);
 	});
 

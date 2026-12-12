@@ -21,7 +21,7 @@ import { reclaimTrees } from "../../../lib/core/work/reclaim.ts";
 import { type TreeRequest, treeIdentity } from "../../../lib/core/work/tree.ts";
 import { disposeRepo, freshRepo, git } from "../../support/git-fixture.ts";
 
-/** Real git, answering as the work layer's exec does. */
+/** Real git, answering as the work tool's exec does. */
 const exec: Exec = async (command, args) => {
 	const { execFile } = await import("node:child_process");
 	const { promisify } = await import("node:util");

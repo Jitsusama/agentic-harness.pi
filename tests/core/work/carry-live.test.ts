@@ -146,7 +146,7 @@ describe("carrying a session home", () => {
 
 		const note = carrySession(file, into, {
 			id: "abc",
-			cwd: "/home/aquifer/trees/topic",
+			cwd: "/home/cistern/trees/topic",
 			quest: "QEST-20261030-ABCDEF",
 		});
 
@@ -159,7 +159,7 @@ describe("carrying a session home", () => {
 			"the note says which session, where it ran and its file",
 		).toEqual({
 			id: "abc",
-			cwd: "/home/aquifer/trees/topic",
+			cwd: "/home/cistern/trees/topic",
 			quest: "QEST-20261030-ABCDEF",
 			file: "2026-10-30_abc.jsonl",
 		});

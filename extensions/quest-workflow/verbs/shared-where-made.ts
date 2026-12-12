@@ -28,19 +28,16 @@
  */
 
 import type { Exec } from "../../../lib/core/exec/index.ts";
-import {
-	EXIT_ABORTED,
-	EXIT_TIMED_OUT,
-	spawnExec,
-} from "../../../lib/core/exec/index.ts";
 import { isId, prefixOf } from "../../../lib/internal/quest/creation/id.ts";
 import { discoverQuests } from "../../../lib/internal/quest/discovery/discovery.ts";
-import { shownLines } from "../../../lib/mesh/shown-line.ts";
-import { workerSocket } from "../../../lib/mesh/worker-socket.ts";
+import {
+	askShare,
+	quotedShare,
+	SHARE_ASK_MS,
+	shareAsker,
+	sharesFromHere,
+} from "../../../lib/internal/quest/share-asked.ts";
 import type { QuestResult } from "./shared.ts";
-
-/** How long one ask of the node has. */
-const ASK_MS = 10_000;
 
 /**
  * How long the asks of one create have between them: a node that
@@ -48,23 +45,6 @@ const ASK_MS = 10_000;
  * above at that pace.
  */
 const ALL_MS = 20_000;
-
-/** How much of what the command said one answer quotes. */
-const MOST_SAID = 300;
-
-/** The variable whose `off` has no create ask a node anything. */
-const SWITCH = "PI_QUEST_SHARE";
-
-/**
- * What a room says whose mycelium is from before a session could ask,
- * read wherever it stands in the answer: a node's own sentence, and
- * what an older command says, which looks for the quest in the
- * account's own store, where a room doesn't keep it.
- */
-const BEFORE_THE_ASK = [
-	"was started before it took a seat's share of a quest",
-	"isn't on this machine:",
-];
 
 /** How a share's asking is done, each left out for the real thing. */
 export interface ShareAsking {
@@ -121,71 +101,6 @@ export function aboveTopFirst(
 	return chain.reverse();
 }
 
-/** What one ask of the node came to. */
-type Asked =
-	| { readonly kind: "shared"; readonly said: string }
-	| { readonly kind: "unread" }
-	| { readonly kind: "not-yet" }
-	| { readonly kind: "silent" }
-	| { readonly kind: "stopped" }
-	| { readonly kind: "refused"; readonly why: string };
-
-/**
- * Words the command said, as they would show and in marks, so where
- * they end is plain: they may be a node's or another machine's.
- */
-function quoted(words: string): string {
-	return `"${shownLines(words, MOST_SAID).replaceAll('"', "'")}"`;
-}
-
-/** The node's sentence in the line a share prints, or none that reads. */
-function sentence(stdout: string): string | undefined {
-	for (const line of stdout.split("\n")) {
-		try {
-			const said: unknown = JSON.parse(line);
-			if (typeof said !== "object" || said === null || !("Ok" in said))
-				continue;
-			const ok: unknown = said.Ok;
-			if (typeof ok !== "object" || ok === null || !("Shared" in ok)) continue;
-			const shared: unknown = ok.Shared;
-			if (typeof shared !== "object" || shared === null) continue;
-			if ("said" in shared && typeof shared.said === "string")
-				return shared.said;
-		} catch {
-			// A line that isn't JSON says nothing of the share.
-		}
-	}
-	return undefined;
-}
-
-async function ask(asking: Exec, quest: string): Promise<Asked> {
-	let code: number;
-	let stdout: string;
-	let stderr: string;
-	try {
-		({ code, stdout, stderr } = await asking("mycelium", ["share", quest]));
-	} catch (error) {
-		const why = error instanceof Error ? error.message : String(error);
-		return { kind: "refused", why };
-	}
-	if (code === 0) {
-		const said = sentence(stdout);
-		return said === undefined ? { kind: "unread" } : { kind: "shared", said };
-	}
-	const words = `${stderr}\n${stdout}`;
-	if (BEFORE_THE_ASK.some((said) => words.includes(said)))
-		return { kind: "not-yet" };
-	if (code === EXIT_TIMED_OUT) return { kind: "silent" };
-	if (code === EXIT_ABORTED) return { kind: "stopped" };
-	const why =
-		shownLines(stderr, MOST_SAID) !== ""
-			? stderr
-			: shownLines(stdout, MOST_SAID) !== ""
-				? stdout
-				: `mycelium share exited ${code} and said nothing that shows`;
-	return { kind: "refused", why };
-}
-
 /** The commands that ask again for `quests`, in the order to run them. */
 function again(quests: readonly string[]): string {
 	const commands = quests.map((quest) => `\`mycelium share ${quest}\``);
@@ -207,14 +122,9 @@ export async function shareWhereMade(
 	above: readonly string[],
 	how: ShareAsking = {},
 ): Promise<SharedWhereMade> {
-	if (!asks(how.env ?? process.env)) return { said: "", details: {} };
+	if (!sharesFromHere(how.env ?? process.env)) return { said: "", details: {} };
 	const now = how.now ?? Date.now;
-	const asking =
-		how.asking ??
-		spawnExec({
-			timeoutMs: ASK_MS,
-			...(how.signal ? { signal: how.signal } : {}),
-		});
+	const asking = how.asking ?? shareAsker(how.signal);
 	const order = [...above, quest].filter(
 		(each) => isId(each) && prefixOf(each) === "QEST",
 	);
@@ -233,7 +143,7 @@ export async function shareWhereMade(
 				`Not shared from this room: its node took more than ${ALL_MS / 1000} seconds over the quests asked before ${each}; ${left}.`,
 			);
 		}
-		const asked = await ask(asking, each);
+		const asked = await askShare(asking, each);
 		if (asked.kind === "not-yet") {
 			return ended(
 				"not-yet",
@@ -243,7 +153,7 @@ export async function shareWhereMade(
 		if (asked.kind === "silent") {
 			return ended(
 				"unanswered",
-				`Not known to be shared from this room: its node gave no answer within ${ASK_MS / 1000} seconds when asked to share ${each}, and may have taken the ask all the same; ${left}, and changes nothing where it is shared.`,
+				`Not known to be shared from this room: its node gave no answer within ${SHARE_ASK_MS / 1000} seconds when asked to share ${each}, and may have taken the ask all the same; ${left}, and changes nothing where it is shared.`,
 			);
 		}
 		if (asked.kind === "stopped") {
@@ -254,13 +164,13 @@ export async function shareWhereMade(
 		}
 		if (each !== quest) {
 			if (asked.kind === "refused")
-				missed += ` ${each}${ABOVE_MISSED} what came back: ${quoted(asked.why)}`;
+				missed += ` ${each}${ABOVE_MISSED} what came back: ${quotedShare(asked.why)}`;
 			continue;
 		}
 		if (asked.kind === "refused") {
 			return ended(
 				"refused",
-				`Not shared from this room; ${left}. What came back: ${quoted(asked.why)}`,
+				`Not shared from this room; ${left}. What came back: ${quotedShare(asked.why)}`,
 			);
 		}
 		if (asked.kind === "unread") {
@@ -271,15 +181,10 @@ export async function shareWhereMade(
 		}
 		return ended(
 			"shared",
-			`Shared from this room as it was made, as its node says: ${quoted(asked.said)}`,
+			`Shared from this room as it was made, as its node says: ${quotedShare(asked.said)}`,
 		);
 	}
 	return { said: "", details: {} };
-}
-
-/** Whether a create here asks a node anything: on a room, the switch not off. */
-function asks(env: NodeJS.ProcessEnv): boolean {
-	return workerSocket(env) !== undefined && env[SWITCH] !== "off";
 }
 
 /**
@@ -294,7 +199,7 @@ export async function shareMade(
 	quest: string,
 	how: ShareAsking = {},
 ): Promise<SharedWhereMade> {
-	if (!asks(how.env ?? process.env)) return { said: "", details: {} };
+	if (!sharesFromHere(how.env ?? process.env)) return { said: "", details: {} };
 	// The walk collects what it can't read rather than throwing, so a
 	// store gone unreadable since the make reads as holding nothing above
 	// and the quest, made by then, is still asked for and answered.

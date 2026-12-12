@@ -21,12 +21,12 @@ describe("a spawn naming neither a machine nor a need", () => {
 	it("is where the node places plain work when no cloud machine takes it, said whole", async () => {
 		const asked: (readonly Need[])[] = [];
 		const nowhere =
-			"nowhere: optimus isn't a cloud machine; and no provider offers a machine";
+			"nowhere: osprey isn't a cloud machine; and no provider offers a machine";
 		const place: PlaceOnNode = async (needs) => {
 			asked.push(needs);
 			return needs.length > 0
 				? { ok: false, reason: nowhere }
-				: { ok: true, machine: "optimus" };
+				: { ok: true, machine: "osprey" };
 		};
 		const told: string[] = [];
 		expect(
@@ -39,13 +39,13 @@ describe("a spawn naming neither a machine nor a need", () => {
 				},
 				place,
 			),
-		).toBe("optimus");
+		).toBe("osprey");
 		expect(asked, "for a cloud machine, then with no needs").toEqual([
 			[{ kind: "cloud" }],
 			[],
 		]);
 		expect(told, "the machine it fell to and the node's line, whole").toEqual([
-			`optimus: ${nowhere}`,
+			`osprey: ${nowhere}`,
 		]);
 	});
 
@@ -53,7 +53,7 @@ describe("a spawn naming neither a machine nor a need", () => {
 		const asked: (readonly Need[])[] = [];
 		const place: PlaceOnNode = async (needs) => {
 			asked.push(needs);
-			return { ok: true, machine: "optimus" };
+			return { ok: true, machine: "osprey" };
 		};
 		expect(
 			await machineByDefault(
@@ -61,7 +61,7 @@ describe("a spawn naming neither a machine nor a need", () => {
 				[],
 				{ resumes: false, reopens: true },
 				place,
-				"optimus",
+				"osprey",
 			),
 			"placed here, it reopens as before rather than held",
 		).toBeUndefined();
@@ -75,7 +75,7 @@ describe("a spawn naming neither a machine nor a need", () => {
 		const asked: (readonly Need[])[] = [];
 		const place: PlaceOnNode = async (needs) => {
 			asked.push(needs);
-			return { ok: true, machine: needs.length > 0 ? "skiff" : "optimus" };
+			return { ok: true, machine: needs.length > 0 ? "skiff" : "osprey" };
 		};
 		const told: string[] = [];
 		expect(
@@ -90,9 +90,9 @@ describe("a spawn naming neither a machine nor a need", () => {
 				},
 				place,
 			),
-		).toBe("optimus");
+		).toBe("osprey");
 		expect(asked).toEqual([[{ kind: "cloud" }], []]);
-		expect(told).toEqual(["optimus: skiff can't be given this quest"]);
+		expect(told).toEqual(["osprey: skiff can't be given this quest"]);
 	});
 
 	it("takes the cloud machine chosen where the spawn can use it", async () => {
@@ -138,7 +138,7 @@ describe("a spawn naming neither a machine nor a need", () => {
 		const place: PlaceOnNode = async (needs) =>
 			needs.length > 0
 				? { ok: false, reason: "nowhere: no provider\u001b[2J offers one" }
-				: { ok: true, machine: "optimus" };
+				: { ok: true, machine: "osprey" };
 		const told: string[] = [];
 		await machineByDefault(
 			undefined,

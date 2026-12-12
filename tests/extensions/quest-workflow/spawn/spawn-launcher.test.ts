@@ -1065,7 +1065,7 @@ describe("a spawn where a budget's work is", () => {
 		const { state, id: parent } = await quest();
 		const named = await handle(state, fakePi(), fakeCtx(tmpRoot, "spawner"), {
 			action: "budget",
-			ref: "aquifer",
+			ref: "cistern",
 		});
 		if (!named.ok) throw new Error(named.guidance);
 		const child = await handle(state, fakePi(), fakeCtx(tmpRoot, "spawner"), {
@@ -1094,7 +1094,7 @@ describe("a spawn where a budget's work is", () => {
 		const { state, id } = await quest();
 		const named = await handle(state, fakePi(), fakeCtx(tmpRoot, "spawner"), {
 			action: "budget",
-			ref: "aquifer",
+			ref: "cistern",
 		});
 		if (!named.ok) throw new Error(named.guidance);
 		placeDelta(state);
@@ -1105,7 +1105,7 @@ describe("a spawn where a budget's work is", () => {
 		});
 		if (!result.ok) throw new Error(result.guidance);
 
-		expect(budgetOf(state, id)).toBe("aquifer");
+		expect(budgetOf(state, id)).toBe("cistern");
 		expect(result.message).not.toContain("Budget delta");
 	});
 

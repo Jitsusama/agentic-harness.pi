@@ -1,7 +1,7 @@
 /**
  * What a failure against a hosted change says.
  *
- * Driven from a real one: closing `shop/world#2001291` answered `gh: Not Found
+ * Driven from a real one: closing a change on the work's host answered `gh: Not Found
  * (HTTP 404)`, which named neither the provider that had been asked nor the
  * setting that decides which provider gets asked. The reference had been
  * claimed by GitHub because `owner/repo#n` is GitHub's spelling too, and
@@ -17,7 +17,7 @@ import {
 
 const claimed: FailureContext = {
 	provider: { id: "github" },
-	repo: { key: "github:shop/world" },
+	repo: { key: "github:quay/world" },
 	via: "claim",
 };
 

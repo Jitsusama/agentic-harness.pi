@@ -181,7 +181,7 @@ it("refuses an alias another process put on another quest since the last walk", 
 
 	frontMatterElsewhere(
 		beta.readme,
-		"aliases:\n  - type: github-pr\n    value: shop/world#1\n",
+		"aliases:\n  - type: github-pr\n    value: quay/world#1\n",
 	);
 	const before = readFileSync(alpha.readme, "utf8");
 	const state = createQuestState({ questsRoot });
@@ -189,7 +189,7 @@ it("refuses an alias another process put on another quest since the last walk", 
 		handle(state, fakePi(), fakeCtx(tmpRoot, "a"), {
 			action: "alias-add",
 			id: alpha.id,
-			ref: "github-pr:shop/world#1",
+			ref: "github-pr:quay/world#1",
 		}),
 	);
 
