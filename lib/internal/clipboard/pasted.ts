@@ -20,13 +20,22 @@
  * clear it at its end.
  *
  * It takes only what a paste makes, by name and kind, and nothing
- * through a link: the root and each session's folder must be real
- * folders of this account, a picture a plain file, a piece a plain
- * file named by its number. It reads the whole folder at each start,
- * which a day's pictures keep short.
+ * through a link: the root, each session's folder and each pieces
+ * folder must be real folders of this account that it alone may
+ * write, a picture a plain file, a piece a plain file named by its
+ * number. It reads the whole folder at each start, which a day's
+ * pictures keep short. The names are the writer's, which is another
+ * program: one that named its files otherwise would have nothing of
+ * its taken, and nothing here would say so.
  *
  * Known wrong: a paste that begins in the moment an old, empty
  * folder of its session is taken fails, and is sent again by the key.
+ * A day is by the time a file says it was written, which whoever
+ * wrote it chose: one dated ahead is kept until that day has passed.
+ * Each folder is looked at by its path and then taken from by its
+ * path, so a program of this account that swaps a session's folder
+ * for a link between the two has a day-old file named as a paste
+ * taken where the link leads; nothing else can be taken so.
  */
 
 import {
@@ -107,12 +116,21 @@ function isOld(stat: Stats, now: number): boolean {
 	return now - stat.mtimeMs >= KEPT_MS;
 }
 
-/** `path` as a real folder of the account `uid`, never a link to one; else nothing. */
+/** The bits of a folder's mode that let its group or others write it. */
+const OTHERS_WRITE = 0o022;
+
+/**
+ * `path` as a real folder of the account `uid` that it alone may
+ * write, never a link to one; else nothing. The writer makes each
+ * folder so and refuses a root others may write: what others may
+ * write, others may have filled.
+ */
 function ownFolder(path: string, uid: number | undefined): Stats | undefined {
 	try {
 		const stat = lstatSync(path);
 		const ours = uid === undefined || stat.uid === uid;
-		return stat.isDirectory() && ours ? stat : undefined;
+		const alone = (stat.mode & OTHERS_WRITE) === 0;
+		return stat.isDirectory() && ours && alone ? stat : undefined;
 	} catch {
 		// Not there, or not ours to look at: nothing to take from.
 		return undefined;

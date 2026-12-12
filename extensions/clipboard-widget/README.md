@@ -29,8 +29,9 @@ nothing between reads, so no copy of what was copied, a password
 included, outlives the paste.
 
 It takes the key only while pi's editor holds the keyboard; in a
-picker, a dialog or a panel the key goes to pi as before. It does
-nothing off Linux, without a Wayland display, or in Termux. When the
+picker, a dialog or a panel the key goes to pi as before. It takes
+no key off Linux, without a Wayland display, or in Termux, where old
+pasted pictures still leave (below). When the
 shell can't answer, that paste runs `wl-paste` from the session as pi
 does, and the shell is started again after it. It draws nothing: its
 widget is there only to be handed pi's screen, to see what holds the
@@ -68,7 +69,8 @@ and a session's folder once empty and a day unwritten. A model handed
 a picture's path reads the file within the turn, so a day is long past
 any use of it, and no session marks its folder as held or clears it at
 its end. Only what a paste makes is taken, by name and kind, never
-through a link, and only under a real folder of this account
+through a link, and only under a real folder of this account that
+it alone may write, as the writer makes them
 (`lib/internal/clipboard/pasted.ts`). `PI_PASTED_DIR` names another
 folder, which is how the tests do.
 
