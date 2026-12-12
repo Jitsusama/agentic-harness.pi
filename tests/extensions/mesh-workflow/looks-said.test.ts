@@ -472,6 +472,50 @@ describe("the clock a start sets, over a look that also stands as a want", () =>
 			expect(heard.at(-1)).toEqual({ kind: "approval", said: null }),
 		);
 	});
+
+	// A parked question folds into a terminal look's place, raising no
+	// want: its ending is not the ending of the look the want asks about.
+	it("leaves at its tick the want of a look whose record ended as another showing", async () => {
+		vi.useFakeTimers();
+		const { m, peer } = mesh();
+		keepLooksClock(m, peer);
+		await vi.advanceTimersByTimeAsync(1);
+		const look = pointAt(dir, shows, { session: "S1" }, new Date());
+		const heard = raisedAsWant(look);
+		const again = pointAt(
+			dir,
+			{ ...shows, title: "Pointed at again" },
+			{ session: "S1" },
+			new Date(),
+		);
+		clearLook(dir, again.id);
+		// One that asks, said above the first, and ended as itself: its
+		// want going says the tick lowered.
+		const other = { ...asking, target: "https://example.test/other" };
+		const ended = pointAt(
+			dir,
+			{ ...other, title: "Ended as itself" },
+			{ session: "S1" },
+			new Date(),
+		);
+		withSession("S1", () => raiseLook(ended, () => undefined));
+		clearLook(dir, ended.id);
+		expect(heard.at(-1)).toMatchObject({ said: "Look: Ended as itself" });
+
+		await vi.advanceTimersByTimeAsync(LOOKS_CHECK_MS);
+		clearInterval(m.looksClock);
+		vi.useRealTimers();
+
+		await vi.waitFor(() =>
+			expect(heard.at(-1), "the tick lowered").not.toMatchObject({
+				said: "Look: Ended as itself",
+			}),
+		);
+		expect(again.raised, "another showing").not.toBe(look.raised);
+		expect(heard.at(-1), "the want of the first showing").toMatchObject({
+			said: "Look: The tour",
+		});
+	});
 });
 
 describe("a session saying where a look's whole file is kept", () => {

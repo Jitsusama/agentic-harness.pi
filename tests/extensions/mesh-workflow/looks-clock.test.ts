@@ -427,29 +427,55 @@ describe("a look whose want the person picked on", () => {
 		expect(said.at(-1)).toEqual(["The narrow bar: waiting"]);
 	});
 
-	it("fails nothing where its record can't be written, and says it as it stands", () => {
-		const { said, peer } = saying();
+	// A want's choice is said by its label, a look's kept by its value;
+	// only a record laid by another writer has the two differ.
+	it("answers with the value of the choice whose label he picked", () => {
+		const { peer } = saying();
 		const look = pointAt(dir, asking, owner, t0);
-		chmodSync(dir, 0o555);
+		const file = join(dir, `${look.id}.json`);
+		const kept: Record<string, unknown> = JSON.parse(
+			readFileSync(file, "utf8"),
+		);
+		const choices = [
+			{ value: "keep", label: "Keep It" },
+			{ value: "back", label: "Roll It Back" },
+		];
+		writeFileSync(file, JSON.stringify({ ...kept, choices }));
+		const laid = looksIn(dir)[0] ?? look;
 
-		try {
-			expect(() =>
-				endPickedLook(peer, dir, owner, look, { value: "Keep It" }, t0),
-			).not.toThrow();
-		} finally {
-			chmodSync(dir, 0o755);
-		}
-		expect(said).toEqual([["The narrow bar: waiting"]]);
+		endPickedLook(peer, dir, owner, laid, { value: "Keep It" }, t0);
+
+		expect(standings()).toEqual([["resolved", "answered: Keep It", "keep"]]);
 	});
 
-	it("fails nothing where the folder of looks is gone", () => {
-		const { peer } = saying();
+	// Root writes through a folder's mode, so nothing would be refused.
+	it.skipIf(process.getuid?.() === 0)(
+		"fails nothing where its record can't be written, and says it as it stands",
+		() => {
+			const { said, peer } = saying();
+			const look = pointAt(dir, asking, owner, t0);
+			chmodSync(dir, 0o555);
+
+			try {
+				expect(() =>
+					endPickedLook(peer, dir, owner, look, { value: "Keep It" }, t0),
+				).not.toThrow();
+			} finally {
+				chmodSync(dir, 0o755);
+			}
+			expect(said).toEqual([["The narrow bar: waiting"]]);
+		},
+	);
+
+	it("fails nothing where the folder of looks is gone, and says none", () => {
+		const { said, peer } = saying();
 		const look = pointAt(dir, asking, owner, t0);
 		rmSync(dir, { recursive: true, force: true });
 
 		expect(() =>
 			endPickedLook(peer, dir, owner, look, { value: "Keep It" }, t0),
 		).not.toThrow();
+		expect(said).toEqual([[]]);
 	});
 });
 
@@ -538,6 +564,46 @@ describe("the wants of looks that ended", () => {
 		expect(again.id, "one record, shown twice").toBe(look.id);
 		expect(again.raised, "another showing").not.toBe(look.raised);
 		expect(lowered).toEqual([["page", "https://a.test", again.raised]]);
+	});
+
+	// The answer is taken by then: a throw here would leave it unmarked.
+	it.skipIf(process.getuid?.() === 0)(
+		"fail nothing where what he saw can't be written as leaving",
+		() => {
+			const { said, peer } = saying();
+			const look = pointAt(dir, shows, owner, t0);
+			const file = join(dir, `${look.id}.json`);
+			const kept: Record<string, unknown> = JSON.parse(
+				readFileSync(file, "utf8"),
+			);
+			writeFileSync(file, JSON.stringify({ ...kept, state: "opened" }));
+			chmodSync(dir, 0o555);
+
+			try {
+				expect(() =>
+					sayEndedLooks(peer, dir, owner, () => undefined, t0),
+				).not.toThrow();
+			} finally {
+				chmodSync(dir, 0o755);
+			}
+			expect(said).toEqual([["The narrow bar: opened"]]);
+		},
+	);
+
+	// A tick's listing read before the answer would say the look as it
+	// stood, waiting again for a minute.
+	it("count as a saying, so a tick's older listing is not said over them", () => {
+		const { said, peer } = saying();
+		const look = pointAt(dir, page, owner, t0);
+		const stale = looksIn(dir);
+		const before = looksSays(peer);
+		clearLook(dir, look.id, t0);
+
+		sayEndedLooks(peer, dir, owner, () => undefined, t0);
+		sayListedLooks(peer, dir, owner, stale, before);
+
+		expect(looksSays(peer), "said once more").toBe(before + 1);
+		expect(said.at(-1)).toEqual(["The narrow bar: cleared"]);
 	});
 
 	it("lose nothing to a lowering that throws", () => {

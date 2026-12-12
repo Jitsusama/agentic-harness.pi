@@ -588,6 +588,7 @@ function raised(
 		kind: look.kind,
 		target: look.target,
 		...(thread === undefined ? {} : { thread }),
+		...(look.raised === undefined ? {} : { showing: look.raised }),
 		lower,
 	});
 	// Wants kept by a copy from before they could say are taken as saying it.

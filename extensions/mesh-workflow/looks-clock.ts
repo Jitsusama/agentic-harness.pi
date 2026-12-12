@@ -227,8 +227,11 @@ export function endPickedLook(
  * stands at the same thing, whose want that is. The other half of the
  * tie: a look that ends by any road but its want (an answer by its id,
  * its time, its change merging, its quest ending) would leave the want
- * a row he could answer for a look no longer his to answer. A lowering
- * that throws is tried again as the looks are next said.
+ * a row he could answer for a look no longer his to answer. Each is
+ * lowered by the showing that ended: a record pointed at again by a
+ * road that raises no want is another look, and the want of the first
+ * stands as it did. A lowering that throws is tried again as the looks
+ * are next said.
  */
 function lowerEnded(
 	listed: readonly Look[],
@@ -244,7 +247,7 @@ function lowerEnded(
 		);
 		if (stood) continue;
 		try {
-			lower(gone.kind, gone.target);
+			lower(gone.kind, gone.target, gone.raised);
 		} catch {
 			// Its want stands until the looks are next said.
 		}
