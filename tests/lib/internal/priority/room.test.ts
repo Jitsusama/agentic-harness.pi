@@ -373,11 +373,11 @@ describe("the machine's room", () => {
 });
 
 describe("a builder elsewhere, from Nix's machines file", () => {
-	const aquifer =
+	const builder =
 		"ssh-ng://nix@builder.example x86_64-linux /run/keys/builder 32 2 kvm,nixos-test,big-parallel benchmark c3NoLWVkMjU1MTkgQUFBQQ==";
 
 	it("counts a builder's slots for builds, and for VMs where it runs them", () => {
-		expect(offloadIn(`${aquifer}\n`)).toEqual({ builds: 32, vms: 32 });
+		expect(offloadIn(`${builder}\n`)).toEqual({ builds: 32, vms: 32 });
 	});
 
 	it("counts no VMs for a builder without kvm, and one slot where none is said", () => {
@@ -389,7 +389,7 @@ describe("a builder elsewhere, from Nix's machines file", () => {
 	});
 
 	it("adds up builders whether on lines or between semicolons, skipping comments", () => {
-		const file = `# the offload daemon's\n${aquifer};ssh://two x86_64-linux - 4 1 kvm\n`;
+		const file = `# the offload daemon's\n${builder};ssh://two x86_64-linux - 4 1 kvm\n`;
 		expect(offloadIn(file)).toEqual({ builds: 36, vms: 36 });
 	});
 
@@ -401,7 +401,7 @@ describe("a builder elsewhere, from Nix's machines file", () => {
 			"ssh-ng://nix-offload x86_64-linux /etc/nix/offload_ed25519 8 1 big-parallel big-parallel AAAA",
 		].join("\n");
 		expect(offloadIn(lent)).toEqual({ builds: 8, vms: 8 });
-		expect(offloadIn(`${lent}\n${aquifer}`)).toEqual({ builds: 40, vms: 40 });
+		expect(offloadIn(`${lent}\n${builder}`)).toEqual({ builds: 40, vms: 40 });
 	});
 
 	it("counts none for another system, or an empty file", () => {
@@ -418,10 +418,10 @@ describe("a builder elsewhere, from Nix's machines file", () => {
 		const read = () => readRoom([], { ...kernel, machines, lending });
 		expect((await read()).lendingSince).toBeUndefined();
 
-		writeFileSync(lending, "optimus-offload-lend-1793297142\n");
+		writeFileSync(lending, "osprey-offload-lend-1793297142\n");
 		expect((await read()).lendingSince).toBeGreaterThan(0);
 
-		writeFileSync(machines, `${aquifer}\n`);
+		writeFileSync(machines, `${builder}\n`);
 		expect((await read()).lendingSince).toBeUndefined();
 
 		writeFileSync(machines, "");
@@ -437,7 +437,7 @@ describe("a builder elsewhere, from Nix's machines file", () => {
 			(await readRoom([], { ...kernel, machines })).offload,
 		).toBeUndefined();
 
-		writeFileSync(machines, `${aquifer}\n`);
+		writeFileSync(machines, `${builder}\n`);
 		expect((await readRoom([], { ...kernel, machines })).offload).toEqual({
 			builds: 32,
 			vms: 32,

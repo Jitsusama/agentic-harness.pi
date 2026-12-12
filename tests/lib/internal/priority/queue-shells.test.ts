@@ -40,7 +40,7 @@ describe("the heavy work a shell's quoted words or a merge gate's check runs", (
 			"./main-gate.sh check --there 2ccc277b",
 			"sh merge-gate-main.sh check --there ce785801 > log 2>&1",
 			"timeout 3600 merge-gate.sh check",
-			"gate.sh check //home/joel-gerber",
+			"gate.sh check //home/dana-okafor",
 			// Lean 000013 on #2715: a name of more words before gate.
 			"./pre-merge-gate.sh check",
 			"harness-merge-gate.sh check --there x",

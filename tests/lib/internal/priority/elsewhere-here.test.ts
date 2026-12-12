@@ -11,7 +11,7 @@ import {
 	namesElsewhere,
 } from "../../../../lib/internal/priority/elsewhere-here.ts";
 
-/** optimus, on a quest, with elsewhere placing every kind far, or here. */
+/** The desktop, on a quest, with elsewhere placing every kind far, or here. */
 const placed = (far: boolean | undefined, quest: string | null = "QEST-1") => ({
 	machine: "optimus",
 	...(quest === null ? {} : { quest }),
@@ -225,7 +225,7 @@ describe("an elsewhere run on the person's machine", () => {
 	});
 
 	it("says nothing on any other machine", () => {
-		for (const machine of ["v2s-gcp-provider-pur3w9-1796380160", "penelope"]) {
+		for (const machine of ["tern", "skiff"]) {
 			expect(
 				elsewhereHereRefusal(
 					"elsewhere run harness-check --here -- pnpm typecheck",

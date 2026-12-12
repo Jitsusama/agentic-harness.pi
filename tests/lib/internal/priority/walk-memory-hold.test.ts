@@ -1,8 +1,8 @@
 /**
- * What memory holds a walk of World's objects to: the lines optimus's
- * switch stops on, MemAvailable and the person's programs all stalling,
- * not the machine's pressure every agent's own limit fills (WCJQSG,
- * 2 December).
+ * What memory holds a walk of World's objects to: the lines the
+ * desktop's switch stops on, MemAvailable and the person's programs all
+ * stalling, not the machine's pressure every agent's own limit fills
+ * (WCJQSG, 2 December).
  */
 
 import { describe, expect, it } from "vitest";
@@ -18,7 +18,7 @@ import {
 } from "../../../../lib/internal/priority/queue.ts";
 import { job, NOW, ROOMY } from "./queue-line.ts";
 
-/** optimus at 21:50Z on 2 December: pressed by the machine's figure. */
+/** The desktop at 21:50Z on 2 December: pressed by the machine's figure. */
 const PRESSED = {
 	...ROOMY,
 	availableGib: 8.4,

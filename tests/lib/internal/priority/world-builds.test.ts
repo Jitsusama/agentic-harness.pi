@@ -220,7 +220,7 @@ const LEFT_ALONE = [
 	"nix build path:/home/joel/src/core.nix#x",
 	"nix build git+file:///home/joel/src/core.nix#x",
 	// The integration cell's Mac builds, typed from a World folder.
-	`timeout 900 ssh -o BatchMode=yes equilibrius 'nix build --no-link "github:Jitsusama/mycelium/abc#checks.aarch64-darwin.mycelium" > /tmp/x.out 2>&1'`,
+	`timeout 900 ssh -o BatchMode=yes kestrel 'nix build --no-link "github:Jitsusama/mycelium/abc#checks.aarch64-darwin.mycelium" > /tmp/x.out 2>&1'`,
 	// A sender after a wrapper's option that takes no value sends away.
 	"env -i ssh room tec build //a:b",
 	"timeout --foreground 60 ssh room tec build //a:b",
