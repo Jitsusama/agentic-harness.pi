@@ -144,6 +144,7 @@ const NO_PASS: Record<NoEnginePass, string> = {
 	"held-off": "a pass began within 55 minutes",
 	"no-folder": "no engine folder stands",
 	unread: "the engine's folder can't be read",
+	"held-by-file": "the hold's file stands",
 };
 
 /** What a pass's line ends with where a call couldn't be asked about. */

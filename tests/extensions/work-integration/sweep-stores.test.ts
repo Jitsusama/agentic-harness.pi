@@ -10,6 +10,7 @@ import {
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	statSync,
 	symlinkSync,
 	utimesSync,
 	writeFileSync,
@@ -333,6 +334,87 @@ describe("enginePassLine", () => {
 
 		expect(line).toContain("engine folders: took 1, ");
 		expect(existsSync(folder), "the folder").toBe(false);
+	});
+
+	describe("while the hold's file stands", () => {
+		/** Lay the hold beside the engine's folder, as a person would. */
+		function held(): string {
+			const hold = join(root, "engine-pass-held");
+			writeFileSync(hold, "");
+			return hold;
+		}
+
+		it("takes none in the hours, and says the file whole and what ends the hold", async () => {
+			const folder = unheld(8, 8);
+			const hold = held();
+
+			const line = await enginePassLine(asking());
+
+			expect(line).toBe(
+				`engine folders: none taken this run: held by ${hold}, until that file is removed`,
+			);
+			expect(existsSync(folder), "the folder").toBe(true);
+		});
+
+		it("takes none at any hour while the person is away", async () => {
+			const folder = unheld(8, 8);
+			const hold = held();
+
+			const line = await enginePassLine(
+				asking({ began: Date.UTC(2026, 11, 12, 15), away: true }),
+			);
+
+			expect(line).toBe(
+				`engine folders: none taken this run: held by ${hold}, until that file is removed`,
+			);
+			expect(existsSync(folder), "the folder").toBe(true);
+		});
+
+		it("says the hold before any other reason, and asks about no call", async () => {
+			unheld(8, 8);
+			const hold = held();
+			let asked = 0;
+
+			const line = await enginePassLine(
+				asking({
+					began: Date.UTC(2026, 11, 12, 15),
+					onCall: async () => {
+						asked += 1;
+						return true;
+					},
+				}),
+			);
+
+			expect(line).toContain(`held by ${hold}`);
+			expect(asked, "calls asked about").toBe(0);
+		});
+
+		it("takes nothing at a key's first sighting of what stood quiet, and marks it at the moment", async () => {
+			const folder = unheld(90);
+			held();
+			const before = Date.now();
+
+			await enginePassLine(asking());
+
+			expect(existsSync(folder), "the folder").toBe(true);
+			const mark = join(engineUnder().engine, KEY, ".unheld", A);
+			expect(
+				statSync(mark).mtimeMs >= before - 2000,
+				"its mark is dated at the sighting, not ninety days back",
+			).toBe(true);
+		});
+
+		it("takes the run after the file is removed, with no restart", async () => {
+			const folder = unheld(8, 8);
+			const hold = held();
+			await enginePassLine(asking());
+
+			rmSync(hold);
+			const line = await enginePassLine(asking());
+
+			expect(line).toContain("engine folders: took 1, ");
+			expect(existsSync(folder), "the folder").toBe(false);
+		});
 	});
 
 	it("takes at a key's first sighting what stood quiet over seven days", async () => {

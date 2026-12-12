@@ -47,7 +47,7 @@
 
 import type { Dirent } from "node:fs";
 import * as fs from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { errnoOf } from "../../internal/files/errno.ts";
 import {
 	lastPass,
@@ -88,6 +88,9 @@ const GONE = ".gone-";
 /** Where the last pass is written down, in the engine's folder. */
 const STAMP = ".passed.json";
 
+/** The name of the file that holds every pass while it stands. */
+const HOLD = "engine-pass-held";
+
 /** Where a sighting and a pass read, and when; this machine's and now by default. */
 export interface EnginePassOptions {
 	/** The folder every key's engine folder lies in. */
@@ -112,9 +115,30 @@ export interface EnginePassOptions {
 
 /**
  * Why a pass walked nothing: one began too lately, no engine folder
- * stands, or what stands there can't be read.
+ * stands, what stands there can't be read, or the hold's file stands.
  */
-export type NoEnginePass = "held-off" | "no-folder" | "unread";
+export type NoEnginePass = "held-off" | "no-folder" | "unread" | "held-by-file";
+
+/**
+ * The file that holds every pass over the folders under `engine`
+ * while anything stands at its name: `engine-pass-held`, beside the
+ * engine's folder, so in the package's state folder on a machine.
+ */
+export function enginePassHold(
+	engine: string = stateDir("host-engine"),
+): string {
+	return join(dirname(engine), HOLD);
+}
+
+/**
+ * The hold's file where it holds the passes under `engine`, nothing
+ * where it doesn't.
+ */
+export async function enginePassHeldBy(
+	_engine: string = stateDir("host-engine"),
+): Promise<string | undefined> {
+	return undefined;
+}
 
 /** What a pass took, and what it left with why. */
 export interface EnginePass {
