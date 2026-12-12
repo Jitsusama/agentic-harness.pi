@@ -22,6 +22,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	carried,
 	groupReads,
 	type Keeping,
 	type Kept,
@@ -227,6 +228,24 @@ describe("whether a quest's folder's group can read a file in it", () => {
 			groupReads({ gid: 7, mode: 0o600 }, { gid: 7, mode: 0o740 }),
 			"a folder of mode 740",
 		).toBe(true);
+	});
+});
+
+describe("whether a file is carried with its quest as it lies", () => {
+	it("is where it can't be looked at, so it is said where it lies as before", () => {
+		expect(
+			carried(join(quest, "gone.md"), join(root, "QEST-20261212-GONE00")),
+			"a file and a folder that are not there",
+		).toBe(true);
+	});
+
+	it("is not where the folder's group can't read it", () => {
+		chmodSync(quest, 0o750);
+		const at = join(quest, "attachments", "page.md");
+		writeFileSync(at, PLAN, { mode: 0o600 });
+		chmodSync(at, 0o600);
+
+		expect(carried(at, quest), "an owner's file").toBe(false);
 	});
 });
 

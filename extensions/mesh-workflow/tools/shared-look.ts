@@ -13,8 +13,10 @@
  * asks this machine's node to share that quest, by the plain command
  * a create asks with, and tells its pointing agent what the node
  * answered: that the machine that made the room takes the quest up,
- * or that it does not and what asks again. Off a room nothing is
- * asked and nothing is said.
+ * or the node's words where they don't say so, or that the share is
+ * not known and what asks again. An ask that failed never reads as a
+ * quest unshared, since an earlier ask may have shared it. Off a room
+ * nothing is asked and nothing is said.
  */
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -54,12 +56,13 @@ export interface SharingLook {
 export async function sharedSaid(
 	copy: LookCopy | undefined,
 	how: SharingLook = {},
+	signal?: AbortSignal,
 ): Promise<string> {
 	if (copy === undefined || !sharesFromHere(how.env ?? process.env)) return "";
 	const quest = copy.quest;
 	// It goes to the command as an argument.
 	if (!isId(quest) || prefixOf(quest) !== "QEST") return "";
-	const asked = await askShare(how.asking ?? shareAsker(), quest);
+	const asked = await askShare(how.asking ?? shareAsker(signal), quest);
 	const again = ` \`mycelium share ${quest}\` asks again; where it answers the same, a${NEED}`;
 	const unknown =
 		" Whether that quest is shared with the person's machine is not known: ";
@@ -67,9 +70,9 @@ export async function sharedSaid(
 		case "shared":
 			return takenHome(asked.said)
 				? ` Asked now, this room's node says that quest is shared with the machine that made the room: ${quotedShare(asked.said)}.`
-				: ` Asked now, this room's node shared that quest only within this account, so the person's machine does not hold it: ${quotedShare(asked.said)}.${again}`;
+				: ` Asked now, this room's node answered ${quotedShare(asked.said)}, which does not say the machine that made the room holds that quest.${again}`;
 		case "not-yet":
-			return ` That quest is not shared with the person's machine: this room's mycelium is from before a session could ask its node. A${NEED}`;
+			return `${unknown}this room's mycelium is from before a session could ask its node. A${NEED}`;
 		case "silent":
 			return `${unknown}this room's node gave no answer in ${SHARE_ASK_MS / 1000} s.${again}`;
 		case "stopped":
@@ -77,7 +80,7 @@ export async function sharedSaid(
 		case "unread":
 			return `${unknown}the node's answer could not be read.${again}`;
 		case "refused":
-			return ` That quest is not shared with the person's machine; this room's node refused: ${quotedShare(asked.why)}.${again}`;
+			return `${unknown}the ask came back refused: ${quotedShare(asked.why)}.${again}`;
 	}
 }
 
@@ -90,7 +93,7 @@ export async function raisedShared(
 	tell: (text: string) => void,
 	ctx: ExtensionContext | undefined,
 	quest: string | undefined,
-	_signal: AbortSignal | undefined,
+	signal: AbortSignal | undefined,
 	kept: (copy: LookCopy) => void,
 	how: SharingLook = {},
 ): Promise<string> {
@@ -99,5 +102,5 @@ export async function raisedShared(
 		lies = copy;
 		kept(copy);
 	});
-	return `${where}${await sharedSaid(lies, how)}`;
+	return `${where}${await sharedSaid(lies, how, signal)}`;
 }

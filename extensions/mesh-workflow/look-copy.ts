@@ -2,12 +2,19 @@
  * The whole file of a look, kept in its session's quest's record, for
  * a look that crosses to a machine the file is not on (see
  * lib/mesh/looks/copy.ts). A file that already lies within a quest's
- * folder is said where it lies, and let be read by the group that
- * folder lets in, which is who carries a record. Any other is copied
- * whole into the session's own quest, under `attachments/looks/`,
- * where it is text or a picture an attachment may be; what can't be
- * kept is said with why, so its session knows the person gets the
- * look's words and no more.
+ * folder is said where it lies, where whoever carries that record can
+ * read it. Any other is copied whole into the session's own quest,
+ * under `attachments/looks/`, where it is text or a picture an
+ * attachment may be; what can't be kept is said with why, so its
+ * session knows the person gets the look's words and no more.
+ *
+ * A record is carried to other machines by a node that reads it as
+ * its quest folder's group, and a file written for its owner alone, as
+ * a screenshot is, stayed behind unsaid, so the person's row opened
+ * nothing (12 December 2026). Such a file is copied as one outside a
+ * quest is, and is itself left as it was: pi changes no file's mode,
+ * since the name it would change it by can be another file by then,
+ * and a copy is held to everything below where a wider mode was not.
  *
  * The read and the write are pi's own, outside the fence its session's
  * commands and file tools are held to, and the copy lands where fenced
@@ -28,7 +35,6 @@ import {
 	closeSync,
 	constants,
 	existsSync,
-	fchmodSync,
 	fstatSync,
 	lstatSync,
 	mkdirSync,
@@ -179,9 +185,7 @@ export function keptCopy(target: string, keeping: Keeping): Kept {
 	const lies = questRecordPath(root, source);
 	if (lies !== undefined && !hidden(lies.rel) && inRecord(lies, whole)) {
 		const copy = copyFrom({ quest: lies.quest, path: lies.rel, sha256 });
-		if (copy !== undefined) {
-			if (keeping.mayCopy(given) && keeping.mayCopy(source))
-				letGroupRead(source, join(root, lies.quest));
+		if (copy !== undefined && carried(source, join(root, lies.quest))) {
 			return { copy };
 		}
 	}
@@ -242,48 +246,39 @@ export function keptCopy(target: string, keeping: Keeping): Kept {
 	return { copy };
 }
 
-/**
- * Let the group of a quest's `folder` read `file`, which lies in its
- * record, where the folder lets that group in. A record is carried to
- * other machines by a node that reads it as the folder's group, and a
- * file written for its owner alone, as a screenshot is, stayed behind
- * unsaid, so the person's row opened nothing (12 December 2026). Only
- * a plain file of this account's with one name, in the folder's own
- * group, and nothing but that group's read is added. Never throws: a
- * file left as it was is carried or not as before.
- */
-function letGroupRead(file: string, folder: string): void {
-	let opened: number | undefined;
-	try {
-		const quest = statSync(folder);
-		if ((quest.mode & 0o050) !== 0o050) return;
-		opened = openSync(
-			file,
-			constants.O_RDONLY |
-				constants.O_NONBLOCK |
-				constants.O_NOCTTY |
-				constants.O_NOFOLLOW,
-		);
-		const at = fstatSync(opened);
-		const ours = at.uid === process.getuid?.() && at.gid === quest.gid;
-		if (!at.isFile() || !ours || at.nlink !== 1) return;
-		if ((at.mode & 0o040) === 0) fchmodSync(opened, (at.mode & 0o7777) | 0o040);
-	} catch {
-		// Left as it was.
-	} finally {
-		if (opened !== undefined) closeSync(opened);
-	}
-}
-
 /** What a file's or a folder's record says of who may read it. */
 interface ReadBy {
 	readonly gid: number;
 	readonly mode: number;
 }
 
-/** Whether the group a quest's `folder` lets in can read `file` in it. */
-export function groupReads(_file: ReadBy, _folder: ReadBy): boolean {
-	return true;
+/** A folder's group may list it and enter it. */
+const GROUP_IN = 0o050;
+
+/**
+ * Whether the group a quest's `folder` lets in can read `file` in it:
+ * by the group's read where the file is that group's, and by
+ * everyone's where it is another's, as a file moved in keeps its own.
+ * A folder that lets no group in is carried by its owner or not at
+ * all, so every file in it reads as the folder does.
+ */
+export function groupReads(file: ReadBy, folder: ReadBy): boolean {
+	if ((folder.mode & GROUP_IN) !== GROUP_IN) return true;
+	return (file.mode & (file.gid === folder.gid ? 0o040 : 0o004)) !== 0;
+}
+
+/**
+ * Whether the file at `source`, lying in the quest at `folder`, is
+ * carried with that quest's record as it lies ({@link groupReads}).
+ * One that can't be looked at reads as carried, and is said where it
+ * lies as before: nothing here knows better.
+ */
+export function carried(source: string, folder: string): boolean {
+	try {
+		return groupReads(statSync(source), statSync(folder));
+	} catch {
+		return true;
+	}
 }
 
 /** Whether any part of `path` is a hidden name, as machinery's are. */

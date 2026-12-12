@@ -227,17 +227,23 @@ proves nothing of who wrote the file.
 On a cloud room the session then asks its node to share the quest
 that keeps the file ([`shared-look.ts`](../tools/shared-look.ts)),
 by `mycelium share`, after the look is raised so a slow node holds
-no look back, and the tool's answer says what the node said: that
-the machine that made the room takes the quest up, that it was
-shared only within the account, or that it was not shared, with
-what asks again and who to ask where that answers the same. Off a
-room nothing is asked. And a file said where it lies gains its
-quest folder's group's read where that folder lets its group in:
-the node that carries a record reads it as that group, and a file
-written for its owner alone, as a screenshot is, stayed behind
-unsaid. Only a plain file of this account's, of one name, in the
-folder's own group, that the fence lets the session read; nothing
-but that read is added.
+no look back, and stopped with the call. The tool's answer says
+what the node said: that the machine that made the room takes the
+quest up, or the node's own words where they don't say so, with
+what asks again and who to ask where that answers the same. An ask
+that was refused, went unanswered or could not be run says the
+share is not known, never that the quest is unshared, since an
+earlier ask may have shared it. Off a room nothing is asked.
+
+A file said where it lies must be one its quest's carrier can
+read. The node that carries a record reads it as the quest
+folder's group, and a file written for its owner alone, as a
+screenshot is, stayed behind unsaid. So where that folder lets
+its group in and the group can't read the file, the file is
+copied as one outside a quest is, by every guard below, and is
+itself left as it was: pi changes no file's mode. A folder that
+lets no group in is carried as its owner, and its files are said
+where they lie.
 
 The copy is pi's own write, outside any fence, into a folder
 fenced commands read and the record carries elsewhere. So it is
