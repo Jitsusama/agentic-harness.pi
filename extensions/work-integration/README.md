@@ -1263,22 +1263,49 @@ kind it left, or why it took none.
 
 To hold every pass off on a machine, lay a file named
 `engine-pass-held` in the package's state folder, beside
-`host-engine`. While anything stands at that name no folder is
-taken at any hour, away or not, and no pass is stamped; the run's
-line reads «engine folders: none taken this run: held by FILE,
-until that file is removed», FILE being the file's whole path.
-A hold laid while a pass takes stops it before its next folder.
-Where the file's name can't be looked at, the line says that and
-the fault in place of «held by», and none is taken either.
+`host-engine`: `~/.local/state/pi/agentic-harness.pi/engine-pass-held`
+unless `XDG_STATE_HOME` moves the state. While anything stands at
+that name no folder is taken at any hour, away or not, and no pass
+is stamped; the run's line reads «engine folders: none taken this
+run: held by FILE, until that file is removed», FILE being the
+file's whole path. That line in the next run's journal is how to
+know the hold is read: a file laid at another name, or under
+another state folder than the one the sweeping pi reads, holds
+nothing and no line says so. Where the file's name can't be looked
+at, the line says that and the fault in place of «held by», and
+none is taken either.
 
-Nothing new is marked under the hold: a host key never sighted
-before it is left unsighted, so its first sighting, which dates
+A run reads the hold once, as it sights, and goes by that reading:
+a file removed a moment later ends the hold at the next run, not
+this one. A hold laid after that reading is read again by the pass
+before it begins, before each key it walks and before each folder
+it takes, so a pass under way stops there; its line then ends its
+count with «stopped by the hold at FILE», or with «stopped, since
+whether the hold's file FILE stands can't be read» and the fault,
+and its stamp says it was stopped by a hold. What a cut-off pass
+left in a key is settled once the key is begun on, with no reading
+between two of them.
+
+Under the hold a host key never sighted before is left unsighted
+where no pass has yet stamped, so its first sighting, which dates
 what stood there at its last write, is whole for the first run
-after the file is removed. That run takes what was then quiet over
-seven days, so it is the one to watch. A key sighted before the
-hold goes on being marked under it. Removing the file is all that
-ends the hold: the next run sights and takes again, with no
-restart.
+after the file is removed. A key sighted before the hold goes on
+being marked under it, as does every key once a pass has stamped.
+Removing the file is all that ends the hold: the next run sights
+again, with no restart, and the first run after it that may carry
+a pass takes what was then quiet over seven days. That is the run
+to watch, so remove the file in the pass's hours or while away;
+removed at another moment, the taking run is the first one in
+those hours.
+
+A folder's last write is the latest of its own date and its
+files', but for a store's shared-memory file and an empty log:
+reading a store in place dates those anew and writes no word. The
+folder's own date always counts, since it is the one trace of a
+host that held the conversation between two sightings and wrote
+nothing. So a read that makes those files, as a read-only open of
+a store with neither does, still reads as a write: read such a
+store immutable. The count below reads it the same way.
 
 Then it says two things and removes nothing by them. One is what
 the host engine's folders hold, counted. The other is what each
