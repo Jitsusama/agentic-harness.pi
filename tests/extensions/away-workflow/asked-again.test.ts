@@ -346,6 +346,16 @@ describe("a question the session took back and asks again", () => {
 		expect(onDisk()?.[0]?.since).toBe(LATER.toISOString());
 	});
 
+	it("takes a short ask and one a word longer for two, though most words are shared", () => {
+		const { wants, onDisk } = kept();
+		wants.say("question", "Merge it?", AT);
+		wants.takeBack("question", TOOK);
+
+		wants.say("question", "Merge it now?", LATER);
+
+		expect(onDisk()?.[0]?.since).toBe(LATER.toISOString());
+	});
+
 	it("takes the whole of a shorter ask for an opening only at whole words", () => {
 		const { wants, onDisk } = kept();
 		wants.say("question", "Shall I merge the foot", AT);
@@ -406,6 +416,62 @@ describe("a question the session took back and asks again", () => {
 			LATER.getTime(),
 		);
 		expect(wants.standing("question")?.since).toBe(since);
+	});
+
+	it("says a new ask was raised when it began, whatever was asked again before it", () => {
+		const { wants } = kept();
+		wants.say("question", ASK, AT);
+		wants.takeBack("question", TOOK);
+		wants.say("question", AGAIN, LATER);
+		wants.settle("question");
+		const next = sinceTaken(40 * 60 * 1000);
+
+		wants.say("question", "Which of the two rooms?", next);
+
+		expect(wants.raised("question")).toBe(next.getTime());
+	});
+
+	it("takes no ask for asked again while a question already stands", () => {
+		writeFileSync(
+			join(dir, "sess-1.json"),
+			JSON.stringify({
+				wants: [{ kind: "question", said: "Which room?", since }],
+				taken: { said: ASK, since, at: TOOK.toISOString() },
+			}),
+		);
+		const { wants, said, again } = kept();
+
+		wants.say("question", AGAIN, LATER);
+
+		expect(said).toEqual([["question", AGAIN, LATER.toISOString(), undefined]]);
+		expect(again).toEqual([]);
+	});
+
+	it("remembers nothing of the session before where the next one's file can't be read", () => {
+		const named = { session: "sess-1" };
+		let taken: unknown;
+		const wants = keptWants(
+			{ say: () => {}, settle: () => {} },
+			{
+				session: () => named.session,
+				load: (session) => {
+					if (session === "sess-2") throw new Error("unread");
+					return [];
+				},
+				taken: () => undefined,
+				save: (_session, _all, kept) => {
+					taken = kept;
+				},
+			},
+		);
+		wants.say("question", ASK, AT);
+		wants.takeBack("question", TOOK);
+		named.session = "sess-2";
+
+		wants.say("question", AGAIN, LATER);
+
+		expect(wants.standing("question")?.since).toBe(LATER.toISOString());
+		expect(taken).toBeUndefined();
 	});
 
 	it("takes what its file remembers only where it reads as an ask taken back", () => {
