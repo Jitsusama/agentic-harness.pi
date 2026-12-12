@@ -15,6 +15,10 @@
  * as OSC 52, so a session held on one machine and attached from another
  * copies into the clipboard the person is at
  * (lib/internal/clipboard/through-terminal.ts).
+ *
+ * On every platform, a session keeps the folder that pictures pasted
+ * from another machine lie in, and removes it at its end
+ * (lib/internal/clipboard/pasted.ts).
  */
 
 import type {
@@ -28,6 +32,7 @@ import {
 	matchesKey,
 	type TUI,
 } from "@earendil-works/pi-tui";
+import { sessionKeyOf } from "../../lib/core/session/identity.ts";
 import {
 	type Helper,
 	type Read,
@@ -40,6 +45,12 @@ import {
 	pastesThroughWayland,
 	readPaste,
 } from "../../lib/internal/clipboard/paste.ts";
+import {
+	dropPasted,
+	dropUnheld,
+	holdPasted,
+	pastedRoot,
+} from "../../lib/internal/clipboard/pasted.ts";
 import { copyThroughHeldTerminal } from "../../lib/internal/clipboard/through-terminal.ts";
 import { focusedIn, isEditor } from "../../lib/ui/pi-layout.ts";
 
@@ -48,8 +59,27 @@ const WIDGET = "clipboard-widget";
 /** A widget that draws nothing, there only to be handed pi's TUI. */
 const UNSEEN: Component = { render: () => [], invalidate: () => {} };
 
+/**
+ * Keep the folder pictures pasted from another machine lie in for as
+ * long as its session: made and held at the start, where the folders
+ * nobody holds any more are removed, and gone at the end. A reload
+ * keeps the conversation, and so what was pasted into it.
+ */
+function keepPasted(pi: ExtensionAPI): void {
+	pi.on("session_start", (_event, ctx) => {
+		const session = sessionKeyOf(ctx);
+		holdPasted(pastedRoot(), session);
+		dropUnheld(pastedRoot(), session);
+	});
+	pi.on("session_shutdown", (event, ctx) => {
+		if (event.reason === "reload") return;
+		dropPasted(pastedRoot(), sessionKeyOf(ctx));
+	});
+}
+
 export default function clipboardWidget(pi: ExtensionAPI): void {
 	copyThroughHeldTerminal(process.env);
+	keepPasted(pi);
 	if (!pastesThroughWayland(process.platform, process.env)) return;
 	let helper: Helper | undefined;
 	let tui: TUI | undefined;

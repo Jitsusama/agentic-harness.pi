@@ -5,7 +5,9 @@
  */
 
 import {
+	chmodSync,
 	existsSync,
+	lutimesSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
@@ -97,6 +99,15 @@ describe("a session holding its folder", () => {
 		expect(readFileSync(join(root, OWN, ".held"), "utf8")).toBe("4242\n");
 	});
 
+	it("closes to others a folder that was made before it and stood open", () => {
+		pasted(OWN, NOW);
+		chmodSync(join(root, OWN), 0o755);
+
+		holdPasted(root, OWN, 4242);
+
+		expect(statSync(join(root, OWN)).mode & 0o777).toBe(0o700);
+	});
+
 	it("makes nothing for an id that is no plain name", () => {
 		holdPasted(root, "../out", 4242);
 
@@ -167,11 +178,12 @@ describe("a session's end", () => {
 
 	it("leaves a folder within, and the folder holding it, taking the files", () => {
 		holdPasted(root, OWN, 4242);
-		mkdirSync(join(root, OWN, "within"));
+		// Named to be met before the picture and after the mark.
+		mkdirSync(join(root, OWN, "a-folder-within"));
 		writeFileSync(join(root, OWN, "pi-clipboard-1.png"), "png");
 
 		expect(dropPasted(root, OWN)).toBe(1);
-		expect(readdirSync(join(root, OWN))).toEqual(["within"]);
+		expect(readdirSync(join(root, OWN))).toEqual(["a-folder-within"]);
 	});
 
 	it("answers none for a folder that was never made, or an id that names none", () => {
@@ -182,6 +194,11 @@ describe("a session's end", () => {
 
 describe("a session's start", () => {
 	const old = NOW - UNHELD_MS;
+
+	it("leaves an unheld folder an hour from its last write", () => {
+		expect(UNHELD_MS).toBe(60 * 60 * 1000);
+	});
+
 	const dead = () => false;
 	const alive = () => true;
 
@@ -267,9 +284,11 @@ describe("a session's start", () => {
 		writeFileSync(join(root, "a-file"), "words");
 		symlinkSync(elsewhere, join(root, "a-link"));
 		mkdirSync(join(root, ".hidden"));
-		for (const name of ["a-file", ".hidden"]) {
-			utimesSync(join(root, name), old / 1000, old / 1000);
+		for (const name of ["a-file", "a-link", ".hidden"]) {
+			lutimesSync(join(root, name), old / 1000, old / 1000);
 		}
+		// Old too, so only its being a link keeps what it leads to.
+		utimesSync(join(elsewhere, "theirs.png"), old / 1000, old / 1000);
 
 		expect(dropUnheld(root, OWN, NOW, dead)).toBe(0);
 		expect(readdirSync(root).sort()).toEqual([".hidden", "a-file", "a-link"]);

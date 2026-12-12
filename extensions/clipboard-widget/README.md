@@ -51,3 +51,39 @@ set already. pi reads it on each copy, so every copy after that sends
 OSC 52 as well as writing the local clipboard. An unheld pi copies as
 pi does. The attach must pass OSC 52 through to the terminal, which is
 mycelium's part.
+
+## Pictures Pasted From Another Machine
+
+A window on one machine can show a session that runs on another, and
+Ctrl+V there reads the clipboard of the machine the person sits at.
+Joel, 12 December 2026: "ctrl-v does nothing. we need this to work
+regardless of where the cell is." What shows the session carries a
+pasted picture to the session's machine as a file and pastes its path,
+which is all pi's own paste leaves in the editor: the model opens the
+path with its read tool. pi itself needs no change for that.
+
+The file can't go in the session's own temporary folder, which a
+writer on another machine can't know, so it goes in a folder named the
+same on every machine: `/tmp/pi-pasted/SESSION/`, SESSION the
+session's id as its presence says it.
+
+The widget gives that folder its life, on every platform
+(`lib/internal/clipboard/pasted.ts`):
+
+- At a session's start it makes the folder for its user alone and
+  marks it held by its process.
+- At a session's end it removes the folder and each file in it. A
+  reload keeps the conversation, so it keeps the folder.
+- At a start it also removes every other session's folder that
+  nobody holds: one whose process has gone, or that names none, an
+  hour after anything was last written in it.
+
+A link in the folder is removed as itself and never followed, and a
+folder standing within it is left. In a host every conversation shares
+the host's process, so a conversation that ended without its end being
+run keeps its folder until the host itself goes.
+
+Known limits: a picture pasted and not yet read is gone if its session
+ends before the model opens it; every session of one account on a
+machine can read another's folder; and nothing bounds how much is
+pasted while a session runs.
