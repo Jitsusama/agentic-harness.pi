@@ -134,7 +134,9 @@ no caller reads by.
   through, since pi rebuilds the whole context after each listener;
   and ending plain pi with the
   code that says it parked, for whatever holds it to start it again
-  (`parked-exit.ts`);
+  (`parked-exit.ts`); and keeping a process nothing would wake
+  running through a terminal stop signal, for as long as it lives
+  (`stays-running.ts`);
   and, for a park under niri, which of a parked pi's windows may
   close (`park-window.ts`) and the calls to niri, kitty and the
   launcher that close them (`park-desktop.ts`); and an extension's

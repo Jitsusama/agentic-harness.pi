@@ -52,18 +52,29 @@ nothing continued it: on 12 December a held session Joel was typing
 into stood stopped, its window blank and his letters echoed by the
 terminal pi had given back.
 
-So a session a holder keeps (`MYCELIUM_HELD`) does two things from
-its start to its end:
+So a session a holder keeps (`MYCELIUM_HELD`) does two things:
 
-- It hears the stop signal, which is what keeps a process from
-  stopping at it, and continues its whole group at once
+- Its process hears the stop signal, which is what keeps a process
+  from stopping at it, and continues its whole group at once
   (`lib/internal/session/stays-running.ts`). However the signal was
   sent, pi keeps running, draws its screen again if it had given the
   terminal back, and anything in its group the signal did stop is
-  continued.
-- Where it draws to a terminal, it takes the suspend key before pi
-  hears it, as the person bound it, and says why nothing happened
-  (`suspend.ts`).
+  continued. It hears from its first session's start for as long as
+  it lives, through a session's end and a reload, whose own listener
+  goes on before the last load's comes off.
+- Where it draws to a terminal, each session takes the suspend key
+  before pi hears it, as the person bound it, and says why nothing
+  happened, once for a key held down (`suspend.ts`). The key is
+  taken last and is a courtesy: where it can't be, pi gives its
+  terminal back at the key and draws again at once.
+
+Known wrong, two things. Held is read from a variable a child
+inherits, so a pi started by hand in a shell below a held session
+says the notice in place of suspending, though that shell would wake
+it; which pi a holder runs can't be told from its processes, since
+the pi that stood stopped had a parent in its session too. And a
+stop taken while pi waits on a child in its group, as on the
+person's editor, is not undone until that child ends.
 
 A session no holder keeps suspends as pi has it, since a shell above
 it wakes it. A conversation in a host is left alone: the host

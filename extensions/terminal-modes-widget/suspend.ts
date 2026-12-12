@@ -19,18 +19,26 @@ export type SuspendKey = (data: string) => boolean;
 export const boundSuspend: SuspendKey = (data) =>
 	!isKeyRelease(data) && getKeybindings().matches(data, "app.suspend");
 
+/** How long a key's repeats say nothing more: it repeats while held. */
+const SAID_EVERY_MS = 2_000;
+
 /**
- * Take the suspend key from pi on `ui`, saying why it does nothing.
- * Answers what gives the key back.
+ * Take the suspend key from pi on `ui`, saying why it does nothing,
+ * once for a key held down. Answers what gives the key back.
  */
 export function takeSuspend(
 	ui: Pick<ExtensionUIContext, "onTerminalInput" | "notify">,
 	pressed: SuspendKey = boundSuspend,
-	_now: () => number = Date.now,
+	now: () => number = Date.now,
 ): () => void {
+	let saidAt: number | undefined;
 	return ui.onTerminalInput((data) => {
 		if (!pressed(data)) return undefined;
-		ui.notify(SUSPEND_SAID, "info");
+		const at = now();
+		if (saidAt === undefined || at - saidAt >= SAID_EVERY_MS) {
+			saidAt = at;
+			ui.notify(SUSPEND_SAID, "info");
+		}
 		return { consume: true };
 	});
 }

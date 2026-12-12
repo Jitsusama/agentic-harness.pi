@@ -15,10 +15,12 @@
  * which kind comes most before the dock changes.
  *
  * And it keeps a held session from being left stopped: no shell
- * stands above one to wake it, so it hears the terminal stop signal,
- * which keeps it running, and takes the suspend key that would send
- * it (suspend.ts, lib/internal/session/stays-running.ts). On 12
- * December a session Joel was typing into stood stopped and blank.
+ * stands above one to wake it, so its process hears the terminal stop
+ * signal from its first session's start for as long as it lives,
+ * which keeps it running, and each session takes the suspend key that
+ * would send it (suspend.ts, lib/internal/session/stays-running.ts).
+ * On 12 December a session Joel was typing into stood stopped and
+ * blank.
  *
  * It holds no rows of its own: the widget is how an extension is handed
  * pi's TUI, and it draws nothing.
@@ -31,7 +33,7 @@ import {
 import type { TUI } from "@earendil-works/pi-tui";
 import { sessionEnv } from "../../lib/core/session/env.ts";
 import { hosted } from "../../lib/core/session/host.ts";
-import { staysRunning } from "../../lib/internal/session/stays-running.ts";
+import { keepsRunning } from "../../lib/internal/session/stays-running.ts";
 import { drawsToTerminal } from "../../lib/ui/dock.ts";
 import { enterModes, modesOf } from "../../lib/ui/terminal-modes.ts";
 import { countRedraws } from "./redraws.ts";
@@ -46,12 +48,12 @@ export default function terminalModesWidget(pi: ExtensionAPI) {
 		tui.terminal.write(enterModes(modesOf(tui)));
 		tui.requestRender(true);
 	};
-	let wakeful: (() => void)[] = [];
+	let giveKeyBack: (() => void) | undefined;
 	const stop = () => {
 		process.stdout.off("resize", sayAgain);
 		tui = undefined;
-		for (const end of wakeful) end();
-		wakeful = [];
+		giveKeyBack?.();
+		giveKeyBack = undefined;
 	};
 
 	pi.on("session_start", async (_event, ctx) => {
@@ -59,15 +61,23 @@ export default function terminalModesWidget(pi: ExtensionAPI) {
 		// A host suspends only the viewer that pressed the key, and its
 		// process is no conversation's to guard.
 		const held = !hosted() && Boolean(process.env.MYCELIUM_HELD);
-		if (held) wakeful.push(staysRunning(process));
+		// The process's guard, not this session's: it stays on through
+		// this session's end, a reload and whatever starts next.
+		if (held) keepsRunning(process);
 		if (!drawsToTerminal(ctx)) return;
-		if (held) wakeful.push(takeSuspend(ctx.ui));
 		countRedraws(sessionEnv(ctx), getAgentDir());
 		ctx.ui.setWidget(KEY, (given) => {
 			tui = given;
 			return { render: () => [], invalidate: () => {} };
 		});
 		process.stdout.on("resize", sayAgain);
+		if (!held) return;
+		try {
+			giveKeyBack = takeSuspend(ctx.ui);
+		} catch {
+			// The key is a courtesy: untaken, pi gives its terminal back
+			// at it and the guard has it draw again at once.
+		}
 	});
 
 	pi.on("session_shutdown", async () => stop());

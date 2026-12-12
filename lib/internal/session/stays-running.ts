@@ -12,7 +12,17 @@
  * it, so a held pi hears it and continues its whole group at once: pi
  * itself, which draws its screen again when continued, and anything
  * in the group the signal did stop.
+ *
+ * The guard is its process's, not a session's or a load's: a reload
+ * evaluates this module afresh, and a guard that came off at a
+ * session's end left a held pi stoppable until the next one started.
+ *
+ * Known wrong: a stop taken while pi waits synchronously on a child
+ * in its group, as on the person's editor, is not undone until that
+ * child ends, since the wake runs only when pi's event loop turns.
  */
+
+import { processGlobal } from "../process/process-global.ts";
 
 /** The part of a process this needs. */
 export interface Stoppable {
@@ -44,10 +54,21 @@ export function staysRunning(proc: Stoppable): () => void {
 	};
 }
 
+/** Where a process's guards are kept, whichever load made them. */
+const GUARDS = "agentic-harness.session.stays-running";
+
 /**
  * Keep `proc` running through a terminal stop signal for as long as
- * it lives. Stubbed: guards afresh at each call until the fix.
+ * it lives, whichever load of this module asks. The asking load's
+ * listener goes on before the earlier load's comes off, so the
+ * process is never unheard, and the earlier load's code is let go.
  */
 export function keepsRunning(proc: Stoppable): void {
-	staysRunning(proc);
+	const guards = processGlobal(
+		GUARDS,
+		() => new WeakMap<Stoppable, () => void>(),
+	);
+	const endEarlier = guards.get(proc);
+	guards.set(proc, staysRunning(proc));
+	endEarlier?.();
 }

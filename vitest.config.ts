@@ -75,6 +75,7 @@ const MAX_WORKERS = Math.max(1, Math.min(4, Math.floor(cpus().length / 2)));
  * out to git.
  */
 const PROCESS_TESTS = [
+	"tests/lib/internal/session/stays-running.test.ts",
 	"tests/lib/subagent/runpi/supervisor-runs.test.ts",
 	"tests/lib/subagent/runpi/supervisor-environment.test.ts",
 	"tests/lib/subagent/runpi/supervisor-records.test.ts",
