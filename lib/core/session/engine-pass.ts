@@ -27,6 +27,13 @@
  * days, and held again inside the week: that conversation opens on
  * its log with its store made anew, as any whose folder went.
  *
+ * A machine can hold every pass: while anything stands at
+ * `engine-pass-held` beside the engine's folder, no folder is taken
+ * and no pass is stamped, and removing that file alone lets the next
+ * run take again. Sightings go on under it, dated as they are seen,
+ * so a machine held until a pass can be watched takes then only what
+ * was seen unheld a week, never what a first sighting bridged.
+ *
  * What stays is counted and never guessed at: a folder a roster
  * holds, one whose rosters can't all be read, one written within
  * seven days, one not yet marked seven days, and one that is not a
@@ -135,9 +142,19 @@ export function enginePassHold(
  * where it doesn't.
  */
 export async function enginePassHeldBy(
-	_engine: string = stateDir("host-engine"),
+	engine: string = stateDir("host-engine"),
 ): Promise<string | undefined> {
-	return undefined;
+	const hold = enginePassHold(engine);
+	try {
+		await fs.lstat(hold);
+		return hold;
+	} catch (error) {
+		// Nothing is there, or where it would lie is no folder, so
+		// nothing can be. Any other fault is a name that can't be
+		// looked at, and doubt takes nothing.
+		const errno = errnoOf(error);
+		return errno === "ENOENT" || errno === "ENOTDIR" ? undefined : hold;
+	}
 }
 
 /** What a pass took, and what it left with why. */
@@ -177,7 +194,11 @@ export function engineFoldersStamp(
  * A key's first sighting, the one that makes its marks' folder while
  * no pass has yet stamped the engine's, dates each mark at the
  * folder's own last write, never ahead of the clock. It makes the
- * marks' folder whatever it marks, so the next is the second.
+ * marks' folder whatever it marks, so the next is the second. While
+ * the hold's file stands ({@link enginePassHold}) a first sighting
+ * dates at the moment as any other, and is still the key's first: a
+ * machine held from before its first sighting never takes a folder
+ * on its last write alone.
  */
 export async function sightEngineFolders(
 	options: EnginePassOptions = {},
@@ -189,6 +210,9 @@ export async function sightEngineFolders(
 	// Read before any key's folder is walked: a pass that stamped here
 	// judged by marks dated as they were seen, and so does this.
 	const passedBefore = await stands(engineFoldersStamp(engine));
+	// Under the hold nothing stands in for the week since a folder was
+	// let go: a first sighting dates at the moment, as every other.
+	const heldOff = (await enginePassHeldBy(engine)) !== undefined;
 	for (const key of await foldersIn(engine)) {
 		const keyFolder = join(engine, key);
 		const listed = await listedIn(keyFolder);
@@ -197,7 +221,8 @@ export async function sightEngineFolders(
 		if (listed === undefined) continue;
 		const ids = listed.filter(isSessionId);
 		if (ids.length === 0 && !(await marksStand(keyFolder))) continue;
-		const first = (await madeMarks(keyFolder)) && !passedBefore;
+		const made = await madeMarks(keyFolder);
+		const first = made && !passedBefore && !heldOff;
 		for (const id of ids) {
 			const held = await heldOf(id, key);
 			if (held === "held") await unmark(keyFolder, id);
@@ -256,7 +281,8 @@ async function lastWrite(folder: string, now: number): Promise<number> {
  * most a pass frees is met, unless a pass began within `everyMs`.
  *
  * Answers what it took and left, or why it did not walk. It never
- * rejects. It marks nothing: a folder {@link sightEngineFolders} has
+ * rejects. While the hold's file stands it takes nothing and stamps
+ * nothing, whatever its caller judged of the moment. It marks nothing: a folder {@link sightEngineFolders} has
  * not marked stays.
  */
 export function takeEngineFolders(
@@ -265,6 +291,8 @@ export function takeEngineFolders(
 	const engine = options.engine ?? stateDir("host-engine");
 	return onePass(engine, async () => {
 		try {
+			// Read before anything is stamped: a held run is no pass.
+			if (await enginePassHeldBy(engine)) return "held-by-file";
 			return await passed(engine, options);
 		} catch {
 			// An engine folder that can't be read is left for the next

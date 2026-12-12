@@ -326,6 +326,14 @@ describe("the file that holds every pass", () => {
 		},
 	);
 
+	it("holds nothing where its own folder is a plain file: nothing can stand there", async () => {
+		await writeFile(join(root, "in-the-way"), "no folder");
+
+		expect(
+			await enginePassHeldBy(join(root, "in-the-way", "host-engine")),
+		).toBe(undefined);
+	});
+
 	it("takes nothing that may go while it stands, and stamps no pass", async () => {
 		await roster();
 		await ready(A);
