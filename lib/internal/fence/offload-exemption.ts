@@ -144,10 +144,12 @@ export function takesLentOnly(program: string): boolean {
  * R-offload-exemption-outlives-date.
  *
  * It was then 12 December, and that day came with the exemption still
- * here and no word in the register that an offloaded build had gone
- * through the proxy from inside the fence; its keeper is asked as this
- * is written. It moves two weeks once more rather than turning every
- * whole-tree run red, and the register's row stays open.
+ * here and the proxy's road still unproved: the register that holds
+ * the risk had no run on record of an offloaded build from inside the
+ * fence. It moved two weeks once more rather than turning every
+ * whole-tree run red. What takes the exemption out is that proof: one
+ * fenced session at a machine with the fence, building on a lent
+ * builder by a call chained to another, which stays in.
  */
 export const OFFLOAD_EXEMPTION_ENDS = "2026-12-26";
 
