@@ -1,8 +1,10 @@
 /**
  * A prompt left unanswered says its session wants its person, as an
  * approval by its title unless it says otherwise, and a question that
- * says its choices takes an answer given from away. The panel itself is
- * stood in for: what is checked is what the prompt says while it waits.
+ * says its choices takes an answer given from away. It says so at once
+ * where nobody has been at the session within the last minute, and
+ * after a glance's wait where somebody has. The panel itself is stood
+ * in for: what is checked is what the prompt says while it waits.
  */
 
 import {
@@ -10,6 +12,11 @@ import {
 	type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	goAway,
+	resetAway,
+	sawTyping,
+} from "../../../lib/internal/away/state.ts";
 import {
 	answerWant,
 	forgetWants,
@@ -19,6 +26,7 @@ import {
 	type WantEvent,
 	wantId,
 } from "../../../lib/internal/session/wants.ts";
+import { watchKeys } from "../../../lib/ui/dock.ts";
 import { promptSingle, promptTabbed } from "../../../lib/ui/panel.ts";
 import type { AnsweredElsewhere } from "../../../lib/ui/prompt/prompt-single.ts";
 
@@ -67,8 +75,34 @@ function firstWant(): string {
 	return first && "since" in first ? wantId(first.kind, first.since) : "";
 }
 
+/** A window whose input reaches the returned `send`. */
+function watched() {
+	let listener: ((data: string) => unknown) | undefined;
+	const window = {
+		hasUI: true,
+		mode: "tui",
+		ui: {
+			onTerminalInput: (handler: (data: string) => unknown) => {
+				listener = handler;
+				return () => {
+					listener = undefined;
+				};
+			},
+		},
+	} as unknown as ExtensionContext;
+	const stop = watchKeys(window);
+	return { send: (data: string) => listener?.(data), stop };
+}
+
+/** Each case's own hour, so a key in one is long past in the next. */
+const FIRST_HOUR = Date.UTC(2026, 11, 12, 7);
+let hours = 0;
+
 beforeEach(() => {
 	vi.useFakeTimers();
+	vi.setSystemTime(FIRST_HOUR + hours * 3_600_000);
+	hours += 1;
+	resetAway();
 	forgetWants();
 	const bus = createEventBus();
 	heard = [];
@@ -78,6 +112,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	vi.useRealTimers();
+	resetAway();
 	forgetWants();
 });
 
@@ -261,13 +296,116 @@ describe("a prompt waited on", () => {
 		expect(heard[0]).toMatchObject({ said: "Which?", asked: WHOLE });
 	});
 
-	it("wants nothing when answered before the wait counts", async () => {
+	it("wants nothing when answered before the wait counts, by somebody at the window", async () => {
+		const { send, stop } = watched();
+		send("a");
 		const answer = promptSingle(ctx, { content, actions: [] });
 		vi.advanceTimersByTime(WANT_AFTER_MS - 1);
 		answers.resolve(null);
 		await answer;
 		vi.advanceTimersByTime(WANT_AFTER_MS);
+		stop();
 
 		expect(heard).toEqual([]);
+	});
+});
+
+describe("how soon a prompt counts as a want", () => {
+	/** The wants said once `ms` have passed since `ask` was put. */
+	async function saidAfter(
+		ms: number,
+		ask: () => Promise<unknown> = single,
+	): Promise<unknown[]> {
+		const answer = ask();
+		vi.advanceTimersByTime(ms);
+		const said = heard.map((want) => want.said);
+		answers.resolve(null);
+		await answer;
+		return said;
+	}
+	const single = () => promptSingle(ctx, { title: "Open PR #1", content });
+	const tabbed = () =>
+		promptTabbed(ctx, {
+			items: [],
+			want: { kind: "question", said: "Which?" },
+		});
+	const choices = () =>
+		promptSingle(ctx, {
+			content,
+			options: CHOICES,
+			want: { kind: "question", said: "Keep the bar?", ask: ASK },
+		});
+
+	it.each([
+		["a single prompt", single, "Open PR #1"],
+		["a tabbed prompt", tabbed, "Which?"],
+		["a prompt that says its choices", choices, "Keep the bar?"],
+	])("is at once for %s nobody is at", async (_, ask, said) => {
+		expect(await saidAfter(0, ask)).toEqual([said]);
+	});
+
+	it("is at once where the window is watched and no key has come", async () => {
+		const { stop } = watched();
+
+		expect(await saidAfter(0)).toEqual(["Open PR #1"]);
+		stop();
+	});
+
+	it("waits a glance where a key came within the last minute", async () => {
+		const { send, stop } = watched();
+		send("a");
+		vi.advanceTimersByTime(59_000);
+
+		expect(await saidAfter(WANT_AFTER_MS - 1), "before").toEqual([]);
+		send("b");
+		expect(await saidAfter(WANT_AFTER_MS), "after").toEqual(["Open PR #1"]);
+		stop();
+	});
+
+	it("waits a glance where a click came within the last minute", async () => {
+		const { send, stop } = watched();
+		send("\x1b[<0;10;5M");
+
+		expect(await saidAfter(WANT_AFTER_MS - 1)).toEqual([]);
+		stop();
+	});
+
+	it("is at once where the last key is a minute old", async () => {
+		const { send, stop } = watched();
+		send("a");
+		vi.advanceTimersByTime(60_000);
+
+		expect(await saidAfter(0)).toEqual(["Open PR #1"]);
+		stop();
+	});
+
+	it("waits a glance where a line was typed here within the last minute", async () => {
+		sawTyping(new Date());
+		vi.advanceTimersByTime(59_000);
+
+		expect(await saidAfter(WANT_AFTER_MS - 1)).toEqual([]);
+	});
+
+	it("is at once where the last line typed here is a minute old", async () => {
+		sawTyping(new Date());
+		vi.advanceTimersByTime(60_000);
+
+		expect(await saidAfter(0)).toEqual(["Open PR #1"]);
+	});
+
+	it("waits a glance while the person is away, when what is held answers itself", async () => {
+		goAway("carry on");
+
+		expect(await saidAfter(WANT_AFTER_MS - 1), "before").toEqual([]);
+		expect(await saidAfter(WANT_AFTER_MS), "after").toEqual(["Open PR #1"]);
+	});
+
+	it("goes by no key from a clock since set back", async () => {
+		const { send, stop } = watched();
+		send("a");
+		vi.setSystemTime(Date.now() - 600_000);
+
+		expect(await saidAfter(0)).toEqual(["Open PR #1"]);
+		stop();
 	});
 });
