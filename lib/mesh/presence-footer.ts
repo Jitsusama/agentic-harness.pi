@@ -12,6 +12,11 @@
  * status among them, so each is held to one line of bounded length
  * with its credentials out of sight, as a strip's line is
  * (presence-strip.ts).
+ *
+ * A presence crosses a link whole and any process can write one, so
+ * what reads a footer weighs a bounded count of bounded parts: more
+ * parts than a side could ever need are not looked at, and a part
+ * far longer than any line is left out before its words are walked.
  */
 
 import { isRecord } from "../internal/record.ts";
@@ -25,10 +30,19 @@ export const FOOTER_PART_CHARS = 80;
 /** The most parts a side holds. */
 export const FOOTER_SIDE_PARTS = 12;
 
-/** The most parts of a side read at all. Not held to yet. */
+/**
+ * The most parts of a side read at all, from its start: some may be
+ * left out for what they say, so more than a side holds are read,
+ * and no more than this however many a file lists.
+ */
 export const FOOTER_PARTS_READ = FOOTER_SIDE_PARTS * 4;
 
-/** The longest part read at all. Not held to yet. */
+/**
+ * The longest part read at all, in a string's own units. One longer
+ * is left out, not cut: a credential's pattern walks a longer text
+ * again from every start, and a cut made before the scrub could
+ * leave half of one where the scrub no longer knows it.
+ */
 export const FOOTER_READ_CHARS = FOOTER_PART_CHARS * 8;
 
 /** The greatest rank a part may say. */
@@ -36,6 +50,14 @@ export const FOOTER_RANK_MOST = 255;
 
 /** What stands at the end of a part that was cut. */
 const CUT = "...";
+
+/**
+ * A lone half of a surrogate pair, as a text cut through a pair
+ * holds one: no character, and written to a presence it is an
+ * escape that a reader holding text to whole characters refuses,
+ * the presence with it.
+ */
+const LONE_HALF = /\p{Cs}/gu;
 
 /** One part as a presence holds it. */
 export interface FooterPart {
@@ -52,9 +74,14 @@ export interface Footer {
 	readonly right: readonly FooterPart[];
 }
 
-/** A part's words on one line, its secrets out of sight, cut to what a presence holds. */
+/**
+ * A part's words on one line, its secrets out of sight, cut to what
+ * a presence holds; "" for one too long to be read at all.
+ */
 function held(text: string): string {
-	const each = [...oneLine(scrubSecrets(text).text)];
+	if (text.length > FOOTER_READ_CHARS) return "";
+	const whole = text.replace(LONE_HALF, "");
+	const each = [...oneLine(scrubSecrets(whole).text)];
 	return each.length > FOOTER_PART_CHARS
 		? `${each.slice(0, FOOTER_PART_CHARS - CUT.length).join("")}${CUT}`
 		: each.join("");
@@ -77,19 +104,21 @@ function isRank(rank: unknown): rank is number {
  */
 function side(parts: readonly unknown[]): FooterPart[] {
 	const read: FooterPart[] = [];
-	for (const part of parts) {
+	for (const part of parts.slice(0, FOOTER_PARTS_READ)) {
 		if (!isRecord(part) || typeof part.text !== "string") continue;
+		if (!isRank(part.rank)) continue;
 		const text = held(part.text);
-		if (text !== "" && isRank(part.rank)) read.push({ text, rank: part.rank });
+		if (text !== "") read.push({ text, rank: part.rank });
 	}
-	while (read.length > FOOTER_SIDE_PARTS) {
-		let first = 0;
-		for (const [at, part] of read.entries()) {
-			if (part.rank >= (read[first]?.rank ?? 0)) first = at;
-		}
-		read.splice(first, 1);
-	}
-	return read;
+	if (read.length <= FOOTER_SIDE_PARTS) return read;
+	const kept = new Set(
+		read
+			.map((part, at) => ({ rank: part.rank, at }))
+			.sort((a, b) => a.rank - b.rank || a.at - b.at)
+			.slice(0, FOOTER_SIDE_PARTS)
+			.map(({ at }) => at),
+	);
+	return read.filter((_, at) => kept.has(at));
 }
 
 /** The footer a presence says for `said`. */

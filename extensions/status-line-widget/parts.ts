@@ -10,7 +10,12 @@
  * What the line never gives up ranks least: what git is in the middle
  * of, the meter, and where pi works. The steps that only shorten a
  * field have no rank; a reader that can't fit a part leaves it out, so
- * the two longest are said short enough to stand in most windows.
+ * the two longest are said short: where pi works gives way last, and
+ * said wide it would push the meter out of a narrow window, where the
+ * line itself shortens the path to keep the rate.
+ *
+ * A name is scrubbed before it is cut: the presence scrubs each part
+ * again, but knows a credential only whole.
  *
  * `paced` says them no oftener than a presence should be written: the
  * meter moves with every message.
@@ -18,6 +23,7 @@
 
 import { stripVTControlCharacters } from "node:util";
 import { visibleWidth } from "@earendil-works/pi-tui";
+import { scrubSecrets } from "../../lib/internal/secrets/secrets.ts";
 import type {
 	SaidFooter,
 	SaidPart,
@@ -47,8 +53,12 @@ export const RANK = {
 	words: 250,
 } as const;
 
-/** The most columns the place is said in before its middle is cut. */
-const PLACE_COLUMNS = 48;
+/**
+ * The most columns the place is said in before it is said shorter:
+ * beside a meter of some sixteen columns it still stands in a window
+ * of fifty.
+ */
+const PLACE_COLUMNS = 28;
 
 /** The most characters of a branch's name said. */
 const BRANCH_CHARS = 32;
@@ -60,28 +70,55 @@ const textOf = (pieces: readonly Piece[]): string =>
 const plain = (painted: string): string =>
 	stripVTControlCharacters(painted).trim();
 
+/** A text with its credentials out of sight. */
+export type Scrub = (text: string) => string;
+
+const scrubbed: Scrub = (text) => scrubSecrets(text).text;
+
+/**
+ * `scrub` that keeps its last answers: a line is drawn far oftener
+ * than the names on it change, and a scrub walks every credential
+ * the session knows.
+ */
+export function remembering(scrub: Scrub = scrubbed, most = 16): Scrub {
+	const known = new Map<string, string>();
+	return (text) => {
+		const before = known.get(text);
+		if (before !== undefined) return before;
+		if (known.size >= most) known.clear();
+		const after = scrub(text);
+		known.set(text, after);
+		return after;
+	};
+}
+
 /** Where pi works: whole where that is short, else by the line's own steps. */
-function place(facts: Facts): string {
-	const whole = placeText(facts.place, facts.marks, false, false);
+function place(facts: Facts, scrub: Scrub): string {
+	const told = {
+		...facts.place,
+		lead: scrub(facts.place.lead),
+		parts: facts.place.parts.map(scrub),
+	};
+	const whole = placeText(told, facts.marks, false, false);
 	if (visibleWidth(whole) <= PLACE_COLUMNS) return whole;
-	const short = placeText(facts.place, facts.marks, true, false);
+	const short = placeText(told, facts.marks, true, false);
 	if (visibleWidth(short) <= PLACE_COLUMNS) return short;
-	const parts = [...facts.place.parts];
+	const parts = [...told.parts];
 	parts[parts.length - 1] = middle(
 		parts.at(-1) ?? "",
 		PLACE_COLUMNS - 2,
 		facts.marks.more,
 	);
-	return placeText({ ...facts.place, parts }, facts.marks, true, true);
+	return placeText({ ...told, parts }, facts.marks, true, true);
 }
 
 /** The branch with git's notation for its changes and its upstream; "" for none. */
-function branch(facts: Facts): string {
+function branch(facts: Facts, scrub: Scrub): string {
 	const name = facts.git ? facts.git.branch : facts.branch;
 	if (!name) return "";
 	return [
 		facts.marks.branch,
-		middle(name, BRANCH_CHARS, facts.marks.more),
+		middle(scrub(name), BRANCH_CHARS, facts.marks.more),
 		...(facts.git ? notation(facts.git) : []),
 	]
 		.filter((word) => word !== "")
@@ -89,14 +126,17 @@ function branch(facts: Facts): string {
 }
 
 /** The line's two sides as parts, each field that says something, in the line's order. */
-export function parts(facts: Facts): Pick<SaidFooter, "left" | "right"> {
+export function parts(
+	facts: Facts,
+	scrub: Scrub = scrubbed,
+): Pick<SaidFooter, "left" | "right"> {
 	const left: SaidPart[] = [];
 	const right: SaidPart[] = [];
 	const put = (side: SaidPart[], text: string, rank: number) => {
 		if (text !== "") side.push({ text, rank });
 	};
 
-	put(left, place(facts), RANK.place);
+	put(left, place(facts, scrub), RANK.place);
 	if (facts.git) {
 		put(left, operationText(facts.git, facts.marks), RANK.operation);
 	}
@@ -127,7 +167,7 @@ export function parts(facts: Facts): Pick<SaidFooter, "left" | "right"> {
 		RANK.meter,
 	);
 	put(right, facts.total ?? "", RANK.total);
-	put(right, branch(facts), RANK.branch);
+	put(right, branch(facts, scrub), RANK.branch);
 	return { left, right };
 }
 
@@ -141,7 +181,7 @@ export type Later = (afterMs: number, run: () => void) => () => void;
 export interface Paced<T> {
 	/** The value as it stands now: said at once, later, or not at all where it is what was last said. */
 	offer(value: T): void;
-	/** Say nothing more, what waits included. */
+	/** Say nothing more, what waits and what is offered after included. */
 	stop(): void;
 }
 
@@ -160,6 +200,7 @@ export function paced<T>(
 	let saidKey: string | undefined;
 	let saidAt = Number.NEGATIVE_INFINITY;
 	let waiting: { value: T; cancel: () => void } | undefined;
+	let stopped = false;
 	const sayNow = (value: T) => {
 		saidKey = JSON.stringify(value);
 		saidAt = now();
@@ -167,6 +208,7 @@ export function paced<T>(
 	};
 	return {
 		offer(value) {
+			if (stopped) return;
 			if (waiting !== undefined) {
 				waiting.value = value;
 				return;
@@ -187,6 +229,7 @@ export function paced<T>(
 			waiting = held;
 		},
 		stop() {
+			stopped = true;
 			waiting?.cancel();
 			waiting = undefined;
 		},

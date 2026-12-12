@@ -166,14 +166,22 @@ field away whole:
 
 The steps that only shorten a field have no rank, since a reader
 that can't fit a part leaves it out. So the two longest are said
-short enough to stand in most windows: where pi works takes the
-more mark for its middle folders past 48 columns, then its name
-alone, and a branch keeps its start and end past 32 characters.
+short: where pi works takes the more mark for its middle folders
+past 28 columns, then its name alone, and a branch keeps its
+start and end past 32 characters. Where pi works gives way last,
+so said wide it would push the meter out of a narrow window,
+where the line itself shortens the path to keep the rate. A
+branch or a folder named with a credential is said without it,
+scrubbed before it is cut.
 
 The parts are said when they change and no oftener than once in
 five seconds, a run of changes as its first and its last, since
 context moves with every message and each saying writes the
 session's presence.
+
+A status longer than 640 characters is left out of the parts, and
+a parked session's presence holds no footer, as an ended one's
+holds none: its pi has gone until it is woken.
 
 `drawn` says whether pi draws the line itself. It is always true
 for now: pi keeps its line, so no window is ever left with none.

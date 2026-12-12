@@ -41,7 +41,7 @@ import {
 } from "../../lib/ui/panel/panel-height.ts";
 import { Engine, type GitState } from "./git.ts";
 import { type Facts, layout, type Piece, type Role, width } from "./layout.ts";
-import { type Paced, paced, parts } from "./parts.ts";
+import { type Paced, paced, parts, remembering } from "./parts.ts";
 import { told } from "./place.ts";
 import { type UsageReader, usageReader } from "./usage.ts";
 import { engineNamed, readWhere } from "./where.ts";
@@ -182,6 +182,7 @@ export default function statusLine(pi: ExtensionAPI) {
 		const reader = usage;
 		const session = ctx.sessionManager.getSessionId();
 		footer?.stop();
+		const scrub = remembering();
 		footer = paced(
 			(said: SaidFooter) => sayFooter(pi.events, session, said),
 			Date.now,
@@ -259,7 +260,7 @@ export default function statusLine(pi: ExtensionAPI) {
 
 					// Said for a window that frames this session to draw; pi
 					// draws the line too, and says so.
-					footer?.offer({ drawn: true, ...parts(facts) });
+					footer?.offer({ drawn: true, ...parts(facts, scrub) });
 					const { left, right } = layout(facts, columns);
 					const leftText = paint(left, thinking);
 					if (right.length === 0) return fitToWidth(leftText, columns);

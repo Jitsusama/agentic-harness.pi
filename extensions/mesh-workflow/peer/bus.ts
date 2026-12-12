@@ -245,14 +245,15 @@ export function onBus(m: MeshState, f: Handing) {
 	}
 
 	// Its footer, as whoever draws it says it, held in its presence for
-	// a window that frames the session to draw; kept and taken as the
-	// strip is.
+	// a window that frames the session to draw; kept for each session
+	// that said one until the peer is made, which takes its own, so
+	// another's said after can't replace it: the line says a footer
+	// once and not again while it stands.
 	if (m.pi.events) {
 		onFooter(m.pi.events, (said) => {
-			m.footer = said;
-			if (m.peer && said.session === m.peer.session) {
-				m.peer.setFooter(said.footer);
-			}
+			m.footers ??= new Map();
+			m.footers.set(said.session, said.footer);
+			if (said.session === m.peer?.session) m.peer.setFooter(said.footer);
 		});
 	}
 

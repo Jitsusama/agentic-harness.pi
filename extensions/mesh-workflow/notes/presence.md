@@ -40,9 +40,13 @@ its secrets scrubbed and never empty, and its `rank`, a whole
 number from 0 to 255: the part of the greatest rank gives way
 first, and of two alike the later, a right side's after a
 left's. A part that can't be said so is left out, never the
-footer, and a session that ended says none. It is said and
-taken as a strip is. Its `looks` are the looks it or its quest
-has standing on the person's list
+footer: half a character is taken out of a part, a part past
+640 characters is left out, and of a side only its first 48
+parts are read at all. A session that ended says none, and
+neither does a parked one, whose pi has gone until it is
+woken. It is said as a strip is, and kept for each session
+that said one until its peer is made. Its `looks` are the
+looks it or its quest has standing on the person's list
 (`lib/mesh/presence-looks.ts`), longest
 standing first, said on every machine so a list of looks is
 drawn from presences alone. Each has the look's own `id`,

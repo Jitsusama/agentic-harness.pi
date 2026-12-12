@@ -981,8 +981,10 @@ export function localPeer(at: Surroundings): Peer {
 			// An ended session runs nothing, whatever its job host last said.
 			...(waits.length > 0 && !ended ? { waits } : {}),
 			...(Object.keys(lines).length > 0 ? { strip: lines } : {}),
-			// An ended session draws no line, so none is said for it.
-			...(footer && !ended ? { footer } : {}),
+			// An ended session draws no line, and a parked one's pi has
+			// gone until it is woken, so none is said for either: what
+			// one held from before would read as how it stands now.
+			...(footer && !ended && !parked ? { footer } : {}),
 			// Said by an ended session too: it is the person's word, not
 			// the session's state.
 			...(person ? { person } : {}),

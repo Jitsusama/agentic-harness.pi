@@ -15,6 +15,7 @@ import {
 	paced,
 	parts,
 	RANK,
+	remembering,
 	SAY_EVERY_MS,
 } from "../../../extensions/status-line-widget/parts.ts";
 import { DEFAULT_MARKS } from "../../../extensions/status-line-widget/where.ts";
@@ -273,6 +274,47 @@ function time() {
 		cancelled: () => cancelled,
 	};
 }
+
+describe("a scrub that keeps its last answers", () => {
+	it("walks a name once while it is asked again, and gives the answer it gave", () => {
+		const walked: string[] = [];
+		const scrub = remembering((text) => {
+			walked.push(text);
+			return text.toUpperCase();
+		});
+
+		const said = [scrub("main"), scrub("main"), scrub("topic"), scrub("main")];
+
+		expect(said).toEqual(["MAIN", "MAIN", "TOPIC", "MAIN"]);
+		expect(walked).toEqual(["main", "topic"]);
+	});
+
+	it("keeps no more than it is given room for, and remembers a text scrubbed to nothing", () => {
+		const walked: string[] = [];
+		const scrub = remembering((text) => {
+			walked.push(text);
+			return "";
+		}, 2);
+
+		scrub("a");
+		scrub("a");
+		scrub("b");
+		scrub("c");
+		scrub("a");
+
+		expect(walked).toEqual(["a", "b", "c", "a"]);
+	});
+
+	it("is what the parts scrub a name with, where one is given", () => {
+		const said = parts(
+			facts({ place: { lead: "", parts: ["work"], first: "text" } }),
+			(text) => text.replace("work", "desk").replace("jitsusama", "j"),
+		);
+
+		expect(said.left[0]?.text).toBe("desk");
+		expect(said.right.at(-1)?.text).toBe("B j/status-line-language");
+	});
+});
 
 describe("a value said as it changes, no oftener than it should", () => {
 	it("says the first at once, and nothing for what was last said", () => {
