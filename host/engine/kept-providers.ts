@@ -2,7 +2,7 @@
  * The providers a conversation's extensions registered, kept past its
  * park so a warm of its cache reaches what its own requests did. A
  * warm's model runtime loads no extensions, so it knows only pi's
- * built-ins and models.json: Shopify's proxy registers anthropic with
+ * built-ins and models.json: the work proxy registers anthropic with
  * the proxy's address, the gateway key's variable and its own headers,
  * and every warm on 14 November failed "Provider is not configured:
  * anthropic" on pi's own, which has no key. Kept in memory while the

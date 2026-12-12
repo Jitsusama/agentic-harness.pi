@@ -1,6 +1,6 @@
 # The files with a line that says a name core.nix may not hold, and how
 # many such lines each still has, as names-stay-out.test.ts counted them
-# on 12 December 2026: 1,923 lines in 330 files. It holds every file to
+# on 12 December 2026: 1,868 lines in 307 files. It holds every file to
 # its count here, and the list only shrinks.
 data/fence-hidden.json 2
 extensions/change-read-interceptor/README.md 7
@@ -29,14 +29,9 @@ extensions/work-integration/broker.ts 2
 extensions/work-integration/index.ts 1
 extensions/work-integration/tools/cut.ts 1
 extensions/work-integration/tools/tree.ts 1
-host/cutover/cutover.ts 1
-host/engine/kept-providers.ts 1
-host/engine/parked-calls.ts 1
-host/engine/recorded-calls.ts 1
 host/screen/start-profile.ts 1
 host/service/gateway-key.ts 1
-host/service/proof.ts 4
-host/service/stale-child.ts 1
+host/service/proof.ts 2
 knip.jsonc 1
 lib/classifier/jev.ts 1
 lib/core/internal/guardian/production-cloud-gate.ts 4
@@ -153,7 +148,6 @@ tests/extensions/mesh-workflow/steerer-order-back.test.ts 2
 tests/extensions/mesh-workflow/steerer-takes-nothing.test.ts 10
 tests/extensions/mesh-workflow/talks.test.ts 2
 tests/extensions/mesh-workflow/tells-orderer.test.ts 11
-tests/extensions/pr-guardian/redirect.test.ts 2
 tests/extensions/priority-workflow/elsewhere-guard.test.ts 10
 tests/extensions/priority-workflow/world-build-guard.test.ts 4
 tests/extensions/quest-workflow/spawn/spawn-askers-lane.test.ts 7
@@ -170,32 +164,19 @@ tests/extensions/work-integration/cut.test.ts 1
 tests/extensions/work-integration/held-by-folder.test.ts 2
 tests/extensions/work-integration/sweep-claims.test.ts 3
 tests/extensions/work-integration/tree-git-queued.test.ts 1
-tests/host/cutover/cutover.test.ts 2
 tests/host/end-to-end/README.md 4
-tests/host/end-to-end/support/every-case-ran.mts 1
-tests/host/end-to-end/support/host-pi.ts 7
-tests/host/end-to-end/support/only-on.mts 2
-tests/host/end-to-end/support/seal.ts 1
-tests/host/engine/README.md 3
-tests/host/engine/engine.test.ts 5
-tests/host/engine/fixtures/hosted-engine.mts 4
-tests/host/engine/harness-settings.test.ts 1
-tests/host/engine/parking.test.ts 2
-tests/host/engine/stopping.test.ts 2
+tests/host/end-to-end/support/host-pi.ts 5
+tests/host/engine/README.md 2
 tests/host/screen/start-profile.test.ts 1
-tests/host/service/backend.test.ts 7
 tests/host/service/pi-resolution.test.ts 1
-tests/host/service/program.test.ts 2
-tests/host/service/proof.test.ts 5
-tests/host/service/roster.test.ts 2
-tests/host/soak/README.md 4
+tests/host/service/proof.test.ts 4
+tests/host/soak/README.md 2
 tests/host/soak/profile.test.ts 1
-tests/host/soak/profile.ts 3
+tests/host/soak/profile.ts 2
 tests/host/soak/soak-door.test.ts 2
 tests/host/soak/soak-real.test.ts 6
 tests/host/soak/soak-real.ts 4
-tests/host/soak/soak.mts 4
-tests/host/soak/week.ts 1
+tests/host/soak/soak.mts 3
 tests/lib/internal/away/room.test.ts 1
 tests/lib/internal/carry/above-left.test.ts 12
 tests/lib/internal/carry/arrival-place-room.test.ts 2
@@ -312,9 +293,6 @@ tests/lib/mesh/unanswered.test.ts 2
 tests/lib/subagent/install.test.ts 5
 tests/lib/subagent/runpi/spawn.test.ts 1
 tests/lib/subagent/runpi/supervisor-environment.test.ts 1
-tests/package/code/host-cases-skip-only-off-linux.test.ts 2
-tests/package/suites/a-renderer-is-killed-not-crashed.test.ts 1
-tests/packs/budget-entry.test.ts 2
 tests/scripts/gate-here.test.ts 7
 tests/scripts/gate-there.test.ts 25
 tests/scripts/host-gate.test.ts 2
@@ -330,5 +308,4 @@ tests/scripts/ssh-guard.test.ts 41
 tests/scripts/support/check-there.ts 33
 tests/scripts/void-cost.test.ts 5
 tests/scripts/void-owner.test.ts 14
-tests/support/carry-never-left.ts 1
 tests/support/room-disk.ts 1

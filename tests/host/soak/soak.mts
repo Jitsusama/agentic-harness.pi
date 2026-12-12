@@ -674,7 +674,7 @@ function agentOf(
 			// so even a short conversation has something to compact.
 			compaction: { enabled: false, reserveTokens: 1000, keepRecentTokens: 0 },
 			retry: { enabled: false },
-			// As on optimus: the harness's codemode stands in for pi's own.
+			// As on the desktop: the harness's codemode stands in for pi's own.
 			extensions: ["-builtin:codemode"],
 		},
 	};

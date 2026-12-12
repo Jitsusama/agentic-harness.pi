@@ -188,7 +188,7 @@ const KEPT_HEADER = "x-registered-by";
 const registeredHeadersSeen: unknown[] = [];
 /**
  * Where it stands, the provider is an extension's registration, as
- * Shopify's proxy registers anthropic, rather than models.json's.
+ * the work proxy registers anthropic, rather than models.json's.
  */
 const providerByExtension = existsSync(join(folder, "provider-by-extension"));
 /** The request each launch environment was derived for, in this run. */
@@ -1183,7 +1183,7 @@ const scenarios: Record<string, Scenario> = {
 						error instanceof Error ? error.message : String(error),
 				);
 			const before = engine.background();
-			const hold = holdForCarry(id, "penelope");
+			const hold = holdForCarry(id, "skiff");
 			let during: number;
 			let holding: readonly string[];
 			let reloadDuring: string;
@@ -1741,7 +1741,7 @@ const scenarios: Record<string, Scenario> = {
 		},
 	},
 	/**
-	 * An extension linked into pi's folder, as Shopify's proxy is, whose
+	 * An extension linked into pi's folder, as the work proxy is, whose
 	 * link moves onto another copy and whose first copy is then deleted,
 	 * as a switch and a store collection do: the first conversation
 	 * reloads, and a second is built, in the same process.
@@ -2279,7 +2279,7 @@ function text(message: Message): string {
 
 /**
  * A copy of the linked extension: its entry imports a helper beside it,
- * as Shopify's proxy imports its own, and notes the helper's word at
+ * as the work proxy imports its own, and notes the helper's word at
  * each load.
  */
 function linkedCopy(dir: string, word: string): void {

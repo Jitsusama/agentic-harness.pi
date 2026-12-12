@@ -1,7 +1,7 @@
 /**
  * A real week's turns, cut into the soak's days. week.json holds the
  * prompts typed in each session log of the week of 7 to 14 November on
- * optimus, busiest first: 594 sessions and 35,642 prompts. A host keeps
+ * the desktop, busiest first: 594 sessions and 35,642 prompts. A host keeps
  * about 20 conversations live, so each day's run is 20 conversations.
  * The sessions are dealt to the days in turn, busiest first and back
  * again, so the days weigh alike; each day's are dealt to its

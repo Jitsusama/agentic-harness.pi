@@ -607,7 +607,7 @@ describe("hostBackend", () => {
 	});
 
 	it("holds the launch environment prepare derived, and a restart's resume gets it back exactly", async () => {
-		const launch = { SHOPIFY_EXP_ARM: "treatment", SHOPIFY_EXP_ID: "e1" };
+		const launch = { HARBOUR_EXP_ARM: "treatment", HARBOUR_EXP_ID: "e1" };
 		const derived = engine({
 			prepare: vi.fn(async () => ({
 				sessionId: randomUUID(),
@@ -647,7 +647,7 @@ describe("hostBackend", () => {
 				sessionId: randomUUID(),
 				file: join(dir, `${randomUUID()}.jsonl`),
 				cwd: "/work",
-				launch: { SHOPIFY_EXP_ARM: "a", PI_PROXY_API_KEY: "sk-live" },
+				launch: { HARBOUR_EXP_ARM: "a", PI_PROXY_API_KEY: "sk-live" },
 			})),
 		});
 		await expect(backendWith(leaky.fake).execute(anOpen())).rejects.toThrow(
@@ -1837,7 +1837,7 @@ describe("conversationEvents", () => {
 	});
 
 	it("holds what a conversation became in its place, keeping attended, quest and launch", async () => {
-		const id = await opened({ SHOPIFY_EXP_ARM: "b" });
+		const id = await opened({ HARBOUR_EXP_ARM: "b" });
 		const next = randomUUID();
 		const file = join(dir, `${next}.jsonl`);
 		await conversationEvents({ roster, report: vi.fn(), now: at }).became(id, {
@@ -1853,21 +1853,21 @@ describe("conversationEvents", () => {
 				attended: true,
 				quest: "QEST-1",
 				since: "2026-11-10T06:00:00.000Z",
-				launch: { SHOPIFY_EXP_ARM: "b" },
+				launch: { HARBOUR_EXP_ARM: "b" },
 			},
 		]);
 	});
 
 	it("takes a launch environment the engine derived anew over the old one", async () => {
-		const id = await opened({ SHOPIFY_EXP_ARM: "b" });
+		const id = await opened({ HARBOUR_EXP_ARM: "b" });
 		const next = randomUUID();
 		await conversationEvents({ roster, report: vi.fn(), now: at }).became(id, {
 			sessionId: next,
 			file: join(dir, `${next}.jsonl`),
 			cwd: "/work",
-			launch: { SHOPIFY_EXP_ARM: "c" },
+			launch: { HARBOUR_EXP_ARM: "c" },
 		});
-		expect(roster.entries()[0]?.launch).toEqual({ SHOPIFY_EXP_ARM: "c" });
+		expect(roster.entries()[0]?.launch).toEqual({ HARBOUR_EXP_ARM: "c" });
 	});
 
 	it("rejects becoming from a conversation not held, or into a file another holds, changing nothing", async () => {

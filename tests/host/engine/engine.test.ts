@@ -107,7 +107,7 @@ function hung(error: { killed?: boolean; code?: unknown }): boolean {
  * Where every step's pi keeps what jiti transpiled, shared by the run as
  * a live pi's temp folders share /tmp/jiti. jiti keeps it under
  * tmpdir()/jiti, so a step's fresh temp folder of its own transpiled
- * the whole harness again: 32 s a harness step on optimus on 30
+ * the whole harness again: 32 s a harness step on the desktop on 30
  * November, against 7 s with what an earlier step left.
  */
 const TRANSPILED = mkdtempSync(join(tmpdir(), "hosted-engine-jiti-"));
@@ -326,7 +326,7 @@ function hostFolder(): string {
 	return folder;
 }
 
-/** A host's folder whose provider an extension registers, as Shopify's proxy registers anthropic. */
+/** A host's folder whose provider an extension registers, as the work proxy registers anthropic. */
 function registeredProviderFolder(): string {
 	const folder = hostFolder();
 	writeFileSync(join(folder, "provider-by-extension"), "");
@@ -843,9 +843,9 @@ describe("the host's engine", () => {
 				before: 0,
 				during: 1,
 				after: 0,
-				holding: [`${seen.firstId}: a carry to penelope`],
+				holding: [`${seen.firstId}: a carry to skiff`],
 				reloadDuring:
-					"its work is being carried to penelope, and a reload would end the carry part-way",
+					"its work is being carried to skiff, and a reload would end the carry part-way",
 				reloadAfter: "reloaded",
 			});
 		},
@@ -996,7 +996,7 @@ describe("the host's engine", () => {
 	);
 
 	// A warm's runtime loads no extensions, so a provider one registered, as
-	// Shopify's proxy registers anthropic, failed every warm on 14 November
+	// the work proxy registers anthropic, failed every warm on 14 November
 	// with "Provider is not configured".
 	it(
 		"warms a parked conversation through the provider its extension registered",

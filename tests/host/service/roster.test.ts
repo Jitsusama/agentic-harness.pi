@@ -87,7 +87,7 @@ describe("openRoster", () => {
 	it("writes a launch environment only when it holds something, and refuses a name no shell takes", async () => {
 		const roster = await openRoster({ key: KEY, dir, owner: first });
 		await roster.hold({ ...entry(A), launch: {} });
-		await roster.hold({ ...entry(B), launch: { SHOPIFY_EXP_ARM: "control" } });
+		await roster.hold({ ...entry(B), launch: { HARBOUR_EXP_ARM: "control" } });
 		await expect(
 			roster.hold({
 				...entry("c0000000-0000-4000-8000-000000000003"),
@@ -98,7 +98,7 @@ describe("openRoster", () => {
 		const written = JSON.parse(await readFile(rosterPath(KEY, dir), "utf8"));
 		expect(written.sessions).toEqual([
 			entry(A),
-			{ ...entry(B), launch: { SHOPIFY_EXP_ARM: "control" } },
+			{ ...entry(B), launch: { HARBOUR_EXP_ARM: "control" } },
 		]);
 	});
 

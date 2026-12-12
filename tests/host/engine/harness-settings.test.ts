@@ -5,7 +5,7 @@ import {
 	launchSettings,
 } from "../../../host/engine/harness-settings.ts";
 
-/** What Shopify's launcher wrote for an interactive pi it resumed. */
+/** What the work launcher wrote for an interactive pi it resumed. */
 const HOST = JSON.stringify({
 	config_checked: "full",
 	harness: "pi",

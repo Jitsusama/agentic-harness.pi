@@ -425,9 +425,9 @@ describe("what a host restart would end of a carry", () => {
 	const carried = "01a1ecbb-0000-7000-8000-0000000ca44e";
 
 	it("names a carry under way, and nothing once it lets go", () => {
-		const hold = holdForCarry(carried, "penelope");
+		const hold = holdForCarry(carried, "skiff");
 		try {
-			expect(carryEnds(carried)).toEqual(["a carry to penelope"]);
+			expect(carryEnds(carried)).toEqual(["a carry to skiff"]);
 			expect(carryEnds("another")).toEqual([]);
 		} finally {
 			hold.release();
