@@ -240,7 +240,7 @@ const macKeeps = macStub !== undefined;
 
 /**
  * How long a kept call's files may take to show or go on a loaded machine:
- * now that Linux always runs the tee cases, optimus at a load of 190 took
+ * now that Linux always runs the tee cases, a desktop at a load of 190 took
  * past until's five seconds and waitFor's one. Each case may take up to
  * three such waits, past vitest's own five seconds, which would end it first.
  */

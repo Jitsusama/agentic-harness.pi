@@ -5,7 +5,7 @@ import type { PageBundle } from "../../../lib/core/web/reader.ts";
 const base: PageBundle = {
 	title: "Support ticket #4563908",
 	url: "https://support.github.com/ticket/enterprise/287/4563908",
-	excerpt: "GitHub mirror throttling on shop/world.",
+	excerpt: "GitHub mirror throttling on quay/world.",
 	dir: "/tmp/pi-web-read/abc123",
 	articlePath: "/tmp/pi-web-read/abc123/article.md",
 	innerTextPath: "/tmp/pi-web-read/abc123/innertext.txt",
@@ -23,7 +23,7 @@ describe("formatManifest", () => {
 		const out = formatManifest(base);
 		expect(out).toContain("Support ticket #4563908");
 		expect(out).toContain(base.url);
-		expect(out).toContain("GitHub mirror throttling on shop/world.");
+		expect(out).toContain("GitHub mirror throttling on quay/world.");
 	});
 
 	it("points at every representation, including each screenshot tile", () => {

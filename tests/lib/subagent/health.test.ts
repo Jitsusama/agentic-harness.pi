@@ -152,14 +152,14 @@ describe("detectStaleInstallInStderr", () => {
 			"    return binding.readFileUtf8(path, stringToFlags(options.flag));",
 			"                   ^",
 			"",
-			"Error: ENOENT: no such file or directory, open '/Users/joel.gerber/.pi/pkg/pi-0.75.3/package.json'",
+			"Error: ENOENT: no such file or directory, open '/Users/dana.okafor/.pi/pkg/pi-0.75.3/package.json'",
 			"    at readFileSync (node:fs:440:19)",
 		].join("\n");
 
 		const message = detectStaleInstallInStderr(stderr);
 		expect(message).not.toBeNull();
 		expect(message).toMatch(/restart pi/i);
-		expect(message).toContain("/Users/joel.gerber/.pi/pkg/pi-0.75.3");
+		expect(message).toContain("/Users/dana.okafor/.pi/pkg/pi-0.75.3");
 	});
 
 	it("returns null on unrelated ENOENT errors", () => {

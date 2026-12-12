@@ -28,7 +28,7 @@ const ctx = { sessionManager: { getSessionId: () => SELF } };
 
 const someoneOn = (machine: string, state: NodeSession["state"] = "idle") => [
 	{ id: "other", address: "EWUL44", machine, state },
-	{ id: SELF, address: "0IM95G", machine: "optimus", state: "busy" as const },
+	{ id: SELF, address: "0IM95G", machine: "osprey", state: "busy" as const },
 ];
 
 let node: NodeSession[] | { partly: NodeSession[] } | undefined;
@@ -41,7 +41,7 @@ let reported: GuardReport[];
 beforeEach(() => {
 	reported = [];
 	setGuardReportSink((report) => reported.push(report));
-	node = someoneOn("equilibrius");
+	node = someoneOn("kestrel");
 	listed = undefined;
 	asked = 0;
 	onMesh = true;
@@ -56,7 +56,7 @@ beforeEach(() => {
 			return node;
 		},
 		machines: async () => listed,
-		here: () => "optimus",
+		here: () => "osprey",
 	})(pi);
 });
 
@@ -96,7 +96,7 @@ describe("an ask tool call", () => {
 			questions: [
 				{
 					id: "q",
-					prompt: "Could you log out of macOS on equilibrius to pair the card?",
+					prompt: "Could you log out of macOS on kestrel to pair the card?",
 					options: [{ value: "done", label: "Done" }],
 				},
 			],
@@ -111,7 +111,7 @@ describe("an ask tool call", () => {
 			questions: [
 				{
 					id: "q",
-					label: "Reboot equilibrius",
+					label: "Reboot kestrel",
 					prompt: "When suits you?",
 					options: [{ value: "now", label: "Now" }],
 				},
@@ -128,7 +128,7 @@ describe("an ask tool call", () => {
 					id: "q",
 					prompt: "The new kernel is in. What now?",
 					options: [
-						{ value: "now", label: "Reboot equilibrius now" },
+						{ value: "now", label: "Reboot kestrel now" },
 						{ value: "later", label: "Later" },
 					],
 				},
@@ -143,16 +143,14 @@ describe("an ask tool call", () => {
 			{
 				id: "other",
 				address: "EWUL44",
-				machine: "equilibrius",
+				machine: "kestrel",
 				state: "ended",
 			},
-			{ id: SELF, address: "0IM95G", machine: "equilibrius", state: "busy" },
-			{ id: "far", address: "FAR001", machine: "optimus", state: "idle" },
+			{ id: SELF, address: "0IM95G", machine: "kestrel", state: "busy" },
+			{ id: "far", address: "FAR001", machine: "osprey", state: "idle" },
 		];
 		const verdict = await call("ask", {
-			questions: [
-				{ id: "q", prompt: "Please reboot equilibrius.", options: [] },
-			],
+			questions: [{ id: "q", prompt: "Please reboot kestrel.", options: [] }],
 		});
 
 		expect(verdict).toBeUndefined();
@@ -168,9 +166,9 @@ describe("an ask tool call", () => {
 	});
 
 	it("goes ahead for a machine the realm lists that no one is on", async () => {
-		listed = ["optimus", "equilibrius", "penelope"];
+		listed = ["osprey", "kestrel", "skiff"];
 		const verdict = await call("ask", {
-			questions: [{ id: "q", prompt: "Please reboot penelope.", options: [] }],
+			questions: [{ id: "q", prompt: "Please reboot skiff.", options: [] }],
 		});
 
 		expect(verdict).toBeUndefined();
@@ -179,13 +177,11 @@ describe("an ask tool call", () => {
 	it("goes ahead, under redirect, when asked again after a session's state moved", async () => {
 		setSessionMode(GUARD, "redirect");
 		const input = {
-			questions: [
-				{ id: "q", prompt: "Please reboot equilibrius.", options: [] },
-			],
+			questions: [{ id: "q", prompt: "Please reboot kestrel.", options: [] }],
 		};
 		expect(await call("ask", input)).toMatchObject({ block: true });
 
-		node = someoneOn("equilibrius", "busy");
+		node = someoneOn("kestrel", "busy");
 
 		expect(await call("ask", input)).toBeUndefined();
 	});
@@ -194,13 +190,13 @@ describe("an ask tool call", () => {
 		node = undefined;
 		const verdict = await call("ask", {
 			questions: [
-				{ id: "q", prompt: "Reboot optimus when you can.", options: [] },
+				{ id: "q", prompt: "Reboot osprey when you can.", options: [] },
 			],
 		});
 
 		expect(verdict).toBeUndefined();
 		expect(reported).toMatchObject([{ guard: GUARD, kind: "said" }]);
-		expect(reported[0]?.body).toContain("reboot on optimus");
+		expect(reported[0]?.body).toContain("reboot on osprey");
 		expect(reported[0]?.body).toContain("couldn't be read");
 		expect(reported[0]?.body).toContain("weren't counted");
 		expect(reported[0]?.body, "no work is handed back").not.toMatch(
@@ -215,7 +211,7 @@ describe("an ask tool call", () => {
 		node = undefined;
 		await call("ask", {
 			questions: [
-				{ id: "q", prompt: "Reboot optimus when you can.", options: [] },
+				{ id: "q", prompt: "Reboot osprey when you can.", options: [] },
 			],
 		});
 		await resultOf("ask", "Answered: now.");
@@ -234,7 +230,7 @@ describe("an ask tool call", () => {
 		node = undefined;
 		await call(
 			"ask",
-			{ questions: [{ id: "q", prompt: "Reboot optimus.", options: [] }] },
+			{ questions: [{ id: "q", prompt: "Reboot osprey.", options: [] }] },
 			"c1",
 		);
 		await call(
@@ -251,11 +247,9 @@ describe("an ask tool call", () => {
 	});
 
 	it("is still refused where one node couldn't be read and another named a session live there", async () => {
-		node = { partly: someoneOn("equilibrius") };
+		node = { partly: someoneOn("kestrel") };
 		const verdict = await call("ask", {
-			questions: [
-				{ id: "q", prompt: "Please reboot equilibrius.", options: [] },
-			],
+			questions: [{ id: "q", prompt: "Please reboot kestrel.", options: [] }],
 		});
 
 		expect(verdict).toMatchObject({ block: true });
@@ -264,16 +258,16 @@ describe("an ask tool call", () => {
 	});
 
 	it("goes, said to be counted in part, where the nodes that were read name nobody there", async () => {
-		node = { partly: someoneOn("equilibrius") };
+		node = { partly: someoneOn("kestrel") };
 		const verdict = await call("ask", {
 			questions: [
-				{ id: "q", prompt: "Reboot optimus when you can.", options: [] },
+				{ id: "q", prompt: "Reboot osprey when you can.", options: [] },
 			],
 		});
 
 		expect(verdict).toBeUndefined();
 		expect(reported).toMatchObject([{ guard: GUARD, kind: "said" }]);
-		expect(reported[0]?.body).toContain("reboot on optimus");
+		expect(reported[0]?.body).toContain("reboot on osprey");
 		expect(reported[0]?.body).toContain("one of the machine's mycelium nodes");
 		expect(reported[0]?.body).toContain("may not all have been counted");
 	});
@@ -283,7 +277,7 @@ describe("an ask tool call", () => {
 		setSessionMode(GUARD, "off");
 		const verdict = await call("ask", {
 			questions: [
-				{ id: "q", prompt: "Reboot optimus when you can.", options: [] },
+				{ id: "q", prompt: "Reboot osprey when you can.", options: [] },
 			],
 		});
 
@@ -296,7 +290,7 @@ describe("an ask tool call", () => {
 		node = undefined;
 		await call("ask", {
 			questions: [
-				{ id: "q", prompt: "Reboot optimus when you can.", options: [] },
+				{ id: "q", prompt: "Reboot osprey when you can.", options: [] },
 			],
 		});
 
@@ -311,7 +305,7 @@ describe("an ask tool call", () => {
 		node = undefined;
 		await call("ask", {
 			questions: [
-				{ id: "q", prompt: "Reboot optimus when you can.", options: [] },
+				{ id: "q", prompt: "Reboot osprey when you can.", options: [] },
 			],
 		});
 		await handler("tool_execution_end")(
@@ -325,7 +319,7 @@ describe("an ask tool call", () => {
 	it("is still refused while the node says another is live there", async () => {
 		const verdict = await call("ask", {
 			questions: [
-				{ id: "q", prompt: "Reboot equilibrius when you can.", options: [] },
+				{ id: "q", prompt: "Reboot kestrel when you can.", options: [] },
 			],
 		});
 
@@ -336,29 +330,27 @@ describe("an ask tool call", () => {
 	it("still reads an ask of a machine the node named before, once no node can be read", async () => {
 		const asking = (prompt: string) =>
 			call("ask", { questions: [{ id: "q", prompt, options: [] }] });
-		listed = ["optimus", "penelope"];
+		listed = ["osprey", "skiff"];
 		await asking("Please restart the shell.");
 		node = undefined;
 		listed = undefined;
 
-		expect(await asking("Please restart equilibrius.")).toBeUndefined();
-		expect(await asking("Please shut down penelope.")).toBeUndefined();
+		expect(await asking("Please restart kestrel.")).toBeUndefined();
+		expect(await asking("Please shut down skiff.")).toBeUndefined();
 
-		listed = ["optimus"];
-		expect(await asking("Please shut down penelope.")).toBeUndefined();
+		listed = ["osprey"];
+		expect(await asking("Please shut down skiff.")).toBeUndefined();
 		expect(reported.map((report) => report.body)).toEqual([
-			expect.stringContaining("restart on equilibrius"),
-			expect.stringContaining("shut down on penelope"),
-			expect.stringContaining("shut down on penelope"),
+			expect.stringContaining("restart on kestrel"),
+			expect.stringContaining("shut down on skiff"),
+			expect.stringContaining("shut down on skiff"),
 		]);
 	});
 
 	it("goes ahead where no realm is named, so there is no node to ask", async () => {
 		onMesh = false;
 		const verdict = await call("ask", {
-			questions: [
-				{ id: "q", prompt: "Please reboot equilibrius.", options: [] },
-			],
+			questions: [{ id: "q", prompt: "Please reboot kestrel.", options: [] }],
 		});
 
 		expect(verdict).toBeUndefined();
@@ -374,7 +366,7 @@ describe("an ask that says a fact of the work", () => {
 					{
 						id: "q",
 						prompt:
-							"Shall I merge it? The deploy restarts equilibrius's services then.",
+							"Shall I merge it? The deploy restarts kestrel's services then.",
 						options: [
 							{ value: "merge", label: "Merge It" },
 							{ value: "hold", label: "Hold It" },
@@ -389,7 +381,7 @@ describe("an ask that says a fact of the work", () => {
 describe("a mesh_wait call", () => {
 	it("is refused when what waits on the person is the act", async () => {
 		expect(
-			await call("mesh_wait", { id: "w", title: "Reboot equilibrius" }),
+			await call("mesh_wait", { id: "w", title: "Reboot kestrel" }),
 		).toMatchObject({ block: true });
 	});
 
@@ -397,7 +389,7 @@ describe("a mesh_wait call", () => {
 		expect(
 			await call("mesh_wait", {
 				id: "w",
-				title: "Take the new kernel on equilibrius",
+				title: "Take the new kernel on kestrel",
 				doneWhen: { signal: "boot" },
 			}),
 		).toMatchObject({ block: true });
@@ -408,7 +400,7 @@ describe("a mesh_wait call", () => {
 			await call("mesh_wait", {
 				id: "w",
 				title: "Take the new kernel",
-				machine: "equilibrius",
+				machine: "kestrel",
 				steps: ["Save your work", "Restart"],
 			}),
 		).toMatchObject({ block: true });
@@ -419,7 +411,7 @@ describe("a mesh_wait call", () => {
 			await call("mesh_wait", {
 				id: "w",
 				title: "Take the new kernel",
-				machine: "equilibrius.local",
+				machine: "kestrel.local",
 				steps: ["Save your work", "Restart"],
 			}),
 		).toMatchObject({ block: true });
@@ -430,7 +422,7 @@ describe("a mesh_wait call", () => {
 			await call("mesh_wait", {
 				id: "w",
 				title: "Take the new kernel",
-				machine: "Optimus",
+				machine: "Osprey",
 				steps: ["Save your work", "Restart"],
 			}),
 		).toBeUndefined();
@@ -441,7 +433,7 @@ describe("a mesh_wait call", () => {
 			await call("mesh_wait", {
 				id: "w",
 				title: "Take the new kernel",
-				machine: "optimus",
+				machine: "osprey",
 				steps: ["Save your work", "Restart"],
 			}),
 		).toBeUndefined();
@@ -451,7 +443,7 @@ describe("a mesh_wait call", () => {
 		expect(
 			await call("mesh_wait", {
 				id: "w",
-				title: "Equilibrius log-out to pair the card",
+				title: "Kestrel log-out to pair the card",
 			}),
 		).toMatchObject({ block: true });
 	});
@@ -461,7 +453,7 @@ describe("a mesh_wait call", () => {
 			await call("mesh_wait", {
 				id: "w",
 				title: "Pair the card",
-				machine: "equilibrius",
+				machine: "kestrel",
 				steps: ["Apple menu \u2192 Log Out", "Pair at the login window"],
 			}),
 		).toMatchObject({ block: true });
@@ -496,12 +488,12 @@ describe("a mesh_wait call", () => {
 	});
 
 	it("goes ahead for a step or a boot on a machine nobody else is on, though others are elsewhere", async () => {
-		node = someoneOn("optimus");
-		listed = ["optimus", "equilibrius"];
+		node = someoneOn("osprey");
+		listed = ["osprey", "kestrel"];
 		const wait = {
 			id: "w",
 			title: "Take the new kernel",
-			machine: "equilibrius",
+			machine: "kestrel",
 		};
 
 		expect(
@@ -519,7 +511,7 @@ describe("a mesh_wait call", () => {
 		expect(
 			await call("mesh_wait", {
 				id: "kernel",
-				title: "Reboot equilibrius",
+				title: "Reboot kestrel",
 				done: true,
 			}),
 		).toBeUndefined();
@@ -530,15 +522,15 @@ describe("a mesh_wait call", () => {
 			await call("mesh_wait", {
 				id: "w",
 				title: "Wait for the dev server to restart",
-				machine: "equilibrius",
+				machine: "kestrel",
 			}),
 		).toBeUndefined();
 	});
 
 	it.each([
 		["a step", { steps: ["Approve the deploy", "Production restarts then"] }],
-		["its why", { why: "Equilibrius needs a reboot for the kernel." }],
-		["its when", { when: "This deploy ends the sessions on equilibrius." }],
+		["its why", { why: "Kestrel needs a reboot for the kernel." }],
+		["its when", { when: "This deploy ends the sessions on kestrel." }],
 	])(
 		"goes ahead when %s says a fact of the work, not an ask",
 		async (_where, said) => {
@@ -546,7 +538,7 @@ describe("a mesh_wait call", () => {
 				await call("mesh_wait", {
 					id: "w",
 					title: "Approve the deploy",
-					machine: "equilibrius",
+					machine: "kestrel",
 					...said,
 				}),
 			).toBeUndefined();
@@ -651,7 +643,7 @@ describe("a show_person call", () => {
 		const verdict = await call("show_person", {
 			kind: "page",
 			target: "https://example.com",
-			title: "Reboot equilibrius",
+			title: "Reboot kestrel",
 			withdraw: true,
 		});
 
@@ -697,7 +689,7 @@ describe("another tool's call", () => {
 describe("a reply", () => {
 	it("goes as it was, though it asks for a log-out others are live for", async () => {
 		expect(
-			await reply(text("Please log out of macOS on equilibrius now.")),
+			await reply(text("Please log out of macOS on kestrel now.")),
 		).toBeUndefined();
 		expect(pi.recorded.sent).toEqual([]);
 	});

@@ -439,7 +439,7 @@ describe("whether a landing is a change merged", () => {
 			"a merge whose read-back failed",
 		).toBe(true);
 		expect(
-			isMerge({ at: "", ref: "shop/world#2623228", what: "x" }),
+			isMerge({ at: "", ref: "quay/world#2623228", what: "x" }),
 			"World's",
 		).toBe(true);
 	});

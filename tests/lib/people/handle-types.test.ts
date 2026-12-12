@@ -35,11 +35,11 @@ describe("slack handle type", () => {
 	beforeEach(() => registerBuiltinHandleTypes());
 
 	it("parses bare handles to lowercase", () => {
-		expect(get("slack")?.parse("Joel.Gerber")).toBe("joel.gerber");
+		expect(get("slack")?.parse("Dana.Gerber")).toBe("dana.gerber");
 	});
 
 	it("strips a leading @", () => {
-		expect(get("slack")?.parse("@joel.gerber")).toBe("joel.gerber");
+		expect(get("slack")?.parse("@dana.gerber")).toBe("dana.gerber");
 	});
 
 	it("preserves stable user IDs as-is", () => {
@@ -52,7 +52,7 @@ describe("slack handle type", () => {
 	});
 
 	it("matchAll finds @handles and U-ids in prose", () => {
-		const text = "Chao (@chao.duan) asked Joel (U08ME9KASG7) about @xiao.li.";
+		const text = "Chao (@chao.duan) asked Dana (U08ME9KASG7) about @xiao.li.";
 		expect(get("slack")?.matchAll?.(text)).toEqual([
 			"U08ME9KASG7",
 			"chao.duan",
@@ -79,7 +79,7 @@ describe("github handle type", () => {
 
 	it("matchAll captures handles from github URLs", () => {
 		const text =
-			"see https://github.com/Jitsusama and https://github.com/shop/world";
+			"see https://github.com/Jitsusama and https://github.com/quay/world";
 		// The URL with two path segments points at a repo,
 		// not a user; matchAll only captures bare user URLs.
 		// (Disambiguation by trailing path: a slash with
@@ -99,26 +99,26 @@ describe("email handle type", () => {
 	beforeEach(() => registerBuiltinHandleTypes());
 
 	it("parses and lowercases an email", () => {
-		expect(get("email")?.parse("Joel@Shopify.com")).toBe("joel@shopify.com");
+		expect(get("email")?.parse("Dana@Harbour.test")).toBe("dana@harbour.test");
 	});
 
 	it("rejects strings without a domain", () => {
-		expect(get("email")?.parse("joel")).toBeUndefined();
-		expect(get("email")?.parse("joel@")).toBeUndefined();
-		expect(get("email")?.parse("@shopify.com")).toBeUndefined();
+		expect(get("email")?.parse("dana")).toBeUndefined();
+		expect(get("email")?.parse("dana@")).toBeUndefined();
+		expect(get("email")?.parse("@harbour.test")).toBeUndefined();
 	});
 
 	it("matchAll finds emails in prose", () => {
-		const text = "Reach Joel at Joel.Gerber@shopify.com or chao@shopify.com.";
+		const text = "Reach Dana at Dana.Gerber@harbour.test or chao@harbour.test.";
 		expect(get("email")?.matchAll?.(text)).toEqual([
-			"joel.gerber@shopify.com",
-			"chao@shopify.com",
+			"dana.gerber@harbour.test",
+			"chao@harbour.test",
 		]);
 	});
 
 	it("builds a mailto URL", () => {
-		expect(get("email")?.url?.("joel@shopify.com")).toBe(
-			"mailto:joel@shopify.com",
+		expect(get("email")?.url?.("dana@harbour.test")).toBe(
+			"mailto:dana@harbour.test",
 		);
 	});
 });

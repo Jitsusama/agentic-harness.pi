@@ -49,7 +49,7 @@ function pulls(byNumber: Record<number, PullRecord>): {
 	};
 }
 
-const CHANNEL = "https://shopify.slack.com/archives/C07DELTADEV";
+const CHANNEL = "https://harbour.slack.com/archives/C07DELTADEV";
 const PULL = "https://github.com/Jitsusama/agentic-harness.pi/pull/1781";
 const OTHER = "https://github.com/Jitsusama/agentic-harness.pi/pull/1782";
 

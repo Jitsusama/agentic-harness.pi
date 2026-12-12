@@ -1,6 +1,6 @@
 # The files with a line that says a name core.nix may not hold, and how
 # many such lines each still has, as names-stay-out.test.ts counted them
-# on 12 December 2026: 2,979 lines in 547 files. It holds every file to
+# on 12 December 2026: 2,403 lines in 495 files. It holds every file to
 # its count here, and the list only shrinks.
 AGENTS.md 5
 data/fence-hidden.json 2
@@ -223,20 +223,13 @@ skills/work-guide/SKILL.md 4
 tests/core/internal/guardian/production-cloud-gate.test.ts 2
 tests/core/session/end-conversation.test.ts 8
 tests/core/session/roster.test.ts 3
-tests/extensions/carried-away-workflow/carry-failed.test.ts 4
-tests/extensions/carried-away-workflow/index.test.ts 50
-tests/extensions/carried-away-workflow/stays-open.test.ts 1
-tests/extensions/carried-away-workflow/unrecorded.test.ts 1
+tests/extensions/carried-away-workflow/index.test.ts 12
 tests/extensions/change-read-interceptor/reads.test.ts 39
 tests/extensions/change-read-interceptor/stand-ins.ts 2
 tests/extensions/change-read-interceptor/watching.test.ts 5
 tests/extensions/change-read-interceptor/wiring.test.ts 9
 tests/extensions/change-read-interceptor/word-moves.test.ts 7
 tests/extensions/change-read-interceptor/word.test.ts 8
-tests/extensions/google-workspace-integration/loads-light.test.ts 1
-tests/extensions/loadout-workflow/skills.test.ts 17
-tests/extensions/memory-integration/index.test.ts 7
-tests/extensions/memory-integration/shared.test.ts 44
 tests/extensions/mesh-workflow/carried-away-start.test.ts 6
 tests/extensions/mesh-workflow/carried-in-wake.test.ts 3
 tests/extensions/mesh-workflow/carry-tells.test.ts 1
@@ -290,9 +283,6 @@ tests/extensions/mesh-workflow/steerer-order-back.test.ts 2
 tests/extensions/mesh-workflow/steerer-takes-nothing.test.ts 10
 tests/extensions/mesh-workflow/talks.test.ts 2
 tests/extensions/mesh-workflow/tells-orderer.test.ts 11
-tests/extensions/model-retry-workflow/wiring.test.ts 6
-tests/extensions/observability-workflow/beside.test.ts 15
-tests/extensions/observability-workflow/wired.test.ts 6
 tests/extensions/pr-guardian/redirect.test.ts 2
 tests/extensions/priority-workflow/elsewhere-guard.test.ts 10
 tests/extensions/priority-workflow/world-build-guard.test.ts 4
@@ -301,33 +291,10 @@ tests/extensions/quest-workflow/spawn/spawn-held.test.ts 1
 tests/extensions/quest-workflow/spawn/spawn-placement.test.ts 2
 tests/extensions/quest-workflow/spawn/spawn-room.test.ts 18
 tests/extensions/quest-workflow/verbs/needs.test.ts 1
-tests/extensions/reload-workflow/follow.test.ts 2
-tests/extensions/reload-workflow/host-follow-now.test.ts 1
-tests/extensions/reload-workflow/host-follow.test.ts 2
-tests/extensions/reload-workflow/host-reload.test.ts 2
-tests/extensions/reload-workflow/room.test.ts 3
-tests/extensions/reload-workflow/still-joined.test.ts 1
-tests/extensions/reload-workflow/wiring.test.ts 8
-tests/extensions/rollover-workflow/wiring.test.ts 2
-tests/extensions/sandbox-file-interceptor/index.test.ts 18
-tests/extensions/secret-scrub-interceptor/index.test.ts 7
-tests/extensions/session-ending-interceptor/after-a-spare.test.ts 27
-tests/extensions/session-ending-interceptor/default-node.test.ts 14
-tests/extensions/session-ending-interceptor/index.test.ts 55
-tests/extensions/session-ending-interceptor/remembered.test.ts 17
-tests/extensions/session-ending-interceptor/spares.test.ts 52
-tests/extensions/shell-workflow/keeping.test.ts 1
-tests/extensions/shell-workflow/ssh-guard.test.ts 4
-tests/extensions/slack-integration/context.test.ts 6
-tests/extensions/slack-read-interceptor/reads.test.ts 1
+tests/extensions/sandbox-file-interceptor/index.test.ts 1
+tests/extensions/secret-scrub-interceptor/index.test.ts 2
 tests/extensions/spend-workflow/hosted.test.ts 2
-tests/extensions/spend-workflow/pass-ends-with-its-session.test.ts 1
-tests/extensions/spend-workflow/report.test.ts 6
 tests/extensions/spend-workflow/served.test.ts 1
-tests/extensions/standing-widget/told.test.ts 1
-tests/extensions/status-line-widget/layout.test.ts 22
-tests/extensions/status-line-widget/place.test.ts 1
-tests/extensions/web-search-integration/manifest.test.ts 2
 tests/extensions/work-integration/branch-fresh-start.test.ts 1
 tests/extensions/work-integration/cut.test.ts 1
 tests/extensions/work-integration/held-by-folder.test.ts 2
@@ -369,11 +336,6 @@ tests/host/soak/soak-real.test.ts 6
 tests/host/soak/soak-real.ts 4
 tests/host/soak/soak.mts 4
 tests/host/soak/week.ts 1
-tests/lib/budget/capped.test.ts 8
-tests/lib/budget/environment.test.ts 3
-tests/lib/budget/host.test.ts 17
-tests/lib/command/flags.test.ts 9
-tests/lib/guardian/policy.test.ts 4
 tests/lib/internal/away/room.test.ts 1
 tests/lib/internal/carry/above-left.test.ts 12
 tests/lib/internal/carry/arrival-place-room.test.ts 2
@@ -512,23 +474,9 @@ tests/lib/mesh/steer-who.test.ts 9
 tests/lib/mesh/steer.test.ts 8
 tests/lib/mesh/thread.test.ts 4
 tests/lib/mesh/unanswered.test.ts 2
-tests/lib/orchestration/done-acts.test.ts 1
-tests/lib/orchestration/unasked-limits.test.ts 1
-tests/lib/people/handle-types.test.ts 10
-tests/lib/people/slack-resolver.test.ts 5
-tests/lib/people/store.test.ts 39
-tests/lib/prose/detect.test.ts 1
-tests/lib/quest/alias-index.test.ts 11
-tests/lib/quest/discovery-toc-mentions.test.ts 2
-tests/lib/quest/frontmatter.test.ts 9
-tests/lib/quest/quest-doc.test.ts 4
-tests/lib/refs/registry.test.ts 42
-tests/lib/slack/resolve-user.test.ts 7
-tests/lib/subagent/defaults.test.ts 3
-tests/lib/subagent/health.test.ts 2
-tests/lib/subagent/install.test.ts 6
-tests/lib/subagent/runpi/spawn.test.ts 3
-tests/lib/subagent/runpi/supervisor-environment.test.ts 3
+tests/lib/subagent/install.test.ts 5
+tests/lib/subagent/runpi/spawn.test.ts 1
+tests/lib/subagent/runpi/supervisor-environment.test.ts 1
 tests/package/code/host-cases-skip-only-off-linux.test.ts 2
 tests/package/suites/a-renderer-is-killed-not-crashed.test.ts 1
 tests/packs/budget-entry.test.ts 2

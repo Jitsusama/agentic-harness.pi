@@ -13,9 +13,9 @@ import {
 const HOME = "/home/someone";
 const skills = [
 	{ name: "planning-guide" },
-	{ name: "shopify-world-pr-convention" },
-	{ name: "shopify-world-git-convention" },
-	{ name: "shopify-vault-guide" },
+	{ name: "harbour-quay-pr-convention" },
+	{ name: "harbour-quay-git-convention" },
+	{ name: "harbour-vault-guide" },
 ];
 const names = (listed: readonly { name: string }[]) =>
 	listed.map((one) => one.name);
@@ -28,34 +28,34 @@ describe("the skills listed for a session", () => {
 	});
 
 	it("leave out a skill named for another place, by prefix", () => {
-		const places = { "shopify-world-*": ["~/world"] };
+		const places = { "harbour-quay-*": ["~/quay"] };
 
 		expect(
 			names(placedHere(skills, places, `${HOME}/src/agentic-harness.pi`, HOME)),
-		).toEqual(["planning-guide", "shopify-vault-guide"]);
+		).toEqual(["planning-guide", "harbour-vault-guide"]);
 		expect(
-			names(placedHere(skills, places, `${HOME}/world/trees/root/src`, HOME)),
+			names(placedHere(skills, places, `${HOME}/quay/trees/root/src`, HOME)),
 		).toEqual(names(skills));
 	});
 
 	it("go by the most specific key", () => {
 		const places = {
-			"shopify-*": ["~/world"],
-			"shopify-vault-guide": ["~"],
+			"harbour-*": ["~/quay"],
+			"harbour-vault-guide": ["~"],
 		};
 
 		expect(names(placedHere(skills, places, `${HOME}/src/x`, HOME))).toEqual([
 			"planning-guide",
-			"shopify-vault-guide",
+			"harbour-vault-guide",
 		]);
 	});
 
 	it("do not count a folder that only starts with the same letters", () => {
-		const places = { "shopify-world-*": ["~/world"] };
+		const places = { "harbour-quay-*": ["~/quay"] };
 
 		expect(
 			names(placedHere(skills, places, `${HOME}/worldly`, HOME)),
-		).not.toContain("shopify-world-pr-convention");
+		).not.toContain("harbour-quay-pr-convention");
 	});
 });
 
@@ -104,12 +104,12 @@ describe("the loadout section", () => {
 
 	it("takes a list of folders per key, and refuses anything else", () => {
 		expect(
-			parseLoadoutSettings({ skills: { "shopify-world-*": ["~/world"] } }),
+			parseLoadoutSettings({ skills: { "harbour-quay-*": ["~/quay"] } }),
 		).toEqual({
 			ok: true,
-			value: { skills: { "shopify-world-*": ["~/world"] }, tools: {} },
+			value: { skills: { "harbour-quay-*": ["~/quay"] }, tools: {} },
 		});
-		expect(parseLoadoutSettings({ skills: { x: "~/world" } })).toMatchObject({
+		expect(parseLoadoutSettings({ skills: { x: "~/quay" } })).toMatchObject({
 			ok: false,
 		});
 		expect(parseLoadoutSettings([])).toMatchObject({ ok: false });
@@ -118,11 +118,11 @@ describe("the loadout section", () => {
 	it("takes tools' places the same way as skills'", () => {
 		expect(
 			parseLoadoutSettings({
-				tools: { "mastery_*": ["~/src/joel.gerber.pi"] },
+				tools: { "mastery_*": ["~/src/dana.okafor.pi"] },
 			}),
 		).toEqual({
 			ok: true,
-			value: { skills: {}, tools: { "mastery_*": ["~/src/joel.gerber.pi"] } },
+			value: { skills: {}, tools: { "mastery_*": ["~/src/dana.okafor.pi"] } },
 		});
 		expect(parseLoadoutSettings({ tools: { "mastery_*": "~/src" } })).toEqual({
 			ok: false,
@@ -141,7 +141,7 @@ describe("the tools indexed for a session", () => {
 		{ name: "mastery_start_cycle" },
 		{ name: "mastery_collect_git" },
 	];
-	const places = { "mastery_*": ["~/src/joel.gerber.pi"] };
+	const places = { "mastery_*": ["~/src/dana.okafor.pi"] };
 
 	it("leave out a tool named for another place", () => {
 		expect(names(placedHere(tools, places, `${HOME}/src/x`, HOME))).toEqual([
@@ -151,7 +151,7 @@ describe("the tools indexed for a session", () => {
 
 	it("keep it where it applies", () => {
 		expect(
-			names(placedHere(tools, places, `${HOME}/src/joel.gerber.pi/lib`, HOME)),
+			names(placedHere(tools, places, `${HOME}/src/dana.okafor.pi/lib`, HOME)),
 		).toEqual(names(tools));
 	});
 });
