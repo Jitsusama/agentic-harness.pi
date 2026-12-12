@@ -40,10 +40,10 @@ describe("a budget laid over an environment", () => {
 		layBudget(env, delta, overlay);
 		layBudget(
 			env,
-			{ name: "aquifer", label: "aquifer", env: { KEY: "aquifer" } },
+			{ name: "cistern", label: "cistern", env: { KEY: "cistern" } },
 			overlay,
 		);
-		expect(env.KEY).toBe("aquifer");
+		expect(env.KEY).toBe("cistern");
 
 		liftBudget(env, overlay);
 		expect(env.KEY, "not delta's value: the person's").toBe("personal");
@@ -117,7 +117,7 @@ describe("a budget laid over an environment", () => {
 			label: "Delta",
 			env: {
 				KEY: "team",
-				PI_BUDGET: "aquifer",
+				PI_BUDGET: "cistern",
 				PI_BUDGET_KEYS: "OTHER_KEY",
 				"A,OTHER_KEY": "x",
 			},

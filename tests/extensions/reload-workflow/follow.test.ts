@@ -156,7 +156,7 @@ async function behind({
 /**
  * An extensions folder whose link moved after the process started: made
  * onto a first target, repointed onto a second, the first then gone, as
- * the Shopify proxy's link was on 11 November.
+ * the work proxy's link was on 11 November.
  */
 function movedLinks(): { extensions: string; startedAt: number } {
 	const root = mkdtempSync(join(tmpdir(), "extensions-"));
@@ -487,7 +487,7 @@ describe("following the install", () => {
 	// (PV3TE0's F4 and F8).
 	it("waits while a carry of its work is under way, and reloads once it lets go", async () => {
 		const carried = "01a1ecbb-0000-7000-8000-0000000f0110";
-		const hold = holdForCarry(carried, "penelope");
+		const hold = holdForCarry(carried, "skiff");
 		try {
 			const { install, prompted, entries, follower } = await session({
 				sessionId: carried,

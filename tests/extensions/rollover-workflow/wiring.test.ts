@@ -628,7 +628,7 @@ describe("the command", () => {
 	it("waits for a carry of the session's work under way", async () => {
 		const manager = compacted();
 		const { ctx, switched, notices } = commandContext(manager);
-		const carry = holdForCarry(manager.getSessionId(), "penelope");
+		const carry = holdForCarry(manager.getSessionId(), "skiff");
 		try {
 			await command?.handler("", ctx);
 		} finally {
@@ -638,7 +638,7 @@ describe("the command", () => {
 		expect(switched).toEqual([]);
 		expect(notices).toEqual([
 			expect.stringMatching(
-				/^Not rolled over: this session's work is being carried to penelope/,
+				/^Not rolled over: this session's work is being carried to skiff/,
 			),
 		]);
 	});

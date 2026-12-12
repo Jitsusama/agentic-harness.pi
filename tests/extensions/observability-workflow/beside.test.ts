@@ -130,7 +130,7 @@ describe("a room's runs", () => {
 		// Home's copy of the record holds nothing the room wrote.
 		rmSync(join(questDir, "attachments"), { recursive: true });
 
-		const view = await besideAs("optimus").elsewhere(ctx);
+		const view = await besideAs("osprey").elsewhere(ctx);
 		expect(view?.from.map((table) => [table.machine, table.sentHome])).toEqual([
 			["room-4", true],
 		]);
@@ -154,7 +154,7 @@ describe("a room's runs", () => {
 	});
 
 	it("are put in no outbox by a machine a person sits at, which reads none as a room", async () => {
-		await besideAs("optimus").keep(run("council-1", "a"), ctx);
+		await besideAs("osprey").keep(run("council-1", "a"), ctx);
 
 		expect(
 			existsSync(join(root, "home-scratch")),
@@ -170,7 +170,7 @@ describe("a room's runs", () => {
 		});
 		rmSync(join(questDir, "attachments", "runs-from-room-4.json"));
 		const view = await besideAs("room-7", true, true).elsewhere(ctx);
-		expect(view?.from.map((table) => table.machine)).toEqual(["optimus"]);
+		expect(view?.from.map((table) => table.machine)).toEqual(["osprey"]);
 	});
 
 	it("tell the quest's log and a reader where the table couldn't be put in the outbox, until it is", async () => {
@@ -215,7 +215,7 @@ describe("a room's runs", () => {
 		takeHome("room-4");
 		// Home's copy of the record holds nothing the room wrote.
 		rmSync(join(questDir, "attachments"), { recursive: true });
-		const view = await besideAs("optimus").elsewhere(ctx);
+		const view = await besideAs("osprey").elsewhere(ctx);
 		expect(view?.from, "what home reads of it").toEqual([]);
 		expect(view?.unread.map((file) => file.name)).toEqual([
 			"outbox.from-room-4/runs-from-room-4.json",
@@ -243,11 +243,11 @@ describe("the change a review round read", () => {
 	});
 
 	it("is named in no table of a machine a person sits at, which goes out to rooms", async () => {
-		await besideAs("optimus").keep(run("council-1", "a", 1, { change }), ctx);
+		await besideAs("osprey").keep(run("council-1", "a", 1, { change }), ctx);
 
-		expect(tableOf("optimus")).toContain('"runId":"council-1"');
-		expect(tableOf("optimus")).not.toContain("change");
-		expect(tableOf("optimus")).not.toContain("acme/widgets");
+		expect(tableOf("osprey")).toContain('"runId":"council-1"');
+		expect(tableOf("osprey")).not.toContain("change");
+		expect(tableOf("osprey")).not.toContain("acme/widgets");
 	});
 });
 
@@ -260,7 +260,7 @@ describe("a session's runs, kept beside its quest's record", () => {
 
 		await Promise.all(rows.map((row) => room.keep(row, ctx)));
 
-		const view = await besideAs("optimus").elsewhere(ctx);
+		const view = await besideAs("osprey").elsewhere(ctx);
 		expect(view?.from.map((from) => from.machine)).toEqual(["room-4"]);
 		expect(view?.from[0]?.runs.map((row) => row.subagentId).sort()).toEqual([
 			"a",
@@ -276,12 +276,12 @@ describe("a session's runs, kept beside its quest's record", () => {
 		await besideAs("room-4", false).keep(run("council-1", "a"), ctx);
 		await besideAs("room-4").keep(run("council-1", "a"), null);
 
-		expect(await besideAs("optimus").elsewhere(ctx)).toEqual({
+		expect(await besideAs("osprey").elsewhere(ctx)).toEqual({
 			from: [],
 			unread: [],
 			past: NONE_PAST,
 		});
-		expect(await besideAs("optimus", false).elsewhere(ctx)).toBeUndefined();
+		expect(await besideAs("osprey", false).elsewhere(ctx)).toBeUndefined();
 	});
 
 	it("tell the quest's log once why a run wasn't kept, and again only when that changes", async () => {
@@ -366,7 +366,7 @@ describe("a session's runs, kept beside its quest's record", () => {
 			room.keep(run("council-1", "c"), ctx),
 		]);
 
-		const view = await besideAs("optimus").elsewhere(ctx);
+		const view = await besideAs("osprey").elsewhere(ctx);
 		expect(view?.from[0]?.runs.map((row) => row.subagentId)).toEqual([
 			"a",
 			"c",
@@ -418,7 +418,7 @@ describe("a session's runs, kept beside its quest's record", () => {
 
 		expect(writes()).toBe(1);
 		expect(
-			(await besideAs("optimus").elsewhere(ctx))?.from[0]?.runs,
+			(await besideAs("osprey").elsewhere(ctx))?.from[0]?.runs,
 		).toHaveLength(5);
 	});
 
@@ -442,7 +442,7 @@ describe("a session's runs, kept beside its quest's record", () => {
 
 		expect(writes()).toBe(2);
 		expect(
-			(await besideAs("optimus").elsewhere(ctx))?.from[0]?.runs,
+			(await besideAs("osprey").elsewhere(ctx))?.from[0]?.runs,
 		).toHaveLength(5);
 	});
 
@@ -462,7 +462,7 @@ describe("a session's runs, kept beside its quest's record", () => {
 		const reader = (quest: string, dir: string) =>
 			createBeside({
 				record: async () => ({ quest, dir }),
-				machine: () => "optimus",
+				machine: () => "osprey",
 			}).elsewhere(ctx);
 
 		const kept = await withFileLock(join(root, "state", QUEST), async () => {

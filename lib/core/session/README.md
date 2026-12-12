@@ -175,8 +175,12 @@ removes, up to two gibibytes a pass, those seen unheld and unwritten
 for seven days, and engine-pass-when.ts says at which moments a
 pass may ride. A file named `engine-pass-held` beside `host-engine`
 holds every pass while it stands (enginePassHold(),
-enginePassHeldBy()), and a key never sighted is left unsighted
-under it, its first sighting whole for the run after the hold.
+enginePassHeldBy()): a run reads it once, as it sights, a pass it
+is laid under stops and says so, and a key never sighted is left
+unsighted under it where no pass has stamped, its first sighting
+whole for the run after the hold. A folder's last write is its own
+date or a file's, but for a shared-memory file and an empty log,
+which a read of the store dates anew (madeByRead()).
 countEngineFolders() tallies folders
 and the bytes of their files under the one thing the disk says of
 each: held by a roster; rosters unread; unheld and written within a

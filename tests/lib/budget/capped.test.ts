@@ -12,7 +12,7 @@ import {
 import { fakePi } from "../../support/fake-pi.ts";
 
 const WEEKLY =
-	'403 {"type":"error","error":{"type":"permission_error","message":"Personal token usage is over your weekly cap, so access is temporarily restricted. To keep using the proxy, claim a temporary increase at https://agentplane.shopify.io/personal"}}';
+	'403 {"type":"error","error":{"type":"permission_error","message":"Personal token usage is over your weekly cap, so access is temporarily restricted. To keep using the proxy, claim a temporary increase at https://agentplane.harbour.test/personal"}}';
 const ALLOWED =
 	'403 {"type":"error","error":{"type":"permission_error","message":"Personal token usage is over the allowed cap. Access is temporarily restricted. Please reach out to #token-circuit-breaker.","code":"usage_cap_exceeded"}}';
 
@@ -53,11 +53,11 @@ describe("asking for a budget when capped", () => {
 		const heard: string[] = [];
 		onBudgetCapped(pi.events, async (because) => {
 			heard.push(because);
-			return "worldtree";
+			return "tidewater";
 		});
 
 		await expect(askBudgetWhenCapped(pi.events, "over its cap")).resolves.toBe(
-			"worldtree",
+			"tidewater",
 		);
 		expect(heard).toEqual(["over its cap"]);
 	});
@@ -79,8 +79,8 @@ describe("asking for a budget when capped", () => {
 		const pi = fakePi();
 		const taken: string[] = [];
 		onBudgetCapped(pi.events, async () => {
-			taken.push("worldtree");
-			return "worldtree";
+			taken.push("tidewater");
+			return "tidewater";
 		});
 		onBudgetCapped(pi.events, async () => {
 			taken.push("delta");
@@ -88,14 +88,14 @@ describe("asking for a budget when capped", () => {
 		});
 
 		await expect(askBudgetWhenCapped(pi.events, "capped")).resolves.toBe(
-			"worldtree",
+			"tidewater",
 		);
-		expect(taken, "a second keeper laid its budget too").toEqual(["worldtree"]);
+		expect(taken, "a second keeper laid its budget too").toEqual(["tidewater"]);
 	});
 
 	it("stops hearing once unsubscribed", async () => {
 		const pi = fakePi();
-		const off = onBudgetCapped(pi.events, async () => "worldtree");
+		const off = onBudgetCapped(pi.events, async () => "tidewater");
 		off();
 
 		await expect(askBudgetWhenCapped(pi.events, "capped")).resolves.toBe(null);

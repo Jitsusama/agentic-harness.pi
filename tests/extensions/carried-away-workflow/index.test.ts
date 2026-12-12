@@ -53,7 +53,7 @@ describe("a start on a session that isn't away", () => {
 	});
 
 	it("opens one that has run here since its carry, as it did before anything asked", async () => {
-		const handlers = loaded({ rows: [on("penelope")] });
+		const handlers = loaded({ rows: [on("skiff")] });
 		const { ctx, said } = context("tui", logWith(LEFT + 1000));
 
 		await start(handlers, ctx);
@@ -64,7 +64,7 @@ describe("a start on a session that isn't away", () => {
 	});
 
 	it("looks up no session without a log, and none at a reload of one already open", async () => {
-		const handlers = loaded({ rows: [on("penelope")] });
+		const handlers = loaded({ rows: [on("skiff")] });
 		const none = { ...context("tui").ctx };
 		none.sessionManager = {
 			...none.sessionManager,
@@ -84,7 +84,7 @@ describe("a start on a session that isn't away", () => {
 
 describe("a start on a session that runs on another machine now", () => {
 	it("says where it runs and how to join it there, ends, and takes no prompt", async () => {
-		const handlers = loaded({ rows: [on("penelope")] });
+		const handlers = loaded({ rows: [on("skiff")] });
 		const { ctx, said } = context("tui");
 
 		const added = await exitListenersOf(async () => start(handlers, ctx));
@@ -92,10 +92,10 @@ describe("a start on a session that runs on another machine now", () => {
 		expect(said).toHaveLength(1);
 		expect(said[0]?.kind).toBe("error");
 		expect(said[0]?.line).toContain(
-			`Session ${SESSION} was carried to penelope and runs there now, so its log here wasn't opened`,
+			`Session ${SESSION} was carried to skiff and runs there now, so its log here wasn't opened`,
 		);
 		expect(said[0]?.line).toContain(" Join it there with: ");
-		expect(said[0]?.line).toMatch(joinOn("penelope"));
+		expect(said[0]?.line).toMatch(joinOn("skiff"));
 		expect(ctx.shutdown).toHaveBeenCalledOnce();
 		expect(quitAsker(), "the quit is named").toBe(
 			`carried-away, refusing: ${said[0]?.line}`,
@@ -116,7 +116,7 @@ describe("a start on a session that runs on another machine now", () => {
 	});
 
 	it("exits at once outside a terminal, where pi's shutdown would wait", async () => {
-		const handlers = loaded({ rows: [on("penelope")] });
+		const handlers = loaded({ rows: [on("skiff")] });
 		const { ctx } = context("print");
 		const exit = vi.spyOn(process, "exit").mockImplementation((() => {
 			// Kept from ending the test run; the code is what's checked.
@@ -127,14 +127,14 @@ describe("a start on a session that runs on another machine now", () => {
 
 		expect(exit).toHaveBeenCalledWith(HELD_ELSEWHERE_EXIT);
 		expect(write).toHaveBeenCalledWith(
-			expect.stringContaining("was carried to penelope"),
+			expect.stringContaining("was carried to skiff"),
 		);
 	});
 
 	it("hands the window its holder runs to the join there, gone quiet, and ends as a park", async () => {
 		const holder = holderFor(4242);
 		const handlers = loaded({
-			rows: [on("penelope")],
+			rows: [on("skiff")],
 			process: { env: holder.env, pid: 4242, args: ["--session", SESSION] },
 		});
 		const { ctx, said } = context("tui");
@@ -144,10 +144,10 @@ describe("a start on a session that runs on another machine now", () => {
 		expect(said, "no notice the join would wipe at once").toEqual([]);
 		const next: string[] = JSON.parse(readFileSync(holder.again, "utf8"));
 		expect(next[2]).toMatch(/\/scripts\/carried-join\.ts$/);
-		expect(next.slice(3)).toEqual(["--session", SESSION, "--to", "penelope"]);
+		expect(next.slice(3)).toEqual(["--session", SESSION, "--to", "skiff"]);
 		expect(JSON.parse(readFileSync(holder.wake, "utf8"))).toMatchObject({
 			session: SESSION,
-			carriedTo: "penelope",
+			carriedTo: "skiff",
 		});
 		expect(steps, "quiet before pi's shutdown can draw").toEqual([
 			"quiet",
@@ -155,7 +155,7 @@ describe("a start on a session that runs on another machine now", () => {
 		]);
 		expect(quieted).toBe(1);
 		expect(quitAsker(), "the quit is named").toBe(
-			"carried-away, handing its window to the join on penelope",
+			"carried-away, handing its window to the join on skiff",
 		);
 		expect(takesInput(handlers, ctx), "it takes no prompt").toBe(false);
 		expect(added, "it ends as a park, with no code of its own").toEqual([]);
@@ -207,7 +207,7 @@ describe("a start on a session that runs on another machine now", () => {
 	it("hands its window over at a later start too, whatever prompt its first start was given", async () => {
 		const holder = holderFor(4242);
 		const handlers = loaded({
-			rows: [on("penelope")],
+			rows: [on("skiff")],
 			process: {
 				env: holder.env,
 				pid: 4242,
@@ -226,7 +226,7 @@ describe("a start on a session that runs on another machine now", () => {
 	it("hands no window over outside a terminal, though its holder runs it", async () => {
 		const holder = holderFor(4242);
 		const handlers = loaded({
-			rows: [on("penelope")],
+			rows: [on("skiff")],
 			process: { env: holder.env, pid: 4242, args: [] },
 		});
 		const { ctx } = context("print");
@@ -245,7 +245,7 @@ describe("a start on a session that runs on another machine now", () => {
 	it("keeps a prompt given at its start out of the join, and says where the session is instead", async () => {
 		const holder = holderFor(4242);
 		const handlers = loaded({
-			rows: [on("penelope")],
+			rows: [on("skiff")],
 			process: {
 				env: holder.env,
 				pid: 4242,
@@ -257,7 +257,7 @@ describe("a start on a session that runs on another machine now", () => {
 		await exitListenersOf(async () => start(handlers, ctx));
 
 		expect(existsSync(holder.again), "its holder is told nothing").toBe(false);
-		expect(said[0]?.line).toContain("was carried to penelope");
+		expect(said[0]?.line).toContain("was carried to skiff");
 		expect(quieted).toBe(0);
 		expect(ctx.shutdown).toHaveBeenCalledOnce();
 	});
@@ -266,7 +266,7 @@ describe("a start on a session that runs on another machine now", () => {
 		const holder = holderFor(4242);
 		mkdirSync(holder.again);
 		const handlers = loaded({
-			rows: [on("penelope")],
+			rows: [on("skiff")],
 			process: { env: holder.env, pid: 4242, args: [] },
 		});
 		const { ctx, said } = context("tui");
@@ -274,9 +274,9 @@ describe("a start on a session that runs on another machine now", () => {
 		await exitListenersOf(async () => start(handlers, ctx));
 
 		expect(said[0]?.line).toMatch(
-			/^Its window couldn't be handed to the join on penelope: .+\. Session /,
+			/^Its window couldn't be handed to the join on skiff: .+\. Session /,
 		);
-		expect(said[0]?.line).toMatch(/--to penelope$/);
+		expect(said[0]?.line).toMatch(/--to skiff$/);
 		expect(quieted, "it never went quiet").toBe(0);
 		expect(ctx.shutdown).toHaveBeenCalledOnce();
 	});
@@ -370,7 +370,7 @@ describe("a start on a session carried away that a machine was only last said to
 	it("opens no log and hands no window over, saying where it was last, how to open it here and how to join it there", async () => {
 		const holder = holderFor(4242);
 		const handlers = loaded({
-			rows: [on("penelope", "ended")],
+			rows: [on("skiff", "ended")],
 			process: { env: holder.env, pid: 4242, args: [] },
 		});
 		const { ctx, said } = context("tui");
@@ -379,9 +379,9 @@ describe("a start on a session carried away that a machine was only last said to
 
 		expect(said).toHaveLength(1);
 		expect(said[0]?.line).toContain(
-			`Session ${SESSION} was carried from this machine at 2026-12-07T07:00:00.000Z and was last said to be on penelope, though nothing says it runs there now, so its log here wasn't opened: ${KEEPS}. \`mycelium sessions\` says where each session runs. To open it here all the same, only once it runs nowhere: ${THROUGH}. To join it on penelope: `,
+			`Session ${SESSION} was carried from this machine at 2026-12-07T07:00:00.000Z and was last said to be on skiff, though nothing says it runs there now, so its log here wasn't opened: ${KEEPS}. \`mycelium sessions\` says where each session runs. To open it here all the same, only once it runs nowhere: ${THROUGH}. To join it on skiff: `,
 		);
-		expect(said[0]?.line).toMatch(joinOn("penelope"));
+		expect(said[0]?.line).toMatch(joinOn("skiff"));
 		expect(existsSync(holder.again), "its holder is told nothing").toBe(false);
 		expect(quieted).toBe(0);
 		expect(ctx.shutdown).toHaveBeenCalledOnce();
@@ -416,7 +416,7 @@ describe("a start on a session carried away that the person's variable names", (
 		const lines: string[] = [];
 		for (const state of ["idle", "ended"] as const) {
 			const handlers = loaded({
-				rows: [on("penelope", state)],
+				rows: [on("skiff", state)],
 				process: naming,
 			});
 			const { ctx, said } = context("tui");
@@ -424,17 +424,17 @@ describe("a start on a session carried away that the person's variable names", (
 			await start(handlers, ctx);
 
 			expect(said[0]?.kind).toBe("warning");
-			expect(said[0]?.line).toMatch(joinOn("penelope"));
+			expect(said[0]?.line).toMatch(joinOn("skiff"));
 			expect(ctx.shutdown).not.toHaveBeenCalled();
 			expect(takesInput(handlers, ctx), "it takes a prompt").toBe(true);
 			lines.push(said[0]?.line ?? "");
 		}
 
 		expect(lines[0]).toContain(
-			`Session ${SESSION}'s log was opened here because ${OPEN_HERE_ENV} names it, though it runs on penelope now: whichever of the two is carried next writes over the other's lines. To join it there instead: `,
+			`Session ${SESSION}'s log was opened here because ${OPEN_HERE_ENV} names it, though it runs on skiff now: whichever of the two is carried next writes over the other's lines. To join it there instead: `,
 		);
 		expect(lines[1]).toContain(
-			"names it, though it was last said to be on penelope: whichever of the two is carried next ",
+			"names it, though it was last said to be on skiff: whichever of the two is carried next ",
 		);
 	});
 
@@ -485,7 +485,7 @@ describe("a session turned away, for as long as its pi lasts", () => {
 	// A turn another extension starts is no prompt, and is never asked
 	// of the input gate.
 	it("stops any run that starts on it", async () => {
-		const handlers = loaded({ rows: [on("penelope")] });
+		const handlers = loaded({ rows: [on("skiff")] });
 		const { ctx } = context("tui");
 		await exitListenersOf(async () => start(handlers, ctx));
 
@@ -499,9 +499,9 @@ describe("a session turned away, for as long as its pi lasts", () => {
 	it("still takes no prompt and runs nothing once its pi reloads", async () => {
 		const first = context("tui");
 		await exitListenersOf(async () =>
-			start(loaded({ rows: [on("penelope")] }), first.ctx),
+			start(loaded({ rows: [on("skiff")] }), first.ctx),
 		);
-		const reloaded = loaded({ rows: [on("penelope")] });
+		const reloaded = loaded({ rows: [on("skiff")] });
 		const { ctx, said } = context("tui");
 
 		await start(reloaded, ctx, "reload");
@@ -514,7 +514,7 @@ describe("a session turned away, for as long as its pi lasts", () => {
 	});
 
 	it("takes a prompt again once a later start of it finds it back", async () => {
-		const handlers = loaded({ rows: [on("penelope")] });
+		const handlers = loaded({ rows: [on("skiff")] });
 		const refused = context("tui");
 		await exitListenersOf(async () => start(handlers, refused.ctx));
 		const back = context("tui", logWith(LEFT + 1000));
@@ -603,7 +603,7 @@ describe("a host's start on a session carried away", () => {
 		}) as never);
 		try {
 			const handlers = loaded({
-				rows: [on("penelope")],
+				rows: [on("skiff")],
 				process: { env: { AGENTS_RUNTIME_DIR: runtime }, pid: 1, args: [] },
 			});
 			const { ctx } = context("print");
@@ -614,14 +614,14 @@ describe("a host's start on a session carried away", () => {
 			expect(closed).toEqual([
 				{
 					id: SESSION,
-					reason: "closed, asked by carried-away, since it runs on penelope",
+					reason: "closed, asked by carried-away, since it runs on skiff",
 				},
 			]);
 			expect(
 				JSON.parse(
 					readFileSync(join(runtime, "pi-carried", `${SESSION}.json`), "utf8"),
 				),
-			).toMatchObject({ to: "penelope" });
+			).toMatchObject({ to: "skiff" });
 			expect(takesInput(handlers, ctx), "it takes no prompt").toBe(false);
 			expect(
 				exit,
@@ -677,7 +677,7 @@ describe("a host's start on a session carried away", () => {
 		const write = vi.spyOn(process.stderr, "write").mockReturnValue(true);
 		try {
 			const handlers = loaded({
-				rows: [on("penelope")],
+				rows: [on("skiff")],
 				process: { env: { AGENTS_RUNTIME_DIR: runtime }, pid: 1, args: [] },
 			});
 			const { ctx, said } = context("print");
@@ -687,7 +687,7 @@ describe("a host's start on a session carried away", () => {
 			await settled();
 
 			expect(write).toHaveBeenCalledWith(
-				`pi-host: ${SESSION} didn't close, asked by carried-away, since it runs on penelope: the close hung\n`,
+				`pi-host: ${SESSION} didn't close, asked by carried-away, since it runs on skiff: the close hung\n`,
 			);
 			expect(
 				existsSync(join(runtime, "pi-carried", `${SESSION}.json`)),
@@ -700,11 +700,11 @@ describe("a host's start on a session carried away", () => {
 
 			expect(write).toHaveBeenCalledWith(
 				expect.stringMatching(
-					/^pi-host: Session \S+ was carried to penelope and runs there now, .*\n$/,
+					/^pi-host: Session \S+ was carried to skiff and runs there now, .*\n$/,
 				),
 			);
 			expect(said.map((one) => one.kind)).toEqual(["error"]);
-			expect(said[0]?.line).toContain("was carried to penelope");
+			expect(said[0]?.line).toContain("was carried to skiff");
 			handlers.get("agent_start")?.({}, ctx);
 			expect(ctx.abort, "and no run starts on it").toHaveBeenCalledOnce();
 		} finally {
@@ -720,7 +720,7 @@ describe("a host's start on a session carried away", () => {
 		vi.spyOn(process.stderr, "write").mockReturnValue(true);
 		try {
 			const handlers = loaded({
-				rows: [on("penelope")],
+				rows: [on("skiff")],
 				process: { env: { AGENTS_RUNTIME_DIR: runtime }, pid: 1, args: [] },
 			});
 
@@ -738,7 +738,7 @@ describe("a host's start on a session carried away", () => {
 		const notWhole = { whole: false, why: "No file came.", lacking: [] };
 		const reasons: string[] = [];
 		for (const looking of [
-			{ rows: [on("penelope", "ended")] },
+			{ rows: [on("skiff", "ended")] },
 			{ workspaces: saidHome(carried(), "v2s-gcp-provider-lane-1", notWhole) },
 		]) {
 			const runtime = folder("runtime");

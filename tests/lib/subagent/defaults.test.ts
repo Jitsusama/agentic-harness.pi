@@ -15,7 +15,7 @@ import { at } from "../../support/at.ts";
 import { installTestHost } from "../../support/session-host.ts";
 
 // The registry is process-global on purpose so a
-// Shopify-style credentials extension can register once
+// workplace's credentials extension can register once
 // at activation and have every later subagent run pick
 // the path up. The tests below pin that promise: the
 // registry round-trips, dedupes, hands a deterministic
@@ -108,7 +108,7 @@ describe("subagent defaults registry", () => {
 
 		it("keeps two packages' files of the same name apart", () => {
 			const ours = packageRoot("agentic-harness.pi");
-			const theirs = packageRoot("joel.gerber.pi");
+			const theirs = packageRoot("dana.okafor.pi");
 			const index = (root: string) =>
 				join(root, "extensions", "mesh-workflow", "index.ts");
 
@@ -183,7 +183,7 @@ describe("runReviewer + defaults integration", () => {
 		// spawned without any per-call `extraExtensions` /
 		// `extraSkills` must still receive the registered
 		// defaults via pi's flags. This is what lets a
-		// Shopify credentials extension survive an
+		// workplace's credentials extension survive an
 		// `isolated: true` run.
 		registerSubagentDefaultExtension("/abs/auth.ts");
 		registerSubagentDefaultSkill("/abs/conv.md");

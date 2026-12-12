@@ -26,7 +26,7 @@ const SAMPLE_README = [
 	"started: 2026-06-03",
 	"updated: 2026-06-03",
 	"aliases:",
-	"  - github-issue:shop/world#47281",
+	"  - github-issue:quay/world#47281",
 	"sessions: []",
 	"---",
 	"",
@@ -47,10 +47,10 @@ const SAMPLE_README = [
 	"",
 	"## 🎭 Cast",
 	"",
-	"- **owner**: Joel Gerber. Coordinates the investigation.",
+	"- **owner**: Dana Okafor. Coordinates the investigation.",
 	"- **reviewer**: @xiao.li. Gates the auth changes.",
 	"- **originator**: @ahmad.shaffer. Reported the 401 in",
-	"  [Slack 2026-06-02](https://shopify.slack.com/archives/C0AJY0FLK8Q/p1778683833000200).",
+	"  [Slack 2026-06-02](https://harbour.slack.com/archives/C0AJY0FLK8Q/p1778683833000200).",
 	"",
 	"## 🌄 Journey",
 	"",
@@ -64,7 +64,7 @@ const SAMPLE_README = [
 	"- [ ] Land the fix",
 	"",
 	"See also QEST-20260601-RELATE for context, and",
-	"https://github.com/shop/world/pull/47282 for context.",
+	"https://github.com/quay/world/pull/47282 for context.",
 ].join("\n");
 
 beforeEach(() => {
@@ -122,7 +122,7 @@ describe("Cast extraction", () => {
 			"reviewer",
 			"originator",
 		]);
-		expect(cast[0]?.subject).toBe("Joel Gerber");
+		expect(cast[0]?.subject).toBe("Dana Okafor");
 		expect(cast[1]?.subject).toBe("@xiao.li");
 		expect(cast[2]?.subject).toBe("@ahmad.shaffer");
 	});
@@ -133,12 +133,12 @@ describe("Cast extraction", () => {
 			"",
 			"- **owner**: _name or @handle_",
 			"- **reviewer**: _name or @handle_",
-			"- **originator**: Joel Gerber. Started the quest.",
+			"- **originator**: Dana Okafor. Started the quest.",
 			"",
 		].join("\n");
 		const cast = extractCast(body);
 		expect(cast.length).toBe(1);
-		expect(cast[0]?.subject).toBe("Joel Gerber");
+		expect(cast[0]?.subject).toBe("Dana Okafor");
 		expect(cast[0]?.role).toBe("originator");
 	});
 });
@@ -249,7 +249,7 @@ describe("extractMentions", () => {
 		expect(mentions.ids).toContain("QEST-20260601-RELATE");
 		expect(mentions.refs).toContainEqual({
 			type: "github-pr",
-			value: "shop/world#47282",
+			value: "quay/world#47282",
 		});
 	});
 });

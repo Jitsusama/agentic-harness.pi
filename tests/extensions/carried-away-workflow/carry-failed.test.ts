@@ -415,18 +415,18 @@ describe("a start turned away from a session whose carry's word was wrong", () =
 	it("is told so where a machine was only last said to hold it", async () => {
 		const line = await refused({
 			workspaces: wrong(),
-			rows: [on("penelope", "ended")],
+			rows: [on("skiff", "ended")],
 			now: PAST,
 		});
 
 		expect(line).toContain(
-			` though nothing says it runs there now, so its log here wasn't opened: ${KEEPS}. ${WRONG} ${LOOK} To open it here all the same, only once it runs nowhere${LATER}: ${THROUGH}. To join it on penelope: `,
+			` though nothing says it runs there now, so its log here wasn't opened: ${KEEPS}. ${WRONG} ${LOOK} To open it here all the same, only once it runs nowhere${LATER}: ${THROUGH}. To join it on skiff: `,
 		);
 	});
 
 	it("is told so where another machine said its arrival didn't come whole", async () => {
 		const line = await refused({
-			workspaces: saidHome(wrong(), "penelope", {
+			workspaces: saidHome(wrong(), "skiff", {
 				whole: false,
 				why: "No file came.",
 				lacking: [],
@@ -435,7 +435,7 @@ describe("a start turned away from a session whose carry's word was wrong", () =
 		});
 
 		expect(line).toBe(
-			`Session ${SESSION} was carried to penelope, which said its arrival didn't come whole ("No file came."). Its log here still wasn't opened: an arrival tried again there would run beside it. ${WRONG} ${LOOK} To open it here, once it runs nowhere${LATER}: ${THROUGH}`,
+			`Session ${SESSION} was carried to skiff, which said its arrival didn't come whole ("No file came."). Its log here still wasn't opened: an arrival tried again there would run beside it. ${WRONG} ${LOOK} To open it here, once it runs nowhere${LATER}: ${THROUGH}`,
 		);
 	});
 

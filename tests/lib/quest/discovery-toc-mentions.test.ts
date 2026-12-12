@@ -375,11 +375,11 @@ describe("buildMentionIndex", () => {
 			id: "QEST-20260603-AAA111",
 			parent: null,
 			title: "Quest",
-			body: "Tracks https://github.com/shop/world/pull/47281 outcome.",
+			body: "Tracks https://github.com/quay/world/pull/47281 outcome.",
 		});
 		const { index } = discoverQuests(root);
 		const mentions = buildMentionIndex(index);
-		const key = "github-pr:shop/world#47281";
+		const key = "github-pr:quay/world#47281";
 		expect(mentions.byRef.get(key)).toBeDefined();
 		expect(mentions.byRef.get(key)?.[0]?.from).toBe("QEST-20260603-AAA111");
 	});

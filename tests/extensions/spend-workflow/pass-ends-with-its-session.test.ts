@@ -2,7 +2,7 @@
  * A ledger pass ends cleanly when its session does, and a long one keeps
  * its lease.
  *
- * On 25 November every keeper's pass after optimus's restart died on
+ * On 25 November every keeper's pass after the desktop's restart died on
  * SQLITE_MISUSE: a session reloading or rolling over closed the ledger
  * under a pass still reading. Each failed pass was due again at once, so
  * passes ran back to back and the daily measure met the lock on every
