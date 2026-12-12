@@ -126,8 +126,26 @@ names the log itself. The look on the machine it left
 resolves, as "its session ended", once a turn of that machine's
 looks clock, at most one every five minutes, hears the session's
 presence on another machine say it; the carry's own leaving takes
-none, though a session found ended there with none of its quest
-present loses its looks as any ended session does. A look just
+none. A carry closes its session on the machine it leaves, which
+that machine then hears as it hears any ending, so the clock asks
+the carry's records before it takes a look of a session found gone
+or unheard ([`closed-here.ts`](../../../lib/internal/carry/closed-here.ts)): where a carry closed the
+session there and nothing has started it there since, the look
+stays, whether the session runs elsewhere or its carry failed and
+it waits to be opened again. Only another machine's word takes it
+then: that the session ended there, or that look said as its own.
+A session that left by a carry and arrived there again is heard,
+until it says anything there, only by its closing as it left, so
+an ending said before its newest arrival takes no look either.
+And records that can't be read say nothing either way: the look
+waits for a turn that can read them.
+What that costs: a look of a session carried to a machine this
+one never hears, or whose failed carry nobody opens again, stays
+until he clears it, as every look that would go on an ending
+does while the folder of every quest's scratch is there and
+can't be looked at; and each turn lists that folder for each
+session whose look is about to go, once where it never left by a
+carry and up to three times where it did. A look just
 written by an arrival is ended by nothing another machine said
 before it was written, and counts as unheard only ten minutes
 after. On a machine
