@@ -1,7 +1,7 @@
 /**
  * Where World builds: never on the person's own machine, whose cores
  * are his programs'. A word saying so didn't hold: on 3 December three
- * World builds ran on optimus by lanes that judged them light, taking
+ * World builds ran on the desktop by lanes that judged them light, taking
  * the load to 38 and the CPU pressure to 58% while the Nix daemon
  * compiled Rust on 3.4 cores (K205V7, WCJQSG 833a4e81). So the shell's
  * call is refused there, naming where it goes instead.

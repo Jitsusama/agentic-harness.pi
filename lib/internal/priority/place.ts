@@ -20,7 +20,7 @@
  * {@link shellMovesItself}, before it runs anything.
  *
  * The write is made off pi's thread. Moving a process between cgroups
- * waits out an RCU grace period, 5 to 7 ms a move on optimus (11
+ * waits out an RCU grace period, 5 to 7 ms a move on the desktop (11
  * November), and pi's thread paid it on every spawn, between keys.
  */
 
