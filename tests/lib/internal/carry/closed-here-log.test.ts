@@ -65,6 +65,15 @@ function cameFrom(machine: string, at: number): string {
 	);
 }
 
+/** When another machine's done file for the session came here. */
+const CAME = LEFT + 9 * 60_000;
+
+/** Asked with the log made at `born`, or on a machine that doesn't say. */
+const placed = (log: string, born: number | undefined) => ({
+	...asked(workspaces, log),
+	born: () => born,
+});
+
 describe("a session whose log here holds a message later than it left", () => {
 	it("ended, of an ending said after that message", () => {
 		done(workspaces, LEFT);
@@ -148,13 +157,6 @@ describe("a session whose log here holds a message later than it left", () => {
 // done file for the session came here. Its pi is starting, and all
 // this machine has heard of it is its closing as it left.
 describe("a session whose log an arrival placed, holding no message since it left", () => {
-	const CAME = LEFT + 9 * 60_000;
-	/** Asked with the log made at `born`, or on a machine that doesn't say. */
-	const placed = (log: string, born: number | undefined) => ({
-		...asked(workspaces, log),
-		born: () => born,
-	});
-
 	it("is back, of the ending heard as it left", () => {
 		done(workspaces, LEFT);
 		cameFrom("kestrel", CAME);
@@ -179,6 +181,60 @@ describe("a session whose log an arrival placed, holding no message since it lef
 		expect(endingHere(placed(log, LEFT - 60_000), LEFT + 60_000)).toBe(
 			"carried",
 		);
+	});
+});
+
+// The log an arrival placed holds what the session took on the
+// machine it came back from. A closing heard here later than that,
+// as of a window it left that was closed late, ends no stay here.
+describe("a session whose placed log holds messages it took where it went", () => {
+	it("is back, of a closing heard later than the last of those", () => {
+		done(workspaces, LEFT);
+		cameFrom("kestrel", CAME);
+		const log = logged(LEFT + 2 * 60_000);
+
+		expect(endingHere(placed(log, CAME + 1000), LEFT + 6 * 60_000)).toBe(
+			"back",
+		);
+	});
+
+	it("is back where that arrival didn't come whole", () => {
+		done(workspaces, LEFT);
+		cameFrom("kestrel", CAME);
+		writtenAt(
+			join(workspaces, QUEST, "arrivals", `${SESSION}.json`),
+			CAME + 1000,
+			JSON.stringify({ whole: false }),
+		);
+		const log = logged(LEFT + 2 * 60_000);
+
+		expect(endingHere(placed(log, CAME + 1000), LEFT + 6 * 60_000)).toBe(
+			"back",
+		);
+	});
+
+	it("is back on a machine that doesn't say when the log was made", () => {
+		done(workspaces, LEFT);
+		cameFrom("kestrel", CAME);
+		const log = logged(LEFT + 2 * 60_000);
+
+		expect(endingHere(placed(log, undefined), LEFT + 6 * 60_000)).toBe("back");
+	});
+
+	it("ended, of an ending said after a message it took here since it came", () => {
+		done(workspaces, LEFT);
+		cameFrom("kestrel", CAME);
+		const log = logged(LEFT + 2 * 60_000, CAME + 20_000);
+
+		expect(endingHere(placed(log, CAME + 1000), CAME + 40_000)).toBe("ended");
+	});
+
+	it("ended, where the done file that came is older than its carry from here", () => {
+		cameFrom("kestrel", LEFT - 60_000);
+		done(workspaces, LEFT);
+		const log = logged(LEFT + 30_000);
+
+		expect(endingHere(asked(workspaces, log), LEFT + 60_000)).toBe("ended");
 	});
 });
 
