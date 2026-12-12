@@ -10,8 +10,11 @@ import {
 	type Change,
 	resolveReference,
 } from "../../../lib/core/review/index.ts";
-import { closedByCarry } from "../../../lib/internal/carry/closed-here.ts";
-import { thisMachine } from "../../../lib/internal/machine/machine.ts";
+import {
+	type Ending,
+	endingHere,
+} from "../../../lib/internal/carry/closed-here.ts";
+import { thisMachineRead } from "../../../lib/internal/machine/machine.ts";
 import { questWorkspacesRoot } from "../../../lib/internal/quest/workspace/workspace-root.ts";
 import { type Census, census } from "../../../lib/mesh/liveness.ts";
 import {
@@ -164,9 +167,14 @@ async function askHostsAboutLooks(
  * to, or, its carry having failed, waits to be opened here again, and
  * his answer is still owed to it. Only another machine's word takes
  * such a look: that the session ended there, or that look said as its
- * own. The carry's records are read only for a look about to go, once
- * a session each turn; where they can't be read the session counts as
- * ended.
+ * own. And a session that left by a carry and arrived here again is
+ * heard, until it says anything here, only by its closing as it left:
+ * an ending here said before its newest arrival ends no look, and
+ * the machine it left saying that look still takes none, since the
+ * session that answers it is starting here. The carry's records are read only for a look
+ * about to go, once a session each turn; where they can't be read
+ * they say nothing either way, and the look waits for a turn that
+ * can read them.
  *
  * An arrival writes a look here before its session has said anything
  * here, and for that stretch all that is heard of the session is what
@@ -187,9 +195,12 @@ async function askHostsAboutLooks(
  * two rooms the one left keeps its file. And of a carry's leaving
  * ending nothing: a look of a session carried to a machine this one
  * never hears, or whose failed carry nobody opens again, stays until
- * he clears it; and each turn, for each such session, the folder of
- * every quest's scratch is listed and its done file looked for in
- * each quest's.
+ * he clears it, as does every look that would go on an ending here
+ * for as long as the folder of every quest's scratch is there and
+ * can't be looked at; and each turn, for each session whose look is
+ * about to go, that folder is listed and its done file looked for in
+ * each quest's, once where it never left by a carry and up to three
+ * times where it did (closed-here.ts).
  */
 async function endLooksOfEndedCells(
 	dir: string,
@@ -211,10 +222,17 @@ async function endLooksOfEndedCells(
 		const saidBefore = (one: Presence, look: Look): boolean =>
 			one.machine !== undefined &&
 			!(Date.parse(one.at) > lastWritten(dir, look.id));
+		// When this machine last heard `session` end, in epoch ms. A
+		// stamp that is no time says none.
+		const saidHere = (session: string): number | undefined => {
+			const said = gone
+				.filter((one) => one.session === session && one.machine === undefined)
+				.map((one) => Date.parse(one.ended ?? one.at))
+				.filter(Number.isFinite);
+			return said.length === 0 ? undefined : Math.max(...said);
+		};
 		const endedHere = (look: Look): boolean =>
-			gone.some(
-				(one) => one.session === look.session && one.machine === undefined,
-			);
+			saidHere(look.session) !== undefined;
 		const endedElsewhere = (look: Look): boolean =>
 			gone.some(
 				(one) =>
@@ -222,7 +240,7 @@ async function endLooksOfEndedCells(
 					one.machine !== undefined &&
 					!saidBefore(one, look),
 			);
-		const closed = carriesClosing(now);
+		const ending = endingsRead(now, saidHere);
 		const known = new Set(heard.map((one) => one.session));
 		const quests = new Set(present.flatMap((one) => one.quest ?? []));
 		const addresses = new Set(present.flatMap((one) => one.addresses));
@@ -235,20 +253,29 @@ async function endLooksOfEndedCells(
 			!known.has(look.session) &&
 			Math.max(Date.parse(look.at), lastWritten(dir, look.id)) <=
 				now - UNHEARD_CELL_MS;
+		// Whether the records say `session`, found gone here, is no
+		// longer here: not where it arrived again since, or they can't
+		// be read.
+		const wentFromHere = (session: string): boolean => {
+			const said = ending(session);
+			return said === "carried" || said === "ended";
+		};
 		// A session whose presence here the census finds gone is no
-		// longer here, as one with no presence here is.
+		// longer here, as one with no presence here is, unless the
+		// records say otherwise: asked last, of a look another machine
+		// says.
 		const saidElsewhere = (look: Look): boolean =>
-			(endedHere(look) ||
-				heard.every(
-					(one) => one.session !== look.session || one.machine !== undefined,
-				)) &&
 			present.some(
 				(one) =>
 					one.session === look.session &&
 					one.ended === undefined &&
 					!saidBefore(one, look) &&
 					one.looks?.some((said) => said.id === look.id),
-			);
+			) &&
+			(heard.every(
+				(one) => one.session !== look.session || one.machine !== undefined,
+			) ||
+				(endedHere(look) && wentFromHere(look.session)));
 		resolveLooksOfEndedCells(
 			dir,
 			(look) =>
@@ -256,7 +283,8 @@ async function endLooksOfEndedCells(
 				(saidElsewhere(look) ||
 					(!carriedOn(look) &&
 						(endedElsewhere(look) ||
-							((endedHere(look) || unheard(look)) && !closed(look.session))))),
+							((endedHere(look) || unheard(look)) &&
+								ending(look.session) === "ended")))),
 			new Date(now),
 		);
 	} catch {
@@ -265,31 +293,33 @@ async function endLooksOfEndedCells(
 }
 
 /**
- * Whether a carry closed a session here and nothing has started it
- * here since, as the carry's records say at `now`
- * ({@link closedByCarry}): asked once a session, and of no session
- * until one is asked of.
+ * What the carry's records say at `now` of a session found ended here
+ * ({@link endingHere}), which this machine last heard end when
+ * `saidHere` says: asked once a session, and of no session until one
+ * is asked of. Nothing where the records, or this machine's name,
+ * can't be read now: that says neither that the session ended nor
+ * that a carry closed it.
  */
-function carriesClosing(now: number): (session: string) => boolean {
-	const said = new Map<string, boolean>();
+function endingsRead(
+	now: number,
+	saidHere: (session: string) => number | undefined,
+): (session: string) => Ending | undefined {
+	const read = new Map<string, Ending | undefined>();
 	let here: string | undefined;
 	return (session) => {
-		const before = said.get(session);
-		if (before !== undefined) return before;
-		let closed = false;
+		if (read.has(session)) return read.get(session);
+		let ending: Ending | undefined;
 		try {
-			here ??= thisMachine();
-			closed = closedByCarry({
-				workspaces: questWorkspacesRoot(),
-				session,
-				here,
-				now,
-			});
+			here ??= thisMachineRead();
+			ending = endingHere(
+				{ workspaces: questWorkspacesRoot(), session, here, now },
+				saidHere(session),
+			);
 		} catch {
-			// The carry's records can't be read now: it counts as ended.
+			// The carry's records can't be read now: its looks wait a turn.
 		}
-		said.set(session, closed);
-		return closed;
+		read.set(session, ending);
+		return ending;
 	};
 }
 
