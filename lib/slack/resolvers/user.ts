@@ -13,7 +13,7 @@
  * is the only form that resolves somebody who has never posted a
  * message the searcher can see. A blocked grid answers with an
  * error, which degrades to the search rather than reaching the
- * caller. A full name is refused outright, since `from:Chao Duan`
+ * caller. A full name is refused outright, since `from:Ines Roux`
  * cannot match and spending a call to learn that helps nobody.
  */
 
@@ -49,7 +49,7 @@ export async function resolveUser(
 	if (cached) return cached;
 
 	// A display name cannot be searched for: `from:` takes a handle, so
-	// `from:Chao Duan *` matches nothing and the failure arrives after a
+	// `from:Ines Roux *` matches nothing and the failure arrives after a
 	// round trip, phrased as though the name were misspelled.
 	if (/\s/.test(name)) {
 		throw new Error(

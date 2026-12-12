@@ -347,9 +347,9 @@ person's name or handle, and optional prose:
 ## 🎭 Cast
 
 - **owner**: Dana Okafor. Coordinates the investigation.
-- **reviewer**: @xiao.li. Gates the auth changes.
-- **originator**: @chao.duan. [Slack 2026-05-06](url).
-- **collaborator**: Natalia Maximo. Owns the auth side.
+- **reviewer**: @timo.ek. Gates the auth changes.
+- **originator**: @ines.roux. [Slack 2026-05-06](url).
+- **collaborator**: Lena Brandt. Owns the auth side.
 - **stakeholder**: Mark Dorison.
 ```
 
@@ -387,7 +387,7 @@ Journey bullets are dated and chronological, newest first:
 - **2026-06-04 14:20 -04:00**: Reproduced the 401 locally
   with a stale auth token. Filed quay/world#47282 with the
   trace.
-- **2026-06-03**: Created the sidequest from Ahmad's
+- **2026-06-03**: Created the sidequest from Tomas's
   report.
 ```
 

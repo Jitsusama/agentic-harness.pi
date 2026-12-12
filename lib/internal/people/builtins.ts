@@ -4,11 +4,11 @@
  *     type     accepts                    canonical value
  *     ------   ------------------------   ----------------------------
  *     slack    "@dana.okafor", "dana"     lowercase, no @ prefix
- *     github   "@Jitsusama", "Jitsusama"  preserved case (GitHub usernames are case-preserving)
+ *     github   "@DanaOk", "DanaOk"        preserved case (GitHub usernames are case-preserving)
  *     email    "Dana.Okafor@Example.test" lowercase
  *
  * Slack accepts both the human handle (dana.okafor) and the
- * stable user ID (U08ME9KASG7). Both are valid canonical
+ * stable user ID (U0HARBOUR01). Both are valid canonical
  * values; the library does not try to resolve between them.
  * Callers that need to dereference one to the other do that
  * through the slack integration.

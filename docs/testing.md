@@ -91,9 +91,9 @@ the desktop, which the guard refuses.
 The work Mac is the machine it is meant for, once it declares one.
 
 `pnpm check:there` stays the way to send the whole gate, for a pushed
-branch. It goes only to the lent builder, the host agreed for agents'
-checks, unless it is typed at a terminal with no pi, pi spawner, host or
-mycelium node among the processes it runs under and no PI_SESSION_ID:
+branch. It goes only to the one host agreed for agents' checks, unless
+it is typed at a terminal with no pi, pi spawner, host or mycelium
+node among the processes it runs under and no PI_SESSION_ID:
 Joel, typing it at his own terminal, may name another, such as the
 work Mac. A process it can't read, or a sandbox's own first process,
 counts as pi's. It guards against a slip, not an agent set on the Mac.
@@ -162,7 +162,7 @@ without one, since no CI runs them; any case that skips under it, for
 whatever reason, fails the run, but on a Mac for one written with
 `itOnlyOn("linux", ...)`, as the engine's /proc reaps. That is the only
 skip let by (`LINUX_ONLY_ON_A_MAC` in `host/service/proof.ts`): merges
-are gated on the desktop, a Linux machine, where every case must run, so
+are gated on a Linux machine, where every case must run, so
 there a case marked as only a Mac's, or any other platform's, fails the
 run like any skip, and a proof made on Linux that let any case by is
 refused. `tests/package/code/host-cases-skip-only-off-linux.test.ts`
@@ -495,5 +495,5 @@ Lint runs Biome through `scripts/lint.ts`, which fails when Biome
 was killed or exited 0 without saying it checked any file. Biome's
 own node wrapper reads a killed binary as success, and on a Mac in
 Santa's lockdown the binary is killed at its start, so `pnpm lint`
-once passed there having checked nothing. Lint runs on the Linux
-desktop.
+once passed there having checked nothing. Lint runs on a Linux
+machine.

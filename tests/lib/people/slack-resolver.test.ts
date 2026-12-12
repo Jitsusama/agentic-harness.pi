@@ -41,7 +41,7 @@ import { resolveUser } from "../../../lib/slack/resolvers/user.ts";
 function storedToken(over: Partial<StoredToken> = {}): StoredToken {
 	return {
 		accessToken: "xoxc-...",
-		userId: "U08ME9KASG7",
+		userId: "U0HARBOUR01",
 		teamId: "T-TEST",
 		scopes: "search:read,users:read",
 		...over,
@@ -88,12 +88,12 @@ describe("slackResolver", () => {
 	it("looks up the handle and returns an identity when authenticated", async () => {
 		mockedHasToken.mockResolvedValue(true);
 		mockedGetToken.mockResolvedValue(storedToken({ cookie: "d=abc" }));
-		mockedResolveUser.mockResolvedValue("U08ME9KASG7");
+		mockedResolveUser.mockResolvedValue("U0HARBOUR01");
 		const result = await slackResolver.resolve("@dana.okafor");
 		expect(result).toEqual({
 			id: "dana.okafor",
 			names: ["dana.okafor"],
-			handles: [{ type: "slack", value: "U08ME9KASG7" }],
+			handles: [{ type: "slack", value: "U0HARBOUR01" }],
 		});
 		expect(mockedResolveUser).toHaveBeenCalledTimes(1);
 	});

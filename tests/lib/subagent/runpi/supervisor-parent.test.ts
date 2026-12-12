@@ -356,7 +356,7 @@ describe("createSupervisorRunPi: the parent over its supervisor", () => {
 	});
 
 	it("prefers per-call timeout overrides over config defaults", async () => {
-		// Long-running personas (gsperf bench runs, gcloud
+		// Long-running personas (lsperf bench runs, gcloud
 		// deploys) need to push the idle and wall-clock
 		// ceilings up without nudging the global default that
 		// short-lived siblings benefit from. The runner reads

@@ -11,7 +11,7 @@
  *       - Dana
  *     handles:
  *       - slack:dana.okafor
- *       - github:Jitsusama
+ *       - github:DanaOk
  *       - email:dana.okafor@example.test
  *     ---
  *

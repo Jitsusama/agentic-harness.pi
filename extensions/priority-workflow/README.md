@@ -279,7 +279,7 @@ and `systemd-run`. Elsewhere is asked (`elsewhere where KIND`) for
 each call, and only for a run its answer decides; an ask begun within
 five seconds, as the queue's is for the same call, is shared. A word
 that a machine a person works at checks nothing didn't hold: on 5
-December a harness check sent through elsewhere ran there. One that
+December a harness check sent through elsewhere ran on one. One that
 leaves goes ahead, as does one told `--there` and a run with no `--`,
 which elsewhere itself refuses. The refusal names
 `bash scripts/lent-check.sh` for the harness and a cloud room for

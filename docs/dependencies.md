@@ -49,7 +49,7 @@ for its own reason, and all three are enforced by
   `pnpm-workspace.yaml`. pnpm 12 reads none of them from
   `package.json` or `.npmrc`, and a pnpm that sees an
   older pin downloads a prebuilt copy of it, which
-  NixOS won't run without nix-ld: the lent builder
+  NixOS won't run without nix-ld: the checks' host
   never installed the harness while the pin said
   9.15.0.
 

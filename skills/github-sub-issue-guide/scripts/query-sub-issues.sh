@@ -15,7 +15,7 @@ Arguments:
 Requires: gh CLI authenticated, GraphQL-Features: sub_issues header.
 
 Examples:
-  $(basename "$0") Harbour accio 42
+  $(basename "$0") Harbour ledger 42
   $(basename "$0") my-org my-repo 100
 EOF
 }

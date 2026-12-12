@@ -43,7 +43,7 @@ describe("slack handle type", () => {
 	});
 
 	it("preserves stable user IDs as-is", () => {
-		expect(get("slack")?.parse("U08ME9KASG7")).toBe("U08ME9KASG7");
+		expect(get("slack")?.parse("U0HARBOUR01")).toBe("U0HARBOUR01");
 	});
 
 	it("rejects empty input", () => {
@@ -52,11 +52,11 @@ describe("slack handle type", () => {
 	});
 
 	it("matchAll finds @handles and U-ids in prose", () => {
-		const text = "Chao (@chao.duan) asked Dana (U08ME9KASG7) about @xiao.li.";
+		const text = "Ines (@ines.roux) asked Dana (U0HARBOUR01) about @timo.ek.";
 		expect(get("slack")?.matchAll?.(text)).toEqual([
-			"U08ME9KASG7",
-			"chao.duan",
-			"xiao.li",
+			"U0HARBOUR01",
+			"ines.roux",
+			"timo.ek",
 		]);
 	});
 });
@@ -65,11 +65,11 @@ describe("github handle type", () => {
 	beforeEach(() => registerBuiltinHandleTypes());
 
 	it("parses bare handles preserving case", () => {
-		expect(get("github")?.parse("Jitsusama")).toBe("Jitsusama");
+		expect(get("github")?.parse("DanaOk")).toBe("DanaOk");
 	});
 
 	it("strips a leading @", () => {
-		expect(get("github")?.parse("@Jitsusama")).toBe("Jitsusama");
+		expect(get("github")?.parse("@DanaOk")).toBe("DanaOk");
 	});
 
 	it("rejects handles longer than the GitHub limit", () => {
@@ -79,19 +79,17 @@ describe("github handle type", () => {
 
 	it("matchAll captures handles from github URLs", () => {
 		const text =
-			"see https://github.com/Jitsusama and https://github.com/quay/world";
+			"see https://github.com/DanaOk and https://github.com/quay/world";
 		// The URL with two path segments points at a repo,
 		// not a user; matchAll only captures bare user URLs.
 		// (Disambiguation by trailing path: a slash with
 		// another segment means repo.)
 		const matches = get("github")?.matchAll?.(text) ?? [];
-		expect(matches).toContain("Jitsusama");
+		expect(matches).toContain("DanaOk");
 	});
 
 	it("builds a github profile URL", () => {
-		expect(get("github")?.url?.("Jitsusama")).toBe(
-			"https://github.com/Jitsusama",
-		);
+		expect(get("github")?.url?.("DanaOk")).toBe("https://github.com/DanaOk");
 	});
 });
 
@@ -109,10 +107,10 @@ describe("email handle type", () => {
 	});
 
 	it("matchAll finds emails in prose", () => {
-		const text = "Reach Dana at Dana.Okafor@harbour.test or chao@harbour.test.";
+		const text = "Reach Dana at Dana.Okafor@harbour.test or ines@harbour.test.";
 		expect(get("email")?.matchAll?.(text)).toEqual([
 			"dana.okafor@harbour.test",
-			"chao@harbour.test",
+			"ines@harbour.test",
 		]);
 	});
 

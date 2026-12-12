@@ -17,10 +17,10 @@ Requires: gh CLI authenticated.
 
 Examples:
   # By issue numbers
-  $(basename "$0") Harbour accio "42,43,44"
+  $(basename "$0") Harbour ledger "42,43,44"
 
   # By label
-  $(basename "$0") Harbour accio "label:privacy-eng"
+  $(basename "$0") Harbour ledger "label:billing-eng"
 EOF
 }
 

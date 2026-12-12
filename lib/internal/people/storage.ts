@@ -12,8 +12,8 @@
  *
  *     <dir>/
  *       dana-okafor.md
- *       xiao-li.md
- *       chao-duan.md
+ *       timo-ek.md
+ *       ines-roux.md
  *
  * Filenames are `{id}.md`. Identity ids therefore must be
  * safe filename characters: lowercase letters, digits, dash

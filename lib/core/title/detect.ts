@@ -171,7 +171,7 @@ function capitalised(raw: string, edge: boolean): string {
  * flagged when its lowercase major words number at least two and
  * outnumber the capitalized ones, the unambiguous signal of
  * sentence case. A mostly-Title-Case title that carries one or
- * two deliberately lowercase proper nouns (longshore, gsperf)
+ * two deliberately lowercase proper nouns (longshore, lsperf)
  * never trips, because those never outnumber the capitalized
  * words around them.
  */
