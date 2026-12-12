@@ -22,9 +22,11 @@ type Listener = (data: string) => { consume?: boolean } | undefined;
 const SUSPEND = "\x1a";
 const KEYS_BEFORE = getKeybindings();
 let heardBefore: number;
+let resizedBefore: number;
 
 beforeEach(() => {
 	heardBefore = process.listenerCount("SIGTSTP");
+	resizedBefore = process.stdout.listenerCount("resize");
 	// pi's keys as it sets them at its start: suspend on Ctrl+Z.
 	setKeybindings(
 		new KeybindingsManager({
@@ -41,12 +43,19 @@ beforeEach(() => {
 afterEach(() => {
 	setKeybindings(KEYS_BEFORE);
 	vi.unstubAllEnvs();
+	// The guard is its process's, so a test takes off what it put on.
+	for (const heard of process.listeners("SIGTSTP").slice(heardBefore)) {
+		process.off("SIGTSTP", heard);
+	}
 });
 
 /** How many more hear the stop signal than before the test. */
 const hearing = () => process.listenerCount("SIGTSTP") - heardBefore;
 
-async function started(options: { hasUI?: boolean } = {}) {
+/** How many more hear the terminal change size than before the test. */
+const resizing = () => process.stdout.listenerCount("resize") - resizedBefore;
+
+async function started(options: { hasUI?: boolean; takesKeys?: boolean } = {}) {
 	const pi = fakePi();
 	terminalModesWidget(pi);
 	const listeners: Listener[] = [];
@@ -56,6 +65,7 @@ async function started(options: { hasUI?: boolean } = {}) {
 		sessionManager: { getSessionId: () => "0199aaaa-wired" },
 		ui: {
 			onTerminalInput: (listener: Listener) => {
+				if (options.takesKeys === false) throw new Error("no input here");
 				listeners.push(listener);
 				return () => {
 					listeners.splice(listeners.indexOf(listener), 1);
@@ -82,13 +92,25 @@ describe("a session a holder keeps", () => {
 		vi.stubEnv("MYCELIUM_HELD", "held-1");
 	});
 
-	it("hears the stop signal, and no longer once it ends", async () => {
+	// The guard is the process's, not a session's: one that came off at
+	// a session's end left a held pi stoppable while it reloaded.
+	it("hears the stop signal, and still once its session ends", async () => {
 		const { fire } = await started();
 		expect(hearing()).toBe(1);
 
-		await fire("session_shutdown", "quit");
+		await fire("session_shutdown", "reload");
 
-		expect(hearing()).toBe(0);
+		expect(hearing()).toBe(1);
+	});
+
+	it("hears once however many loads the process has had", async () => {
+		const first = await started();
+		await first.fire("session_shutdown", "reload");
+
+		const second = await started();
+
+		expect(hearing()).toBe(1);
+		await second.fire("session_shutdown", "quit");
 	});
 
 	it("takes the suspend key and says why", async () => {
@@ -96,6 +118,36 @@ describe("a session a holder keeps", () => {
 
 		expect(press(SUSPEND)).toEqual([{ consume: true }]);
 		expect(said).toEqual([SUSPEND_SAID]);
+		await fire("session_shutdown", "quit");
+	});
+
+	it("says why once while the key repeats", async () => {
+		const { press, said, fire } = await started();
+
+		press(SUSPEND);
+		press(SUSPEND);
+
+		expect(press(SUSPEND)).toEqual([{ consume: true }]);
+		expect(said).toEqual([SUSPEND_SAID]);
+		await fire("session_shutdown", "quit");
+	});
+
+	it("says its modes at a resize, as a session no holder keeps does", async () => {
+		const { fire } = await started();
+
+		expect(resizing()).toBe(1);
+		await fire("session_shutdown", "quit");
+		expect(resizing()).toBe(0);
+	});
+
+	// The key is taken last and for what it is worth: the guard is what
+	// keeps the session running, and the modes are what worked before.
+	it("still hears the signal and says its modes where the key can't be taken", async () => {
+		const { fire, listeners } = await started({ takesKeys: false });
+
+		expect(hearing()).toBe(1);
+		expect(resizing()).toBe(1);
+		expect(listeners).toHaveLength(0);
 		await fire("session_shutdown", "quit");
 	});
 
@@ -147,6 +199,7 @@ describe("a session no holder keeps", () => {
 
 		expect(hearing()).toBe(0);
 		expect(press(SUSPEND)).toEqual([]);
+		expect(resizing()).toBe(1);
 		await fire("session_shutdown", "quit");
 	});
 

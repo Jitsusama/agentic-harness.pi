@@ -7,6 +7,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+	keepsRunning,
 	type Stoppable,
 	SUSPEND_SAID,
 	staysRunning,
@@ -81,6 +82,69 @@ describe("a process that stays running", () => {
 	});
 });
 
+// A reload evaluates the module afresh, and a session's end is not its
+// process's: a guard that came off at one and went back on at the next
+// start left a held pi stoppable in between.
+describe("a process guarded for as long as it lives", () => {
+	it("hears once however many loads guard it", () => {
+		const { proc, heard } = recorded();
+
+		keepsRunning(proc);
+		keepsRunning(proc);
+		keepsRunning(proc);
+
+		expect(heard).toHaveLength(1);
+	});
+
+	it("is never unheard between two loads: the later guard goes on first", () => {
+		const { proc, heard } = recorded();
+		const hearingAtEachOff: number[] = [];
+		const off = proc.off;
+		proc.off = (signal, listener) => {
+			hearingAtEachOff.push(heard.length);
+			return off(signal, listener);
+		};
+
+		keepsRunning(proc);
+		keepsRunning(proc);
+
+		expect(hearingAtEachOff).toEqual([2]);
+	});
+
+	it("is guarded by the later load's own listener, the earlier one gone", () => {
+		const { proc, heard } = recorded();
+		keepsRunning(proc);
+		const earlier = heard[0];
+
+		keepsRunning(proc);
+
+		expect(heard).toHaveLength(1);
+		expect(heard[0]).not.toBe(earlier);
+	});
+
+	it("still continues its group after a later load", () => {
+		const { proc, heard, sent } = recorded();
+		keepsRunning(proc);
+		keepsRunning(proc);
+
+		heard[0]?.();
+
+		expect(sent).toEqual([[0, "SIGCONT"]]);
+	});
+
+	it("guards each process by itself", () => {
+		const one = recorded();
+		const other = recorded();
+
+		keepsRunning(one.proc);
+		keepsRunning(other.proc);
+		keepsRunning(other.proc);
+
+		expect(one.heard).toHaveLength(1);
+		expect(other.heard).toHaveLength(1);
+	});
+});
+
 const LIB = new URL(
 	"../../../../lib/internal/session/stays-running.ts",
 	import.meta.url,
@@ -96,6 +160,7 @@ import { staysRunning } from ${JSON.stringify(LIB)};
 ${guarded ? "staysRunning(process);" : ""}
 process.on("SIGCONT", () => process.stdout.write("continued\\n"));
 process.stdin.on("data", () => process.kill(0, "SIGTSTP"));
+process.stdin.on("end", () => process.exit(0));
 process.stdout.write("ready " + process.pid + "\\n");
 `;
 
@@ -122,6 +187,9 @@ describe.skipIf(process.platform !== "linux")("a real process", () => {
 	let pid = 0;
 
 	afterEach(() => {
+		// A child whose start timed out is known by no pid: it ends at
+		// the end of this pipe.
+		shell?.stdin?.destroy();
 		for (const group of [pid, shell?.pid ?? 0]) {
 			if (!group) continue;
 			try {

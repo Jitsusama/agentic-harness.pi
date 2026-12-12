@@ -26,6 +26,7 @@ export const boundSuspend: SuspendKey = (data) =>
 export function takeSuspend(
 	ui: Pick<ExtensionUIContext, "onTerminalInput" | "notify">,
 	pressed: SuspendKey = boundSuspend,
+	_now: () => number = Date.now,
 ): () => void {
 	return ui.onTerminalInput((data) => {
 		if (!pressed(data)) return undefined;

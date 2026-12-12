@@ -110,6 +110,55 @@ describe("a held session's suspend key", () => {
 		expect(given.listeners[0]?.(SUSPEND)).toBeUndefined();
 	});
 
+	it("takes the key's press as kitty's keyboard protocol reports it", () => {
+		piKeys();
+		const given = ui();
+		takeSuspend(given);
+
+		expect(given.listeners[0]?.("\x1b[122;5u")).toEqual({ consume: true });
+		expect(given.listeners[0]?.("\x1b[122;5:1u")).toEqual({ consume: true });
+	});
+
+	// A key held down repeats many times a second.
+	it("says why once while the key repeats, and takes each repeat", () => {
+		const given = ui();
+		let at = 10_000;
+		takeSuspend(given, isSuspend, () => at);
+
+		const taken = [0, 40, 1_999].map((later) => {
+			at = 10_000 + later;
+			return given.listeners[0]?.(SUSPEND);
+		});
+
+		expect(taken).toEqual([
+			{ consume: true },
+			{ consume: true },
+			{ consume: true },
+		]);
+		expect(given.said).toHaveLength(1);
+	});
+
+	it("says why again at a press a couple of seconds on", () => {
+		const given = ui();
+		let at = 10_000;
+		takeSuspend(given, isSuspend, () => at);
+		given.listeners[0]?.(SUSPEND);
+
+		at = 12_000;
+		given.listeners[0]?.(SUSPEND);
+
+		expect(given.said).toHaveLength(2);
+	});
+
+	it("says why at the first press, whatever the clock reads", () => {
+		const given = ui();
+		takeSuspend(given, isSuspend, () => 0);
+
+		given.listeners[0]?.(SUSPEND);
+
+		expect(given.said).toHaveLength(1);
+	});
+
 	it("leaves the key's release to pi", () => {
 		piKeys();
 		const given = ui();

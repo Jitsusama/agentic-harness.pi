@@ -43,3 +43,11 @@ export function staysRunning(proc: Stoppable): () => void {
 		proc.off("SIGTSTP", wake);
 	};
 }
+
+/**
+ * Keep `proc` running through a terminal stop signal for as long as
+ * it lives. Stubbed: guards afresh at each call until the fix.
+ */
+export function keepsRunning(proc: Stoppable): void {
+	staysRunning(proc);
+}
