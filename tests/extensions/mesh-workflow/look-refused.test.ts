@@ -57,6 +57,11 @@ async function showing(branch: readonly unknown[] = []) {
 	fixture.paths = { ...fixture.paths, looks: join(fixture.root, "looks") };
 	const { tools, whoWrote, fire } = await startSession();
 	const runEnds = () => fire("agent_end");
+	const tool = tools.get("show_person") as
+		| { parameters?: { properties?: Record<string, unknown> } }
+		| undefined;
+	/** The parts show_person takes a look by, as it registers them. */
+	const takes = Object.keys(tool?.parameters?.properties ?? {});
 	const ctx = { sessionManager: { getBranch: () => branch } };
 	const show = async (params: Record<string, unknown>) => {
 		const said = await tools
@@ -64,8 +69,56 @@ async function showing(branch: readonly unknown[] = []) {
 			?.execute("call-s", params, undefined, undefined, ctx);
 		return said?.content[0]?.text;
 	};
-	return Object.assign(show, { whoWrote, runEnds });
+	return Object.assign(show, { whoWrote, runEnds, takes });
 }
+
+/** What a refusal's last sentence opens with, before the part to change. */
+const AGAIN = "Call show_person again with ";
+
+/**
+ * Every part a look is said by, in either of its forms, as a call
+ * could name one; its `words` aside, which a sentence says of itself.
+ */
+const PARTS = [
+	"kind",
+	"target",
+	"title",
+	"why",
+	"ask",
+	"happened",
+	"matters",
+	"act",
+	"choices",
+	"follows",
+	"thread",
+];
+
+/** A look short or wrong in one part, for each refusal that names a call. */
+const SHORT: readonly Record<string, unknown>[] = [
+	{ target: " " },
+	{ target: "Jitsusama/agentic-harness.pi#1070" },
+	{ title: " " },
+	{ happened: " " },
+	{ matters: "" },
+	{ act: "" },
+	{ happened: `${"a".repeat(120)}.` },
+	{ happened: "Done. It works." },
+	{ matters: `${"a".repeat(200)}.` },
+	{ act: "try it" },
+	{ choices: ["Keep it", "Roll It Back"] },
+	{ follows: ["It stays as it is."] },
+	{ follows: ["It stays.", " "] },
+	{ title: "What WCJQSG asked for" },
+	{ matters: "The design is in ~/src/design.md." },
+	{
+		choices: ["Keep It", "Roll It Back", "Ask Later", "Drop It", "Wait"],
+		follows: ["It stays.", "It goes.", "I ask.", "It ends.", "It waits."],
+	},
+	{ choices: ["Keep It", " "] },
+	{ choices: ["Keep It", "Keep It"] },
+	{ choices: ["Keep It as It Is Now", "Roll It Back"] },
+	{ choices: ["Ask WCJQSG", "Drop It"] },
+];
 
 /** The whole of a look's happened that runs long, as it is kept. */
 const LONG = "show_person refused: A look's happened is at most 100 characters";
@@ -81,6 +134,24 @@ describe("a look show_person refuses", () => {
 		);
 		expect(looksIn(join(fixture.root, "looks")), "none was kept").toEqual([]);
 	});
+
+	// The words are fixed text, and the tool's parts are registered
+	// elsewhere: a part renamed there would leave a call nobody can send.
+	it.each(SHORT)(
+		"names in its call only parts show_person takes: %j",
+		async (short) => {
+			const show = await showing();
+
+			const refused = await show({ ...pr, ...short });
+
+			const call = refused?.split(AGAIN)[1] ?? "";
+			const named = call
+				.split(/[^a-z]+/)
+				.filter((word) => PARTS.includes(word));
+			expect(named.length, `a part is named in: ${refused}`).toBeGreaterThan(0);
+			expect(show.takes, refused).toEqual(expect.arrayContaining(named));
+		},
+	);
 
 	it("keeps which refusal it was in the quest's harness log, without its words", async () => {
 		const show = await showing();

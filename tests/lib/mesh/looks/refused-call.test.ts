@@ -56,7 +56,7 @@ describe("a look refused for a part it lacks", () => {
 		[
 			"matters",
 			{ matters: "" },
-			`A look needs why what happened matters to him. ${AGAIN} matters saying why.`,
+			`A look needs why what happened matters to him. ${AGAIN} matters set to what it changes for him.`,
 		],
 		[
 			"act",
@@ -73,7 +73,7 @@ describe("a look refused for how a part is written", () => {
 		[
 			"a happened past one sentence",
 			{ happened: "Done. It works." },
-			`A look's happened is one plain sentence, since its why reads it beside what matters. ${AGAIN} happened as one sentence, and the rest moved to matters.`,
+			`A look's happened is one plain sentence, since its why reads it beside what matters. ${AGAIN} happened as one sentence, which has no . ! or ? before a space, and the rest moved to matters.`,
 		],
 		[
 			"an act past its words",
@@ -98,12 +98,22 @@ describe("a look refused for how a part is written", () => {
 		[
 			"a follows past one sentence",
 			{ follows: ["It stays. Nothing more.", "Back tonight."] },
-			`A look's follows say in one sentence what happens once he picks that choice. ${AGAIN} each of follows as one sentence.`,
+			`A look's follows say in one sentence what happens once he picks that choice. ${AGAIN} each of follows as one sentence, which has no . ! or ? before a space.`,
 		],
 		[
 			"a follows left blank",
 			{ follows: ["It stays.", " "] },
-			`A look's follows say in one sentence what happens once he picks that choice. ${AGAIN} each of follows as one sentence.`,
+			`A look's follows say in one sentence what happens once he picks that choice. ${AGAIN} each of follows as one sentence, which has no . ! or ? before a space.`,
+		],
+		// The count is read before the most a look offers, so its call says
+		// the cut: follows written for five would be refused next.
+		[
+			"fewer follows than choices, of more choices than it offers",
+			{
+				choices: ["Keep It", "Roll It Back", "Ask Later", "Drop It", "Wait"],
+				follows: ["It stays.", "It goes.", "I ask.", "It ends."],
+			},
+			`A look says what follows each choice: 5 choices, 4 follows. ${AGAIN} choices cut to at most 4, and one sentence of follows for each, in the order of choices.`,
 		],
 		[
 			"more choices than it offers",
@@ -116,12 +126,12 @@ describe("a look refused for how a part is written", () => {
 		[
 			"a choice left blank",
 			{ choices: ["Keep It", " "] },
-			`A look's choice needs words. ${AGAIN} no empty label among choices.`,
+			`A look's choice needs words. ${AGAIN} no empty label among choices, and follows to match.`,
 		],
 		[
 			"two choices alike",
 			{ choices: ["Keep It", "Keep It"] },
-			`A look's choices each say something different. ${AGAIN} no two of choices alike.`,
+			`A look's choices each say something different. ${AGAIN} no two of choices alike, and follows to match.`,
 		],
 		[
 			"a choice past its words",
@@ -139,10 +149,68 @@ describe("a look refused for how a part is written", () => {
 			"follows",
 			{ follows: ["It stays.", "Read /home/someone/plan.md first."] },
 		],
+		// Every part that holds one, each named once: a look told of the
+		// first alone would meet the same rule again for the next.
+		[
+			"happened and matters",
+			{
+				happened: "The plan in ~/notes/plan.md is ready",
+				matters: "The design is in ~/src/core.nix/design.md.",
+			},
+		],
+		[
+			"matters and follows",
+			{
+				matters: "The design is in ~/src/core.nix/design.md.",
+				follows: ["Read ~/notes/a.md first.", "Read ~/notes/b.md first."],
+			},
+		],
 	])("says which part names a path: %s", (named, part) => {
 		expect(refusalOf({ ...bar, ...part })).toBe(
-			`A look's words name no path: what opens is its target. ${AGAIN} ${named} written without the path.`,
+			`A look's words name no path: what opens is its target. ${AGAIN} ${named} written without a path.`,
 		);
+	});
+
+	// What a call says is sent, and the look is then taken: a call that
+	// only met the next refusal would name no call that works.
+	it.each([
+		[
+			"a blank choice dropped, its follows with it",
+			{ choices: ["Keep It", " "] },
+			{ choices: ["Keep It"], follows: ["It stays as it is."] },
+		],
+		[
+			"a choice said twice dropped, its follows with it",
+			{ choices: ["Keep It", "Keep It"] },
+			{ choices: ["Keep It"], follows: ["It stays as it is."] },
+		],
+		[
+			"five choices cut to four, a follows for each",
+			{
+				choices: ["Keep It", "Roll It Back", "Ask Later", "Drop It", "Wait"],
+				follows: ["It stays.", "It goes.", "I ask.", "It ends."],
+			},
+			{
+				choices: ["Keep It", "Roll It Back", "Ask Later", "Drop It"],
+				follows: ["It stays.", "It goes.", "I ask.", "It ends."],
+			},
+		],
+		[
+			"a happened with no stop before a space",
+			{ happened: "The 9 a.m. run now passes on every machine" },
+			{ happened: "The morning run now passes on every machine" },
+		],
+		[
+			"both parts written without a path",
+			{
+				happened: "The plan in ~/notes/plan.md is ready",
+				matters: "The design is in ~/src/core.nix/design.md.",
+			},
+			{ happened: "The plan is ready", matters: "The design is written." },
+		],
+	])("takes the look sent as its call says: %s", (_what, refused, mended) => {
+		expect(refusalOf({ ...bar, ...refused }), "refused first").toContain(AGAIN);
+		expect(refusalOf({ ...bar, ...mended })).toBeUndefined();
 	});
 });
 
@@ -254,9 +322,12 @@ describe("a look refused for what it opens", () => {
 		},
 	);
 
-	it("reads no word every object carries as a kind", () => {
-		expect(targetCall("constructor")).toBe(targetCall("sketch"));
-	});
+	it.each(["constructor", "__proto__", "toString"])(
+		"reads no word every object carries as a kind: %s",
+		(word) => {
+			expect(targetCall(word)).toBe(targetCall("sketch"));
+		},
+	);
 
 	it("says the call that opens a pull request", () => {
 		expect(
