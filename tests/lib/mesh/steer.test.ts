@@ -389,6 +389,16 @@ describe("the steer inbox", () => {
 			),
 			"only the person answers",
 		).toBeUndefined();
+		// A row that holds an act for the person's word is answered so
+		// (lib/guardian/wanted.ts): a cell's yes there would be a merge on
+		// words the person never said.
+		expect(
+			steerFrom(
+				'{"act":"answer","from":"P9R1KI","want":"approval@2026-12-11T06:00:00.000Z","value":"yes"}',
+				"f",
+			)?.act,
+			"a cell answers no row held for the person's word",
+		).toBeUndefined();
 	});
 
 	it("takes from the machine only how a secret ask sent home ended, in words", () => {

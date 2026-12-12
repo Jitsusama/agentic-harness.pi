@@ -49,13 +49,15 @@ import {
 	postingOn,
 } from "../../lib/core/review/posting/posting.ts";
 import { reportGuard } from "../../lib/guardian/report.ts";
-import { noteWanted } from "../../lib/guardian/wanted.ts";
+import { leftOnItsRow, noteWanted } from "../../lib/guardian/wanted.ts";
 import { isRecord } from "../../lib/internal/record.ts";
+import { noPersonHere } from "../../lib/internal/session/no-person.ts";
 import {
 	seatsAskSettled,
 	startUnasked,
 	type Unasked,
 } from "../../lib/internal/session/started-ask.ts";
+import { wantsShown } from "../../lib/internal/session/wants.ts";
 import {
 	askedGrant,
 	hasPersonsWindow,
@@ -194,6 +196,43 @@ const HELD: Record<Act, string> = {
 	say: "a comment on",
 };
 
+/** What each act's yes is called on the row that holds it for their word. */
+const YES_SAYS: Record<Act, string> = {
+	edit: "Edit",
+	ready: "Mark Ready",
+	unready: "Move to Draft",
+	reviewers: "Ask Reviewers on",
+	rerun: "Rerun the Checks on",
+	reopen: "Reopen",
+	retarget: "Move in Its Stack",
+	merge: "Merge",
+	close: "Close",
+	say: "Comment on",
+};
+
+/** What a row's yes covers besides, for an act that lands and posts nothing. */
+const ROW_COVERS =
+	"It covers anything else done to the change short of a merge, a close or a comment.";
+
+/** What a row's yes is their word for, as a refusal says it to the session. */
+const ROW_YES = {
+	own: "their yes is their word for this one act",
+	shared:
+		"their yes is their word for it, and for anything else done to the change short of a merge, a close or a comment",
+};
+
+/** What a refusal adds where the act is on a row beside the window's telling. */
+const rowToo = (yes: string) =>
+	`It stands on a row in their launcher too, where ${yes}: you are told at once, and do it then by the same call.`;
+
+/** What a refusal adds where the session has no window and the row is all. */
+const rowDoes = (yes: string) =>
+	`The person was told so on a row in their launcher, where ${yes}: you are told at once, and do it then by the same call. Until then carry on with what doesn't wait on it, and don't ask them another way.`;
+
+/** What a refusal adds once the person has left the act on its row. */
+const LEFT =
+	"The person left it undone on its row, so it stays undone: don't try it again or ask them another way, and carry on with what doesn't wait on it. It is theirs to ask for, in a line of their own.";
+
 /** What a refusal adds once the person's yes, typed here, does the act. */
 const YES_DOES =
 	"The person was told so in this session's window, and a plain yes typed there as their next line is their word for it; any other line of theirs ends the wait, and the act is then theirs to ask for. Say to them once, in a line, what is held; try first any merge, close or comment you also mean to make of it, so one yes answers for each; and carry on with what doesn't wait on it.";
@@ -201,20 +240,31 @@ const YES_DOES =
 /**
  * Keep `act` on `change` as held for the person's word (wanted.ts),
  * tell them so in their window the first time, and answer what its
- * refusal adds. Nothing where `session` has no window of theirs: a
- * yes can't be typed there, so none is promised. Joel, 11 December,
- * typed "you have my word" to a refusal and was refused again.
+ * refusal adds. Joel, 11 December, typed "you have my word" to a
+ * refusal and was refused again. It is a row of the session's own as
+ * well, which they answer wherever the session runs; where `session`
+ * has no window of theirs a yes can't be typed, so none is promised
+ * and the row is all. A session started with no person is laid none,
+ * and a row is promised only where something shows the session's
+ * rows to them: a pi with no interface and no mesh says its rows to
+ * nobody. An act they left on its row is said as left.
  */
 function heldForYes(
 	session: ExtensionContext,
 	act: Act,
 	change: { label: string; url?: string },
 ): string {
-	if (!hasPersonsWindow(session)) return "";
+	const window = hasPersonsWindow(session);
 	const what = `${HELD[act]} ${change.label}`;
 	const key = yesKey(act, change.url ?? change.label);
-	if (noteWanted(session, key, what, Date.now())) {
-		const more = takesItsOwnYes(act)
+	const own = takesItsOwnYes(act);
+	const fresh = noteWanted(session, key, what, Date.now(), {
+		yes: `${YES_SAYS[act]} ${change.label}`,
+		typed: window,
+		...(own ? {} : { more: ROW_COVERS }),
+	});
+	if (fresh && window) {
+		const more = own
 			? ""
 			: ", and anything else done to it short of a merge, a close or a comment";
 		session.ui.notify(
@@ -222,7 +272,10 @@ function heldForYes(
 			"info",
 		);
 	}
-	return ` ${YES_DOES}`;
+	if (!fresh && leftOnItsRow(session, key)) return ` ${LEFT}`;
+	if (noPersonHere() || !wantsShown()) return window ? ` ${YES_DOES}` : "";
+	const yes = own ? ROW_YES.own : ROW_YES.shared;
+	return window ? ` ${YES_DOES} ${rowToo(yes)}` : ` ${rowDoes(yes)}`;
 }
 
 /**
