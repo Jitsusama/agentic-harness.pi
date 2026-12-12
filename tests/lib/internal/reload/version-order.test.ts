@@ -124,6 +124,35 @@ describe("which of two versions came first", () => {
 		).toBe(false);
 	});
 
+	// Every install passes through a day with both shapes in it: the
+	// day its builder changes, and the day that is rolled back.
+	it("says so across the two shapes, either way round", async () => {
+		await mirrored();
+
+		expect(
+			await cameBefore(await clone(older), files(newer)),
+			"a clone before a version of files",
+		).toBe(true);
+		expect(
+			await cameBefore(files(`${older}+1795740138`), await clone(newer)),
+			"a version of files before a clone",
+		).toBe(true);
+		expect(
+			await cameBefore(await clone(aside), join(install, "versions", newer)),
+			"a clone beside a version of files",
+		).toBe(false);
+	});
+
+	// A clone's history lacks only what came after it. A mirror is
+	// fetched before a version is built, so one that lacks a commit is
+	// mid-fetch or broken, and its answer is none to keep.
+	it("says neither where the mirror lacks a commit, so it is asked again", async () => {
+		await mirrored();
+		const own = files(newer);
+
+		expect(await cameBefore(files("c".repeat(40)), own)).toBeUndefined();
+	});
+
 	it("says neither where git can't be run", async () => {
 		await mirrored();
 		const own = files(newer);

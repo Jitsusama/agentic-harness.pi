@@ -5,6 +5,7 @@
 
 import {
 	mkdirSync,
+	readdirSync,
 	realpathSync,
 	renameSync,
 	rmSync,
@@ -255,7 +256,10 @@ describe("cameIn", () => {
 	}
 
 	/** A package's own file, saying its name. */
-	const named = (name: string) => `${JSON.stringify({ name })}\n`;
+	// Laid out as a package.json is kept, a field a line, since the
+	// name is found in the mirror by its line.
+	const named = (name: string) =>
+		`${JSON.stringify({ name, version: "1.0.0" }, null, "\t")}\n`;
 
 	/**
 	 * An install as its builder leaves one whose versions hold the
@@ -382,6 +386,93 @@ describe("cameIn", () => {
 		);
 	});
 
+	it("looks no further than one folder down the mirror for the package", async () => {
+		const source = await repo();
+		const from = await moved(
+			source,
+			"deep/down/package.json",
+			named("example.pi"),
+		);
+		const to = await moved(source, "deep/down/index.ts", "fix: the harness");
+		const at = await install(source, [from, to]);
+
+		expect(await cameIn(join(at, "current"), from, to)).toEqual([]);
+	});
+
+	it("names a pull request merged into the package's folder, asked of the mirror", async () => {
+		const source = await repo();
+		const from = await moved(
+			source,
+			"harness/package.json",
+			named("example.pi"),
+		);
+		await git(source, "checkout", "-qb", "topic");
+		await moved(source, "harness/index.ts", "feat: the work");
+		await git(source, "checkout", "-q", "main");
+		await git(
+			source,
+			"merge",
+			"-q",
+			"--no-ff",
+			"topic",
+			"-m",
+			"Merge pull request #582 from someone/topic",
+			"-m",
+			"Deliver Mail Only Where It Bears",
+		);
+		await git(source, "checkout", "-qb", "other");
+		await moved(source, "elsewhere/notes.txt", "chore: elsewhere");
+		await git(source, "checkout", "-q", "main");
+		await git(
+			source,
+			"merge",
+			"-q",
+			"--no-ff",
+			"other",
+			"-m",
+			"Merge pull request #583 from someone/other",
+			"-m",
+			"Nothing of the Package's",
+		);
+		const to = (await headOf(source)) ?? "";
+		const at = await install(source, [from, to]);
+
+		expect(await cameIn(join(at, "current"), from, to)).toEqual([
+			"#582 Deliver Mail Only Where It Bears",
+		]);
+	});
+
+	// An end is a folder's name where the install is followed by its
+	// link, and a folder may be named anything.
+	it("hands git no end as an option, in a checkout or of a mirror", async () => {
+		const source = await repo();
+		const from = await moved(
+			source,
+			"harness/package.json",
+			named("example.pi"),
+		);
+		const to = await moved(source, "harness/index.ts", "fix: the harness");
+		const at = await install(source, [from, to]);
+		const planted = join(source, "planted");
+
+		expect(
+			await cameIn(source, `--output=${planted}`, to),
+			"a checkout's range",
+		).toEqual([]);
+		expect(
+			await cameIn(join(at, "current"), from, `--output=${planted}`),
+			"a mirror's commit",
+		).toEqual([]);
+		expect(
+			await cameIn(join(at, "current"), from, "HEAD"),
+			"a mirror asked of no commit's name",
+		).toEqual([]);
+		expect(
+			readdirSync(source).filter((name) => name.startsWith("planted")),
+			"written by git",
+		).toEqual([]);
+	});
+
 	it("names only what moved the folder of a package kept one folder down its checkout", async () => {
 		const dir = await repo();
 		const from = await moved(dir, "harness/package.json", named("example.pi"));
@@ -433,6 +524,7 @@ describe("watchHeads", () => {
 		stops.push(await watchHeads([within], (moved) => seen.push(moved), 50));
 		await quietFor(50, 4);
 
+		writeFileSync(join(within, "index.ts"), "moved\n");
 		await commit(dir, "moved");
 
 		await until("the move is said", () => seen.length > 0);
@@ -493,6 +585,69 @@ describe("watchHeads", () => {
 			from: await headOf(old),
 			to: await headOf(next),
 		});
+	});
+
+	// A version built as the package's files alone holds no HEAD to
+	// read, so where the install stands is its version folder's name.
+	it("follows an install whose versions hold no repository, by their folders' names", async () => {
+		const install = join(await repo(), "install");
+		const one = "a".repeat(40);
+		const two = `${"b".repeat(40)}+1795740138`;
+		for (const version of [one, two]) {
+			mkdirSync(join(install, "versions", version), { recursive: true });
+			writeFileSync(join(install, "versions", version, "package.json"), "{}");
+		}
+		const current = join(install, "current");
+		symlinkSync(join("versions", one), current);
+		const seen: Moved[] = [];
+		stops.push(await watchHeads([current], (moved) => seen.push(moved), 50));
+
+		symlinkSync(join("versions", two), join(install, ".current.new"));
+		renameSync(join(install, ".current.new"), current);
+
+		await until("the move is said", () => seen.length > 0);
+		expect(seen[0]).toMatchObject({ root: current, from: one, to: two });
+	});
+
+	it("follows an install from a version that is a clone onto one that holds no repository", async () => {
+		const old = await repo();
+		const install = join(await repo(), "install");
+		const next = "b".repeat(40);
+		mkdirSync(join(install, "versions", next), { recursive: true });
+		const current = join(install, "current");
+		symlinkSync(old, current);
+		const seen: Moved[] = [];
+		stops.push(await watchHeads([current], (moved) => seen.push(moved), 50));
+
+		symlinkSync(join("versions", next), join(install, ".current.new"));
+		renameSync(join(install, ".current.new"), current);
+
+		await until("the move is said", () => seen.length > 0);
+		expect(seen[0]).toMatchObject({
+			root: current,
+			from: await headOf(old),
+			to: next,
+		});
+	});
+
+	it("follows no folder that is neither a checkout nor a link onto a version", async () => {
+		const install = join(await repo(), "install");
+		const plain = join(install, "versions", "a".repeat(40));
+		mkdirSync(plain, { recursive: true });
+		const unnamed = join(install, "versions", "unread");
+		mkdirSync(unnamed);
+		const current = join(install, "current");
+		symlinkSync(join("versions", "unread"), current);
+		const seen: Moved[] = [];
+
+		stops.push(
+			await watchHeads([plain, current], (moved) => seen.push(moved), 50),
+		);
+		symlinkSync(join("versions", "a".repeat(40)), join(install, ".new"));
+		renameSync(join(install, ".new"), current);
+		await quietFor(50, 6);
+
+		expect(seen).toEqual([]);
 	});
 
 	it("says nothing when the git directory is touched but HEAD stays", async () => {
