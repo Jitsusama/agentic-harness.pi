@@ -4,9 +4,9 @@
  *
  * On 7 November Joel woke to nine bare shell prompts, kitty windows
  * whose pi had died and been started again elsewhere, and two holders
- * with no pi under them (P9R1KI [871f8a4f]); and two Worldtree sessions
- * each had a parked holder and a second live pi on the same log, so a
- * key in the parked window would have woken a second pi on one log
+ * with no pi under them (P9R1KI [871f8a4f]); and two sessions of a work
+ * project each had a parked holder and a second live pi on the same log,
+ * so a key in the parked window would have woken a second pi on one log
  * (80ECO2 [4446977c], KP0L6A [03b53fc9]).
  *
  * So before a session is reopened, the machine's node is asked what it

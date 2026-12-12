@@ -40,8 +40,8 @@ keys.
 
 A session a holder keeps may run on one machine while the person sees
 it through an attach from another, as a session held on the Mac and
-shown on optimus. pi sends a copy to the terminal as OSC 52 only when
-it sees SSH markers, or `PI_CLIPBOARD_OSC52=1`, and an attach leaves
+shown on the desktop. pi sends a copy to the terminal as OSC 52 only
+when it sees SSH markers, or `PI_CLIPBOARD_OSC52=1`, and an attach leaves
 none, so a copy went only to the clipboard of the machine pi ran on.
 Joel, 25 November: he couldn't copy text out of such a session.
 

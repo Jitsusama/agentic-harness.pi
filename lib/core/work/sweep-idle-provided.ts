@@ -8,7 +8,7 @@
  * had ended, so a session that stayed open kept every one it ever
  * asked for: on 5 December one session on a Mac held 2,100 of the 2,601
  * recorded there, 1,995 of them unasked for over a day, with the disk
- * 96% full, and on optimus live sessions held 259.
+ * 96% full, and on the Linux desktop live sessions held 259.
  *
  * So one nobody has asked for in a day goes too, whoever holds it, when
  * its provider says it loses nothing by going: a snapshot is cut again

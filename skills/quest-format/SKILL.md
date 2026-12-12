@@ -50,7 +50,7 @@ questsRoot/
       RSCH-20260604-CCC333.md
     attachments/
       journey/
-        2026-06-04-from-optimus.md
+        2026-06-04-from-osprey.md
       cost-by-week.png
       sweep/summary.md
   QEST-20260605-DDD444/          (subquest of AAA111,
@@ -147,9 +147,9 @@ due: 2026-08-01
 eta: 2026-07-15
 aliases:
   - type: github-issue
-    value: shop/world#47281
+    value: quay/world#47281
   - type: slack-thread
-    value: shopify/CXXXX/p1778683833000200
+    value: harbour/CXXXX/p1778683833000200
 sessions:
   - id: 019e7a4b-516e-7911-a1ff-6d5383f7fa64
     name: investigation
@@ -346,7 +346,7 @@ person's name or handle, and optional prose:
 ```markdown
 ## 🎭 Cast
 
-- **owner**: Joel Gerber. Coordinates the investigation.
+- **owner**: Dana Okafor. Coordinates the investigation.
 - **reviewer**: @xiao.li. Gates the auth changes.
 - **originator**: @chao.duan. [Slack 2026-05-06](url).
 - **collaborator**: Natalia Maximo. Owns the auth side.
@@ -385,7 +385,7 @@ Journey bullets are dated and chronological, newest first:
 # 🌄 Journey
 
 - **2026-06-04 14:20 -04:00**: Reproduced the 401 locally
-  with a stale auth token. Filed shop/world#47282 with the
+  with a stale auth token. Filed quay/world#47282 with the
   trace.
 - **2026-06-03**: Created the sidequest from Ahmad's
   report.

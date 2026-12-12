@@ -803,7 +803,7 @@ The `review` section of
   "sections": {
     "review": {
       "repos": [
-        { "match": "shop/world", "providers": ["meteorite", "github"] }
+        { "match": "quay/world", "providers": ["meteorite", "github"] }
       ],
       "references": [
         {
@@ -817,7 +817,7 @@ The `review` section of
           { "author": "a-colleague" },
           {
             "author": "another",
-            "repos": ["shop/world"],
+            "repos": ["quay/world"],
             "paths": ["areas/platforms/their-project"]
           }
         ]
@@ -964,7 +964,7 @@ base is neither read nor compared, while its head is read again as
 any gate's is:
 
 ```json
-{ "merge": { "gates": { "delta:shop/world":
+{ "merge": { "gates": { "delta:quay/world":
   { "command": "zone-gate ready", "base": "queued" } } } }
 ```
 
@@ -1381,7 +1381,7 @@ that provider is usually the whole reason the consumer cares.
 
 ```ts
 const engine = await substrate.engine();
-const bound = await engine.resolve("Shopify/world#2000970");
+const bound = await engine.resolve("Harbour/world#2000970");
 const threads = await bound.conversation?.threads(bound.target.change);
 ```
 

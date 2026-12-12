@@ -279,9 +279,9 @@ and `systemd-run`. Elsewhere is asked (`elsewhere where KIND`) for
 each call, and only for a run its answer decides; an ask begun within
 five seconds, as the queue's is for the same call, is shared. A word
 that a machine a person works at checks nothing didn't hold: on 5
-December a harness check sent through elsewhere ran on optimus. One
-that leaves goes ahead, as does one told `--there` and a run with no
-`--`, which elsewhere itself refuses. The refusal names
+December a harness check sent through elsewhere ran there. One that
+leaves goes ahead, as does one told `--there` and a run with no `--`,
+which elsewhere itself refuses. The refusal names
 `bash scripts/lent-check.sh` for the harness and a cloud room for
 anything else. A placing that moves between the ask and the run still
 runs there: only elsewhere can close that.
@@ -381,7 +381,7 @@ is a build, never a VM check.
   Pressure counts any task waiting, and on 22 November builds waited
   178.5 hours on memory to run 28.8. Where the minute's stall or the
   person's floors aren't read, as on the Mac, every heavy job waits.
-  A walk of World's objects is held instead by the lines optimus's
+  A walk of World's objects is held instead by the lines the desktop's
   switch stops on: MemAvailable under 12 GiB, or the person's programs
   all stalling on memory (`full avg10`) past 1%. On 2 December 174 of
   422 walks waited on the machine's pressure, 25.7 hours in all, while

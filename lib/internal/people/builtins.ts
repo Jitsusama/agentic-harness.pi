@@ -3,11 +3,11 @@
  *
  *     type     accepts                    canonical value
  *     ------   ------------------------   ----------------------------
- *     slack    "@joel.gerber", "joel"     lowercase, no @ prefix
+ *     slack    "@dana.okafor", "dana"     lowercase, no @ prefix
  *     github   "@Jitsusama", "Jitsusama"  preserved case (GitHub usernames are case-preserving)
- *     email    "Joel@Shopify.com"         lowercase
+ *     email    "Dana.Okafor@Example.test" lowercase
  *
- * Slack accepts both the human handle (joel.gerber) and the
+ * Slack accepts both the human handle (dana.okafor) and the
  * stable user ID (U08ME9KASG7). Both are valid canonical
  * values; the library does not try to resolve between them.
  * Callers that need to dereference one to the other do that
@@ -70,7 +70,7 @@ const github: HandleType = {
 		const seen = new Set<string>();
 		// Match URLs that point at a user profile, not at a
 		// repo. A trailing slash with another path segment
-		// (`/shop/world`) means repo; we exclude it via the
+		// (`/quay/world`) means repo; we exclude it via the
 		// negative lookahead. A trailing `/` alone, query
 		// string or end-of-token all denote a profile URL.
 		for (const m of text.matchAll(

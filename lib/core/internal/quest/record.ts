@@ -12,9 +12,9 @@
  * workspace outside the quests folder, so anything else found inside
  * one is a stray.
  *
- * The backup in the dotfiles (`quest-backup`) takes exactly this record
- * and must work without pi, so it keeps its own copy of these rules. A
- * change here needs the same change there.
+ * The backup in the machines' own repository (`quest-backup`) takes
+ * exactly this record and must work without pi, so it keeps its own copy
+ * of these rules. A change here needs the same change there.
  */
 
 import { isAbsolute, join, posix, relative, resolve, sep } from "node:path";
@@ -83,7 +83,7 @@ export const FORMER_JOURNEY_FILE_NAME = "journey.md";
 
 /**
  * One machine's Journey entries of one day, by its name in the Journey's
- * folder: `2026-12-04-from-optimus.md`. Each machine writes only its
+ * folder: `2026-12-04-from-osprey.md`. Each machine writes only its
  * own, so two machines writing one quest never write one file
  * (`lib/internal/quest/documents/journey.ts`).
  */

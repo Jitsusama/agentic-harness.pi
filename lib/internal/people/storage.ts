@@ -11,7 +11,7 @@
  * Disk shape:
  *
  *     <dir>/
- *       joel-gerber.md
+ *       dana-okafor.md
  *       xiao-li.md
  *       chao-duan.md
  *

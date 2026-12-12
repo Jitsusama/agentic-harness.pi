@@ -29,8 +29,8 @@ itself clean.
 
 ## Sending a Check Elsewhere
 
-On optimus, `elsewhere` runs a check as you go on whichever machine
-mycelium places it, without a push:
+On the Linux desktop, `elsewhere` runs a check as you go on whichever
+machine mycelium places it, without a push:
 
 ```sh
 elsewhere where harness-check                   # where mycelium would place it, and why
@@ -38,14 +38,14 @@ elsewhere run harness-check -- pnpm typecheck   # or: pnpm exec vitest run <path
 ```
 
 It travels only from a session on a quest, through that quest's
-handover; with no quest elsewhere would run it here. On optimus the
+handover; with no quest elsewhere would run it here. On the desktop the
 `elsewhere-here` guard refuses, before it starts, a run that would
 stay there: one told `--here`, one from a session on no quest, one
 mycelium places there now or elsewhere says nothing of, and one whose
 command names or changes what elsewhere reads, so where it goes can't
 be told. A machine a person
 works at checks, builds and tests nothing (Joel, 4 December), and on
-5 December a harness check sent this way ran on optimus for want of
+5 December a harness check sent this way ran on the desktop for want of
 a machine to take it. The refusal names `bash scripts/lent-check.sh`,
 which has a cloud room judge a pushed commit, and `--there`, which
 elsewhere never makes here. Since core.nix#7934, a run
@@ -85,14 +85,14 @@ the far machine, or code that fails only there, as on macOS or in a
 flaky test, so read the far failure before deciding which.
 
 An agent's run goes only to a machine that declares a fence for
-agents at least as tight as optimus's, and mycelium places it only
-among those: with none to take it, elsewhere would run it on optimus,
-which the guard refuses.
+agents at least as tight as the Linux desktop's, and mycelium places
+it only among those: with none to take it, elsewhere would run it on
+the desktop, which the guard refuses.
 The work Mac is the machine it is meant for, once it declares one.
 
 `pnpm check:there` stays the way to send the whole gate, for a pushed
-branch. It goes only to penelope, the host agreed for agents' checks,
-unless it is typed at a terminal with no pi, pi spawner, host or
+branch. It goes only to the lent builder, the host agreed for agents'
+checks, unless it is typed at a terminal with no pi, pi spawner, host or
 mycelium node among the processes it runs under and no PI_SESSION_ID:
 Joel, typing it at his own terminal, may name another, such as the
 work Mac. A process it can't read, or a sandbox's own first process,
@@ -162,7 +162,7 @@ without one, since no CI runs them; any case that skips under it, for
 whatever reason, fails the run, but on a Mac for one written with
 `itOnlyOn("linux", ...)`, as the engine's /proc reaps. That is the only
 skip let by (`LINUX_ONLY_ON_A_MAC` in `host/service/proof.ts`): merges
-are gated on optimus, a Linux machine, where every case must run, so
+are gated on the desktop, a Linux machine, where every case must run, so
 there a case marked as only a Mac's, or any other platform's, fails the
 run like any skip, and a proof made on Linux that let any case by is
 refused. `tests/package/code/host-cases-skip-only-off-linux.test.ts`
@@ -320,9 +320,9 @@ hours on. That is all it holds against a session: on a room today a
 session runs as the account the gate runs as, with no fence between
 them, so one can write the gate's store and reach into a run under way,
 and the head's own code runs there as that account. A check run on a
-room is as strong as the room's own bar. Once rooms are fenced as
-optimus is, the run needs a fence of its own and a scratch no session
-can write. The same holds for a run a machine that is no room asks
+room is as strong as the room's own bar. Once rooms are fenced as the
+Linux desktop is, the run needs a fence of its own and a scratch no
+session can write. The same holds for a run a machine that is no room asks
 for, since the node runs it on a room as that account. Both scripts
 still take a pass nix-offload's keeper kept where a machine runs one,
 which the gate no longer reaches from such a machine and a later
@@ -495,4 +495,5 @@ Lint runs Biome through `scripts/lint.ts`, which fails when Biome
 was killed or exited 0 without saying it checked any file. Biome's
 own node wrapper reads a killed binary as success, and on a Mac in
 Santa's lockdown the binary is killed at its start, so `pnpm lint`
-once passed there having checked nothing. Lint runs on optimus.
+once passed there having checked nothing. Lint runs on the Linux
+desktop.

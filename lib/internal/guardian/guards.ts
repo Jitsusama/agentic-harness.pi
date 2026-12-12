@@ -404,7 +404,7 @@ export const GUARDS = {
 	}),
 	// A log-out, reboot or switch of users ends every session on the
 	// machine, and a run ended mid-way can't be brought back, so this
-	// blocks: on 18 November one ask for a log-out on equilibrius ended
+	// blocks: on 18 November one ask for a log-out on the Mac ended
 	// five. It refuses only while the node says others are there, and
 	// the refusal says where the ask goes instead; where a node can't
 	// say and none that was read names anyone, the ask goes and is said

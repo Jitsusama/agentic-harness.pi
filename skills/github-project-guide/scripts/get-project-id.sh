@@ -16,7 +16,7 @@ Arguments:
 Requires: gh CLI authenticated.
 
 Examples:
-  $(basename "$0") Shopify 13140
+  $(basename "$0") Harbour 13140
   $(basename "$0") my-user 5
 EOF
 }

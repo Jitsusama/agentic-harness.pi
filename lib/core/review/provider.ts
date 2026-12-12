@@ -225,7 +225,7 @@ export interface ChangeEdit {
 	labels?: SetEdit<string>;
 	/**
 	 * Assignees, named as the backend names people. GitHub wants logins
-	 * and Meteorite wants Shopify email addresses, which is why this is
+	 * and Meteorite wants work email addresses, which is why this is
 	 * a string rather than an {@link Actor}: the caller is passing the
 	 * backend's own identifier through, not a resolved person.
 	 */

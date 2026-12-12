@@ -68,7 +68,7 @@ with triaging issues."
 The `channel` parameter accepts **any identifier format**
 uniformly across all actions:
 
-- Channel names: `"gitstream"` or `"#gitstream"`
+- Channel names: `"team-updates"` or `"#team-updates"`
 - Channel IDs: `"C0AJY0FLK8Q"`
 - User IDs: `"U093FQUHEJG"` (resolves to the DM conversation)
 - Slack permalink URLs: passed as `target`, parsed automatically
@@ -833,7 +833,7 @@ slack({ action: "get_thread", channel: "C0AJY0FLK8Q", ts: "1776348171.653739" })
 slack({ action: "get_user", user: "U08ME9KASG7" })
 
 # ✅ Good
-slack({ action: "get_user", user: "joel.gerber" })
+slack({ action: "get_user", user: "dana.okafor" })
 ```
 
 **DON'T** fall back to raw curl or shell commands when an API

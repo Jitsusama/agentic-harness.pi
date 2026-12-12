@@ -174,7 +174,7 @@ that taught it, is in [`docs/architecture.md`](./docs/architecture.md).
 
 ```sh
 pnpm check           # lint, typecheck, knip, the tests a change touches (browser too), load check
-pnpm check:there     # the same, for a pushed branch, on penelope (Joel, typing it at his own terminal, may name another host)
+pnpm check:there     # the same, for a pushed branch, on the builder lent for checks (Joel, typing it at his own terminal, may name another host)
 pnpm lint:fix        # auto-fix, then verify
 pnpm lint            # no errors and no warnings, before committing
 pnpm typecheck       # tsc over the whole project, which reports nothing
@@ -188,19 +188,19 @@ pnpm test:browser    # the browser lane, which needs a Chrome
 pnpm exec vitest run <paths>   # the tests a change touches, as you go
 ```
 
-On a machine a person works at, optimus and the Macs, nothing here
-is checked, built or tested (Joel, 4 December): commit, push the
+On a machine a person works at, the Linux desktop and the Macs, nothing
+here is checked, built or tested (Joel, 4 December): commit, push the
 branch and run `bash scripts/lent-check.sh`, which has a cloud room
 run the merge gate on that commit and says what it found. The
-commands above are for a session on a cloud room. On optimus an
+commands above are for a session on a cloud room. On the desktop an
 `elsewhere run` that would run there, told `--here`, on no quest or
 placed there, is refused before it starts.
 
-On optimus, from the checkout's top, a typecheck or tests on paths
-as you go may still go far through `elsewhere run harness-check --
+On the Linux desktop, from the checkout's top, a typecheck or tests on
+paths as you go may still go far through `elsewhere run harness-check --
 pnpm typecheck` (or `pnpm exec vitest run <paths>`), with no push. It
 goes far only from a quest session, to a machine with an agent fence
-as tight as optimus's. One placed far that can't be sent is refused,
+as tight as the desktop's. One placed far that can't be sent is refused,
 not run here: try again on exit 69 or 75. Only tracked, unhidden
 files travel, so check `git status` first. Whatever reads git or
 `.pi`, and the tests that skip on the Mac for being Linux-only or

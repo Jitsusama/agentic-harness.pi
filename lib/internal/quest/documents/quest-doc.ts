@@ -208,7 +208,7 @@ export function extractCast(body: string): CastEntry[] {
 		const role = name.toLowerCase();
 		const rest = said.trim();
 		// The subject is the leading person token (a handle
-		// like @joel.gerber or a name like Joel Gerber).
+		// like @dana.okafor or a name like Dana Okafor).
 		// Names can be multi-word; we stop at the first
 		// sentence break (period followed by a space or
 		// end-of-string) or a comma.

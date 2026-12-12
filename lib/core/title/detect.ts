@@ -39,7 +39,7 @@ const MAX_TITLE_LENGTH = 72;
 // a colon is conventional-commit format, which the title
 // convention forbids. Anchoring on the known type list keeps the
 // match precise: a descriptive title with a non-type colon prefix
-// (`Gitstream: ...`) never matches, because the word before the
+// (`Longshore: ...`) never matches, because the word before the
 // colon is not a type.
 const CONVENTIONAL_COMMIT_TYPES = [
 	"feat",
@@ -171,7 +171,7 @@ function capitalised(raw: string, edge: boolean): string {
  * flagged when its lowercase major words number at least two and
  * outnumber the capitalized ones, the unambiguous signal of
  * sentence case. A mostly-Title-Case title that carries one or
- * two deliberately lowercase proper nouns (gitstream, gsperf)
+ * two deliberately lowercase proper nouns (longshore, gsperf)
  * never trips, because those never outnumber the capitalized
  * words around them.
  */

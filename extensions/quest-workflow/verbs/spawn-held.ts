@@ -16,7 +16,7 @@
  * start then names the machine chosen. A dry run asks only where.
  *
  * A spawn that names neither asks the node too, so work goes where there
- * is room: on 15 November 115 sessions ran on optimus and 3 on the work
+ * is room: on 15 November 115 sessions ran on the desktop and 3 on the work
  * Mac while the node would have picked the Mac (WCJQSG [66388615]). One
  * started on another machine has its quest shared there first, carries
  * its first words in the start, since the file spawn leaves here names
@@ -669,7 +669,7 @@ export interface LeftIdle {
  * yesterday's work, so the node is asked as for any fresh start, and a
  * spawn placed on another machine starts fresh there rather than
  * reopening here. On 22 November nearly every quest had an idle session,
- * so every spawn stayed on an optimus the node had already called over
+ * so every spawn stayed on a desktop the node had already called over
  * and named the Mac for (9T2BBY [1f965feb]).
  *
  * A reopen runs with no sandbox, so the claim covers it wherever one
@@ -1261,7 +1261,7 @@ export async function spawnHeld(
 	// 4 December). And a room begins a session only in a folder under its
 	// trees, in the worker's home otherwise (its pi-session-home), while a
 	// repository's checkout there is one the room may not hold: a start
-	// naming /world/src/joel.gerber.pi fell to the worker's home the same
+	// naming one under /world/src fell to the worker's home the same
 	// day (85PKB2 [955c7747]). So a pi on a room begins in the folder it
 	// asks for only where that is under the room's trees, and otherwise in
 	// a lane's folder of its own made there. Any other command begins in

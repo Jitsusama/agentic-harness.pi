@@ -8,7 +8,7 @@ time as the terminal narrows.
 ## Layout
 
 ```
-dotfiles/modules/neovim  rebase ◆◈◇  claude-opus-5-5 high     ⚑  ◑ 45.2k ∂ $0.04 Σ $1.23  main *? ↑2
+settings/modules/neovim  rebase ◆◈◇  claude-opus-5-5 high     ⚑  ◑ 45.2k ∂ $0.04 Σ $1.23  main *? ↑2
 └──────────────────────── left ─────────────────────────┘     └──────────── right ─────────────┘
 ```
 
@@ -107,11 +107,11 @@ since its board is docked for as long as a summary would show.
 ## Degradation Order
 
 As the terminal narrows, each step is taken in turn, keeping the ones
-before, until the line fits. Joel, 11 November, at 76 columns: "only
-the text dotfiles shows in my status bar. early on i defined the
-requirement of gracefully handling small screen widths. this is not
-that." Statuses written as words, and marks never given up, had left
-nothing to take but the whole line.
+before, until the line fits. Joel, 11 November, at 76 columns, when
+only the folder's name showed in his status bar: "early on i defined
+the requirement of gracefully handling small screen widths. this is
+not that." Statuses written as words, and marks never given up, had
+left nothing to take but the whole line.
 
 1. Any extension's status written as words goes.
 2. The session total goes.

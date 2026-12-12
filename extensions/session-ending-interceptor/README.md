@@ -6,7 +6,7 @@ switch users on a machine while other pi sessions are live there.
 ## What It Does
 
 Each of those ends every pi session on the machine, busy or idle. On
-18 November a session asked for a log-out on equilibrius, and five
+18 November a session asked for a log-out on the Mac, and five
 sessions ended mid-run. So, under the `no-session-ending-ask-while-live`
 guard, which blocks by default:
 
@@ -53,7 +53,7 @@ when they can't be read), and the refusal asks for the name. Every
 machine a node has named is kept, in
 `~/.local/state/pi/agentic-harness.pi/session-ending/machines.json`,
 and still counts when that node, or every node, can't be read, even
-in a session started since. So "restart equilibrius" is still read as
+in a session started since. So "restart kestrel" is still read as
 an ask. Every session on the machine adds to that one
 file, so each addition reads and writes it under a lock, and two
 adding at once lose none of each other's. This is the
@@ -180,7 +180,7 @@ never types into would then hold every later call.
   (`loginctl show-user` and `KillUserProcesses` over `busctl`), a
   session the node says runs in a pi host or in a holder survives a
   log-out or a switch of users, so it doesn't count for one. On
-  optimus the hosts are user services and each holder runs in a
+  the desktop the hosts are user services and each holder runs in a
   scope under the user's manager. A session in a plain terminal, and
   any session on another machine, still counts; a reboot or a
   shutdown still ends them all. So does a command that ends every
@@ -251,12 +251,12 @@ refused as it would have been.
 ## What Reads as an Ask
 
 Prose asks only in the form of an ask: an imperative ("Reboot
-optimus", also after "if the mic is dead," or a dash, or as "try
+osprey", also after "if the mic is dead," or a dash, or as "try
 logging out"), a request or hedge followed by the act as a verb
 ("could you reboot", "you might need to log out", "can we restart",
 "feel free to reboot", "may I"), a recommendation ("I recommend a
 reboot") or the act first, then a step ("once you log out, pair the
-card"). A need ("equilibrius needs a reboot for the kernel") is a fact
+card"). A need ("kestrel needs a reboot for the kernel") is a fact
 of the work and asks nothing, and so is a label that says what happens
 ("Production restarts then"). What would
 follow one ("if you reboot, five sessions end", "when you reboot,
@@ -277,9 +277,9 @@ to reboot, just log out" and "Instead of rebooting, log out" ask for
 the log-out alone.
 
 What a reply only talks about asks nothing: a markdown heading that
-names no machine ("### 2. Reboot optimus" asks), a ticked task box, an
+names no machine ("### 2. Reboot osprey" asks), a ticked task box, an
 act in a label of a word or two before a colon ("Restart: the host
-hasn't restarted", though "Reboot optimus: the kernel's in", "Reboot
+hasn't restarted", though "Reboot osprey: the kernel's in", "Reboot
 now: the kernel's in" and "Log out of macOS: the card pairs at login"
 ask) or a bold one of any
 length ("**Reboot at 22:29:**"), the subject of a verb

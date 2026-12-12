@@ -42,7 +42,7 @@ export function formatTitleBlock(
 			`words are lowercase: ${sentenceCase.found}. Capitalize every`,
 			"noun, verb, adjective, adverb and pronoun; leave only articles,",
 			"short prepositions and coordinating conjunctions lowercase. A",
-			"deliberately lowercase proper noun (gitstream, gsperf) can stay",
+			"deliberately lowercase proper noun (longshore, gsperf) can stay",
 			"lowercase; it is the run of ordinary words that needs fixing.",
 			"",
 		);

@@ -492,7 +492,7 @@ shipped and tested.
   its model, its thinking level and the session it carries on:
   any other command is refused, since a command word runs outside every
   sandbox. `fence` is right only
-  when the work needs none of optimus's own credentials and
+  when the work needs none of the desktop's own credentials and
   reads no stranger's text.
 - **A pi on a cloud room**: a room starts every session at
   its own fence level and none strict: handed strict, it ends
@@ -628,7 +628,7 @@ shipped and tested.
 - **The realm's own agent**: a spawn that runs pi, fresh or
   resuming, runs instead the command the chosen machine's node
   declares for the session's realm (`declared.agents`), here or
-  held. On optimus the personal realm declares `pi-claude`, so a
+  held. On the desktop the personal realm declares `pi-claude`, so a
   session spawned there stays on Joel's Claude plan and off the
   work mesh. A command the call names, a machine that declares
   none, and a node that doesn't answer keep plain pi.
@@ -863,7 +863,7 @@ refusal ends the turn; a config that can't be read ends it too, with
 a line in the journal saying why.
 
 ```json
-{ "sections": { "quest-workflow": { "spawnHost": "background", "startHost": "attended", "budgetWhenCapped": "worldtree" } } }
+{ "sections": { "quest-workflow": { "spawnHost": "background", "startHost": "attended", "budgetWhenCapped": "tidewater" } } }
 ```
 
 ### A Room's Sessions Lie Beside the README

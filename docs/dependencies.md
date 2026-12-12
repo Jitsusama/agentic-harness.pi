@@ -49,8 +49,9 @@ for its own reason, and all three are enforced by
   `pnpm-workspace.yaml`. pnpm 12 reads none of them from
   `package.json` or `.npmrc`, and a pnpm that sees an
   older pin downloads a prebuilt copy of it, which
-  NixOS won't run without nix-ld: penelope never
-  installed the harness while the pin said 9.15.0.
+  NixOS won't run without nix-ld: the lent builder
+  never installed the harness while the pin said
+  9.15.0.
 
 The development-only @babel/parser dependency parses TypeScript for the
 session-state package gate. TypeScript 7's command-line package no longer

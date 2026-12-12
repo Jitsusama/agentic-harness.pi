@@ -2,8 +2,8 @@
  * A room, a worker machine of the mycelium, where nobody sits at the
  * screen. A session there that asked for an approval waited on a dialog
  * nobody could answer: HBZALA's own guard test on a room hung its
- * session for 90 minutes (PUR3W9 bd983db9, 3 December), where on
- * optimus away mode would have held the call and worked on. So a room's
+ * session for 90 minutes (PUR3W9 bd983db9, 3 December), where on the
+ * desktop away mode would have held the call and worked on. So a room's
  * sessions started away, each by itself, until 10 December: the person
  * reaches a room's session from a window joined to it and said a room
  * is to be treated as their own machine is, so a session there is now
