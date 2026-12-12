@@ -118,7 +118,7 @@ function changeFromMapping(
  * and that answer is handed to it along with the reference. A
  * bare number means "in this repo", and only the provider can
  * say whether this repo is one of its own, so a number typed in
- * a gitstream checkout does not become a GitHub pull request.
+ * another host's checkout does not become a GitHub pull request.
  */
 function firstClaim(
 	providers: ReviewProvider[],

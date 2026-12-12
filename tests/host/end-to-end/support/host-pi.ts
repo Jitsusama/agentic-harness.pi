@@ -34,7 +34,7 @@ export function hostRuntimeLink(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 /** The pi-monorepo folder inside a piHostRuntime build. */
-function monorepoIn(build: string): string {
+function packageIn(build: string): string {
 	return join(build, "lib", "node_modules", "pi-monorepo");
 }
 
@@ -57,7 +57,7 @@ export function hostPiMissing(env: NodeJS.ProcessEnv = process.env): string {
 export function hostPackageDir(
 	env: NodeJS.ProcessEnv = process.env,
 ): string | undefined {
-	const found = env[HOST_PI_VARIABLE] || monorepoIn(hostRuntimeLink(env));
+	const found = env[HOST_PI_VARIABLE] || packageIn(hostRuntimeLink(env));
 	return existsSync(found) ? found : undefined;
 }
 

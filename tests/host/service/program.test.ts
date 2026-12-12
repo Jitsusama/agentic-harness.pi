@@ -152,7 +152,7 @@ describe("conversationBase", () => {
 		const host: NodeJS.ProcessEnv = {
 			HOME: "/home/someone",
 			MYCELIUM_REALM: "work",
-			SHOPIFY_PROXY_ORIGIN: "https://proxy.example",
+			HARBOUR_PROXY_ORIGIN: "https://proxy.example",
 			NOTIFY_SOCKET: "/run/user/1000/systemd/notify",
 			WATCHDOG_USEC: "1000",
 			LISTEN_FDS: "1",
@@ -168,7 +168,7 @@ describe("conversationBase", () => {
 		expect(conversationBase(host)).toEqual({
 			HOME: "/home/someone",
 			MYCELIUM_REALM: "work",
-			SHOPIFY_PROXY_ORIGIN: "https://proxy.example",
+			HARBOUR_PROXY_ORIGIN: "https://proxy.example",
 		});
 		expect(host.NOTIFY_SOCKET, "the host keeps its own").toBe(
 			"/run/user/1000/systemd/notify",

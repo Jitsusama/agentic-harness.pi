@@ -1,10 +1,11 @@
 /**
- * The scripted model as an extension that wants the gateway key, as
- * Shopify's proxy extension registers its providers: its key is
- * `$SHOPIFY_PROXY_KEY`, which pi reads from the environment, so a pi
- * started without that variable refuses every request with "No API key
- * found". E16 hands it to a hosted conversation's subagents, whose host
- * holds no key in its own environment.
+ * The scripted model as an extension that wants the gateway key under
+ * a launcher's own variable, as a launcher's proxy extension registers
+ * its providers: its key is `$LAUNCHER_KEY`, which pi reads from the
+ * environment, so a pi started without that variable refuses every
+ * request with "No API key found". E16 hands it to a hosted
+ * conversation's subagents, whose host holds no key in its own
+ * environment and is told the variable by its settings.
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -27,7 +28,7 @@ export default async function keyedProvider(pi: ExtensionAPI): Promise<void> {
 	const core = scriptedCore(await fauxOf(packageDir));
 	pi.registerProvider(SCRIPTED.provider, {
 		baseUrl: SCRIPTED_URL,
-		apiKey: "$SHOPIFY_PROXY_KEY",
+		apiKey: "$LAUNCHER_KEY",
 		api: SCRIPTED_API,
 		models: SCRIPTED_MODELS,
 		streamSimple: core.streamSimple,

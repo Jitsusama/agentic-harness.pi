@@ -554,6 +554,14 @@ function isTextPart<Part extends { readonly type: string }>(
 const SECRET_NAME =
 	/^(?:CLOUDSMITH_\w+|\w*(?:TOKEN|SECRET|PASSWORD|PASSWD|AUTH_HEADER)|\w*(?<!PUBLIC)_KEY)$/;
 
+/**
+ * Whether a variable's name says its value is a credential, which is
+ * what has that value scrubbed from what a command prints.
+ */
+export function namesACredential(name: string): boolean {
+	return SECRET_NAME.test(name);
+}
+
 /** One credential known by its value, named by the variable holding it. */
 export interface KnownSecret {
 	readonly name: string;
