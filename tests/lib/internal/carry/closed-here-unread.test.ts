@@ -545,6 +545,14 @@ describe("an asker that isn't sure", () => {
 		});
 	});
 
+	it("doubts a word whose name is too long for a disk as it did", () => {
+		const long = "s".repeat(240);
+		doneOf(long);
+
+		const away = carriedAway({ ...asked(workspaces), session: long });
+		expect(away?.doubted).toContain("couldn't be read (ENAMETOOLONG)");
+	});
+
 	it.skipIf(ROOT)("doubts one beside a done file set aside as it did", () => {
 		renameSync(done(workspaces, LEFT), asideIn(workspaces));
 		const word = failed(workspaces, LEFT);
