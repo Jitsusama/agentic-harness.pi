@@ -10,6 +10,7 @@ import {
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -291,6 +292,17 @@ describe("the looks a session pointed at before its log rolled over", () => {
 		expect(await handLooksOn(dir, BEFORE, AFTER, Number.NaN)).toEqual(none);
 		expect(await handLooksOn(dir, BEFORE, BEFORE, ROLLED)).toEqual(none);
 		expect(holders()).toEqual({ "Page 1": BEFORE });
+	});
+
+	// A folder that is there and can't be listed says nothing of its
+	// looks: read as none, they would stay behind untold and untried.
+	it("are not read as none where the folder is there and can't be listed", async () => {
+		const looped = join(dir, "looped");
+		symlinkSync(looped, looped);
+
+		await expect(
+			handLooksOn(looped, BEFORE, AFTER, ROLLED),
+		).rejects.toMatchObject({ code: "ELOOP" });
 	});
 });
 
