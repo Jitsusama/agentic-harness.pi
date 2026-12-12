@@ -381,6 +381,7 @@ describe("Joel's no, standing for the hour", () => {
 			asked?: number;
 			answered?: number;
 			argv?: string[];
+			why?: string;
 		} = {},
 	): void {
 		const asked = over.asked ?? clock;
@@ -395,7 +396,9 @@ describe("Joel's no, standing for the hour", () => {
 				argv: over.argv ?? ["curl", "https://example.com/list"],
 			}),
 		);
-		answered("left", { state, why: "" }, over.answered ?? asked);
+		// A no is Joel's only in the daemon's own word for it.
+		const why = over.why ?? (state === "refused" ? "refused by Joel" : "");
+		answered("left", { state, why }, over.answered ?? asked);
 	}
 
 	/** Files the cases' ask, has it run, and says how it ended. */
@@ -409,6 +412,27 @@ describe("Joel's no, standing for the hour", () => {
 		});
 		return (await ended).state;
 	}
+
+	// Until 12 December 2026 any ask answered "refused" stood as his no,
+	// so a refusal the daemon made unseen kept the machine from asking
+	// him for an hour, in his name.
+	it.each([
+		["the daemon made unseen", "not listed"],
+		["says nothing of why", ""],
+	])(
+		"asks Joel after a refusal that %s, and keeps no no for it",
+		async (_what, why) => {
+			const ended = fileRoomAsk(body(), filing());
+			await answer("room-8", { state: "refused", why });
+			expect(await ended).toEqual({ state: "refused", why });
+			expect(filed(), "the refused ask was left lying").toEqual([]);
+
+			const again = fileRoomAsk(body(), filing({ session: "XYZ789" }));
+			await answer("room-8", { state: "ran", exit: 0, why: "" });
+
+			expect((await again).state).toBe("ran");
+		},
+	);
 
 	// The round on #2730, B: the no was kept only once the filing that
 	// waited read it, and an answered ask no longer counted as waiting,
@@ -435,6 +459,14 @@ describe("Joel's no, standing for the hour", () => {
 		[
 			"a no asked for an hour ago",
 			() => leftAnswered("refused", { asked: clock - NO_STANDS_MS }),
+		],
+		[
+			"a refusal the daemon made before Joel saw a line",
+			() => leftAnswered("refused", { why: "not listed" }),
+		],
+		[
+			"a refusal that says nothing of why",
+			() => leftAnswered("refused", { why: "" }),
 		],
 	])(
 		"isn't held by an answered ask left lying that is %s",
