@@ -411,8 +411,11 @@ const MOST_WHY_SAID = 600;
  * each name or error a why holds, by whoever wrote the why. A tree
  * `heldNow` says the records name the session on by now is left
  * out, as one another arrival of the same carry made and wrote down
- * since. Answers the steer's file name, or nothing where every tree
- * was written.
+ * since. What it says is so as it is said, and stops being so once
+ * anything asks the work tool for such a tree in the session's name,
+ * which files the record: so it ends on the call that shows whether
+ * a tree is the session's by now. Answers the steer's file name, or
+ * nothing where every tree was written.
  */
 export function tellUnheld(
 	root: string,
@@ -435,7 +438,7 @@ export function tellUnheld(
 			? ` And ${more} more, which its arrival's record in its quest's scratch names (arrivals/${session}.json).`
 			: "";
 	return giveSteer(root, sessionAddress(session), {
-		text: `This session arrived on this machine with ${count(left.length, "tree")} the work tool's records don't name it on. A carry of it onward from here leaves each such tree behind, with what is committed in it since. ${left.slice(0, MOST_TOLD).join(" ")}${rest} No later arrival writes those records, so push what is committed in such a tree before this session is carried on.`,
+		text: `This session arrived on this machine with ${count(left.length, "tree")} the work tool's records don't name it on. A carry of it onward from here leaves each such tree behind, with what is committed in it since. ${left.slice(0, MOST_TOLD).join(" ")}${rest} No later arrival writes those records, so push what is committed in such a tree before this session is carried on. Whatever names this session on one since changes that: the \`work\` tool's \`trees\` action lists a tree this session holds with no «from an earlier session», and a carry onward takes such a tree.`,
 		from: FROM_MACHINE,
 		by: PI_CARRY,
 		at: new Date().toISOString(),
