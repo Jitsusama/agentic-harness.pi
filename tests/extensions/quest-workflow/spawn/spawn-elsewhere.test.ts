@@ -1,6 +1,6 @@
 /**
  * A spawn starts where mycelium's node places it, not always here: Joel
- * asked on 15 November why 115 sessions ran on optimus and 3 on the work
+ * asked on 15 November why 115 sessions ran on his desktop and 3 on the work
  * Mac when the node would pick the Mac (WCJQSG [66388615]). One started
  * on another machine has its quest shared there first, is told its first
  * words in the start itself, and opens no window on his screen unless
@@ -33,11 +33,11 @@ import { FIRST_TEXT_VARIABLE } from "../../../../lib/internal/quest/sessions/fir
 import type { Need } from "../../../../lib/mesh/placement.ts";
 import { fakeDriver } from "../../../lib/terminal/fakes.ts";
 
-// This machine is never equilibrius, the machine each spawn is sent to,
-// even on the work Mac, whose name it is.
+// This machine is osprey, the one the cases call here, whatever the
+// machine running them is named: a spawn sent to kestrel goes elsewhere.
 vi.mock("node:os", async (actual) => ({
 	...(await actual<typeof import("node:os")>()),
-	hostname: () => "optimus",
+	hostname: () => "osprey",
 }));
 
 // The configured path points at a binary that exists on any POSIX
@@ -66,10 +66,8 @@ const plain = { resumes: false };
 
 describe("the machine a spawn starts on by default", () => {
 	it("is where the node places work needing a cloud machine, when it names neither", async () => {
-		const { asked, place } = placing("equilibrius");
-		expect(await machineByDefault(undefined, [], plain, place)).toBe(
-			"equilibrius",
-		);
+		const { asked, place } = placing("kestrel");
+		expect(await machineByDefault(undefined, [], plain, place)).toBe("kestrel");
 		expect(asked, "the node is asked for a cloud machine").toEqual([
 			[{ kind: "cloud" }],
 		]);
@@ -79,9 +77,9 @@ describe("the machine a spawn starts on by default", () => {
 	// stranded pi hosts on this local machine".
 	it("is this machine, held by its node, when the node places it here", async () => {
 		expect(
-			await machineByDefault(undefined, [], plain, placing("optimus").place),
+			await machineByDefault(undefined, [], plain, placing("osprey").place),
 			"placed here starts held here, not in a window or a host",
-		).toBe("optimus");
+		).toBe("osprey");
 	});
 
 	// A holder may run an idle-reading session quietly or keep it parked,
@@ -90,12 +88,7 @@ describe("the machine a spawn starts on by default", () => {
 	it("reopens an idle session as before when the node places it here", async () => {
 		const reopening = { resumes: false, reopens: true };
 		expect(
-			await machineByDefault(
-				undefined,
-				[],
-				reopening,
-				placing("optimus").place,
-			),
+			await machineByDefault(undefined, [], reopening, placing("osprey").place),
 			"placed here, it takes the path that settles its holder first",
 		).toBeUndefined();
 		expect(
@@ -103,10 +96,10 @@ describe("the machine a spawn starts on by default", () => {
 				undefined,
 				[],
 				reopening,
-				placing("equilibrius").place,
+				placing("kestrel").place,
 			),
 			"placed elsewhere, it starts there fresh",
-		).toBe("equilibrius");
+		).toBe("kestrel");
 	});
 
 	it("leaves it to a window here when no node answers", async () => {
@@ -117,7 +110,7 @@ describe("the machine a spawn starts on by default", () => {
 	});
 
 	it("asks nothing when a session resumes here, a host or a command is named", async () => {
-		const { asked, place } = placing("equilibrius");
+		const { asked, place } = placing("kestrel");
 		for (const ask of [
 			{ resumes: true },
 			{ resumes: false, host: "attended" },
@@ -153,7 +146,7 @@ describe("the machine a spawn starts on by default", () => {
 		});
 
 		// 22 November: nearly every quest had an idle session, and every spawn
-		// stayed on optimus after the node had named the Mac (9T2BBY).
+		// stayed on the desktop after the node had named the Mac (9T2BBY).
 		it("leaves the node to place a quest whose session is only idle", () => {
 			for (const declared of [none, fenced]) {
 				const idle = whatReopens({ id: "idle" }, sessions, claims(declared));
@@ -198,8 +191,8 @@ describe("the machine a spawn starts on by default", () => {
 	});
 
 	it("keeps the machine a call or the quest's needs already chose", async () => {
-		const { asked, place } = placing("equilibrius");
-		expect(await machineByDefault("optimus", [], plain, place)).toBe("optimus");
+		const { asked, place } = placing("kestrel");
+		expect(await machineByDefault("osprey", [], plain, place)).toBe("osprey");
 		const linux: Need = { kind: "system", value: "linux" };
 		expect(
 			await machineByDefault(undefined, [linux], plain, place),
@@ -209,18 +202,18 @@ describe("the machine a spawn starts on by default", () => {
 	});
 
 	it("asks the node again for each spawn of a burst, following each answer", async () => {
-		const answers = ["equilibrius", "optimus", "penelope"];
+		const answers = ["kestrel", "osprey", "skiff"];
 		let asks = 0;
 		const place: PlaceOnNode = async () => ({
 			ok: true,
-			machine: answers[asks++ % answers.length] ?? "optimus",
+			machine: answers[asks++ % answers.length] ?? "osprey",
 		});
 		const chosen: (string | undefined)[] = [];
 		for (let n = 0; n < 10; n++) {
 			chosen.push(await machineByDefault(undefined, [], plain, place));
 		}
 		expect(asks, "one ask a spawn, none remembered").toBe(10);
-		expect(chosen.slice(0, 3)).toEqual(["equilibrius", "optimus", "penelope"]);
+		expect(chosen.slice(0, 3)).toEqual(["kestrel", "osprey", "skiff"]);
 	});
 });
 
@@ -250,7 +243,7 @@ describe("what spawn asks the machine's node", () => {
 			client.on("data", (line: string) => {
 				asked.push(JSON.parse(line.trim()));
 				client.write(
-					`${JSON.stringify({ Ok: { Placement: { placed: { machine: "optimus", passed: [] } } } })}\n`,
+					`${JSON.stringify({ Ok: { Placement: { placed: { machine: "osprey", passed: [] } } } })}\n`,
 				);
 			});
 		});
@@ -288,7 +281,7 @@ describe("what spawn asks the machine's node", () => {
 	});
 });
 
-/** A node that starts everything on equilibrius, keeping what it ran. */
+/** A node that starts everything on kestrel, keeping what it ran. */
 function node() {
 	const commands: (readonly string[])[] = [];
 	const makers: unknown[] = [];
@@ -360,11 +353,7 @@ describe("a spawn on another machine", () => {
 		const kitty = fakeDriver("kitty");
 		const { start } = node();
 		const { shared, share } = sharing();
-		const outcome = await spawnHeld(
-			spawnOn("equilibrius", kitty),
-			start,
-			share,
-		);
+		const outcome = await spawnHeld(spawnOn("kestrel", kitty), start, share);
 		expect(shared).toEqual(["QEST-20261013-4UHC5Q"]);
 		expect(outcome.ok, "it started").toBe(true);
 	});
@@ -375,8 +364,8 @@ describe("a spawn on another machine", () => {
 	it("gives the quest to the machine it starts on", async () => {
 		const kitty = fakeDriver("kitty");
 		const { to, share } = sharing();
-		await spawnHeld(spawnOn("equilibrius", kitty), node().start, share);
-		expect(to).toEqual(["equilibrius"]);
+		await spawnHeld(spawnOn("kestrel", kitty), node().start, share);
+		expect(to).toEqual(["kestrel"]);
 	});
 
 	// A cloud room runs a command nobody declared a fence for strict,
@@ -390,7 +379,7 @@ describe("a spawn on another machine", () => {
 		const kitty = fakeDriver("kitty");
 		const outcome = await spawnHeld(
 			{
-				...spawnOn("equilibrius", kitty, {
+				...spawnOn("kestrel", kitty, {
 					needs: [{ kind: "cloud" }],
 					fence: UNFENCED,
 				}),
@@ -405,13 +394,13 @@ describe("a spawn on another machine", () => {
 	});
 
 	// Its folder is made by a stand-in: left to the default, this case
-	// ran a real `mycelium run` naming equilibrius from the unit lane
+	// ran a real `mycelium run` naming its machine from the unit lane
 	// (council 000003 on #2809, F45 and F60).
 	it("says nothing of strict for a cloud start that declared its fence", async () => {
 		const kitty = fakeDriver("kitty");
 		const made: string[] = [];
 		const outcome = await spawnHeld(
-			spawnOn("equilibrius", kitty, {
+			spawnOn("kestrel", kitty, {
 				needs: [{ kind: "cloud" }],
 				fence: UNFENCED,
 				sandbox: "fence",
@@ -424,7 +413,7 @@ describe("a spawn on another machine", () => {
 				return { ok: true };
 			},
 		);
-		expect(made, "the stand-in made its folder").toEqual(["equilibrius"]);
+		expect(made, "the stand-in made its folder").toEqual(["kestrel"]);
 		expect(outcome.ok && outcome.message).not.toContain("A cloud room runs");
 	});
 
@@ -432,11 +421,7 @@ describe("a spawn on another machine", () => {
 		const kitty = fakeDriver("kitty");
 		const { commands, start } = node();
 		const { share } = sharing({ ok: false, reason: "no link reaches it" });
-		const outcome = await spawnHeld(
-			spawnOn("equilibrius", kitty),
-			start,
-			share,
-		);
+		const outcome = await spawnHeld(spawnOn("kestrel", kitty), start, share);
 		expect(commands, "the session was started anyway").toHaveLength(1);
 		expect(outcome.ok && outcome.message).toContain(
 			"Its quest wasn't shared there, mycelium saying why between two marks drawn after its words were read ([mark m1] no link reaches it [mark m1]), so it starts without the quest's record",
@@ -445,14 +430,14 @@ describe("a spawn on another machine", () => {
 
 	it("says what mycelium said to the person as it shared the quest, read-only or not", async () => {
 		const said =
-			"mycelium: QEST-1 was taken back from equilibrius here at 06:00Z, and that holds no longer.";
+			"mycelium: QEST-1 was taken back from kestrel here at 06:00Z, and that holds no longer.";
 		const whole = await spawnHeld(
-			spawnOn("equilibrius", fakeDriver("kitty")),
+			spawnOn("kestrel", fakeDriver("kitty")),
 			node().start,
 			sharing({ ok: true, said }).share,
 		);
 		const toRead = await spawnHeld(
-			spawnOn("equilibrius", fakeDriver("kitty")),
+			spawnOn("kestrel", fakeDriver("kitty")),
 			node().start,
 			sharing({ ok: true, readOnly: true, said }).share,
 		);
@@ -470,7 +455,7 @@ describe("a spawn on another machine", () => {
 		const lifted = "2026-12-07T06:00:00Z";
 		const journal: string[] = [];
 		const asked = {
-			...spawnOn("equilibrius", fakeDriver("kitty")),
+			...spawnOn("kestrel", fakeDriver("kitty")),
 			journal: (line: string) => journal.push(line) > 0,
 		};
 		const started = await spawnHeld(
@@ -485,9 +470,9 @@ describe("a spawn on another machine", () => {
 		);
 		// True whatever came of the share and the start after it.
 		const noted =
-			"A spawn onto equilibrius asked mycelium to share this quest there, which lifted the taking back of it from equilibrius made at 2026-12-07T06:00:00Z: equilibrius is served it again.";
+			"A spawn onto kestrel asked mycelium to share this quest there, which lifted the taking back of it from kestrel made at 2026-12-07T06:00:00Z: kestrel is served it again.";
 		const told =
-			" Sharing it lifted the taking back of QEST-20261013-4UHC5Q from equilibrius made at 2026-12-07T06:00:00Z, so equilibrius is served it again.";
+			" Sharing it lifted the taking back of QEST-20261013-4UHC5Q from kestrel made at 2026-12-07T06:00:00Z, so kestrel is served it again.";
 
 		expect(started.ok && started.message).toContain(told);
 		expect(unshared.ok && unshared.message).toContain(
@@ -508,7 +493,7 @@ describe("a spawn on another machine", () => {
 		const journal: string[] = [];
 		const outcome = await spawnHeld(
 			{
-				...spawnOn("equilibrius", fakeDriver("kitty")),
+				...spawnOn("kestrel", fakeDriver("kitty")),
 				journal: (line: string) => journal.push(line) > 0,
 			},
 			node().start,
@@ -516,19 +501,19 @@ describe("a spawn on another machine", () => {
 		);
 
 		expect(outcome.ok && outcome.message).toContain(
-			" Sharing it lifted the taking back of QEST-20261013-4UHC5Q from equilibrius made at a time the share's line didn't give, so equilibrius is served it again.",
+			" Sharing it lifted the taking back of QEST-20261013-4UHC5Q from kestrel made at a time the share's line didn't give, so kestrel is served it again.",
 		);
 		expect(journal).toEqual([
-			"A spawn onto equilibrius asked mycelium to share this quest there, which lifted the taking back of it from equilibrius made at a time the share's line didn't give: equilibrius is served it again.",
+			"A spawn onto kestrel asked mycelium to share this quest there, which lifted the taking back of it from kestrel made at a time the share's line didn't give: kestrel is served it again.",
 		]);
 	});
 
 	it("still starts, and says the lift and that the journal doesn't hold it, where the journal can't be written", async () => {
 		const unwritten =
-			"so equilibrius is served it again. That could not be written in the quest's journal, so it is said here alone.";
+			"so kestrel is served it again. That could not be written in the quest's journal, so it is said here alone.";
 		const threw = await spawnHeld(
 			{
-				...spawnOn("equilibrius", fakeDriver("kitty")),
+				...spawnOn("kestrel", fakeDriver("kitty")),
 				journal: () => {
 					throw new Error("the disk is full");
 				},
@@ -538,14 +523,14 @@ describe("a spawn on another machine", () => {
 		);
 		const missing = await spawnHeld(
 			{
-				...spawnOn("equilibrius", fakeDriver("kitty")),
+				...spawnOn("kestrel", fakeDriver("kitty")),
 				journal: () => false,
 			},
 			node().start,
 			sharing({ ok: true, lifted: "2026-12-07T06:00:00Z" }).share,
 		);
 		const unasked = await spawnHeld(
-			spawnOn("equilibrius", fakeDriver("kitty")),
+			spawnOn("kestrel", fakeDriver("kitty")),
 			node().start,
 			sharing({ ok: true, lifted: "2026-12-07T06:00:00Z" }).share,
 		);
@@ -568,7 +553,7 @@ describe("a spawn on another machine", () => {
 		const draws = ["m1", "m2"];
 		const outcome = await spawnHeld(
 			{
-				...spawnOn("equilibrius", fakeDriver("kitty")),
+				...spawnOn("kestrel", fakeDriver("kitty")),
 				mark: () => draws.shift() ?? "m3",
 			},
 			node().start,
@@ -581,10 +566,7 @@ describe("a spawn on another machine", () => {
 	});
 
 	it("draws a mark of its own for each spawn, where none is named", async () => {
-		const { mark: _named, ...plain } = spawnOn(
-			"equilibrius",
-			fakeDriver("kitty"),
-		);
+		const { mark: _named, ...plain } = spawnOn("kestrel", fakeDriver("kitty"));
 		const marks: string[] = [];
 		for (let turn = 0; turn < 2; turn += 1) {
 			const outcome = await spawnHeld(
@@ -607,7 +589,7 @@ describe("a spawn on another machine", () => {
 
 	it("says a lift at a time the line didn't give and, after it, what mycelium said, which may say when", async () => {
 		const outcome = await spawnHeld(
-			spawnOn("equilibrius", fakeDriver("kitty")),
+			spawnOn("kestrel", fakeDriver("kitty")),
 			node().start,
 			sharing({
 				ok: true,
@@ -617,7 +599,7 @@ describe("a spawn on another machine", () => {
 		);
 
 		expect(outcome.ok && outcome.message).toContain(
-			"made at a time the share's line didn't give, so equilibrius is served it again. As its quest was shared there, mycelium said, between two marks drawn after its words were read: [mark m1] mycelium: QEST-1 was taken back from tern here at 06:00Z, and that holds no longer. [mark m1]",
+			"made at a time the share's line didn't give, so kestrel is served it again. As its quest was shared there, mycelium said, between two marks drawn after its words were read: [mark m1] mycelium: QEST-1 was taken back from tern here at 06:00Z, and that holds no longer. [mark m1]",
 		);
 	});
 
@@ -631,7 +613,7 @@ describe("a spawn on another machine", () => {
 		const journal: string[] = [];
 		const outcome = await spawnHeld(
 			{
-				...spawnOn("equilibrius", fakeDriver("kitty")),
+				...spawnOn("kestrel", fakeDriver("kitty")),
 				journal: (line: string) => journal.push(line) > 0,
 			},
 			unanswered,
@@ -643,7 +625,7 @@ describe("a spawn on another machine", () => {
 			"It may still start there",
 		);
 		expect(!outcome.ok && outcome.refusal).toContain(
-			"lifted the taking back of QEST-20261013-4UHC5Q from equilibrius made at 2026-12-07T06:00:00Z",
+			"lifted the taking back of QEST-20261013-4UHC5Q from kestrel made at 2026-12-07T06:00:00Z",
 		);
 		expect(journal, "noted once").toHaveLength(1);
 	});
@@ -653,7 +635,7 @@ describe("a spawn on another machine", () => {
 		const journal: string[] = [];
 		const outcome = await spawnHeld(
 			{
-				...spawnOn("equilibrius", fakeDriver("kitty")),
+				...spawnOn("kestrel", fakeDriver("kitty")),
 				journal: (line: string) => journal.push(line) > 0,
 			},
 			node().start,
@@ -676,24 +658,24 @@ describe("a spawn on another machine", () => {
 		const journal: string[] = [];
 		const lifted = await spawnHeld(
 			{
-				...spawnOn("equilibrius", fakeDriver("kitty")),
+				...spawnOn("kestrel", fakeDriver("kitty")),
 				journal: (line: string) => journal.push(line) > 0,
 			},
 			refusing,
 			sharing({ ok: true, lifted: "2026-12-07T06:00:00Z" }).share,
 		);
 		const said = await spawnHeld(
-			spawnOn("equilibrius", fakeDriver("kitty")),
+			spawnOn("kestrel", fakeDriver("kitty")),
 			refusing,
 			sharing({ ok: true, said: "mycelium: tern holds it now." }).share,
 		);
 
 		expect(lifted.ok, "nothing started").toBe(false);
 		expect(!lifted.ok && lifted.refusal).toContain(
-			"Nothing was started on equilibrius: no seat is free.",
+			"Nothing was started on kestrel: no seat is free.",
 		);
 		expect(!lifted.ok && lifted.refusal).toContain(
-			"lifted the taking back of QEST-20261013-4UHC5Q from equilibrius",
+			"lifted the taking back of QEST-20261013-4UHC5Q from kestrel",
 		);
 		expect(journal, "noted though nothing started").toHaveLength(1);
 		expect(!said.ok && said.refusal).toContain(
@@ -705,7 +687,7 @@ describe("a spawn on another machine", () => {
 		const kitty = fakeDriver("kitty");
 		const { commands, start } = node();
 		await spawnHeld(
-			spawnOn("equilibrius", kitty, { firstText: "Carry on with QEST-1." }),
+			spawnOn("kestrel", kitty, { firstText: "Carry on with QEST-1." }),
 			start,
 			sharing().share,
 		);
@@ -717,7 +699,7 @@ describe("a spawn on another machine", () => {
 	it("says the cell that asked with the start, and no asker where none is known", async () => {
 		const kitty = fakeDriver("kitty");
 		const { makers, start } = node();
-		const asked = spawnOn("equilibrius", kitty);
+		const asked = spawnOn("kestrel", kitty);
 
 		await spawnHeld({ ...asked, madeBy: "85PKB2" }, start, sharing().share);
 		await spawnHeld(asked, start, sharing().share);
@@ -734,14 +716,14 @@ describe("a spawn on another machine", () => {
 	it("opens no window, though a tab was asked, and says how to join it", async () => {
 		const kitty = fakeDriver("kitty");
 		const outcome = await spawnHeld(
-			spawnOn("equilibrius", kitty),
+			spawnOn("kestrel", kitty),
 			node().start,
 			sharing().share,
 		);
 		expect(kitty.calls.spawned, "no window opened").toEqual([]);
 		expect(kitty.calls.typed).toEqual([]);
 		expect(outcome.ok && outcome.message).toContain(
-			"No window was opened; join it with: 'ssh' '-t' '--' 'equilibrius' 'mycelium' 'attach' 'c97b4852'",
+			"No window was opened; join it with: 'ssh' '-t' '--' 'kestrel' 'mycelium' 'attach' 'c97b4852'",
 		);
 	});
 
@@ -750,7 +732,7 @@ describe("a spawn on another machine", () => {
 		const { commands, start } = node();
 		const { shared, share } = sharing();
 		const outcome = await spawnHeld(
-			spawnOn("equilibrius", kitty, { dryRun: true }),
+			spawnOn("kestrel", kitty, { dryRun: true }),
 			start,
 			share,
 		);

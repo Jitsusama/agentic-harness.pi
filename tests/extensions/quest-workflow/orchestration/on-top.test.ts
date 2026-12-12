@@ -19,8 +19,8 @@ const ZONE = "America/Toronto";
 
 const TOP = {
 	quests: [
-		{ id: "QEST-20261101-WJATIN", title: "Deploy v3" },
-		{ id: "QEST-20261101-WM4KSZ", title: "Aquifer Part Deux" },
+		{ id: "QEST-20261101-WJATIN", title: "Ferry v3" },
+		{ id: "QEST-20261101-WM4KSZ", title: "Cistern Once More" },
 	],
 	why: "ship by Friday; everything else yields",
 	until: "2026-11-20",
@@ -47,7 +47,7 @@ describe("what is on top", () => {
 		writeFileSync(where.file, JSON.stringify(TOP));
 		const said = reader(where, "s1")();
 		expect(said, "the standing text").toContain(
-			"Deploy v3 (QEST-20261101-WJATIN), Aquifer Part Deux (QEST-20261101-WM4KSZ)",
+			"Ferry v3 (QEST-20261101-WJATIN), Cistern Once More (QEST-20261101-WM4KSZ)",
 		);
 		expect(said).toContain('"ship by Friday; everything else yields"');
 		expect(said).toContain("until Fri 20 Nov");

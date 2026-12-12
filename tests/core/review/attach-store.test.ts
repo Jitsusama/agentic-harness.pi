@@ -14,7 +14,7 @@ import { at } from "../../support/at.ts";
 function change(label: string, id = label): ChangeRef {
 	return {
 		provider: "github",
-		repo: { key: "github:Shopify/world" },
+		repo: { key: "github:Harbour/world" },
 		id,
 		label,
 	};
@@ -42,13 +42,13 @@ describe("attachments belong to the session that made them", () => {
 		const theirs = createAttachmentStore(root, "session-b");
 
 		await mine.attach(change("Jitsusama/agentic-harness.pi#447"));
-		await theirs.attach(change("shop/world#976478"));
+		await theirs.attach(change("quay/world#976478"));
 
 		expect((await mine.list()).map((a) => a.change.label)).toEqual([
 			"Jitsusama/agentic-harness.pi#447",
 		]);
 		expect((await theirs.list()).map((a) => a.change.label)).toEqual([
-			"shop/world#976478",
+			"quay/world#976478",
 		]);
 	});
 
@@ -57,16 +57,16 @@ describe("attachments belong to the session that made them", () => {
 		// one must not detach in the other.
 		const mine = createAttachmentStore(root, "session-a");
 		const theirs = createAttachmentStore(root, "session-b");
-		await mine.attach(change("shop/world#1"));
-		await theirs.attach(change("shop/world#1"));
+		await mine.attach(change("quay/world#1"));
+		await theirs.attach(change("quay/world#1"));
 
 		expect(
-			await theirs.detach("shop/world#1"),
+			await theirs.detach("quay/world#1"),
 			"session-b detaches the change it attached",
 		).toBe(true);
 
 		expect((await mine.list()).map((a) => a.change.label)).toEqual([
-			"shop/world#1",
+			"quay/world#1",
 		]);
 		expect(await theirs.list()).toEqual([]);
 	});
@@ -74,14 +74,14 @@ describe("attachments belong to the session that made them", () => {
 	it("will not detach a change another session attached", async () => {
 		const mine = createAttachmentStore(root, "session-a");
 		const theirs = createAttachmentStore(root, "session-b");
-		await theirs.attach(change("shop/world#2"));
+		await theirs.attach(change("quay/world#2"));
 
 		expect(
-			await mine.detach("shop/world#2"),
+			await mine.detach("quay/world#2"),
 			"session-a cannot detach a change only session-b attached",
 		).toBe(false);
 		expect((await theirs.list()).map((a) => a.change.label)).toEqual([
-			"shop/world#2",
+			"quay/world#2",
 		]);
 	});
 
@@ -90,7 +90,7 @@ describe("attachments belong to the session that made them", () => {
 		// inheriting them is the same bug wearing a hat: a fresh session
 		// would act on whatever the last one happened to leave.
 		await createAttachmentStore(root, "session-old").attach(
-			change("shop/world#3"),
+			change("quay/world#3"),
 		);
 
 		expect(await createAttachmentStore(root, "session-new").list()).toEqual([]);
@@ -115,17 +115,17 @@ describe("createAttachmentStore", () => {
 	});
 
 	it("reads an attached change back whole", async () => {
-		await store.attach(change("Shopify/world#1"));
+		await store.attach(change("Harbour/world#1"));
 
 		const attached = await store.list();
 
 		expect(attached).toHaveLength(1);
-		expect(attached[0]?.change).toEqual(change("Shopify/world#1"));
+		expect(attached[0]?.change).toEqual(change("Harbour/world#1"));
 		expect(attached[0]?.attachedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
 	});
 
 	it("survives a restart, because a fresh store reads the same disk", async () => {
-		await store.attach(change("Shopify/world#1"));
+		await store.attach(change("Harbour/world#1"));
 
 		const reopened = createAttachmentStore(root, "one-session");
 
@@ -133,26 +133,26 @@ describe("createAttachmentStore", () => {
 	});
 
 	it("lists the most recently attached change first", async () => {
-		await store.attach(change("Shopify/world#1"));
-		await store.attach(change("Shopify/world#2"));
+		await store.attach(change("Harbour/world#1"));
+		await store.attach(change("Harbour/world#2"));
 
 		const labels = (await store.list()).map((a) => a.change.label);
 
-		expect(labels).toEqual(["Shopify/world#2", "Shopify/world#1"]);
+		expect(labels).toEqual(["Harbour/world#2", "Harbour/world#1"]);
 	});
 
 	it("does not duplicate a change attached twice", async () => {
-		await store.attach(change("Shopify/world#1"));
-		await store.attach(change("Shopify/world#1"));
+		await store.attach(change("Harbour/world#1"));
+		await store.attach(change("Harbour/world#1"));
 
 		expect(await store.list()).toHaveLength(1);
 	});
 
 	it("detaches a change by label and says it did", async () => {
-		await store.attach(change("Shopify/world#1"));
+		await store.attach(change("Harbour/world#1"));
 
 		expect(
-			await store.detach("Shopify/world#1"),
+			await store.detach("Harbour/world#1"),
 			"detaching an attached change says it did",
 		).toBe(true);
 		expect(await store.list()).toEqual([]);
@@ -160,14 +160,14 @@ describe("createAttachmentStore", () => {
 
 	it("reports detaching something that was never attached", async () => {
 		expect(
-			await store.detach("Shopify/world#9"),
+			await store.detach("Harbour/world#9"),
 			"detaching a change never attached says it did not",
 		).toBe(false);
 	});
 
 	it("keeps changes whose labels differ only by characters a path cannot hold", async () => {
-		await store.attach(change("shop/world!2000970", "a"));
-		await store.attach(change("shop/world#2000970", "b"));
+		await store.attach(change("quay/world!2000970", "a"));
+		await store.attach(change("quay/world#2000970", "b"));
 
 		expect(await store.list()).toHaveLength(2);
 	});

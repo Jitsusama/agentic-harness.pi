@@ -71,8 +71,8 @@ describe("the edit intent", () => {
 	});
 
 	it("warns rather than refusing when the queue could not be read", () => {
-		// The case that made this arm exist. Merge Garden holds the queue for
-		// the World monolith, and the change's own API does not carry it, so a
+		// The case that made this arm exist. Another service holds the queue for
+		// one host's merges, and the change's own API does not carry it, so a
 		// provider can have a queue and be unable to see it. Refusing would
 		// make that backend read-only; permitting silently hands somebody an
 		// ejection with no warning.

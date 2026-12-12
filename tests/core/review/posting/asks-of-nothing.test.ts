@@ -23,8 +23,8 @@ describe("words that ask for a review and say of nothing which", () => {
 	it.each([
 		["ask for no review", "carry on with it"],
 		["only say to look", "take a look at the build"],
-		["name a change", "review https://github.com/Shopify/world/pull/12"],
-		["name a change by its label", "review Shopify/world#12"],
+		["name a change", "review https://github.com/Harbour/world/pull/12"],
+		["name a change by its label", "review Harbour/world#12"],
 		["hold a link", "review https://chat.example/archives/C1/p1"],
 		["say not to review", "don't review it yet"],
 		["say not to post", "review it but don't post it"],

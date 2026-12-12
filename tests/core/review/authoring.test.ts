@@ -32,7 +32,7 @@ const meteorite: AuthoringCapabilities = {
 	labels: true,
 	assignees: true,
 	// Measured: the assignees route answers 422 for a login and takes a
-	// Shopify email address.
+	// work email address.
 	identifies: "email",
 	refusesWhileEnqueued: true,
 	rerunChecks: false,
@@ -221,7 +221,7 @@ describe("naming a person the way the backend names them", () => {
 
 	it("passes an email where an email is wanted", () => {
 		expect(
-			misnamedPeople(["joel.gerber@shopify.com"], "email"),
+			misnamedPeople(["dana.okafor@example.test"], "email"),
 		).toBeUndefined();
 	});
 
@@ -237,21 +237,21 @@ describe("naming a person the way the backend names them", () => {
 	});
 
 	it("names the value and the form when an email is given for a login", () => {
-		const complaint = misnamedPeople(["joel.gerber@shopify.com"], "login");
+		const complaint = misnamedPeople(["dana.okafor@example.test"], "login");
 
-		expect(complaint).toContain("joel.gerber@shopify.com");
+		expect(complaint).toContain("dana.okafor@example.test");
 		expect(complaint).toMatch(/login/i);
 	});
 
 	it("reports every wrong one, not just the first", () => {
 		const complaint = misnamedPeople(
-			["alice", "bob@shopify.com", "carol"],
+			["alice", "bob@example.test", "carol"],
 			"email",
 		);
 
 		expect(complaint).toContain("alice");
 		expect(complaint).toContain("carol");
-		expect(complaint).not.toContain("bob@shopify.com");
+		expect(complaint).not.toContain("bob@example.test");
 	});
 
 	it("checks nothing where the backend does not say", () => {

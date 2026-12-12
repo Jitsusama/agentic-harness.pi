@@ -39,19 +39,19 @@ describe("find / who / links", () => {
 		const aPath = (a as { path: string }).path;
 		const text = readFileSync(aPath, "utf8").replace(
 			"- **owner**: _name or @handle_",
-			"- **owner**: Joel Gerber. Coordinates the campaign.",
+			"- **owner**: Dana Okafor. Coordinates the campaign.",
 		);
 		writeFileSync(aPath, text, "utf8");
 
 		const result = await handle(state, fakePi(), fakeCtx(fixture.root), {
 			action: "who",
-			name: "joel",
+			name: "dana",
 		});
 		expect(result).toMatchObject({ ok: true });
 		if (!result.ok) throw new Error("unreachable");
 		const hits = (result.details as { hits: { subject: string }[] }).hits;
 		expect(hits.length).toBeGreaterThan(0);
-		expect(at(hits, 0).subject.toLowerCase()).toContain("joel");
+		expect(at(hits, 0).subject.toLowerCase()).toContain("dana");
 	});
 
 	it("links projects outgoing and incoming references", async () => {
@@ -330,7 +330,7 @@ describe("listing verbs: brief, expanded and pagination", () => {
 		const aPath = (a as { path: string }).path;
 		const text = readFileSync(aPath, "utf8").replace(
 			"- **owner**: _name or @handle_",
-			"- **owner**: Joel Gerber. Coordinates the campaign.",
+			"- **owner**: Dana Okafor. Coordinates the campaign.",
 		);
 		writeFileSync(aPath, text, "utf8");
 
@@ -338,7 +338,7 @@ describe("listing verbs: brief, expanded and pagination", () => {
 			action: "who",
 		});
 		if (!result.ok) throw new Error(result.guidance);
-		expect(result.message).toContain("Joel Gerber (owner)");
+		expect(result.message).toContain("Dana Okafor (owner)");
 		expect(result.message).toContain(a.id);
 	});
 
