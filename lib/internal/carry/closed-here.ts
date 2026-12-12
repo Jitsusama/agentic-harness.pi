@@ -54,8 +54,8 @@ import { type AwayAsked, carriedAway, carriesHere, writtenAt } from "./went.ts";
 export type Ending =
 	/** A carry closed it here, and it is neither back nor started here since. */
 	| "carried"
-	/** It arrived here again since that ending was said. */
-	| "arrived"
+	/** It came back here since that ending was said. */
+	| "back"
 	/** Nothing of a carry's stands against its ending. */
 	| "ended";
 
@@ -72,7 +72,7 @@ export function endingHere(asked: AwayAsked, said?: number): Ending {
 		carries.some((carry) => carry.failed !== undefined && !carry.aside) ||
 		carriedAway(asked) !== undefined;
 	if (closed) return "carried";
-	return said !== undefined && arrivedSince(asked, said) ? "arrived" : "ended";
+	return said !== undefined && arrivedSince(asked, said) ? "back" : "ended";
 }
 
 /** Whether the folder at `path` is there; throws where it can't be looked at. */
