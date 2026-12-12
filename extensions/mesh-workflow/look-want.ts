@@ -7,8 +7,10 @@
  * raises each look it points at as an approval, which is always the
  * person's to answer however the session is orchestrated, offering the
  * look's choices, or one that says it was seen; its pick is told to the
- * session as a message, and the want is lowered. Taking the look back
- * lowers it too.
+ * session as a message, the want is lowered, and the look's own record
+ * ends as he answered it ({@link endLooksThrough}), so no reader of
+ * presences lists it on. Taking the look back lowers it too, and so
+ * does a look that ends by any other road (looks-clock.ts).
  *
  * One want stands per kind (wants.ts), so a look that asks something,
  * raised while a gate's approval waits, says the newer of the two until
@@ -134,6 +136,8 @@ interface Raised {
 	readonly kind: string;
 	readonly target: string;
 	readonly thread?: string;
+	/** The showing of the look the want was raised for, where it has one. */
+	readonly showing?: number;
 	readonly lower: () => void;
 }
 
@@ -156,6 +160,29 @@ export function tellLooksThrough(tell: (text: string) => void): void {
 /** Forget how the live load tells picks. For tests. */
 export function forgetLookTeller(): void {
 	sessionCell(TELLER).clear();
+}
+
+/** The session cell keeping how the live load ends a look once picked. */
+const ENDER = "agentic-harness.mesh-look-ender";
+
+/** What ends a look's record: the look as its want raised it, and the pick. */
+type LookEnder = (look: Look, given: GivenAnswer) => void;
+
+/**
+ * End each look a pick answers through `end` from now on, as each load
+ * does when its session starts: the want was the person's only row for
+ * the look, and once it is lowered the look's own record must say it
+ * ended, or a reader of presences lists an answered look as waiting
+ * (12 December). Kept as the teller is, so a want raised before a
+ * reload ends its look through the load that lives.
+ */
+export function endLooksThrough(end: LookEnder): void {
+	sessionCell<LookEnder>(ENDER).set(end);
+}
+
+/** Forget how the live load ends a picked look. For tests. */
+export function forgetLookEnder(): void {
+	sessionCell(ENDER).clear();
 }
 
 /**
@@ -543,6 +570,14 @@ function raised(
 				live(pickedText(look, given));
 				lowerWhere(wants, (one) => one.lower === lower);
 				lower();
+				// The want was his row for the look, so the look's own record
+				// ends with it, or a reader of presences lists it as waiting.
+				try {
+					sessionCell<LookEnder>(ENDER).get()?.(look, given);
+				} catch {
+					// The pick is told and the want lowered: the look's record
+					// stands until the clock or he ends it.
+				}
 			},
 		},
 		askedOf(look),
@@ -553,17 +588,33 @@ function raised(
 		kind: look.kind,
 		target: look.target,
 		...(thread === undefined ? {} : { thread }),
+		...(look.raised === undefined ? {} : { showing: look.raised }),
 		lower,
 	});
 	// Wants kept by a copy from before they could say are taken as saying it.
 	return { listed: wants.saidNow?.(lower) ?? true, carried };
 }
 
-/** Lower the want a look at this thing raised, if one stands. */
+/**
+ * Lower the want a look at this thing raised, if one stands. Where
+ * `showing` is given, only a want raised for that showing of the look:
+ * a record pointed at again by a road that raises no want (a parked
+ * question folds into a terminal look's place) is another showing, and
+ * its ending is not the ending of the look the want asks about.
+ */
 export function lowerLook(
 	kind: string,
 	target: string,
 	wants: Wants = sessionWants(),
+	showing?: number,
 ): void {
-	lowerWhere(wants, (one) => one.kind === kind && one.target === target);
+	lowerWhere(
+		wants,
+		(one) =>
+			one.kind === kind &&
+			one.target === target &&
+			(showing === undefined ||
+				one.showing === undefined ||
+				one.showing === showing),
+	);
 }
