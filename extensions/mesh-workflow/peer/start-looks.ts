@@ -6,6 +6,7 @@
  * word.
  */
 
+import { withSession } from "../../../lib/core/session/index.ts";
 import { takeSeatsWord } from "../../../lib/internal/away/from-seats.ts";
 import { onRoom } from "../../../lib/internal/away/room.ts";
 import { singleFlight } from "../../../lib/internal/process/single-flight.ts";
@@ -16,7 +17,8 @@ import { looksListed } from "../../../lib/mesh/looks/looks.ts";
 import type { Peer } from "../../../lib/mesh/peer.ts";
 import { questEnded } from "../../../lib/mesh/presence.ts";
 import { seatsSaying } from "../../../lib/mesh/presence-person.ts";
-import { looksSays, sayListedLooks } from "../looks-clock.ts";
+import { endLooksThrough, lowerLook } from "../look-want.ts";
+import { endPickedLook, looksSays, sayListedLooks } from "../looks-clock.ts";
 import { markOwnerRunning } from "../wait.ts";
 import { keepLooksFor, LOOKS_CHECK_MS } from "./looks.ts";
 import { looksTriedAgain } from "./looks-again.ts";
@@ -64,6 +66,16 @@ export function keepLooksClock(
 		};
 		// A quest ended in another session, or before this one began.
 		const ended = (one: string) => questEnded(questsDir, one);
+		// A look that also stands as a want ends with it, both ways
+		// (look-want.ts): a pick on the want ends the look through this
+		// start's peer, and a look a tick finds ended lowers its want.
+		const lower = (kind: string, target: string) =>
+			withSession(asking, () => lowerLook(kind, target));
+		withSession(asking, () =>
+			endLooksThrough((look, given) =>
+				endPickedLook(peer, looksDir, holding(), look, given),
+			),
+		);
 		// What the start's handing on leaves behind, tried again.
 		const left = handing ? looksTriedAgain(m.pi, handing.again) : undefined;
 		m.looksClock = setInterval(() => {
@@ -81,7 +93,7 @@ export function keepLooksClock(
 					ended,
 					stands,
 					m.presences,
-					(held) => sayListedLooks(peer, looksDir, owner, held, before),
+					(held) => sayListedLooks(peer, looksDir, owner, held, before, lower),
 				),
 			).catch(() => {
 				// The looks unreadable now: kept again on the next tick.

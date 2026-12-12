@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { raiseLook } from "../../../extensions/mesh-workflow/look-want.ts";
 import type { MeshState } from "../../../extensions/mesh-workflow/peer/mesh.ts";
 import { createSteerer } from "../../../extensions/mesh-workflow/peer/steerer.ts";
+import { type Host, installHost } from "../../../lib/core/session/host.ts";
 import { withSession } from "../../../lib/core/session/index.ts";
 import {
 	forgetWants,
@@ -23,6 +24,7 @@ import {
 	type WantEvent,
 } from "../../../lib/internal/session/wants.ts";
 import {
+	clearLook,
 	type Look,
 	looksIn,
 	type Pointing,
@@ -166,6 +168,44 @@ describe("an answer from away that names a look also said as a want", () => {
 			said: null,
 		});
 		expect(one.said.at(-1)).toEqual(["The tie: resolved"]);
+	});
+
+	it("lowers the want of a look gone before an answer that nothing took", () => {
+		const looks = folder();
+		const look = pointAt(looks, asking, { session: SESSION });
+		const heard = raisedAsWant(look);
+		const one = sessionHolding(looks);
+		clearLook(looks, look.id);
+
+		answered(one, look, { value: "Keep It" }, 7);
+
+		expect(one.sent, "an answer to another showing").toEqual([]);
+		expect(heard.at(-1), "the want of a look already gone").toEqual({
+			kind: "approval",
+			said: null,
+		});
+		expect(one.said.at(-1)).toEqual(["The tie: cleared"]);
+	});
+
+	// A shared host runs many sessions, and an answer is taken off a
+	// watcher that stands in none of them.
+	it("lowers the want in the session's own state where a host runs it", () => {
+		const looks = folder();
+		const look = pointAt(looks, asking, { session: SESSION });
+		const uninstall = installHost({ kind: "pi-durable" } as unknown as Host);
+
+		try {
+			const heard = raisedAsWant(look);
+			answered(sessionHolding(looks), look, { value: "Keep It" });
+
+			expect(heard.at(-1), "the want of a look he answered").toEqual({
+				kind: "approval",
+				said: null,
+			});
+		} finally {
+			withSession(SESSION, () => forgetWants());
+			uninstall();
+		}
 	});
 
 	it("leaves the want of a look whose answer nothing took", () => {

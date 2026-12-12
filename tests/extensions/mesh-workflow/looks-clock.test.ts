@@ -1,4 +1,5 @@
 import {
+	chmodSync,
 	mkdtempSync,
 	readFileSync,
 	rmSync,
@@ -363,6 +364,15 @@ describe("a look whose want the person picked on", () => {
 		ask: "Keep the narrow bar?",
 		choices: ["Keep It", "Roll It Back"],
 	};
+	// His own words are taken only by a look said in its second form.
+	const worded = {
+		...shows,
+		ask: "Say how it reads.",
+		happened: "The bar keeps the model at narrow widths.",
+		matters: "You can see what a session costs.",
+		act: "Say It",
+		words: true,
+	};
 
 	it("resolves as answered with the choice its label names, and is said at once", () => {
 		const { said, peer } = saying();
@@ -386,7 +396,6 @@ describe("a look whose want the person picked on", () => {
 
 	it("keeps his own words where it takes them", () => {
 		const { peer } = saying();
-		const worded = { ...shows, ask: "Say how it reads.", words: true };
 		const look = pointAt(dir, worded, owner, t0);
 
 		endPickedLook(peer, dir, owner, look, { other: "Reads well." }, t0);
@@ -399,7 +408,6 @@ describe("a look whose want the person picked on", () => {
 	// Its want offered «seen» beside his words: he saw it and said nothing.
 	it("is cleared where he only saw one that asked for his words", () => {
 		const { peer } = saying();
-		const worded = { ...shows, ask: "Say how it reads.", words: true };
 		const look = pointAt(dir, worded, owner, t0);
 
 		endPickedLook(peer, dir, owner, look, { value: SEEN }, t0);
@@ -417,6 +425,21 @@ describe("a look whose want the person picked on", () => {
 
 		expect(looksIn(dir).map((look) => look.state)).toEqual(["waiting"]);
 		expect(said.at(-1)).toEqual(["The narrow bar: waiting"]);
+	});
+
+	it("fails nothing where its record can't be written, and says it as it stands", () => {
+		const { said, peer } = saying();
+		const look = pointAt(dir, asking, owner, t0);
+		chmodSync(dir, 0o555);
+
+		try {
+			expect(() =>
+				endPickedLook(peer, dir, owner, look, { value: "Keep It" }, t0),
+			).not.toThrow();
+		} finally {
+			chmodSync(dir, 0o755);
+		}
+		expect(said).toEqual([["The narrow bar: waiting"]]);
 	});
 
 	it("fails nothing where the folder of looks is gone", () => {

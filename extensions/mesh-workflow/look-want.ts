@@ -7,8 +7,10 @@
  * raises each look it points at as an approval, which is always the
  * person's to answer however the session is orchestrated, offering the
  * look's choices, or one that says it was seen; its pick is told to the
- * session as a message, and the want is lowered. Taking the look back
- * lowers it too.
+ * session as a message, the want is lowered, and the look's own record
+ * ends as he answered it ({@link endLooksThrough}), so no reader of
+ * presences lists it on. Taking the look back lowers it too, and so
+ * does a look that ends by any other road (looks-clock.ts).
  *
  * One want stands per kind (wants.ts), so a look that asks something,
  * raised while a gate's approval waits, says the newer of the two until
@@ -566,6 +568,14 @@ function raised(
 				live(pickedText(look, given));
 				lowerWhere(wants, (one) => one.lower === lower);
 				lower();
+				// The want was his row for the look, so the look's own record
+				// ends with it, or a reader of presences lists it as waiting.
+				try {
+					sessionCell<LookEnder>(ENDER).get()?.(look, given);
+				} catch {
+					// The pick is told and the want lowered: the look's record
+					// stands until the clock or he ends it.
+				}
 			},
 		},
 		askedOf(look),
