@@ -106,6 +106,7 @@ import { pathToFileURL } from "node:url";
 import {
 	forgetTrees,
 	liveQuestClaims,
+	questStatusesAt,
 	whyQuestsUnread,
 } from "../extensions/quest-workflow/claims.ts";
 import { questsRootNow } from "../extensions/quest-workflow/config.ts";
@@ -665,6 +666,22 @@ function restsAfterASweep(env: NodeJS.ProcessEnv): boolean {
 	return own !== undefined;
 }
 
+/**
+ * Each quest's status for the count of scratch folders, read where
+ * the sweep read its claims, or nothing where the quests can't be
+ * found or can't all be read: the count then calls no folder a
+ * finished quest's or nobody's.
+ */
+async function questStatusesNow(): Promise<
+	ReadonlyMap<string, string> | undefined
+> {
+	try {
+		return questStatusesAt(await questsRootNow());
+	} catch {
+		return undefined;
+	}
+}
+
 /** What an error says, whatever was thrown. */
 function said(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
@@ -710,7 +727,9 @@ if (import.meta.main) {
 			}),
 		);
 		const until = Date.now() + 30_000;
-		for (const line of await storeLines(until)) tell(line);
+		for (const line of await storeLines(until, await questStatusesNow())) {
+			tell(line);
+		}
 	}
 	process.exit(exitCodeOf(swept));
 }

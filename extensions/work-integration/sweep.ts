@@ -73,6 +73,7 @@ import {
 import { everyRealmsDir, stateDir } from "../../lib/internal/paths.ts";
 import { discoverQuests } from "../../lib/internal/quest/discovery/discovery.ts";
 import { sessionsNobodyClosed } from "../../lib/internal/quest/sessions/loaded.ts";
+import { isSealedStatus } from "../../lib/internal/quest/status.ts";
 import { questWorkspacesRoot } from "../../lib/internal/quest/workspace/workspace-root.ts";
 import { unattendedExec } from "../../lib/internal/sandbox/unattended-exec.ts";
 import { cutTreeDir, treeRecordDir } from "../../lib/internal/work-records.ts";
@@ -617,9 +618,6 @@ export function logSweep(line: Record<string, unknown>, at = Date.now()): void {
 	}
 }
 
-/** The statuses a quest has once its work is done. */
-const FINISHED = new Set(["concluded", "retired"]);
-
 /**
  * Whether a git folder lay in the scratch folder of a quest that has
  * concluded or retired. Conclude takes the whole scratch folder, and a
@@ -633,7 +631,7 @@ function inFinishedQuest(gitDir: string): boolean {
 	for (const dir of everyRealmsDir("data", "quest-workflow")) {
 		const { index } = discoverQuests(join(dir, "quests"));
 		const status = index.quests.get(id)?.doc.frontMatter.status;
-		if (status !== undefined) return FINISHED.has(status);
+		if (status !== undefined) return isSealedStatus(status);
 	}
 	return false;
 }
