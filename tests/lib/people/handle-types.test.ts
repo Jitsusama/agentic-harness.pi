@@ -35,11 +35,11 @@ describe("slack handle type", () => {
 	beforeEach(() => registerBuiltinHandleTypes());
 
 	it("parses bare handles to lowercase", () => {
-		expect(get("slack")?.parse("Dana.Gerber")).toBe("dana.gerber");
+		expect(get("slack")?.parse("Dana.Okafor")).toBe("dana.okafor");
 	});
 
 	it("strips a leading @", () => {
-		expect(get("slack")?.parse("@dana.gerber")).toBe("dana.gerber");
+		expect(get("slack")?.parse("@dana.okafor")).toBe("dana.okafor");
 	});
 
 	it("preserves stable user IDs as-is", () => {
@@ -109,9 +109,9 @@ describe("email handle type", () => {
 	});
 
 	it("matchAll finds emails in prose", () => {
-		const text = "Reach Dana at Dana.Gerber@harbour.test or chao@harbour.test.";
+		const text = "Reach Dana at Dana.Okafor@harbour.test or chao@harbour.test.";
 		expect(get("email")?.matchAll?.(text)).toEqual([
-			"dana.gerber@harbour.test",
+			"dana.okafor@harbour.test",
 			"chao@harbour.test",
 		]);
 	});

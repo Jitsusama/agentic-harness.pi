@@ -54,7 +54,7 @@ describe("the skills listed for a session", () => {
 		const places = { "harbour-quay-*": ["~/quay"] };
 
 		expect(
-			names(placedHere(skills, places, `${HOME}/worldly`, HOME)),
+			names(placedHere(skills, places, `${HOME}/quayside`, HOME)),
 		).not.toContain("harbour-quay-pr-convention");
 	});
 });

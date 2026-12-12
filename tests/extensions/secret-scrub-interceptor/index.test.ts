@@ -216,7 +216,7 @@ describe("a command that prints the environment", () => {
 		"launchctl getenv SOME_NAME",
 		"launchctl print gui/501/org.example.agent | grep -A3 state",
 		"launchctl export",
-		"ssh -n equilibrius 'launchctl print gui/501/x'",
+		"ssh -n kestrel 'launchctl print gui/501/x'",
 		"cat /proc/1234/environ | tr '\\0' '\\n'",
 		"ps eww 1234",
 	];

@@ -29,21 +29,21 @@ afterEach(() => {
 describe("addIdentity", () => {
 	it("creates a new identity with an explicit id", () => {
 		const identity = store.addIdentity({
-			id: "dana-gerber",
-			names: ["Dana Gerber"],
-			handles: ["slack:dana.gerber", "github:Jitsusama"],
+			id: "dana-okafor",
+			names: ["Dana Okafor"],
+			handles: ["slack:dana.okafor", "github:Jitsusama"],
 		});
-		expect(identity.id).toBe("dana-gerber");
+		expect(identity.id).toBe("dana-okafor");
 		expect(identity.handles).toEqual([
-			{ type: "slack", value: "dana.gerber" },
+			{ type: "slack", value: "dana.okafor" },
 			{ type: "github", value: "Jitsusama" },
 		]);
-		expect(store.getIdentity("dana-gerber")).toEqual(identity);
+		expect(store.getIdentity("dana-okafor")).toEqual(identity);
 	});
 
 	it("derives an id from the first name when none is given", () => {
-		const identity = store.addIdentity({ names: ["Dana Gerber"] });
-		expect(identity.id).toBe("dana-gerber");
+		const identity = store.addIdentity({ names: ["Dana Okafor"] });
+		expect(identity.id).toBe("dana-okafor");
 	});
 
 	it("throws when no id can be derived and none is provided", () => {
@@ -51,8 +51,8 @@ describe("addIdentity", () => {
 	});
 
 	it("rejects a duplicate derived id", () => {
-		store.addIdentity({ names: ["Dana Gerber"] });
-		expect(() => store.addIdentity({ names: ["Dana Gerber"] })).toThrow(
+		store.addIdentity({ names: ["Dana Okafor"] });
+		expect(() => store.addIdentity({ names: ["Dana Okafor"] })).toThrow(
 			/already exists/,
 		);
 	});
@@ -61,9 +61,9 @@ describe("addIdentity", () => {
 		store.addIdentity({ id: "dana", names: ["Old Name"] });
 		const updated = store.addIdentity({
 			id: "dana",
-			names: ["Dana Gerber"],
+			names: ["Dana Okafor"],
 		});
-		expect(updated.names).toEqual(["Dana Gerber"]);
+		expect(updated.names).toEqual(["Dana Okafor"]);
 	});
 
 	it("rejects an unparseable handle", () => {
@@ -88,53 +88,53 @@ describe("addIdentity", () => {
 
 	it("writes an actual markdown file to disk", () => {
 		store.addIdentity({
-			id: "dana-gerber",
-			names: ["Dana Gerber"],
-			handles: ["slack:dana.gerber"],
+			id: "dana-okafor",
+			names: ["Dana Okafor"],
+			handles: ["slack:dana.okafor"],
 		});
-		const file = readFileSync(join(dir, "dana-gerber.md"), "utf8");
-		expect(file).toContain("id: dana-gerber");
-		expect(file).toContain("slack:dana.gerber");
-		expect(file).toContain("# Dana Gerber");
+		const file = readFileSync(join(dir, "dana-okafor.md"), "utf8");
+		expect(file).toContain("id: dana-okafor");
+		expect(file).toContain("slack:dana.okafor");
+		expect(file).toContain("# Dana Okafor");
 	});
 });
 
 describe("addHandle / addName / removeHandle / removeName", () => {
 	beforeEach(() => {
 		store.addIdentity({
-			id: "dana-gerber",
-			names: ["Dana Gerber"],
-			handles: ["slack:dana.gerber"],
+			id: "dana-okafor",
+			names: ["Dana Okafor"],
+			handles: ["slack:dana.okafor"],
 		});
 	});
 
 	it("addHandle adds a new handle and persists", () => {
-		const identity = store.addHandle("dana-gerber", "github:Jitsusama");
+		const identity = store.addHandle("dana-okafor", "github:Jitsusama");
 		expect(identity.handles).toContainEqual({
 			type: "github",
 			value: "Jitsusama",
 		});
 		const reloaded = createPeopleStore({ dir });
-		expect(reloaded.getIdentity("dana-gerber")?.handles).toContainEqual({
+		expect(reloaded.getIdentity("dana-okafor")?.handles).toContainEqual({
 			type: "github",
 			value: "Jitsusama",
 		});
 	});
 
 	it("addHandle is idempotent on a duplicate", () => {
-		const identity = store.addHandle("dana-gerber", "slack:dana.gerber");
+		const identity = store.addHandle("dana-okafor", "slack:dana.okafor");
 		const handles = identity.handles.filter((h) => h.type === "slack");
 		expect(handles).toHaveLength(1);
 	});
 
 	it("addName adds a nickname", () => {
-		const identity = store.addName("dana-gerber", "Dana");
-		expect(identity.names).toEqual(["Dana Gerber", "Dana"]);
+		const identity = store.addName("dana-okafor", "Dana");
+		expect(identity.names).toEqual(["Dana Okafor", "Dana"]);
 	});
 
 	it("removeHandle drops the handle", () => {
-		store.addHandle("dana-gerber", "github:Jitsusama");
-		const identity = store.removeHandle("dana-gerber", "github:Jitsusama");
+		store.addHandle("dana-okafor", "github:Jitsusama");
+		const identity = store.removeHandle("dana-okafor", "github:Jitsusama");
 		expect(identity.handles).not.toContainEqual({
 			type: "github",
 			value: "Jitsusama",
@@ -142,52 +142,52 @@ describe("addHandle / addName / removeHandle / removeName", () => {
 	});
 
 	it("removeName drops the nickname but keeps canonical", () => {
-		store.addName("dana-gerber", "Dana");
-		const identity = store.removeName("dana-gerber", "Dana");
-		expect(identity.names).toEqual(["Dana Gerber"]);
+		store.addName("dana-okafor", "Dana");
+		const identity = store.removeName("dana-okafor", "Dana");
+		expect(identity.names).toEqual(["Dana Okafor"]);
 	});
 });
 
 describe("metadata", () => {
 	beforeEach(() => {
 		store.addIdentity({
-			id: "dana-gerber",
-			names: ["Dana Gerber"],
+			id: "dana-okafor",
+			names: ["Dana Okafor"],
 		});
 	});
 
 	it("setMetadata and getMetadata round-trip", () => {
-		store.setMetadata("dana-gerber", "quest-workflow", {
+		store.setMetadata("dana-okafor", "quest-workflow", {
 			lastSeenAs: "originator",
 			touched: "2026-06-03",
 		});
-		expect(store.getMetadata("dana-gerber", "quest-workflow")).toEqual({
+		expect(store.getMetadata("dana-okafor", "quest-workflow")).toEqual({
 			lastSeenAs: "originator",
 			touched: "2026-06-03",
 		});
 	});
 
 	it("metadata is namespaced per extension", () => {
-		store.setMetadata("dana-gerber", "quest-workflow", { a: 1 });
-		store.setMetadata("dana-gerber", "mastery", { manager: "Mark" });
-		expect(store.getMetadata("dana-gerber", "quest-workflow")).toEqual({
+		store.setMetadata("dana-okafor", "quest-workflow", { a: 1 });
+		store.setMetadata("dana-okafor", "mastery", { manager: "Mark" });
+		expect(store.getMetadata("dana-okafor", "quest-workflow")).toEqual({
 			a: 1,
 		});
-		expect(store.getMetadata("dana-gerber", "mastery")).toEqual({
+		expect(store.getMetadata("dana-okafor", "mastery")).toEqual({
 			manager: "Mark",
 		});
 	});
 
 	it("metadata persists across store instances", () => {
-		store.setMetadata("dana-gerber", "quest-workflow", { a: 1 });
+		store.setMetadata("dana-okafor", "quest-workflow", { a: 1 });
 		const reloaded = createPeopleStore({ dir });
-		expect(reloaded.getMetadata("dana-gerber", "quest-workflow")).toEqual({
+		expect(reloaded.getMetadata("dana-okafor", "quest-workflow")).toEqual({
 			a: 1,
 		});
 	});
 
 	it("getMetadata returns undefined for an absent namespace", () => {
-		expect(store.getMetadata("dana-gerber", "no-such")).toBeUndefined();
+		expect(store.getMetadata("dana-okafor", "no-such")).toBeUndefined();
 	});
 
 	it("getMetadata returns undefined for an absent identity", () => {
@@ -202,9 +202,9 @@ describe("metadata", () => {
 describe("lookup", () => {
 	beforeEach(() => {
 		store.addIdentity({
-			id: "dana-gerber",
-			names: ["Dana Gerber", "Dana"],
-			handles: ["slack:dana.gerber", "github:Jitsusama"],
+			id: "dana-okafor",
+			names: ["Dana Okafor", "Dana"],
+			handles: ["slack:dana.okafor", "github:Jitsusama"],
 		});
 		store.addIdentity({
 			id: "xiao-li",
@@ -214,17 +214,17 @@ describe("lookup", () => {
 	});
 
 	it("getIdentity returns by exact id", () => {
-		expect(store.getIdentity("dana-gerber")?.names[0]).toBe("Dana Gerber");
+		expect(store.getIdentity("dana-okafor")?.names[0]).toBe("Dana Okafor");
 	});
 
 	it("findIdentity returns the highest-scoring identity", () => {
-		expect(store.findIdentity("Dana")?.id).toBe("dana-gerber");
+		expect(store.findIdentity("Dana")?.id).toBe("dana-okafor");
 		expect(store.findIdentity("xiao")?.id).toBe("xiao-li");
 	});
 
 	it("findIdentity matches handle values", () => {
-		expect(store.findIdentity("@dana.gerber")?.id).toBe("dana-gerber");
-		expect(store.findIdentity("Jitsusama")?.id).toBe("dana-gerber");
+		expect(store.findIdentity("@dana.okafor")?.id).toBe("dana-okafor");
+		expect(store.findIdentity("Jitsusama")?.id).toBe("dana-okafor");
 	});
 
 	it("findIdentity returns undefined when nothing matches", () => {
@@ -237,12 +237,12 @@ describe("lookup", () => {
 			names: ["Dana Other"],
 		});
 		const matches = store.findIdentities("Dana");
-		expect(matches.map((i) => i.id)).toEqual(["dana-gerber", "dana-other"]);
+		expect(matches.map((i) => i.id)).toEqual(["dana-okafor", "dana-other"]);
 	});
 
 	it("listIdentities returns every identity", () => {
 		const all = store.listIdentities();
-		expect(all.map((i) => i.id).sort()).toEqual(["dana-gerber", "xiao-li"]);
+		expect(all.map((i) => i.id).sort()).toEqual(["dana-okafor", "xiao-li"]);
 	});
 });
 

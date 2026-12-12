@@ -1,6 +1,6 @@
 # The files with a line that says a name core.nix may not hold, and how
 # many such lines each still has, as names-stay-out.test.ts counted them
-# on 12 December 2026: 2,403 lines in 495 files. It holds every file to
+# on 12 December 2026: 2,402 lines in 495 files. It holds every file to
 # its count here, and the list only shrinks.
 AGENTS.md 5
 data/fence-hidden.json 2
@@ -292,7 +292,7 @@ tests/extensions/quest-workflow/spawn/spawn-placement.test.ts 2
 tests/extensions/quest-workflow/spawn/spawn-room.test.ts 18
 tests/extensions/quest-workflow/verbs/needs.test.ts 1
 tests/extensions/sandbox-file-interceptor/index.test.ts 1
-tests/extensions/secret-scrub-interceptor/index.test.ts 2
+tests/extensions/secret-scrub-interceptor/index.test.ts 1
 tests/extensions/spend-workflow/hosted.test.ts 2
 tests/extensions/spend-workflow/served.test.ts 1
 tests/extensions/work-integration/branch-fresh-start.test.ts 1

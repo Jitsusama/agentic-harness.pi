@@ -41,7 +41,7 @@ const SAMPLE_QUEST_FM = {
 		{
 			id: "abc-def-ghi",
 			name: "investigation",
-			cwd: "/Users/joel/world",
+			cwd: "/Users/joel/quay",
 			started: "2026-06-03T18:14:00Z",
 			status: "active",
 		},
@@ -170,7 +170,7 @@ describe("quest front-matter", () => {
 				{
 					path: "/Users/joel/quay/trees/49736-mirror-retry-api",
 					branch: "49736-mirror-retry-api",
-					repoRoot: "/Users/joel/world",
+					repoRoot: "/Users/joel/quay",
 					providerId: "dev-tree",
 					zones: ["system/ferry", "system/mirror"],
 				},
@@ -383,7 +383,7 @@ describe("every front-matter field", () => {
 				{
 					id: "live-session",
 					name: "investigation",
-					cwd: "/Users/joel/world",
+					cwd: "/Users/joel/quay",
 					started: "2026-06-03T18:14:00Z",
 					status: "active",
 					deliberate: true,
