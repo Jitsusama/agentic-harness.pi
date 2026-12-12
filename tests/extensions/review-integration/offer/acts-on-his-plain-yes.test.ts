@@ -56,7 +56,7 @@ describe("an act on another's change, refused for want of the person's word", ()
 		expect(refused).toMatch(UNASKED);
 		expect(refused).toContain(YES_IS_ENOUGH);
 		expect(told).toEqual([
-			"Held for your word: closing Shopify/world#41. A yes as your next line here does it.",
+			"Held for your word: closing Harbour/world#41. A yes as your next line here does it.",
 		]);
 		expect(writes()).toEqual([]);
 	});
@@ -76,7 +76,7 @@ describe("an act on another's change, refused for want of the person's word", ()
 		await offer(41, { action: "edit", title: "Teach It" });
 
 		expect(told).toEqual([
-			"Held for your word: an edit of Shopify/world#41. A yes as your next line here does it, and anything else done to it short of a merge, a close or a comment.",
+			"Held for your word: an edit of Harbour/world#41. A yes as your next line here does it, and anything else done to it short of a merge, a close or a comment.",
 		]);
 	});
 
@@ -113,7 +113,7 @@ describe("the person's plain yes to an act held for their word", () => {
 			);
 			expect(writes()).not.toEqual([]);
 			expect(told.at(-1)).toBe(
-				`Going ahead with review_offer close on Shopify/world#42 because you typed: "${line}"`,
+				`Going ahead with review_offer close on Harbour/world#42 because you typed: "${line}"`,
 			);
 		},
 	);
@@ -127,7 +127,7 @@ describe("the person's plain yes to an act held for their word", () => {
 			"wrote this change",
 		);
 		expect(told).toContain(
-			"Held for your word: merging Shopify/world#43. A yes as your next line here does it.",
+			"Held for your word: merging Harbour/world#43. A yes as your next line here does it.",
 		);
 	});
 
@@ -138,7 +138,7 @@ describe("the person's plain yes to an act held for their word", () => {
 		hears("yes");
 
 		expect(told.at(-1)).toBe(
-			"Your yes takes: merging Shopify/world#43; an edit of Shopify/world#43.",
+			"Your yes takes: merging Harbour/world#43; an edit of Harbour/world#43.",
 		);
 	});
 
@@ -397,7 +397,7 @@ describe("the words of a start the person asked", () => {
 		);
 		expect(writes()).not.toEqual([]);
 		expect(told.at(-1)).toBe(
-			'Going ahead with review_offer ready on Shopify/world#51 because you typed: "take it out of draft and close it, we went another way"',
+			'Going ahead with review_offer ready on Harbour/world#51 because you typed: "take it out of draft and close it, we went another way"',
 		);
 	});
 

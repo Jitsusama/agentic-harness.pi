@@ -127,7 +127,7 @@ const listed = (pull: number, head: string, base: string) => ({
 
 /** That change as its host answers it and its diff. */
 const one = (pull: number, head: string, base: string) => ({
-	[`Shopify/world/pulls/${pull}`]: {
+	[`Harbour/world/pulls/${pull}`]: {
 		stdout: JSON.stringify({
 			number: pull,
 			title: "Teach the widget to swim",

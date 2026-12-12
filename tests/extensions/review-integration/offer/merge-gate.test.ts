@@ -182,7 +182,7 @@ describe("a repo's merge gate", () => {
 	it("accepts a queued base only on a forge whose queue lands the change", () => {
 		// 23 November: World's main moved 40 times in 140 seconds, so a
 		// gate that compared it before and after refused nearly every merge.
-		const WORLD = "delta:shop/world";
+		const WORLD = "delta:quay/world";
 		const queued = (repo: string, base: unknown) =>
 			gateFor({ merge: { gates: { [repo]: { command: "x", base } } } }, repo);
 		expect(queued(WORLD, "queued"), "Delta's queue lands it").toEqual({
@@ -341,7 +341,7 @@ describe("a repo's merge gate", () => {
 		expect(gateMethodRefusal("squash", CORE)).toBeUndefined();
 		expect(gateMethodRefusal(undefined, CORE)).toBeUndefined();
 		expect(
-			gateMethodRefusal("fast-forward", "delta:shop/world"),
+			gateMethodRefusal("fast-forward", "delta:quay/world"),
 			"a forge with other words for its methods is handed them as asked",
 		).toBeUndefined();
 	});

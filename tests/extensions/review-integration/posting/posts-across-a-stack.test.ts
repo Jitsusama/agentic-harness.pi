@@ -21,7 +21,7 @@ import {
 	toolNamed,
 } from "../../support/review-extension.ts";
 
-const REPO = { key: "stacked:shop/world" };
+const REPO = { key: "stacked:quay/world" };
 
 const refOf = (id: string): ChangeRef => ({
 	provider: "stacked",

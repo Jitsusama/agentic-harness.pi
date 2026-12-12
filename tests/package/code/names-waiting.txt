@@ -1,6 +1,6 @@
 # The files with a line that says a name core.nix may not hold, and how
 # many such lines each still has, as names-stay-out.test.ts counted them
-# on 12 December 2026: 4,649 lines in 734 files. It holds every file to
+# on 12 December 2026: 4,286 lines in 671 files. It holds every file to
 # its count here, and the list only shrinks.
 AGENTS.md 5
 data/fence-hidden.json 2
@@ -403,68 +403,6 @@ tests/extensions/reload-workflow/host-reload.test.ts 2
 tests/extensions/reload-workflow/room.test.ts 3
 tests/extensions/reload-workflow/still-joined.test.ts 1
 tests/extensions/reload-workflow/wiring.test.ts 8
-tests/extensions/review-integration/attached-label-binds.test.ts 8
-tests/extensions/review-integration/batch-outcome.test.ts 1
-tests/extensions/review-integration/call-stops-commands.test.ts 1
-tests/extensions/review-integration/change-url.test.ts 4
-tests/extensions/review-integration/checks-watch-senses.test.ts 4
-tests/extensions/review-integration/draft-by-id.test.ts 5
-tests/extensions/review-integration/draft-takes-turns.test.ts 4
-tests/extensions/review-integration/gates/gate-flush-payload.test.ts 3
-tests/extensions/review-integration/gates/gate-native.test.ts 2
-tests/extensions/review-integration/gates/gate-panel.test.ts 20
-tests/extensions/review-integration/gates/gate-propose.test.ts 4
-tests/extensions/review-integration/gates/gate-width-sweep.test.ts 3
-tests/extensions/review-integration/gates/in-his-name.test.ts 4
-tests/extensions/review-integration/gates/publish-tabs.test.ts 2
-tests/extensions/review-integration/listing-is-about-a-repo.test.ts 6
-tests/extensions/review-integration/offer/a-held-act-is-a-row-he-answers.test.ts 11
-tests/extensions/review-integration/offer/acts-across-a-stack.test.ts 1
-tests/extensions/review-integration/offer/acts-he-typed-for.test.ts 9
-tests/extensions/review-integration/offer/acts-in-his-name.test.ts 2
-tests/extensions/review-integration/offer/acts-on-his-plain-yes.test.ts 6
-tests/extensions/review-integration/offer/council-first.test.ts 5
-tests/extensions/review-integration/offer/merge-gate-lookup.test.ts 3
-tests/extensions/review-integration/offer/merge-gate.test.ts 2
-tests/extensions/review-integration/offer/merged-though-unwritten.test.ts 5
-tests/extensions/review-integration/offer/merging-is-letting-go.test.ts 8
-tests/extensions/review-integration/offer/offer-many-targets.test.ts 7
-tests/extensions/review-integration/offer/offer-merge-guard.test.ts 6
-tests/extensions/review-integration/offer/offer-propose.test.ts 7
-tests/extensions/review-integration/offer/offer-sections.test.ts 5
-tests/extensions/review-integration/offer/offer-stack.test.ts 8
-tests/extensions/review-integration/offer/propose-elsewhere.test.ts 4
-tests/extensions/review-integration/offer/queued.test.ts 12
-tests/extensions/review-integration/offer/ready-his-own.test.ts 21
-tests/extensions/review-integration/offer/reviewed-first-carried.test.ts 2
-tests/extensions/review-integration/offer/reviewed-first-mirrored.test.ts 29
-tests/extensions/review-integration/offer/reviewed-first.test.ts 2
-tests/extensions/review-integration/offer/ungated-merge-says-so.test.ts 12
-tests/extensions/review-integration/posting/kept-asks-record.test.ts 1
-tests/extensions/review-integration/posting/posts-a-review-he-said-to-post.test.ts 3
-tests/extensions/review-integration/posting/posts-across-a-stack.test.ts 1
-tests/extensions/review-integration/posting/posts-in-a-peers-run.test.ts 1
-tests/extensions/review-integration/posting/posts-in-his-name.test.ts 7
-tests/extensions/review-integration/posting/posts-on-a-kept-ask.test.ts 4
-tests/extensions/review-integration/posting/posts-on-a-pointing-line.test.ts 5
-tests/extensions/review-integration/posting/posts-on-a-seats-ask.test.ts 8
-tests/extensions/review-integration/posting/posts-on-a-started-ask.test.ts 6
-tests/extensions/review-integration/posting/posts-on-a-typed-start.test.ts 4
-tests/extensions/review-integration/posting/posts-on-his-own-ask.test.ts 21
-tests/extensions/review-integration/posting/posts-on-his-plain-yes.test.ts 2
-tests/extensions/review-integration/posting/posts-on-his-typed-word.test.ts 10
-tests/extensions/review-integration/posting/word-reaches-later-reviews.test.ts 10
-tests/extensions/review-integration/publish-stops.test.ts 3
-tests/extensions/review-integration/rounds/ask-room.test.ts 1
-tests/extensions/review-integration/rounds/ask-stopped.test.ts 2
-tests/extensions/review-integration/rounds/reads-the-round-named.test.ts 12
-tests/extensions/review-integration/rounds/round-leaves-evidence.test.ts 6
-tests/extensions/review-integration/rounds/round-running.test.ts 10
-tests/extensions/review-integration/rounds/round-tree-holds-the-files.test.ts 1
-tests/extensions/review-integration/rounds/stop-settles-its-round.test.ts 1
-tests/extensions/review-integration/say-batch.test.ts 1
-tests/extensions/review-integration/settle.test.ts 1
-tests/extensions/review-integration/slow-calls.test.ts 2
 tests/extensions/rollover-workflow/wiring.test.ts 2
 tests/extensions/sandbox-file-interceptor/index.test.ts 18
 tests/extensions/secret-scrub-interceptor/index.test.ts 7
@@ -484,7 +422,6 @@ tests/extensions/spend-workflow/served.test.ts 1
 tests/extensions/standing-widget/told.test.ts 1
 tests/extensions/status-line-widget/layout.test.ts 22
 tests/extensions/status-line-widget/place.test.ts 1
-tests/extensions/support/asked-review.ts 2
 tests/extensions/web-search-integration/manifest.test.ts 2
 tests/extensions/work-integration/branch-fresh-start.test.ts 1
 tests/extensions/work-integration/cut.test.ts 1

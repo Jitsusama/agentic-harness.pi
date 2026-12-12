@@ -58,7 +58,7 @@ describe("his word to post a draft he was shown", () => {
 		const posted = await publishes(601);
 
 		expect(posted).toContain(
-			'Posted an approval on Shopify/world#601, as shown, because the person typed: "post it"',
+			'Posted an approval on Harbour/world#601, as shown, because the person typed: "post it"',
 		);
 		expect(posted).toContain(MOVED);
 		expect(told.at(-1)).toContain("pushed to it since it was shown");
@@ -114,7 +114,7 @@ describe("his plain yes, typed after a draft was shown", () => {
 			hears(line);
 
 			expect(await publishes(611)).toContain(
-				`Posted an approval on Shopify/world#611, as shown, because the person typed: "${line}"`,
+				`Posted an approval on Harbour/world#611, as shown, because the person typed: "${line}"`,
 			);
 			expect(posts()).toBe(1);
 		},

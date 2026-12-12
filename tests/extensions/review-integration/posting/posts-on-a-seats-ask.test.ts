@@ -97,7 +97,7 @@ const later = <T>() => {
 /** One change by morgan as its host answers it once it is `state`. */
 const ended = (pull: number, state: "closed" | "merged") => {
 	const open = answered(pull);
-	const key = `Shopify/world/pulls/${pull}`;
+	const key = `Harbour/world/pulls/${pull}`;
 	const change = JSON.parse(open[key]?.stdout ?? "{}");
 	return {
 		...open,
@@ -203,7 +203,7 @@ describe("the ask a review seat was started with, once its review has gone", () 
 		await ends();
 
 		expect(await reviews(941, "approve")).toContain(
-			`Posted an approval on Shopify/world#941 ${STARTED}`,
+			`Posted an approval on Harbour/world#941 ${STARTED}`,
 		);
 		expect(posts()).toBe(2);
 	});
@@ -243,7 +243,7 @@ describe("the ask a review seat was started with, once its review has gone", () 
 		const { reviews } = await seated([945], `review ${link(945)}`);
 
 		expect(await reviews(945)).toContain(
-			"That ask stands for what this session says on Shopify/world#945 from here, until the change is merged or closed or the person says to stop.",
+			"That ask stands for what this session says on Harbour/world#945 from here, until the change is merged or closed or the person says to stop.",
 		);
 	});
 
@@ -353,7 +353,7 @@ describe("a review seat that starts again on its own conversation", () => {
 
 		await reviews(962);
 
-		expect(kept()).toMatchObject({ read: ["shopify/world#962"] });
+		expect(kept()).toMatchObject({ read: ["harbour/world#962"] });
 	});
 
 	it("posts a remark on the change its ask named, with no first words said", async () => {
@@ -587,7 +587,7 @@ describe("what a seat's log can say of its ask", () => {
 			from: "home",
 			at,
 			words,
-			read: ["shopify/world#987"],
+			read: ["harbour/world#987"],
 			declined: [],
 			reaches: true,
 			byOthers: false,
@@ -602,7 +602,7 @@ describe("what a seat's log can say of its ask", () => {
 	it.each([
 		["another ask", { words: "f".repeat(64) }],
 		["another time", { at: 1 }],
-		["a list out of shape", { read: "shopify/world#988" }],
+		["a list out of shape", { read: "harbour/world#988" }],
 	])("gives nothing read where it names %s", async (_what, forged) => {
 		const { at, words, startsAgain, says, posts } = seat(
 			[988],
@@ -612,7 +612,7 @@ describe("what a seat's log can say of its ask", () => {
 			session: mine(),
 			at,
 			words,
-			read: ["shopify/world#988"],
+			read: ["harbour/world#988"],
 			declined: [],
 			reaches: true,
 			byOthers: false,
@@ -708,7 +708,7 @@ describe("the ask a review seat was started with, beside what else it hears", ()
 		await says(994);
 
 		expect(waved).toEqual([
-			"review_say on Shopify/world#994 on the ask the person started this session with, by home's node's reading of who asked its start",
+			"review_say on Harbour/world#994 on the ask the person started this session with, by home's node's reading of who asked its start",
 		]);
 	});
 });

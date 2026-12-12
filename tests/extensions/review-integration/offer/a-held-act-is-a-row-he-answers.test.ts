@@ -102,10 +102,10 @@ describe("an act on another's change, held for the person's word", () => {
 		expect(await offer(51, "merge")).toMatch(UNASKED);
 
 		expect(row()).toMatchObject({
-			said: "Held for your word: merging Shopify/world#51",
+			said: "Held for your word: merging Harbour/world#51",
 			ask: {
 				choices: [
-					{ value: expect.any(String), label: "Merge Shopify/world#51" },
+					{ value: expect.any(String), label: "Merge Harbour/world#51" },
 					{ value: expect.any(String), label: "Leave It" },
 				],
 			},
@@ -116,10 +116,10 @@ describe("an act on another's change, held for the person's word", () => {
 		const { offer, picks, stub, writes } = await over([52]);
 		await offer(52, "close");
 
-		expect(picks("Close Shopify/world#52"), "the pick was taken").toBe(true);
+		expect(picks("Close Harbour/world#52"), "the pick was taken").toBe(true);
 
 		expect(stub.sent.at(-1)).toMatchObject({
-			content: expect.stringMatching(/closing Shopify\/world#52.*do it now/su),
+			content: expect.stringMatching(/closing Harbour\/world#52.*do it now/su),
 		});
 		// Told into the run under way, since the yes runs from the pick.
 		expect(stub.sentHow.at(-1)).toEqual({
@@ -129,14 +129,14 @@ describe("an act on another's change, held for the person's word", () => {
 		expect(await offer(52, "close")).not.toContain("wrote this change");
 		expect(writes()).not.toEqual([]);
 		expect(told.at(-1), "a row's yes was said as a line typed").toBe(
-			'Going ahead with review_offer close on Shopify/world#52 on your yes to its row, "Close Shopify/world#52"',
+			'Going ahead with review_offer close on Harbour/world#52 on your yes to its row, "Close Harbour/world#52"',
 		);
 	});
 
 	it("takes the row's yes for that act alone: another act on the change stays held", async () => {
 		const { offer, picks, writes } = await over([53]);
 		await offer(53, "close");
-		picks("Close Shopify/world#53");
+		picks("Close Harbour/world#53");
 
 		expect(await offer(53, "merge")).toMatch(UNASKED);
 		expect(writes()).toEqual([]);
@@ -149,7 +149,7 @@ describe("an act on another's change, held for the person's word", () => {
 		picks("Leave It");
 
 		expect(stub.sent.at(-1)).toMatchObject({
-			content: expect.stringMatching(/merging Shopify\/world#54.*undone/su),
+			content: expect.stringMatching(/merging Harbour\/world#54.*undone/su),
 		});
 		const again = await offer(54, "merge");
 		expect(again).toMatch(UNASKED);
@@ -168,7 +168,7 @@ describe("an act on another's change, held for the person's word", () => {
 
 		expect(refused).toMatch(UNASKED);
 		expect(refused).toContain(ON_A_ROW);
-		expect(row()?.said).toBe("Held for your word: closing Shopify/world#55");
+		expect(row()?.said).toBe("Held for your word: closing Harbour/world#55");
 		expect(told, "a session with no window was told in one").toEqual([]);
 	});
 
@@ -176,7 +176,7 @@ describe("an act on another's change, held for the person's word", () => {
 		const { offer, picks, writes } = await over([56], HEADLESS);
 		await offer(56, "close");
 
-		picks("Close Shopify/world#56");
+		picks("Close Harbour/world#56");
 
 		expect(await offer(56, "close")).not.toContain("wrote this change");
 		expect(writes()).not.toEqual([]);
@@ -207,9 +207,9 @@ describe("an act on another's change, held for the person's word", () => {
 		expect(refused).not.toContain("this one act");
 		expect(refused).toContain("short of a merge, a close or a comment");
 		expect(row()?.said).toBe(
-			"Held for your word: marking ready Shopify/world#61",
+			"Held for your word: marking ready Harbour/world#61",
 		);
-		picks("Mark Ready Shopify/world#61");
+		picks("Mark Ready Harbour/world#61");
 		expect(stub.sent.at(-1)).toMatchObject({
 			content: expect.stringContaining(
 				"short of a merge, a close or a comment",

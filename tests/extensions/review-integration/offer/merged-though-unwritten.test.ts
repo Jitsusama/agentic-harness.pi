@@ -36,7 +36,7 @@ import {
 	toolNamed,
 } from "../../support/review-extension.ts";
 
-const KEY = "delta:shop/world";
+const KEY = "delta:quay/world";
 const UNGATED = `No merge gate is named for ${KEY} on this machine, so none ran.`;
 
 const CAN_MERGE: AuthoringCapabilities = {
@@ -64,7 +64,7 @@ const proposal: Change = {
 		provider: "delta",
 		repo: { key: KEY },
 		id: "438",
-		label: "shop/world#438",
+		label: "quay/world#438",
 	},
 	title: "Make a Panel Cover What It Is Drawn Over",
 	body: "### 🌐 Situation\n\nIt did not.\n",
@@ -88,7 +88,7 @@ function backend(ending: "merged" | "enqueued") {
 			provider: "delta",
 			repo: { key: KEY },
 			id: input,
-			label: `shop/world#${input}`,
+			label: `quay/world#${input}`,
 		}),
 		capabilities: { authoring: CAN_MERGE },
 		facets: {
@@ -182,7 +182,7 @@ describe("a change that merged where its attachment can't be let go", () => {
 		expect(merges, "it merged once").toEqual(["merged"]);
 		expect(text).toMatch(
 			new RegExp(
-				`^✔ shop/world#438 merged at deadbeefcafe\\. ${UNGATED} It is still attached here, since letting go of it failed \\(.*EACCES.*\\): detach it, or later calls take it for the change in play\\.$`,
+				`^✔ quay/world#438 merged at deadbeefcafe\\. ${UNGATED} It is still attached here, since letting go of it failed \\(.*EACCES.*\\): detach it, or later calls take it for the change in play\\.$`,
 				"u",
 			),
 		);
@@ -232,7 +232,7 @@ describe("a change a queue took where that can't be noted", () => {
 		expect(merges, "the queue took it once").toEqual(["enqueued"]);
 		expect(text).toMatch(
 			new RegExp(
-				`^▷ shop/world#438 enqueued\\. ${UNGATED} It lands when the queue reaches it, and not at all if its checks fail, so do not prune the branch on the strength of this\\. It couldn't be noted as queued here \\(.+\\), so nothing here says when it lands: read the change to see\\.$`,
+				`^▷ quay/world#438 enqueued\\. ${UNGATED} It lands when the queue reaches it, and not at all if its checks fail, so do not prune the branch on the strength of this\\. It couldn't be noted as queued here \\(.+\\), so nothing here says when it lands: read the change to see\\.$`,
 				"u",
 			),
 		);

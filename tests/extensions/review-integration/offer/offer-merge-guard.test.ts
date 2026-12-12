@@ -82,9 +82,9 @@ const unused = (method: string) => async (): Promise<never> => {
 const proposal: Change = {
 	ref: {
 		provider: "meteorite",
-		repo: { key: "meteorite:shop/world" },
+		repo: { key: "meteorite:quay/world" },
 		id: "438",
-		label: "shop/world#438",
+		label: "quay/world#438",
 	},
 	title: "Make a Panel Cover What It Is Drawn Over",
 	body: "### 🌐 Situation\n\nIt did not.\n",
@@ -113,7 +113,7 @@ function mergingProvider(
 ) {
 	const merges: unknown[] = [];
 	const trailers: unknown[] = [];
-	const key = `${forge}:shop/world`;
+	const key = `${forge}:quay/world`;
 	const provider = stubProvider({
 		id,
 		priority: 50,
@@ -122,7 +122,7 @@ function mergingProvider(
 			provider: forge,
 			repo: { key },
 			id: input,
-			label: `shop/world#${input}`,
+			label: `quay/world#${input}`,
 		}),
 		capabilities: { authoring: CAN_MERGE },
 		facets: {
@@ -170,7 +170,7 @@ function gateIs(command: string, forge = "meteorite", queued = false): void {
 			sections: {
 				review: {
 					merge: {
-						gates: { [`${forge}:shop/world`]: gate },
+						gates: { [`${forge}:quay/world`]: gate },
 					},
 				},
 			},
@@ -562,7 +562,7 @@ describe("merging behind a head guard", () => {
 
 	it("merges past a base that moved, under a queue that lands it on the newest tip", async () => {
 		// 23 November: World's main moved 40 times in 140 seconds, so a
-		// gate comparing it refused nearly every merge Merge Garden would
+		// gate comparing it refused nearly every merge the merge queue would
 		// have put onto the newest tip anyway.
 		const { checkout, root, moveMain } = checkoutWithOrigin();
 		const { provider, merges } = mergingProvider(() => proposal, "delta");

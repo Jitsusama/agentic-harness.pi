@@ -13,13 +13,13 @@ import { createRunStore } from "../../../../lib/core/review/index.ts";
 
 const change: ChangeRef = {
 	provider: "github",
-	repo: { key: "github:shop/world" },
+	repo: { key: "github:quay/world" },
 	id: "2350871",
-	label: "shop/world#2350871",
+	label: "quay/world#2350871",
 };
 
 const AGENT = "council-20261103T112140487-000001";
-const AQUIFERADM = "council-20261103T112138997-000001";
+const ADMIN = "council-20261103T112138997-000001";
 
 function council(id: string, over: Partial<AskRun> = {}): AskRun {
 	return {
@@ -45,19 +45,19 @@ afterEach(() => {
 describe("choosing the round another round reads", () => {
 	it("reads the council named, though another finished after it", async () => {
 		const store = createRunStore(root);
-		await store.keep(change, council(AQUIFERADM));
+		await store.keep(change, council(ADMIN));
 		await store.keep(change, council(AGENT));
 
-		const chosen = await roundToRead(store, change, "council", AQUIFERADM);
+		const chosen = await roundToRead(store, change, "council", ADMIN);
 
 		expect(chosen).toEqual({
-			run: expect.objectContaining({ id: AQUIFERADM }),
+			run: expect.objectContaining({ id: ADMIN }),
 		});
 	});
 
 	it("reads the latest finished council when none is named", async () => {
 		const store = createRunStore(root);
-		await store.keep(change, council(AQUIFERADM));
+		await store.keep(change, council(ADMIN));
 		await store.keep(change, council(AGENT));
 
 		const chosen = await roundToRead(store, change, "council");
@@ -78,7 +78,7 @@ describe("choosing the round another round reads", () => {
 		const chosen = await roundToRead(store, change, "council", "council-x");
 
 		expect(chosen).toEqual({
-			refusal: `No round "council-x" is held against shop/world#2350871. Finished: ${AGENT}.`,
+			refusal: `No round "council-x" is held against quay/world#2350871. Finished: ${AGENT}.`,
 		});
 	});
 
@@ -89,19 +89,19 @@ describe("choosing the round another round reads", () => {
 		const chosen = await roundToRead(store, change, "judge", AGENT);
 
 		expect(chosen).toEqual({
-			refusal: `${AGENT} is a council, not a judge. No judge has finished on shop/world#2350871.`,
+			refusal: `${AGENT} is a council, not a judge. No judge has finished on quay/world#2350871.`,
 		});
 	});
 
 	it("refuses a council still open rather than reading its empty answers", async () => {
 		const store = createRunStore(root);
 		await store.keep(change, council(AGENT));
-		await store.keep(change, council(AQUIFERADM, { outcomes: [], open: true }));
+		await store.keep(change, council(ADMIN, { outcomes: [], open: true }));
 
-		const chosen = await roundToRead(store, change, "council", AQUIFERADM);
+		const chosen = await roundToRead(store, change, "council", ADMIN);
 
 		expect(chosen).toEqual({
-			refusal: `${AQUIFERADM} has not been collected, so it has nothing finished to read. Finished: ${AGENT}.`,
+			refusal: `${ADMIN} has not been collected, so it has nothing finished to read. Finished: ${AGENT}.`,
 		});
 	});
 });

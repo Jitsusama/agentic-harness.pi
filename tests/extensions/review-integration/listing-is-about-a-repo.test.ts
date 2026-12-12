@@ -24,10 +24,10 @@ const CHECKOUT = {
 	// probe reads every remote out of the config, and the guard against
 	// listing a repo you did not name asks origin for its URL.
 	"--get-regexp": {
-		stdout: "remote.origin.url https://github.com/Shopify/world.git\n",
+		stdout: "remote.origin.url https://github.com/Harbour/world.git\n",
 	},
 	"remote get-url origin": {
-		stdout: "https://github.com/Shopify/world.git\n",
+		stdout: "https://github.com/Harbour/world.git\n",
 	},
 	"pr list": {
 		stdout: JSON.stringify([
@@ -39,7 +39,7 @@ const CHECKOUT = {
 				author: { login: "someone" },
 				headRefName: "widget-flight",
 				baseRefName: "main",
-				url: "https://github.com/Shopify/world/pull/41",
+				url: "https://github.com/Harbour/world/pull/41",
 				updatedAt: "2026-08-10T00:00:00Z",
 			},
 		]),
@@ -48,7 +48,7 @@ const CHECKOUT = {
 
 /** A change on a different repo from the checkout being named. */
 const ELSEWHERE = {
-	"Shopify/other/pulls/7": {
+	"Harbour/other/pulls/7": {
 		stdout: JSON.stringify({
 			number: 7,
 			title: "Something else entirely",
@@ -59,7 +59,7 @@ const ELSEWHERE = {
 			user: { login: "someone" },
 			base: { ref: "main" },
 			head: { ref: "topic", sha: "abc1234" },
-			html_url: "https://github.com/Shopify/other/pull/7",
+			html_url: "https://github.com/Harbour/other/pull/7",
 			created_at: "2026-08-01T00:00:00Z",
 			updated_at: "2026-08-02T00:00:00Z",
 		}),
@@ -99,7 +99,7 @@ describe("listing the changes in a repo", () => {
 				action: "changes",
 				repo: "/repo",
 				state: "open",
-				change: "Shopify/other#7",
+				change: "Harbour/other#7",
 			},
 			undefined,
 			undefined,

@@ -657,7 +657,7 @@ describe("a command in the fence, through stand-ins", () => {
 	it("is let out only until the fence reaches the builders itself", () => {
 		expect(
 			new Date() < new Date(`${OFFLOAD_EXEMPTION_ENDS}T00:00:00-05:00`),
-			"the nix-offload exemption is past its day: take it out, now a broker holds the builders' key",
+			"the nix-offload exemption is past its day: take it out once an offloaded build is proved from inside the fence, or move the day and say why beside it",
 		).toBe(true);
 	});
 
