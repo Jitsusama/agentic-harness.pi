@@ -68,7 +68,7 @@ function log(at: number, ...lines: string[]): string {
 function carriedAndBack(): string {
 	const workspaces = folder(made, "workspaces");
 	done(workspaces, HERE, LEFT);
-	done(workspaces, "penelope", CAME);
+	done(workspaces, "skiff", CAME);
 	return workspaces;
 }
 
@@ -287,7 +287,7 @@ describe("a real log on this machine's disk", () => {
 		done(workspaces, HERE, left);
 		const path = logLeft(folder(made, "store"), left);
 		await tick();
-		done(workspaces, "penelope", Date.now());
+		done(workspaces, "skiff", Date.now());
 		await tick();
 		appendFileSync(path, `${entry("thinking_level_change", Date.now())}\n`);
 
@@ -303,7 +303,7 @@ describe("a real log on this machine's disk", () => {
 		const store = folder(made, "store");
 		const path = logLeft(store, left);
 		await tick();
-		done(workspaces, "penelope", Date.now());
+		done(workspaces, "skiff", Date.now());
 		await tick();
 		const carried = join(folder(made, "carried"), NAME);
 		writeFileSync(carried, logText(left));

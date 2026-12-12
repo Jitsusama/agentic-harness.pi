@@ -93,7 +93,7 @@ function saying(
  * naming `above` where given: where its handover lies.
  */
 async function withoutItsFile(above?: Carrying["above"]): Promise<string> {
-	const from = join(folder(made, "scratch"), QUEST, "handover", "aquifer");
+	const from = join(folder(made, "scratch"), QUEST, "handover", "kestrel");
 	await carryAway({
 		exec,
 		into: from,
@@ -117,7 +117,7 @@ async function treesAlone(): Promise<string> {
 		join(leaving, "src", "app"),
 	);
 	await commit(tree, "work.txt", "unpushed\n");
-	const from = join(folder(made, "scratch"), QUEST, "handover", "aquifer");
+	const from = join(folder(made, "scratch"), QUEST, "handover", "kestrel");
 	await carryQuestTrees(exec, [tree], from, leaving, QUEST);
 	return from;
 }

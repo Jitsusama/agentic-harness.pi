@@ -623,7 +623,7 @@ describe("arriving with a carried session", () => {
 	});
 
 	it("gives up when nothing comes in ten minutes, and arrives with nothing", async () => {
-		const from = join(folder(made, "scratch"), QUEST, "handover", "aquifer");
+		const from = join(folder(made, "scratch"), QUEST, "handover", "kestrel");
 		const home = folder(made, "arriving");
 
 		const { whole, said } = await arriveAt(home, from);

@@ -24,11 +24,12 @@
 # its size there matches, and the whole is checked by its sha256. The
 # lender's own nix then takes the cache in with the signatures checked:
 # its nix-offload account is untrusted and its store requires signatures,
-# so only what a key it trusts signed goes in, as optimus-1 signs what it
-# builds. A lender that refuses a cache's signatures isn't sent a cache
-# again for a week, whatever paths it lacks: on 3 December each lender
-# lacked a set of its own, so a refusal kept for one set saved nothing,
-# and optimus packed eight caches in a day for lenders that refused them.
+# so only what a key it trusts signed goes in, as the desktop's key signs
+# what it builds. A lender that refuses a cache's signatures isn't sent a
+# cache again for a week, whatever paths it lacks: on 3 December each
+# lender lacked a set of its own, so a refusal kept for one set saved
+# nothing, and the desktop packed eight caches in a day for lenders that
+# refused them.
 # The refusal is kept for the lender's name and its host key together,
 # since nix-offload stands each new lender under the same name, and a
 # new one may trust what the last refused.

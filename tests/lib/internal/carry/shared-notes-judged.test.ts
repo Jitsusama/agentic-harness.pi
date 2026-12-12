@@ -97,7 +97,7 @@ const UNREAD = (count: number) =>
 
 describe("a look at what a quest's other machines keep", () => {
 	it("judges new notes for a bounded time, leaves the rest out and says how many", async () => {
-		plant("optimus", ["one", "two", "three", "four", "five"]);
+		plant("osprey", ["one", "two", "three", "four", "five"]);
 
 		// The look begins at 100 ms, so its time is up at 350: the notes
 		// met at 200 and 300 are judged, those met later are not.
@@ -108,7 +108,7 @@ describe("a look at what a quest's other machines keep", () => {
 	});
 
 	it("goes on from where the last look stopped, for a reader that keeps what it judged", async () => {
-		plant("optimus", ["one", "two", "three", "four", "five"]);
+		plant("osprey", ["one", "two", "three", "four", "five"]);
 		const judged = nothingJudged();
 		await look(judged, ticking(100));
 
@@ -124,9 +124,9 @@ describe("a look at what a quest's other machines keep", () => {
 	// The round on #2723: a machine read first that wrote its file anew
 	// before each look took every look's time, for good.
 	it("judges last the machine whose notes took the last look's time, so one that rewrites its file doesn't keep the others unread", async () => {
-		// Written at the same moment, "busy" is read before "optimus".
+		// Written at the same moment, "busy" is read before "osprey".
 		plant("busy", ["b1", "b2", "b3"]);
-		plant("optimus", ["one", "two"]);
+		plant("osprey", ["one", "two"]);
 		const judged = nothingJudged();
 
 		const first = await look(judged, ticking(100));
@@ -150,9 +150,9 @@ describe("a look at what a quest's other machines keep", () => {
 	// one written under a new name before each look was judged first
 	// every time.
 	it("judges a machine it met before ahead of one it meets first, so a file under a new name each look doesn't keep the others unread", async () => {
-		// Written at the same moment, each "a" is read before "optimus".
+		// Written at the same moment, each "a" is read before "osprey".
 		plant("a1", ["x1", "x2", "x3"]);
-		plant("optimus", ["one", "two", "three"]);
+		plant("osprey", ["one", "two", "three"]);
 		const judged = nothingJudged();
 
 		const first = await look(judged, ticking(100));
@@ -164,7 +164,7 @@ describe("a look at what a quest's other machines keep", () => {
 		const third = await look(judged, ticking(100));
 
 		expect(first.shown).toEqual(["x1", "x2"]);
-		expect(second.shown, "optimus was met, though none of it judged").toEqual([
+		expect(second.shown, "osprey was met, though none of it judged").toEqual([
 			"one",
 			"two",
 		]);
@@ -176,11 +176,11 @@ describe("a look at what a quest's other machines keep", () => {
 	// judged first.
 	it("says its holds in the order it shows the machines, whichever it judged first", async () => {
 		plant("busy", ["b1", "the ticket 881234 was closed"]);
-		plant("optimus", ["one", `a token ${VALUE}`]);
+		plant("osprey", ["one", `a token ${VALUE}`]);
 		const judged = nothingJudged();
-		// Busy took the last look's time, so it is judged after optimus.
+		// Busy took the last look's time, so it is judged after osprey.
 		judged.took.set("busy", 200);
-		judged.met = new Set(["busy", "optimus"]);
+		judged.met = new Set(["busy", "osprey"]);
 
 		const view = await look(judged, ticking(1), [
 			{ name: "TOKEN", value: VALUE },
@@ -196,7 +196,7 @@ describe("a look at what a quest's other machines keep", () => {
 
 	it("keeps what a machine's notes took where a look reached none of them, and forgets it once they cost nothing", async () => {
 		plant("busy", ["b1", "b2", "b3"]);
-		plant("optimus", ["one", "two"]);
+		plant("osprey", ["one", "two"]);
 		const judged = nothingJudged();
 
 		await look(judged, ticking(100));
@@ -210,7 +210,7 @@ describe("a look at what a quest's other machines keep", () => {
 		expect(afterFirst).toEqual(new Map([["busy", 200]]));
 		expect(afterSecond).toEqual(
 			new Map([
-				["optimus", 200],
+				["osprey", 200],
 				["busy", 200],
 			]),
 		);
@@ -218,8 +218,8 @@ describe("a look at what a quest's other machines keep", () => {
 	});
 
 	it("judges no note twice, so a look at files it has judged takes none of its time", async () => {
-		plant("optimus", ["one", "two"]);
-		plant("penelope", ["three"]);
+		plant("osprey", ["one", "two"]);
+		plant("skiff", ["three"]);
 		const judged = nothingJudged();
 		await look(judged, ticking(1));
 
@@ -231,7 +231,7 @@ describe("a look at what a quest's other machines keep", () => {
 	});
 
 	it("holds a note it judged held on every look, telling the hold each time", async () => {
-		plant("optimus", ["kept", "the shop in support case #881234 paid twice"]);
+		plant("osprey", ["kept", "the shop in support case #881234 paid twice"]);
 		const judged = nothingJudged();
 		const first = await look(judged, ticking(1));
 
@@ -245,7 +245,7 @@ describe("a look at what a quest's other machines keep", () => {
 	});
 
 	it("judges every note anew once this machine holds other credentials", async () => {
-		plant("optimus", ["kept", `the proxy answers to ${VALUE}`]);
+		plant("osprey", ["kept", `the proxy answers to ${VALUE}`]);
 		const judged = nothingJudged();
 		const before = await look(judged, ticking(1));
 
@@ -258,10 +258,10 @@ describe("a look at what a quest's other machines keep", () => {
 	});
 
 	it("judges a note again once its words change, and forgets what the files no longer hold", async () => {
-		plant("optimus", ["one", "two"]);
+		plant("osprey", ["one", "two"]);
 		const judged = nothingJudged();
 		await look(judged, ticking(1));
-		plant("optimus", ["one", "the shop in support case #881234 paid twice"]);
+		plant("osprey", ["one", "the shop in support case #881234 paid twice"]);
 
 		const after = await look(judged, ticking(1));
 
@@ -270,13 +270,13 @@ describe("a look at what a quest's other machines keep", () => {
 	});
 
 	it("tells apart two notes whose words run together the same", async () => {
-		const path = sharedNotesPath(questDir, "optimus");
+		const path = sharedNotesPath(questDir, "osprey");
 		mkdirSync(dirname(path), { recursive: true });
 		writeFileSync(
 			path,
 			JSON.stringify({
 				quest: QUEST,
-				machine: "optimus",
+				machine: "osprey",
 				written: WRITTEN.toISOString(),
 				notes: [
 					{ text: "the ticket", tags: [" 881234 was closed"] },
@@ -302,7 +302,7 @@ describe("a look at what a quest's other machines keep", () => {
 			held: [],
 		});
 		for (const [machine, tags] of [
-			["optimus", []],
+			["osprey", []],
 			["room-9", ["ticket 881234"]],
 		] as const) {
 			const path = sharedNotesPath(questDir, machine);
@@ -321,7 +321,7 @@ describe("a look at what a quest's other machines keep", () => {
 	});
 
 	it("judges a note two machines keep once in a look", async () => {
-		plant("optimus", ["shared", "one"]);
+		plant("osprey", ["shared", "one"]);
 		plant("room-9", ["shared", "two"]);
 
 		// Time for two judgings: the note both keep takes one of them.

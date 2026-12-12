@@ -112,8 +112,8 @@ function taken(worker: string, text: string, name?: string): void {
 	writeFileSync(path, text);
 }
 
-/** What home, optimus, reads of the quest's other machines. */
-function atHome(machine = "optimus") {
+/** What home, osprey, reads of the quest's other machines. */
+function atHome(machine = "osprey") {
 	return readSharedRuns({
 		quest: QUEST,
 		questDir,
@@ -360,7 +360,7 @@ describe("the table home's node took from a worker", () => {
 		const view = await readSharedRuns({
 			quest: QUEST,
 			questDir,
-			machine: "optimus",
+			machine: "osprey",
 			now: () => READ,
 		});
 
@@ -371,18 +371,18 @@ describe("the table home's node took from a worker", () => {
 	// more than the node writes a quest's scratch, so what lies there
 	// never stands in place of a table beside the record.
 	it.each([
-		["an empty folder", () => mkdirSync(dirname(takenPath("optimus2")))],
+		["an empty folder", () => mkdirSync(dirname(takenPath("osprey2")))],
 		[
 			"a forged table",
-			() => taken("optimus2", tableText("optimus2", [run("forged-1")])),
+			() => taken("osprey2", tableText("osprey2", [run("forged-1")])),
 		],
-		["a file that can't be read as one", () => taken("optimus2", "no table")],
+		["a file that can't be read as one", () => taken("osprey2", "no table")],
 	])(
 		"hides no table beside the record where there is %s of its machine's name",
 		async (_what, plant) => {
-			const beside = sharedRunsPath(questDir, "optimus2");
+			const beside = sharedRunsPath(questDir, "osprey2");
 			mkdirSync(dirname(beside), { recursive: true });
-			writeFileSync(beside, tableText("optimus2", [run("council-2")]));
+			writeFileSync(beside, tableText("osprey2", [run("council-2")]));
 			mkdirSync(join(workspaces, QUEST), { recursive: true });
 			plant();
 
@@ -393,7 +393,7 @@ describe("the table home's node took from a worker", () => {
 					.filter((table) => table.sentHome !== true)
 					.map((table) => [table.machine, table.runs[0]?.runId]),
 				"the table beside the record",
-			).toEqual([["optimus2", "council-2"]]);
+			).toEqual([["osprey2", "council-2"]]);
 		},
 	);
 
@@ -421,9 +421,9 @@ describe("the table home's node took from a worker", () => {
 	// time alone a few sent ones stood before every real machine's, and
 	// a digest names only the first few.
 	it("comes after every table beside the record, whenever it says it was written", async () => {
-		const beside = sharedRunsPath(questDir, "optimus2");
+		const beside = sharedRunsPath(questDir, "osprey2");
 		mkdirSync(dirname(beside), { recursive: true });
-		writeFileSync(beside, tableText("optimus2", [run("council-2")]));
+		writeFileSync(beside, tableText("osprey2", [run("council-2")]));
 		const ahead = new Date(WRITTEN.getTime() + 30_000).toISOString();
 		taken("room-4", tableText("room-4", [run("fleet-1")], { written: ahead }));
 		taken("room-5", tableText("room-5", [run("fleet-2")], { written: ahead }));
@@ -431,7 +431,7 @@ describe("the table home's node took from a worker", () => {
 		const view = await atHome();
 
 		expect(view.from.map((table) => table.machine)).toEqual([
-			"optimus2",
+			"osprey2",
 			"room-4",
 			"room-5",
 		]);
@@ -495,7 +495,7 @@ describe("the table home's node took from a worker", () => {
 		}
 		taken("room-bad", "no table");
 		const sentOnly = await atHome();
-		const beside = sharedRunsPath(questDir, "optimus2");
+		const beside = sharedRunsPath(questDir, "osprey2");
 		mkdirSync(dirname(beside), { recursive: true });
 		writeFileSync(beside, "no table");
 
@@ -510,7 +510,7 @@ describe("the table home's node took from a worker", () => {
 			sentOnly.sentPast,
 		);
 		expect(both.unread.map((file) => file.name)).toContain(
-			"runs-from-optimus2.json",
+			"runs-from-osprey2.json",
 		);
 	});
 
@@ -597,7 +597,7 @@ describe("the table home's node took from a worker", () => {
 	it.each([
 		[
 			"names another machine than its folder does",
-			() => taken("room-4", tableText("optimus", [run("fleet-1")])),
+			() => taken("room-4", tableText("osprey", [run("fleet-1")])),
 			"it names another machine than its name does, or none",
 		],
 		[
@@ -691,7 +691,7 @@ describe("the table home's node took from a worker", () => {
 	});
 
 	it("is none of this machine's own, whatever a folder of its name holds", async () => {
-		taken("optimus", tableText("optimus", [run("fleet-1")]));
+		taken("osprey", tableText("osprey", [run("fleet-1")]));
 
 		expect((await atHome()).from).toEqual([]);
 	});

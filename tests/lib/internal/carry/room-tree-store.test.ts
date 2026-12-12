@@ -223,10 +223,10 @@ describe("the store a room's tree is made from", () => {
 	);
 
 	it.each([
-		["https://github.com/shop/world", "https://github.com/shop/world.git"],
-		["https://github.com/shop/world", "https://token@GitHub.com/shop/world/"],
-		["https://github.com/shop/world.git", "git@github.com:shop/world.git"],
-		["git@github.com:shop/world", "ssh://git@github.com/shop/world.git"],
+		["https://github.com/quay/world", "https://github.com/quay/world.git"],
+		["https://github.com/quay/world", "https://token@GitHub.com/quay/world/"],
+		["https://github.com/quay/world.git", "git@github.com:quay/world.git"],
+		["git@github.com:quay/world", "ssh://git@github.com/quay/world.git"],
 	])(
 		"is the tree's where it names %s and the tree names %s",
 		async (stores, trees) => {
@@ -245,9 +245,9 @@ describe("the store a room's tree is made from", () => {
 	);
 
 	it.each([
-		["https://github.com/shop/world", "https://github.com/shop/other"],
-		["https://github.com/shop/world", "https://example.com/shop/world"],
-		["https://github.com/shop/world", "https://github.com/shop/world.git.git"],
+		["https://github.com/quay/world", "https://github.com/quay/other"],
+		["https://github.com/quay/world", "https://example.com/quay/world"],
+		["https://github.com/quay/world", "https://github.com/quay/world.git.git"],
 		["/srv/git/world", "/srv/git/world.git"],
 	])(
 		"is not the tree's where it names %s and the tree names %s",

@@ -25,8 +25,8 @@
 # it cuts from its own store, each time it is asked (gate-here.sh says
 # why, and what it doesn't guard). A room runs no hosts either, so it has
 # no runtime until one is named: PI_HOST_RUNTIME, or the link, set to
-# the runtime optimus's hosts are proven on, which
-# `nix-store -r STORE-PATH` brings from the builds optimus shares.
+# the runtime the desktop's hosts are proven on, which
+# `nix-store -r STORE-PATH` brings from the builds the desktop shares.
 # Whoever names it answers for its being that one. With eight files at
 # once the suite took about 20 minutes of a room on 4 December, and
 # with sixteen about nine of a room of 88 cores on 9 December, so a
@@ -217,7 +217,7 @@ runtime_link=${PI_HOST_RUNTIME:-$state/pi-host/runtime}
 if ! runtime=$(readlink -f "$runtime_link") || [[ ! -e $runtime ]]; then
 	echo "host-gate: the hosts' runtime link $runtime_link names nothing; switch the machine, or set PI_HOST_RUNTIME to the runtime the hosts are proven on" >&2
 	if gate_on_room; then
-		echo "A room runs no hosts, so it holds that runtime only once it is brought: nix-store -r STORE-PATH, with the path optimus's hosts run, then name it in PI_HOST_RUNTIME where pi starts, or link $runtime_link to it." >&2
+		echo "A room runs no hosts, so it holds that runtime only once it is brought: nix-store -r STORE-PATH, with the path the desktop's hosts run, then name it in PI_HOST_RUNTIME where pi starts, or link $runtime_link to it." >&2
 	fi
 	exit 1
 fi

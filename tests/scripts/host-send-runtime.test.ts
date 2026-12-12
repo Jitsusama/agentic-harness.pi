@@ -415,7 +415,7 @@ describe("host-send-runtime.sh", { timeout: 60_000 }, () => {
 		writeFileSync(join(on.fake, "refuse"), "");
 		const refused = await answer(on, SENDER, [RUNTIME]);
 		// nix-offload stands the next lender under the same name, with a host
-		// key of its own, and this one trusts what optimus signs.
+		// key of its own, and this one trusts what the desktop signs.
 		rmSync(join(on.fake, "refuse"));
 		writeFileSync(join(on.fake, "host-key"), "ssh-ed25519 AAAAnext");
 		const next = Buffer.from("ssh-ed25519 AAAAnext").toString("base64");

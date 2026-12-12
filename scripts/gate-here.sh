@@ -4,12 +4,12 @@
 # whose store, gate_home and head_id it reads.
 #
 # Both gates took only a run nix-offload's keeper kept, made on a lent
-# builder, so that nothing heavy ran on optimus and no session could
+# builder, so that nothing heavy ran on the desktop and no session could
 # forge a pass. A cloud room runs no keeper and borrows no builder, and
 # on 4 December every seat but two moved to one (Joel, 11:14: "EVERY
 # CLOUD NODE SHOULD BE ABLE TO DO EVERYTHING!"). There both gates
 # refused every harness change, and three merged that morning on the
-# gate's steps run by hand (#2805, #2806 and joel.gerber.pi #335).
+# gate's steps run by hand (#2805, #2806 and the work pi package's #335).
 #
 # So where the machine runs no keeper and is a room, a gate runs its
 # check there, each time it is asked: in a checkout of its own, cut from
@@ -24,10 +24,10 @@
 # one can write the gate's store and reach into a run under way, and the
 # head's own code runs here as that account, where a lender ran it
 # apart. A check run here is as strong as the room's own bar, which is
-# the room's to keep, not this gate's: once rooms are fenced as optimus
-# is, the run needs a fence of its own and a scratch no session writes
-# (council 000006 on #2811, F17 and F18). Any other machine runs no
-# check: merge-gate.sh has a room judge the commit for it
+# the room's to keep, not this gate's: once rooms are fenced as the
+# desktop is, the run needs a fence of its own and a scratch no session
+# writes (council 000006 on #2811, F17 and F18). Any other machine runs
+# no check: merge-gate.sh has a room judge the commit for it
 # (gate-there.sh), since a check is minutes of every core, which a
 # person's own machine doesn't give. Either gate run alone on such a
 # machine still refuses, as before.

@@ -123,7 +123,7 @@ it("tells a host's failed close to whoever asked, once it has failed", async () 
 	const { ctx } = context();
 	const failed = vi.fn<(error: unknown) => void>();
 
-	endConversation(ctx, "a carry to penelope", failed);
+	endConversation(ctx, "a carry to skiff", failed);
 
 	expect(failed, "not before the close is tried").not.toHaveBeenCalled();
 	await vi.waitFor(() =>
@@ -141,7 +141,7 @@ it("says on the host's standard error when telling a failed close throws, rather
 	const { ctx } = context();
 
 	try {
-		endConversation(ctx, "a carry to penelope", () => {
+		endConversation(ctx, "a carry to skiff", () => {
 			throw new Error("its screen is gone");
 		});
 
@@ -163,7 +163,7 @@ it("tells plain pi's failed shutdown to whoever asked, rather than throwing", ()
 	});
 	const failed = vi.fn<(error: unknown) => void>();
 
-	endConversation(ctx, "a carry to penelope", failed);
+	endConversation(ctx, "a carry to skiff", failed);
 
 	expect(failed).toHaveBeenCalledWith(new Error("the session is stale"));
 });
@@ -175,11 +175,11 @@ it("says on the host's standard error when its close failed", async () => {
 	const wrote = vi.spyOn(process.stderr, "write").mockReturnValue(true);
 	const { ctx } = context();
 
-	endConversation(ctx, "a carry to penelope");
+	endConversation(ctx, "a carry to skiff");
 
 	await vi.waitFor(() =>
 		expect(written(wrote), "the failure is said").toContain(
-			`pi-host: ${SESSION} didn't close, asked by a carry to penelope: the engine is gone\n`,
+			`pi-host: ${SESSION} didn't close, asked by a carry to skiff: the engine is gone\n`,
 		),
 	);
 });
@@ -190,7 +190,7 @@ it("tells a host's close that landed to whoever asked, and never as failed", asy
 	const failed = vi.fn<(error: unknown) => void>();
 	const closed = vi.fn<() => void>();
 
-	endConversation(ctx, "a carry to penelope", failed, closed);
+	endConversation(ctx, "a carry to skiff", failed, closed);
 
 	await vi.waitFor(() => expect(closed).toHaveBeenCalledTimes(1));
 	expect(failed, "a close that works is no failure").not.toHaveBeenCalled();
@@ -208,7 +208,7 @@ it("leaves no rejection unhandled where what a failed close threw can't be put i
 	const failed = vi.fn<(error: unknown) => void>();
 
 	try {
-		endConversation(ctx, "a carry to penelope", failed);
+		endConversation(ctx, "a carry to skiff", failed);
 
 		await vi.waitFor(() => expect(failed).toHaveBeenCalledTimes(1));
 		expect(
@@ -217,7 +217,7 @@ it("leaves no rejection unhandled where what a failed close threw can't be put i
 		).toContainEqual(
 			expect.stringMatching(
 				new RegExp(
-					`^pi-host: ${SESSION} didn't close, asked by a carry to penelope: \\S`,
+					`^pi-host: ${SESSION} didn't close, asked by a carry to skiff: \\S`,
 				),
 			),
 		);
