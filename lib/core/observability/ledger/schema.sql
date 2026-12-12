@@ -7,7 +7,8 @@
 -- for each session's log that held a turn, which nothing ever read.
 -- This code neither makes, writes nor reads it: a ledger holds one
 -- where older code opened it, and a session still on that code writes
--- to it until it ends.
+-- to it until it ends. The ledger's keeper drops it once its top row
+-- has stood still a day (dropUnread() in store.ts).
 --
 -- Columns added after a table's first shape are not here: migrate() in
 -- store.ts adds them to a ledger made before them.
