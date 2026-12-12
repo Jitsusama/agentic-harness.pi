@@ -43,9 +43,10 @@
  * The look on the machine left isn't touched here: it goes once that
  * machine hears this session's presence elsewhere say it (the looks
  * clock, extensions/mesh-workflow/peer/looks.ts), so the carry itself
- * takes none off his list, whether or not it goes on to fail. That
- * clock's older rule may still: a look whose session it finds ended
- * there, with none of its quest there, goes as any ended session's.
+ * takes none off his list, whether or not it goes on to fail. Nor
+ * does that clock's older rule, of a session it finds ended: one a
+ * carry closed there is not ended (closed-here.ts), until a start or
+ * an arrival there says it runs on that machine again.
  */
 
 import { basename, join } from "node:path";

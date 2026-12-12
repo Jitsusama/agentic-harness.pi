@@ -333,6 +333,19 @@ describe("a look of a session a carry closed here", () => {
 		});
 	});
 
+	it("leaves once the machine it went to says that look as its own", async () => {
+		const look = pointed("S2");
+		carried("S2");
+		const left = closed("S2");
+		const there = elsewhere("S2", [look]);
+
+		await turn([left, there], [there], [left]);
+
+		expect(states()).toEqual({
+			"Notes 1": "resolved, its session ended",
+		});
+	});
+
 	// A start let in on the word that its carry failed sets the done
 	// file aside: from then the session runs here, and ends here.
 	it("leaves where its session started here again since, and ended", async () => {
