@@ -192,10 +192,19 @@ input pipeline or screen. No unit or running host is installed yet.
   host's own; `launchSettingsVariable` names the one a launcher says
   its launch in, which each conversation then starts with its own
   launch said in. The host holds neither name, so one told none hands
-  the key under its own variable alone and writes no launch settings,
-  and says the names it took, never a value, in the journal as it
-  starts (variablesSaid). A section or file it can't read is said in
-  the journal and leaves the defaults, rather than refusing the start.
+  the key under its own variable alone and writes no launch settings:
+  a variable of a launcher's that the host's own environment holds
+  then reaches each conversation as it was when the host started,
+  never renewed. hostStart reads the section once as the host starts,
+  says the names it took, never a value, in the journal
+  (variablesSaid), and hands the service and the engine their parts
+  of that one reading. Each field is read alone: one the host can't
+  take is said in the journal and keeps its default, and the rest are
+  read. A key variable must say by its name that it holds a
+  credential, as the scrubber judges one, and neither setting may
+  name a `PI_` variable; launch settings go under no key variable,
+  `PATH` or `HOME`. A file it can't read, or a `host` section written
+  beside `sections`, is said too, and the host starts either way.
 - restart.ts and what-starts.ts: the host restarting itself. A host
   systemd runs as its unit's main process looks every minute, from
   five minutes after it starts, whether it would start differently:

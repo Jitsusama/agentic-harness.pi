@@ -16,7 +16,7 @@ import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import type { RolledCode } from "../../lib/core/session/host.ts";
-import { packageConfigPath, stateDir } from "../../lib/internal/paths.ts";
+import { stateDir } from "../../lib/internal/paths.ts";
 import { keepViewerClosed } from "../../lib/internal/quest/reopening/closed-viewers.ts";
 import { sayLoaded } from "../../lib/internal/reload/said.ts";
 import {
@@ -25,7 +25,6 @@ import {
 	HOST_READS,
 	type HostEngine,
 	type HostPiModules,
-	keyVariablesOf,
 	lackingSeams,
 	loadHostPi,
 	warmSessions,
@@ -41,12 +40,11 @@ import {
 } from "./child.ts";
 import { childPolicyFile, watchedChildPolicy } from "./child-policy.ts";
 import { systemdUnits } from "./child-units.ts";
-import { gatewayKey } from "./gateway-key.ts";
 import { hostProof } from "./proof.ts";
 import { followWhatStarts } from "./restart.ts";
 import { hostRoot } from "./rollout.ts";
 import { type HostRun, hostKind, reportToJournal, runHost } from "./run.ts";
-import { hostSettings, variablesSaid } from "./settings.ts";
+import { hostStart } from "./settings.ts";
 import { isSpareSlot, type SpareEnd, spareUntilTaken } from "./spare.ts";
 import { rollChildWhenStale } from "./stale-child.ts";
 import { noticingInput } from "./viewer.ts";
@@ -205,13 +203,9 @@ export async function startHostProgram(
 	const { argv, env } = options;
 	const report = options.report ?? reportToJournal;
 	const configured = await configuration(options);
-	const configPath = packageConfigPath(env);
-	const settings = await hostSettings(report, configPath);
-	// Once, in the journal: the names the host goes by, so a host on no
-	// setting says what its conversations go without before one asks.
-	report(
-		variablesSaid(settings, keyVariablesOf(settings.keyVariables), configPath),
-	);
+	// One reading of the host's settings, said once in the journal, which
+	// the service and the engine below each take their part of.
+	const start = await hostStart({ env, report });
 	// A runtime built before a wanted seam still hosts; the host says what it goes without.
 	if (configured.lacking) report(configured.lacking);
 	sayHostRuns();
@@ -268,7 +262,7 @@ export async function startHostProgram(
 		argv,
 		env,
 		report,
-		keyVariables: settings.keyVariables,
+		...start.service,
 		...(child ? { child: { slot: child.slot, life: child.life } } : {}),
 		engine: async (host) => {
 			const engineDir = join(stateDir("host-engine"), host.key);
@@ -288,12 +282,8 @@ export async function startHostProgram(
 				env: conversationBase(env),
 				conversationEnv: (_conversation, request) =>
 					conversationLaunch(request),
-				key: gatewayKey({ env, keyVariables: settings.keyVariables }),
+				...start.engine,
 				screens: screens.screens,
-				collectWhenQuiet: settings.collectWhenQuiet,
-				...(settings.launchSettingsVariable
-					? { launchSettingsVariable: settings.launchSettingsVariable }
-					: {}),
 				report,
 			});
 			return engine;

@@ -9,7 +9,10 @@
  * Each child loads the scripted model on `$LAUNCHER_KEY`
  * (support/keyed-provider.ts), a variable the host's code holds no name
  * for: the seal's config names it in the host section's `keyVariables`,
- * as a machine with such a launcher does. Runs on the host's pi, as
+ * as a machine with such a launcher does, and the sealed host reads
+ * that file as the host program does at its start
+ * (support/host-process.ts, through service/settings.ts's hostStart).
+ * Runs on the host's pi, as
  * support/host-pi.ts finds it, skipped saying why without one.
  */
 

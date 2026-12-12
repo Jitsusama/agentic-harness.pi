@@ -1,5 +1,4 @@
 /** The shared host's conversation ownership, the host's own pi and, later, its engine adapter. */
-export { keyVariablesOf } from "./budget-keys.ts";
 export type {
 	ConversationTraits,
 	EngineKey,

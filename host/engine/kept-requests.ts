@@ -32,6 +32,7 @@ import type { EngineOptions } from "./contract.ts";
 import {
 	type KeptProviders,
 	keptProviders,
+	keysByName,
 	readKept,
 	registerKept,
 	writeKept,
@@ -139,6 +140,25 @@ export function keptRequests(options: {
 		);
 	}
 
+	// The variables already said to be read by a provider and unknown to the host.
+	const toldUntold = new Set<string>();
+
+	/**
+	 * Say once for each variable a kept provider reads its key from that
+	 * the host puts no key under. The host can't tell a provider with a
+	 * key of its own from one on the gateway that it wasn't told of, so it
+	 * says what each costs, where the start's line could only guess.
+	 */
+	function sayUntold(sessionId: string, kept: KeptProviders): void {
+		for (const name of keysByName(kept)) {
+			if (keyVariables.includes(name) || toldUntold.has(name)) continue;
+			toldUntold.add(name);
+			report(
+				`A provider of conversation ${sessionId} reads its key from ${name}, which isn't a variable the host puts its gateway key under (${keyVariables.join(", ")}). A provider with a key of its own needs nothing. One on the gateway sends whatever ${name} held when the host started, never renewed: name it in keyVariables in the host section of the package's config file, and restart the host.`,
+			);
+		}
+	}
+
 	/** A conversation's environment: the host's while it holds it, else the one it parked with. */
 	function environmentOf(sessionId: string): SessionEnvironment {
 		if (host.holds(sessionId) !== undefined) return host.env(sessionId);
@@ -193,6 +213,7 @@ export function keptRequests(options: {
 			try {
 				const kept = keptProviders(runtime);
 				providers.set(sessionId, kept);
+				sayUntold(sessionId, kept);
 				writeKept(providersFile(sessionId), kept);
 			} catch (error) {
 				// Its park goes on: only its warms go without, failing as they say.

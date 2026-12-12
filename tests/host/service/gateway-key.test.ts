@@ -47,6 +47,22 @@ describe("gatewayKey", () => {
 			expect(issued).toEqual([]);
 		});
 
+		it("takes a usable bearer above a variable it was told", async () => {
+			const key = gatewayKey({
+				env: {
+					PI_PROXY_AUTH_HEADER: "Bearer bearer",
+					LAUNCHER_KEY: "canonical",
+				},
+				keyVariables: ["LAUNCHER_KEY"],
+				resolve,
+				stampFile,
+			});
+			expect(
+				await key.current(),
+				"a told variable was read ahead of the header's bearer",
+			).toBe("bearer");
+		});
+
 		it("skips blank and bang values as the launcher does", async () => {
 			const key = gatewayKey({
 				env: {

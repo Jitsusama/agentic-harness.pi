@@ -69,13 +69,16 @@ afterEach(async () => {
 	}
 });
 
-function start(): SessionHost {
+/** A host told the variables given: the launcher's, unless a case tells it others or none. */
+function start(
+	keyVariables: readonly string[] = ["LAUNCHER_KEY"],
+): SessionHost {
 	dir = mkdtempSync(join(tmpdir(), "conversation-env-"));
 	host = new SessionHost({
 		key: "test-host",
 		owner,
 		registryDir: dir,
-		keyVariables: ["LAUNCHER_KEY"],
+		...(keyVariables.length > 0 ? { keyVariables } : {}),
 	});
 	return host;
 }
@@ -257,6 +260,32 @@ it("never serves a proxy key from a conversation's env", () => {
 	});
 	expect(own.PI_PROXY_API_KEY).toBe("host-api-key");
 	expect(sessionEnv("a").get("PI_PROXY_API_KEY")).toBe("written-here");
+});
+
+it("serves a host told no variable its own key alone, and a launcher's as the conversation holds it", async () => {
+	const started = start([]);
+	started.register(
+		registration("a", {
+			LAUNCHER_KEY: "conversation-key",
+			PI_PROXY_API_KEY: "conversation-api-key",
+		}),
+	);
+	expect(
+		started.run("a", () => [
+			process.env.PI_PROXY_API_KEY,
+			process.env.LAUNCHER_KEY,
+		]),
+		"the harness's own variable wasn't the host's, or a variable the host wasn't told was",
+	).toEqual(["host-api-key", "conversation-key"]);
+	pinSubagentKey({ current: async () => "host-key" }, started.keyVariables);
+	try {
+		expect(
+			await started.run("a", pinnedChildEnvironment),
+			"a subagent's key went under a variable the host wasn't told",
+		).toEqual({ PI_PROXY_API_KEY: "host-key" });
+	} finally {
+		unpinChildEnvironment();
+	}
 });
 
 it("serves a proxy key from a conversation's env where its budget laid it, and the host's elsewhere", () => {

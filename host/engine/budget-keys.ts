@@ -17,19 +17,24 @@ import {
 	budgetKeysOf,
 } from "../../lib/budget/record.ts";
 
-/** The variable the harness's own provider reads its gateway key from. */
+/**
+ * The variable the gateway key goes under whatever the host is told:
+ * the harness's own name for it, which a provider written against the
+ * harness reads. The package registers no such provider itself; one
+ * comes from an extension outside it.
+ */
 export const OWN_KEY_VARIABLE = "PI_PROXY_API_KEY";
 
 /**
  * The variables the gateway key goes under, each holding the same key:
- * those the host was told a launcher's provider reads, in their order,
- * then the harness's own.
+ * those the host was told a launcher's provider reads, in their order
+ * and each once, then the harness's own.
  */
 export function keyVariablesOf(
 	told: readonly string[] = [],
 ): readonly string[] {
 	return [
-		...told.filter((name) => name !== OWN_KEY_VARIABLE),
+		...new Set(told.filter((name) => name !== OWN_KEY_VARIABLE)),
 		OWN_KEY_VARIABLE,
 	];
 }

@@ -33,7 +33,12 @@ request, except where a conversation's budget laid one (PI_BUDGET_KEYS
 names it, budget-keys.ts): that one is the conversation's own, in its
 reads, its requests and its subagents. A conversation that writes one
 keeps it in its own environment, though its reads still come from the
-host. What only the
+host. A variable the host wasn't told is no key to it: each
+conversation reads its own value of it, which is the host's as it
+started unless its launch set another, and no request renews it. As a
+conversation parks, kept-requests.ts says once for each such variable
+a provider of its reads its key from, with the setting that cures it.
+What only the
 host's process is (HOST_READS: the runtime's AI_PROXY_HEADERS_BIN and
 WORKTRAIL_BIN, and the viewers' PI_IMAGE_PROTOCOL, PI_TRUE_COLOR and
 PI_HYPERLINKS) is read from the host's environment, and sent with each
@@ -44,8 +49,9 @@ puts process.env back.
 
 launchSettings builds each conversation's value of the variable the
 host's settings name as `launchSettingsVariable`, which a launcher's
-own tools copy into every request's attribution; a host told no
-variable writes none. It
+own tools copy into every request's attribution. A host told no
+variable writes none, so a value a launcher wrote for the host itself
+reaches every conversation unchanged. It
 starts from the host's own value and says the pi version running the
 conversation, its surface
 (interactive when attended, else background) and launch mode (fresh

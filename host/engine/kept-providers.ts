@@ -49,6 +49,20 @@ export function keptProviders(runtime: ModelRuntime): KeptProviders {
 	return { configs, natives };
 }
 
+/**
+ * The variables the kept registrations read their keys from, each once:
+ * those whose `apiKey` names one, as pi reads `$NAME` or `${NAME}`.
+ */
+export function keysByName(kept: KeptProviders): readonly string[] {
+	const names = new Set<string>();
+	for (const config of Object.values(kept.configs)) {
+		const apiKey = isRecord(config) ? config.apiKey : undefined;
+		if (typeof apiKey === "string" && KEY_BY_NAME.test(apiKey))
+			names.add(apiKey.replace(/[${}]/g, ""));
+	}
+	return [...names];
+}
+
 /** Register on `runtime` what a conversation's extensions had, as they did. */
 export function registerKept(runtime: ModelRuntime, kept: KeptProviders): void {
 	for (const native of kept.natives) runtime.registerNativeProvider(native);

@@ -15,6 +15,10 @@ import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import {
+	AUTH_HEADER_VARIABLE,
+	OWN_KEY_VARIABLE,
+} from "../engine/budget-keys.ts";
 
 /** How long before the stamped expiry a key is resolved afresh. */
 const RENEW_LEAD_MS = 10 * 60 * 1000;
@@ -140,16 +144,17 @@ async function readStamp(file: string): Promise<string | undefined> {
 }
 
 /**
- * The launcher's inherited key, in its order: legacy, bearer, then the
- * launcher's own variables, as the host was told them.
+ * The launcher's inherited key, in its order: the harness's own
+ * variable, the bearer in its header variable, then the launcher's own
+ * variables, as the host was told them.
  */
 function inheritedKey(
 	env: NodeJS.ProcessEnv,
 	keyVariables: readonly string[],
 ): string | undefined {
-	const legacy = usable(env.PI_PROXY_API_KEY);
-	if (legacy) return legacy;
-	const header = env.PI_PROXY_AUTH_HEADER?.trim();
+	const own = usable(env[OWN_KEY_VARIABLE]);
+	if (own) return own;
+	const header = env[AUTH_HEADER_VARIABLE]?.trim();
 	if (header?.startsWith("Bearer ")) {
 		const bearer = usable(header.slice("Bearer ".length));
 		if (bearer) return bearer;
