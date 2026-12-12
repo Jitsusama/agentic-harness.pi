@@ -183,6 +183,24 @@ it("says its footer anew for a session started again, though the line is the sam
 	expect(heard[1]?.footer).toEqual(heard[0]?.footer);
 });
 
+it("says nothing for the session before once started again, a change that waited included", async () => {
+	const statuses = new Map([["mesh", "one"]]);
+	const { session, heard, footer, drawn } = await drawing(statuses);
+	drawn?.render(200);
+	statuses.set("mesh", "two");
+	drawn?.render(200);
+
+	await session.start();
+	footer()?.render(200);
+	vi.advanceTimersByTime(SAY_EVERY_MS * 3);
+	await session.stop();
+
+	expect(heard.map(right)).toEqual([
+		expect.arrayContaining(["one"]),
+		expect.arrayContaining(["two"]),
+	]);
+});
+
 // The late saying runs from a timer, with nothing around it to
 // catch what a hearer on the bus throws.
 it("is not ended by a hearer of its footer that throws, at once or when a change falls due", async () => {

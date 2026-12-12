@@ -94,11 +94,8 @@ export function remembering(scrub: Scrub = scrubbed, most = 16): Scrub {
 
 /** Where pi works: whole where that is short, else by the line's own steps. */
 function place(facts: Facts, scrub: Scrub): string {
-	const told = {
-		...facts.place,
-		lead: scrub(facts.place.lead),
-		parts: facts.place.parts.map(scrub),
-	};
+	// Its lead is "" or "/", never a name.
+	const told = { ...facts.place, parts: facts.place.parts.map(scrub) };
 	const whole = placeText(told, facts.marks, false, false);
 	if (visibleWidth(whole) <= PLACE_COLUMNS) return whole;
 	const short = placeText(told, facts.marks, true, false);
