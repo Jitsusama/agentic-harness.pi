@@ -8,6 +8,10 @@ import { join } from "node:path";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	forgetLookEnder,
+	raiseLook,
+} from "../../../extensions/mesh-workflow/look-want.ts";
+import {
 	looksSays,
 	sayListedLooks,
 	sayLookCopy,
@@ -16,12 +20,22 @@ import {
 import { LOOKS_CHECK_MS } from "../../../extensions/mesh-workflow/peer/looks.ts";
 import type { MeshState } from "../../../extensions/mesh-workflow/peer/mesh.ts";
 import { keepLooksClock } from "../../../extensions/mesh-workflow/peer/start-looks.ts";
+import { type Host, installHost } from "../../../lib/core/session/host.ts";
+import { withSession } from "../../../lib/core/session/index.ts";
 import {
 	machineAwayPath,
 	readMachineWord,
 } from "../../../lib/internal/away/machine.ts";
+import {
+	forgetWants,
+	onWants,
+	sessionWants,
+	type WantEvent,
+	wantId,
+} from "../../../lib/internal/session/wants.ts";
 import type { HandedOn } from "../../../lib/mesh/looks/handed-on.ts";
 import {
+	clearLook,
 	type Look,
 	looksIn,
 	pointAt,
@@ -34,6 +48,10 @@ beforeEach(() => {
 	dir = mkdtempSync(join(tmpdir(), "looks-said-"));
 });
 afterEach(() => {
+	withSession("S1", () => {
+		forgetWants();
+		forgetLookEnder();
+	});
 	vi.useRealTimers();
 	vi.unstubAllEnvs();
 	rmSync(dir, { recursive: true, force: true });
@@ -317,6 +335,186 @@ describe("the clock a start sets over a session's looks", () => {
 		vi.useRealTimers();
 
 		await vi.waitFor(() => expect(told.at(-1)).toEqual(["The tour"]));
+	});
+});
+
+// 12 December: on a machine whose looks cross as wants a look and its
+// want ended apart, so an answered look stayed listed and a look that
+// had left his list kept a row he could answer.
+describe("the clock a start sets, over a look that also stands as a want", () => {
+	const asking = {
+		...shows,
+		ask: "Keep the tour?",
+		choices: ["Keep It", "Roll It Back"],
+	};
+
+	/** A mesh as far as the clock reads it, and each saying of its looks. */
+	function mesh() {
+		const told: string[][] = [];
+		const peer = {
+			session: "S1",
+			signature: "SSS111",
+			landings: [],
+			keepsHome: false,
+			setLooks: (looks: readonly Look[]) => {
+				told.push(looks.map((look) => `${look.title}: ${look.state}`));
+			},
+		} as unknown as Peer;
+		const m = {
+			pi: {
+				events: createEventBus(),
+				on: () => undefined,
+				sendMessage: () => undefined,
+				exec: async () => ({ code: 0, stdout: "", stderr: "", killed: false }),
+			},
+			paths: {
+				looks: dir,
+				sessions: join(dir, "sessions"),
+				quests: join(dir, "quests"),
+			},
+			peer,
+			transport: { send: () => undefined },
+			seen: new Set<string>(),
+			presences: { listed: () => [] },
+		} as unknown as MeshState;
+		return { m, peer, told };
+	}
+
+	/** Raise `look` as the session's want, answering what its wants say. */
+	function raisedAsWant(look: Look): WantEvent[] {
+		const bus = createEventBus();
+		const heard: WantEvent[] = [];
+		onWants(bus, (want) => heard.push(want));
+		withSession("S1", () => {
+			sessionWants().bind(bus);
+			raiseLook(look, () => undefined);
+		});
+		return heard;
+	}
+
+	it("ends the look he picked on through that start's peer, saying its looks then", () => {
+		const { m, peer, told } = mesh();
+		keepLooksClock(m, peer);
+		clearInterval(m.looksClock);
+		const look = pointAt(dir, asking, { session: "S1" }, new Date());
+		const heard = raisedAsWant(look);
+		const standing = heard.at(-1);
+		if (!(standing && "since" in standing)) throw new Error("none stands");
+
+		withSession("S1", () =>
+			sessionWants().answer?.(wantId("approval", standing.since), {
+				value: "Keep It",
+			}),
+		);
+
+		expect(looksIn(dir).map((held) => held.how)).toEqual(["answered: Keep It"]);
+		expect(told.at(-1)).toEqual(["The tour: resolved"]);
+	});
+
+	// A shared host runs many sessions, and a clock's tick stands in none.
+	it("ends a picked look and lowers a gone one's want where a host runs it", async () => {
+		const uninstall = installHost({ kind: "pi-durable" } as unknown as Host);
+		try {
+			vi.useFakeTimers();
+			const { m, peer } = mesh();
+			keepLooksClock(m, peer);
+			await vi.advanceTimersByTimeAsync(1);
+			const picked = pointAt(dir, asking, { session: "S1" }, new Date());
+			const first = raisedAsWant(picked).at(-1);
+			if (!(first && "since" in first)) throw new Error("none stands");
+			withSession("S1", () =>
+				sessionWants().answer?.(wantId("approval", first.since), {
+					value: "Keep It",
+				}),
+			);
+			const gone = pointAt(
+				dir,
+				{ ...asking, target: "https://example.test/other" },
+				{ session: "S1" },
+				new Date(),
+			);
+			const heard = raisedAsWant(gone);
+			clearLook(dir, gone.id);
+
+			await vi.advanceTimersByTimeAsync(LOOKS_CHECK_MS);
+			clearInterval(m.looksClock);
+			vi.useRealTimers();
+
+			expect(looksIn(dir).map((held) => held.how)).toContain(
+				"answered: Keep It",
+			);
+			await vi.waitFor(() =>
+				expect(heard.at(-1)).toEqual({ kind: "approval", said: null }),
+			);
+		} finally {
+			withSession("S1", () => {
+				forgetWants();
+				forgetLookEnder();
+			});
+			uninstall();
+		}
+	});
+
+	it("lowers at its tick the want of a look that left his list another way", async () => {
+		vi.useFakeTimers();
+		const { m, peer } = mesh();
+		keepLooksClock(m, peer);
+		await vi.advanceTimersByTimeAsync(1);
+		const look = pointAt(dir, asking, { session: "S1" }, new Date());
+		const heard = raisedAsWant(look);
+		clearLook(dir, look.id);
+
+		await vi.advanceTimersByTimeAsync(LOOKS_CHECK_MS);
+		clearInterval(m.looksClock);
+		vi.useRealTimers();
+
+		await vi.waitFor(() =>
+			expect(heard.at(-1)).toEqual({ kind: "approval", said: null }),
+		);
+	});
+
+	// A parked question folds into a terminal look's place, raising no
+	// want: its ending is not the ending of the look the want asks about.
+	it("leaves at its tick the want of a look whose record ended as another showing", async () => {
+		vi.useFakeTimers();
+		const { m, peer } = mesh();
+		keepLooksClock(m, peer);
+		await vi.advanceTimersByTimeAsync(1);
+		const look = pointAt(dir, shows, { session: "S1" }, new Date());
+		const heard = raisedAsWant(look);
+		const again = pointAt(
+			dir,
+			{ ...shows, title: "Pointed at again" },
+			{ session: "S1" },
+			new Date(),
+		);
+		clearLook(dir, again.id);
+		// One that asks, said above the first, and ended as itself: its
+		// want going says the tick lowered.
+		const other = { ...asking, target: "https://example.test/other" };
+		const ended = pointAt(
+			dir,
+			{ ...other, title: "Ended as itself" },
+			{ session: "S1" },
+			new Date(),
+		);
+		withSession("S1", () => raiseLook(ended, () => undefined));
+		clearLook(dir, ended.id);
+		expect(heard.at(-1)).toMatchObject({ said: "Look: Ended as itself" });
+
+		await vi.advanceTimersByTimeAsync(LOOKS_CHECK_MS);
+		clearInterval(m.looksClock);
+		vi.useRealTimers();
+
+		await vi.waitFor(() =>
+			expect(heard.at(-1), "the tick lowered").not.toMatchObject({
+				said: "Look: Ended as itself",
+			}),
+		);
+		expect(again.raised, "another showing").not.toBe(look.raised);
+		expect(heard.at(-1), "the want of the first showing").toMatchObject({
+			said: "Look: The tour",
+		});
 	});
 });
 
