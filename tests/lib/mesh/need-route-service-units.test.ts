@@ -31,9 +31,7 @@ describe("the words a subject naming a service unit gives", () => {
 			"sampler",
 			"pulse-sampler",
 		]);
-		expect(subjectWords("failed:com.shopify.monobus.service")).toEqual([
-			"monobus",
-		]);
+		expect(subjectWords("failed:com.harbour.ferry.service")).toEqual(["ferry"]);
 		expect(subjectWords("failed:systemd-coredump@.service")).toEqual([
 			"systemd",
 			"coredump",

@@ -20,7 +20,7 @@ const SESSION = "s-order-back";
 
 const ORDERED = {
 	act: "ordered-carry",
-	to: "penelope",
+	to: "skiff",
 	why: "its build needs more cores",
 	by: "Z9Y8X7",
 	from: "Z9Y8X7",
@@ -108,7 +108,7 @@ describe("an ordered carry taken from a session's inbox", () => {
 			"as the order it was, put when it was put back",
 		).toEqual([
 			{
-				to: "penelope",
+				to: "skiff",
 				why: "its build needs more cores",
 				by: "Z9Y8X7",
 				takes: "unsaid",

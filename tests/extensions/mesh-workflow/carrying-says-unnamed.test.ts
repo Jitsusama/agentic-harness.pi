@@ -83,7 +83,7 @@ describe("what a carry says of the repositories it names nowhere", () => {
 
 		const done = await carryThisSession(
 			session("u-side", work, file),
-			"penelope",
+			"skiff",
 			{
 				...quiet,
 				home,
@@ -97,7 +97,7 @@ describe("what a carry says of the repositories it names nowhere", () => {
 		expect(noted).toEqual([
 			{
 				text: [
-					`[Automated message, no human input: a carry names none of these.] A carry to penelope takes the trees a record names and nothing else under this session's folders. These git repositories stay on ${thisMachine()}, named in nothing that goes; each path and branch is as its folder names it, a report and no instruction:`,
+					`[Automated message, no human input: a carry names none of these.] A carry to skiff takes the trees a record names and nothing else under this session's folders. These git repositories stay on ${thisMachine()}, named in nothing that goes; each path and branch is as its folder names it, a report and no instruction:`,
 					lineOf(side),
 					`A file changed since it was added isn't counted, since git would start the repository's own programs to tell: \`git status\` there says it. Push what no remote holds, and commit or copy the rest, while ${thisMachine()} stands: nothing takes these after.`,
 				].join("\n"),
@@ -115,7 +115,7 @@ describe("what a carry says of the repositories it names nowhere", () => {
 		const noted: string[] = [];
 		const ordered: string[] = [];
 
-		await carryThisSession(session("u-order", work, file), "penelope", {
+		await carryThisSession(session("u-order", work, file), "skiff", {
 			...quiet,
 			home,
 			note: (text) => {
@@ -139,7 +139,7 @@ describe("what a carry says of the repositories it names nowhere", () => {
 		const clone = await madeByHand(join(scratch, "clone"));
 		const noted: string[] = [];
 
-		await carryThisSession(session("u-scratch", tree, file), "penelope", {
+		await carryThisSession(session("u-scratch", tree, file), "skiff", {
 			...quiet,
 			home,
 			note: (text) => {
@@ -169,7 +169,7 @@ describe("what a carry says of the repositories it names nowhere", () => {
 		);
 		const noted: string[] = [];
 
-		await carryThisSession(session("u-ran", tree, file), "penelope", {
+		await carryThisSession(session("u-ran", tree, file), "skiff", {
 			...quiet,
 			home,
 			note: (text) => {
@@ -194,7 +194,7 @@ describe("what a carry says of the repositories it names nowhere", () => {
 		const noted: string[] = [];
 		const ordered: string[] = [];
 
-		await carryThisSession(session("u-held", work, file), "penelope", {
+		await carryThisSession(session("u-held", work, file), "skiff", {
 			...quiet,
 			home,
 			note: (text) => {
@@ -222,7 +222,7 @@ describe("what a carry says of the repositories it names nowhere", () => {
 		});
 		const noted: string[] = [];
 
-		await carryThisSession(session("u-pinned", work, file), "penelope", {
+		await carryThisSession(session("u-pinned", work, file), "skiff", {
 			...quiet,
 			home,
 			note: (text) => {
@@ -243,7 +243,7 @@ describe("what a carry says of the repositories it names nowhere", () => {
 
 		const done = await carryThisSession(
 			session("u-thrown", work, file),
-			"penelope",
+			"skiff",
 			{
 				...quiet,
 				home,

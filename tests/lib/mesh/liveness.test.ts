@@ -520,7 +520,7 @@ function node(held: Record<string, Held> | undefined): AskNode & {
 }
 
 describe("a session elsewhere's liveness", () => {
-	const carried = presence({ session: "far", machine: "equilibrius" });
+	const carried = presence({ session: "far", machine: "kestrel" });
 
 	it("is present while the node carrying it holds it busy or idle", async () => {
 		expect(
@@ -550,7 +550,7 @@ describe("a session elsewhere's liveness", () => {
 	it("is present while its node holds it ended and its presence says it parked", async () => {
 		const parked = presence({
 			session: "far",
-			machine: "equilibrius",
+			machine: "kestrel",
 			state: "parked",
 		});
 
@@ -566,7 +566,7 @@ describe("a session elsewhere's liveness", () => {
 		for (const state of ["listening", "busy", "waiting", "paused"] as const) {
 			expect(
 				await livenessOf(
-					presence({ session: "far", machine: "equilibrius", state }),
+					presence({ session: "far", machine: "kestrel", state }),
 					machine({}),
 					node({ far: "ended" }),
 				),
@@ -596,7 +596,7 @@ describe("a session elsewhere's liveness", () => {
 
 	it("asks the node once a census, and not at all for sessions here", async () => {
 		const asking = node({ far: "busy", near: "idle" });
-		const other = presence({ session: "near", machine: "equilibrius" });
+		const other = presence({ session: "near", machine: "kestrel" });
 		const here = presence({
 			session: "here",
 			owner: { pid: 40, startedAt: 1000 },

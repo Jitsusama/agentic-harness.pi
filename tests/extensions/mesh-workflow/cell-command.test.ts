@@ -78,7 +78,7 @@ async function run(
 				? { ok: false, reason: options.refused }
 				: { ok: true, machine: "tern" };
 		},
-		machine: "optimus",
+		machine: "osprey",
 		heldBy: (address) => options.holds?.[address.toUpperCase()],
 	};
 	await cellCommand(args, deps);
@@ -121,7 +121,7 @@ describe("/cell", () => {
 	it("says it guesses this machine when the node didn't answer", async () => {
 		const { ran, told } = await run("A1B2C3 go", { unheard: true });
 
-		expect(ran).toEqual([["xdg-open", "mycelium:cell/A1B2C3@optimus/go"]]);
+		expect(ran).toEqual([["xdg-open", "mycelium:cell/A1B2C3@osprey/go"]]);
 		expect(told.join("\n")).toContain("didn't say where A1B2C3 runs");
 	});
 
@@ -141,7 +141,7 @@ describe("/cell", () => {
 	it("goes to a cell the node doesn't name on this machine", async () => {
 		const { ran } = await run("Z9Y8X7 go");
 
-		expect(ran).toEqual([["xdg-open", "mycelium:cell/Z9Y8X7@optimus/go"]]);
+		expect(ran).toEqual([["xdg-open", "mycelium:cell/Z9Y8X7@osprey/go"]]);
 	});
 
 	it("holds and wakes a cell signed by this session, and says so", async () => {
@@ -193,7 +193,7 @@ describe("/cell", () => {
 			undefined,
 			"85PKB2",
 			["85PKB2"],
-			"optimus",
+			"osprey",
 			() => [
 				{
 					session: "s-1",

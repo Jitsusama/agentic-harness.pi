@@ -65,7 +65,7 @@
  * What a peer is changing now is what most tells its business from
  * another's. Asked without it, Jev put four of four "merging core #366"
  * fyis at 0.50 to 0.56 "not yours", too unsure to glance on, so every
- * peer on #optimus took each in full; shown it, the same four came back
+ * peer in one group took each in full; shown it, the same four came back
  * at 0.73 to 0.81, and two messages about files the peer was changing
  * at 0.93 and 0.94 its own (see {@link concernQuestionFor}).
  */

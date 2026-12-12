@@ -163,7 +163,7 @@ describe("a session holding a tree a room doesn't take", () => {
 	it("isn't held from a carry to a machine that is no room", async () => {
 		reading.trees = [gitTree()];
 		try {
-			expect(await holds("penelope")).toBeUndefined();
+			expect(await holds("skiff")).toBeUndefined();
 		} finally {
 			reading.trees = undefined;
 		}

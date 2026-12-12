@@ -38,10 +38,10 @@ import { fixture, session, startSession } from "./support/mesh.ts";
 
 const QUEST = "QEST-20261210-AGA1N0";
 
-/** An order to carry the session to penelope, as its node steers one in. */
+/** An order to carry the session to skiff, as its node steers one in. */
 const ORDER = {
 	act: "ordered-carry",
-	to: "penelope",
+	to: "skiff",
 	why: "its build needs more cores",
 	by: "Z9Y8X7",
 	from: "Z9Y8X7",

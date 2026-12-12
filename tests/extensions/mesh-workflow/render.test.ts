@@ -50,7 +50,7 @@ describe("glances in a digest", () => {
 		"At a glance, other peers' own work (nothing asked of you; mesh_read has it in full):";
 	const HERE =
 		"At a glance, sent to you by address (nothing asked of you; mesh_read has each in full):";
-	const group = message({ to: ["#optimus"], text: "merging #330" });
+	const group = message({ to: ["#osprey"], text: "merging #330" });
 	const here = message({ to: ["@LUQ49E", "@P9R1KI"], text: "said before" });
 
 	it("stand under other peers' work, unless sent to this peer's address", () => {
@@ -95,7 +95,7 @@ describe("the mesh on screen", () => {
 			message(),
 			message({
 				from: "P9R1KI",
-				to: ["#optimus"],
+				to: ["#osprey"],
 				intent: "hold",
 				text: "Hold builds\nfor ten minutes.",
 			}),
@@ -103,7 +103,7 @@ describe("the mesh on screen", () => {
 		const lines = meshLines(noted(messages), { messages }, theme, 200, false);
 		expect(lines.map(plain)).toEqual([
 			"※ mesh: WCJQSG · finding · on #657's cap drop: much of my VM work is break copies.",
-			"※ mesh: P9R1KI to #optimus · hold · Hold builds",
+			"※ mesh: P9R1KI to #osprey · hold · Hold builds",
 		]);
 		expect(lines[1]).toContain("<warning>mesh:</warning>");
 		expect(lines[0]).toContain("<muted>mesh:</muted>");

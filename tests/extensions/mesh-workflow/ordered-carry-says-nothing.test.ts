@@ -11,7 +11,7 @@ import {
 } from "../../../extensions/mesh-workflow/ordered-carry.ts";
 
 const ORDER = {
-	to: "penelope",
+	to: "skiff",
 	why: "its camera work needs the Mac",
 	by: "WCJQSG",
 };

@@ -35,7 +35,7 @@
  * count a line put to the asker by a peer the question named, and what
  * it rests on goes by `re` alone.
  *
- * On optimus at 09:45Z that day 219 questions read as open by `re`
+ * On the desktop at 09:45Z that day 219 questions read as open by `re`
  * alone and 135 with the ids named. A probe that went on to count a
  * third peer's answers, which this does not, left 111, and in 54 of
  * those the peer asked had since written to the asker by address, as

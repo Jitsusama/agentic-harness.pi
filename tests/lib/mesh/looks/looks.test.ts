@@ -350,7 +350,7 @@ describe("a look written for the person", () => {
 			refusalOf({
 				...pr,
 				title: "The bar at 76 columns",
-				why: "Your status bar showed only dotfiles at 76 columns; now it keeps the model, the cost and the branch.",
+				why: "Your status bar showed only the folder at 76 columns; now it keeps the model, the cost and the branch.",
 				ask: "Say whether it reads right in a narrow window: keep it, or tell me what to drop.",
 			}),
 		).toBeUndefined();

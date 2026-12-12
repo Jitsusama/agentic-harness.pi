@@ -501,7 +501,7 @@ export function parkedAmong(
  *
  * Only a sender wakes a parked peer, and only through its own machine's
  * markers, so a message a node carries in from another machine woke
- * nobody: on 23 Nov 2026 a question from optimus sat ten minutes in a
+ * nobody: on 23 Nov 2026 a question from the desktop sat ten minutes in a
  * parked Mac session's folder, and its holder started it within 8 s once
  * its wake file was written. So a running peer that sees a message land
  * whose sender is on another machine, or isn't known here (a presence

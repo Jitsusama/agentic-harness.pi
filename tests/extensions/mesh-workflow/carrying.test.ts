@@ -132,7 +132,7 @@ describe("carrying a steered session's work", () => {
 
 		const done = await carryThisSession(
 			session("s-carry", tree, file, 2),
-			"penelope",
+			"skiff",
 			{
 				home,
 				env: { PI_SANDBOX: "fence" },
@@ -167,7 +167,7 @@ describe("carrying a steered session's work", () => {
 				act: "handover",
 				subject: "s-carry",
 				from: thisMachine(),
-				to: "penelope",
+				to: "skiff",
 				steps: [{ step: "session" }, { step: "tree" }, { step: "done" }],
 			},
 		]);
@@ -181,7 +181,7 @@ describe("carrying a steered session's work", () => {
 
 		const done = await carryThisSession(
 			session("s-stamped", home, file),
-			{ to: "penelope" },
+			{ to: "skiff" },
 			{ home, notBefore: new Date("2286-11-20T17:46:39.999Z") },
 		);
 
@@ -215,16 +215,12 @@ describe("carrying a steered session's work", () => {
 		const file = join(folder(made, "sessions"), "2026-11-07_s-gather.jsonl");
 		writeFileSync(file, '{"type":"session","id":"s-gather"}\n');
 
-		const carried = carryThisSession(
-			session("s-gather", home, file),
-			"penelope",
-			{
-				home,
-				notes: async () => {
-					throw new Error("memory is locked");
-				},
+		const carried = carryThisSession(session("s-gather", home, file), "skiff", {
+			home,
+			notes: async () => {
+				throw new Error("memory is locked");
 			},
-		);
+		});
 
 		await expect(carried).rejects.toThrow("memory is locked");
 		expect(
@@ -234,7 +230,7 @@ describe("carrying a steered session's work", () => {
 			{
 				act: "handover",
 				subject: "s-gather",
-				to: "penelope",
+				to: "skiff",
 				failed: "gather",
 				steps: [{ step: "gather" }],
 			},
@@ -250,14 +246,14 @@ describe("carrying a steered session's work", () => {
 		const file = join(folder(made, "sessions"), "2026-11-07_s-closing.jsonl");
 		writeFileSync(file, '{"type":"session","id":"s-closing"}\n');
 		const carry = () =>
-			carryThisSession(session("s-closing", home, file), "penelope", {
+			carryThisSession(session("s-closing", home, file), "skiff", {
 				home,
 			});
 
 		await carry();
 
 		await expect(carry()).rejects.toThrow(
-			"a carry to penelope is already under way.",
+			"a carry to skiff is already under way.",
 		);
 	});
 
@@ -291,7 +287,7 @@ describe("carrying a steered session's work", () => {
 			.spyOn(process.stderr, "write")
 			.mockImplementation(() => true);
 
-		const done = await carryThisSession(stale, "penelope", { home });
+		const done = await carryThisSession(stale, "skiff", { home });
 
 		const into = handoverOf(questWorkspacesRoot(), QUEST, thisMachine());
 		expect(done).toBe(join(into, "s-stale.done.json"));
@@ -306,7 +302,7 @@ describe("carrying a steered session's work", () => {
 		).toHaveLength(1);
 		expect(stayed[0]?.split("\n")).toEqual([
 			expect.stringContaining(
-				`carry: s-stale: Carried to penelope, but this tree stays here: ${detached}: It is on no branch`,
+				`carry: s-stale: Carried to skiff, but this tree stays here: ${detached}: It is on no branch`,
 			),
 			"",
 		]);
@@ -343,7 +339,7 @@ describe("carrying a steered session's work", () => {
 		const before = inHandover();
 
 		await expect(
-			carryThisSession(session("s-whole", tree, file), "penelope", { home }),
+			carryThisSession(session("s-whole", tree, file), "skiff", { home }),
 		).rejects.toThrow(
 			`a tree can't go, so nothing was carried:\n${plain}: git couldn't`,
 		);
@@ -382,7 +378,7 @@ describe("carrying a steered session's work", () => {
 					notify: (text: string) => notified.push(text),
 				} as unknown as CarriedContext["ui"],
 			},
-			"penelope",
+			"skiff",
 			{ home },
 		);
 
@@ -391,7 +387,7 @@ describe("carrying a steered session's work", () => {
 			"its done file names the tree that went, and not the snapshot",
 		).toEqual(["~/src/app"]);
 		expect(notified).toEqual([
-			`Carried to penelope, but these trees stay here:\n${pinned}: ${WHY(home)}`,
+			`Carried to skiff, but these trees stay here:\n${pinned}: ${WHY(home)}`,
 		]);
 		expect(
 			unseen.mock.calls.filter(([text]) => String(text).includes("stay")),
@@ -410,7 +406,7 @@ describe("carrying a steered session's work", () => {
 			.spyOn(process.stderr, "write")
 			.mockImplementation(() => true);
 
-		await carryThisSession(session("s-unseen", tree, file), "penelope", {
+		await carryThisSession(session("s-unseen", tree, file), "skiff", {
 			home,
 		});
 
@@ -419,7 +415,7 @@ describe("carrying a steered session's work", () => {
 				.map(([text]) => String(text))
 				.filter((text) => text.includes("stays here")),
 		).toEqual([
-			`carry: s-unseen: Carried to penelope, but this tree stays here: ${pinned}: ${WHY(home)}\n`,
+			`carry: s-unseen: Carried to skiff, but this tree stays here: ${pinned}: ${WHY(home)}\n`,
 		]);
 	});
 
@@ -432,7 +428,7 @@ describe("carrying a steered session's work", () => {
 		const { tree, file } = await holdingSnapshot("s-unlisted", home);
 
 		await expect(
-			carryThisSession(session("s-unlisted", tree, file), "penelope", {
+			carryThisSession(session("s-unlisted", tree, file), "skiff", {
 				home,
 			}),
 		).rejects.toThrow("git couldn't read it as a tree.");
@@ -444,7 +440,7 @@ describe("carrying a steered session's work", () => {
 		await expect(
 			carryThisSession(
 				session("s-questless", home, join(home, "none.jsonl")),
-				"penelope",
+				"skiff",
 				{
 					home,
 				},
@@ -461,7 +457,7 @@ describe("carrying a steered session's work", () => {
 		await expect(
 			carryThisSession(
 				session("s-behind", home, "", Number.POSITIVE_INFINITY),
-				"penelope",
+				"skiff",
 				{ home, root: running, windDownMs: 50 },
 			),
 		).rejects.toThrow("it runs harness 03c16f4cfe6b, which its install left");
@@ -532,9 +528,7 @@ describe("carrying a steered session's work", () => {
 			sessions: ["s-desk"],
 		});
 
-		expect(untakenBy("s-desk", "penelope", { home, trees: home })).toBe(
-			undefined,
-		);
+		expect(untakenBy("s-desk", "skiff", { home, trees: home })).toBe(undefined);
 	});
 
 	it("says of a room the tree it holds that no room takes", async () => {
@@ -645,7 +639,7 @@ describe("carrying a steered session's work", () => {
 	});
 
 	it("takes no hold to look at a machine that is no room", () => {
-		expect(lookUnderHold("s-look", "penelope")).toBe(undefined);
+		expect(lookUnderHold("s-look", "skiff")).toBe(undefined);
 		expect(carryUnderWay("s-look")).toBe(undefined);
 	});
 
@@ -656,7 +650,7 @@ describe("carrying a steered session's work", () => {
 
 		const done = await carryThisSession(
 			session("s-judged", home, join(home, "none.jsonl")),
-			"penelope",
+			"skiff",
 			{ home, root: running, judged: true },
 		);
 
@@ -670,7 +664,7 @@ describe("carrying a steered session's work", () => {
 		await expect(
 			carryThisSession(
 				session("s-busy", home, "", Number.POSITIVE_INFINITY),
-				"penelope",
+				"skiff",
 				{
 					home,
 					windDownMs: 50,

@@ -150,7 +150,7 @@ describe("a lease", () => {
 
 		// The holder's word can go where this peer does not listen.
 		fromElsewhere({
-			to: ["#optimus"],
+			to: ["#osprey"],
 			re: hold.id,
 			text: "qemu is free",
 		});
@@ -190,7 +190,7 @@ describe("a lease", () => {
 		fromElsewhere({ to: ["@7M6JKG"], from: "P9R1KI", text: "At 01:00" });
 		await vi.waitFor(() => expect(entries.length).toBeGreaterThan(before));
 
-		fromElsewhere({ to: ["#optimus"], re: hold.id, text: "qemu is free" });
+		fromElsewhere({ to: ["#osprey"], re: hold.id, text: "qemu is free" });
 
 		const over = ({ message }: Sent) =>
 			message.content.startsWith("The hold [");
@@ -215,7 +215,7 @@ describe("a lease", () => {
 
 		fromElsewhere({
 			from: "github@kestrel",
-			to: ["#optimus"],
+			to: ["#osprey"],
 			re: hold.id,
 			endsHold: true,
 			text: "qemu is free",

@@ -18,9 +18,9 @@ import { OMNI_MOST_BYTES } from "../../../lib/mesh/omni.ts";
 const OPENED = new Date("2026-11-28T19:59:31.000Z");
 const FROM = {
 	cell: "IKQ63G",
-	name: "Aquifer v2",
+	name: "Cistern v2",
 	hypha: "QEST-20261119-IKQ63G",
-	machine: "optimus",
+	machine: "osprey",
 };
 
 /** A question's record, as a question to the person opens one. */

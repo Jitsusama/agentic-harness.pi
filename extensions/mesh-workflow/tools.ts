@@ -273,11 +273,11 @@ export function registerTools(
 		exposure: "deferred",
 		label: "Mesh",
 		description:
-			"Join a mesh group, so this peer hears what is sent to it and to the groups it is part of, and bring other peers into it without asking them. This peer is already in its quest's and repository's groups. Join, or make, a group for work shared beyond those (#harness, #optimus/power), not every group there is; join a peer's address to follow its home group.",
+			"Join a mesh group, so this peer hears what is sent to it and to the groups it is part of, and bring other peers into it without asking them. This peer is already in its quest's and repository's groups. Join, or make, a group for work shared beyond those (#harness, #harness/gate), not every group there is; join a peer's address to follow its home group.",
 		parameters: Type.Object({
 			group: Type.String({
 				description:
-					"A group such as #harness, a part of one such as #optimus/power, or a peer's address. A named group nobody is in yet is made by joining it.",
+					"A group such as #harness, a part of one such as #harness/gate, or a peer's address. A named group nobody is in yet is made by joining it.",
 			}),
 			invite: Type.Optional(
 				Type.String({

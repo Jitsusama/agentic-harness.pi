@@ -92,7 +92,7 @@ describe("sending", () => {
 		peer("session-p", ["P9R1KI"], []);
 		const { tools } = await startSession();
 
-		const answer = await send(tools, "p9r1ki, #optimus", "fyi", "hello");
+		const answer = await send(tools, "p9r1ki, #osprey", "fyi", "hello");
 
 		expect(answer).toContain("Sent as 7M6JKG");
 		const transport = folderTransport(join(fixture.paths.mesh, "messages"));
@@ -100,7 +100,7 @@ describe("sending", () => {
 		expect(id && transport.read(id)).toMatchObject({
 			v: 1,
 			from: "7M6JKG",
-			to: ["@P9R1KI", "#optimus"],
+			to: ["@P9R1KI", "#osprey"],
 			text: "hello",
 			intent: "fyi",
 			pid: process.pid,
@@ -316,7 +316,7 @@ describe("sending", () => {
 	});
 
 	it("refuses a send no session in this realm goes by, writing nothing", async () => {
-		// On 2026-11-01 a methuselah session's findings for the work
+		// On 2026-11-01 one session's findings for the work
 		// realm were written where nobody reads them, and it waited on them.
 		const { tools } = await startSession();
 
@@ -620,7 +620,7 @@ describe("sending", () => {
 	});
 
 	// On 1 December an answer to a cloud lane and its lender, its presence
-	// not yet on optimus, was written to both and said no peer went by it,
+	// not yet on the desktop, was written to both and said no peer went by it,
 	// so its sender took the send for refused and sent it again.
 	it("writes an answer to its unseen asker and another, saying only that the asker is unseen", async () => {
 		peer("session-p", ["P9R1KI"], []);
@@ -823,12 +823,12 @@ describe("sending", () => {
 
 	// A paused presence may name no address, and still hears its groups.
 	it("counts a peer it reaches that names no address, never saying it reached nobody", async () => {
-		peer("session-n", [], ["#optimus"]);
+		peer("session-n", [], ["#osprey"]);
 		const { tools } = await startSession();
 
-		const alone = await send(tools, "#optimus", "fyi", "built");
-		peer("session-w", ["WCJQSG"], ["#optimus"]);
-		const shared = await send(tools, "#optimus", "fyi", "built again");
+		const alone = await send(tools, "#osprey", "fyi", "built");
+		peer("session-w", ["WCJQSG"], ["#osprey"]);
+		const shared = await send(tools, "#osprey", "fyi", "built again");
 
 		expect(alone).toContain(
 			"It goes to a peer naming no address; mesh_read says when each has it.",
@@ -841,7 +841,7 @@ describe("sending", () => {
 
 	it("says when a peer it was addressed to has ended, and reaches no one there", async () => {
 		// A dead session was once sent work for six hours.
-		peer("session-w", ["WCJQSG"], ["#optimus"], true);
+		peer("session-w", ["WCJQSG"], ["#osprey"], true);
 		const { tools } = await startSession();
 
 		const answer = await send(tools, "wcjqsg", "question", "ready?");
@@ -853,8 +853,8 @@ describe("sending", () => {
 		);
 		expect(answer).toContain("No peer on the mesh is reached by it yet.");
 		expect(answer).not.toContain("No peer goes by");
-		const group = await send(tools, "#optimus", "hold", "hold builds");
-		expect(group).toContain("Nobody else is in #optimus yet");
+		const group = await send(tools, "#osprey", "hold", "hold builds");
+		expect(group).toContain("Nobody else is in #osprey yet");
 	});
 
 	it("warns that addresses none runs under may never read what is sent", async () => {
@@ -884,22 +884,22 @@ describe("sending", () => {
 	});
 
 	it("sends a message opening with peers' names to them alone, not the group", async () => {
-		// Seen live: questions for P9R1KI alone went to #optimus/work, and
+		// Seen live: questions for P9R1KI alone went to a part's group, and
 		// three other sessions read each of them.
-		peer("session-p", ["P9R1KI"], ["#optimus/work"]);
-		peer("session-w", ["WCJQSG"], ["#optimus/work"]);
+		peer("session-p", ["P9R1KI"], ["#osprey/work"]);
+		peer("session-w", ["WCJQSG"], ["#osprey/work"]);
 		const { tools } = await startSession();
 
 		const answer = await send(
 			tools,
-			"#optimus/work",
+			"#osprey/work",
 			"question",
 			"P9R1KI: may I write the queue?",
 		);
 		const unaddressed = await send(tools, "", "fyi", "@WCJQSG schema is in");
 
 		expect(answer).toContain(
-			"It opens by naming P9R1KI, so it goes to that peer alone rather than #optimus/work;",
+			"It opens by naming P9R1KI, so it goes to that peer alone rather than #osprey/work;",
 		);
 		expect(unaddressed).toContain(
 			"It opens by naming WCJQSG, so it goes to that peer alone;",
@@ -912,16 +912,16 @@ describe("sending", () => {
 	});
 
 	it("leaves an answer naming its asker where it was sent, for the group to see", async () => {
-		peer("session-w", ["WCJQSG"], ["#optimus/work"]);
+		peer("session-w", ["WCJQSG"], ["#osprey/work"]);
 		const asked = fromElsewhere({
 			intent: "question",
-			to: ["#optimus/work"],
+			to: ["#osprey/work"],
 			text: "which file?",
 		});
 		const { tools } = await startSession();
 
 		await tools.get("mesh_send")?.execute("call-1", {
-			to: "#optimus/work",
+			to: "#osprey/work",
 			intent: "fyi",
 			text: "WCJQSG: queue.json",
 			re: shortId(asked),
@@ -929,9 +929,7 @@ describe("sending", () => {
 
 		const messages = folderTransport(join(fixture.paths.mesh, "messages"));
 		const sent = messages.ids().filter((id) => id !== asked.id);
-		expect(sent.map((id) => messages.read(id)?.to)).toEqual([
-			["#optimus/work"],
-		]);
+		expect(sent.map((id) => messages.read(id)?.to)).toEqual([["#osprey/work"]]);
 	});
 
 	it("reads the latest it hears, oldest first, as many as asked", async () => {
@@ -939,7 +937,7 @@ describe("sending", () => {
 		fromElsewhere({ text: "first" });
 		fromElsewhere({ text: "second" });
 		fromElsewhere({ text: "third" });
-		fromElsewhere({ text: "not ours", to: ["#optimus"] });
+		fromElsewhere({ text: "not ours", to: ["#osprey"] });
 
 		const read = await tools.get("mesh_read")?.execute("call-1", { count: 2 });
 		const text = read?.content[0]?.text ?? "";
@@ -1088,7 +1086,7 @@ describe("sending", () => {
 			(await tools.get("mesh_read")?.execute("call-1", { unanswered: true }))
 				?.content[0]?.text ?? "";
 
-		// On 5 December about half the open questions on optimus had a
+		// On 5 December about half the open questions on the desktop had a
 		// peer writing to the asker in lines of its own, and the list of
 		// 172 hid the few whose peer had said nothing.
 		expect(text.split("\n")).toEqual([
@@ -1660,7 +1658,7 @@ describe("a message that names no group", () => {
 	});
 
 	it("goes where the classifier is sure it belongs", async () => {
-		peer("session-w", ["WCJQSG"], ["#optimus"]);
+		peer("session-w", ["WCJQSG"], ["#osprey"]);
 		const { tools } = await startSession(
 			{},
 			judging(undefined, [], picking("g1", 0.95)),
@@ -1668,12 +1666,12 @@ describe("a message that names no group", () => {
 
 		const sent = await unaddressed(tools, "finding", "It is throttled.");
 
-		expect(sent.to).toEqual(["#optimus"]);
+		expect(sent.to).toEqual(["#osprey"]);
 		expect(sent.text).toContain("judged to be about the work there");
 	});
 
 	it("goes by rule when the classifier is unsure", async () => {
-		peer("session-w", ["WCJQSG"], ["#optimus"]);
+		peer("session-w", ["WCJQSG"], ["#osprey"]);
 		const { tools } = await startSession(
 			{},
 			judging(undefined, [], picking("g1", 0.5)),

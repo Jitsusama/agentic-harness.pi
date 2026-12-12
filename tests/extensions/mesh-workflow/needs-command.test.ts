@@ -31,7 +31,7 @@ const listing = [
 		title: "Disk sweep",
 		asks: "May I delete the old logs?",
 		since: "2026-11-24T14:00:00Z",
-		machine: "equilibrius",
+		machine: "kestrel",
 	}),
 ].join("\n");
 
@@ -39,7 +39,7 @@ const listing = [
 const saidListing = [
 	JSON.stringify({
 		address: "D4E5F6",
-		machine: "optimus",
+		machine: "osprey",
 		at: "2026-11-24T14:10:00.000Z",
 		taken_up: "2026-11-24T14:10:01.000Z",
 		text: "Carry on with the sweep",
@@ -104,7 +104,7 @@ async function run(
 			},
 		},
 		now: () => NOW,
-		machine: "optimus",
+		machine: "osprey",
 	};
 	await needsCommand(deps);
 	return { ran, told, asked };
@@ -146,7 +146,7 @@ describe("/needs", () => {
 			"json",
 		]);
 		expect(asked[0]).toEqual([
-			"1. A1B2C3 on equilibrius, waiting 30 min: May I delete the old logs? (Disk sweep)",
+			"1. A1B2C3 on kestrel, waiting 30 min: May I delete the old logs? (Disk sweep)",
 			"2. Look: The plan from 85PKB2 (page): Worth a read.",
 		]);
 	});
@@ -154,10 +154,7 @@ describe("/needs", () => {
 	it("goes to the picked cell on its own machine, where he answers it", async () => {
 		const { ran } = await run(["A1B2C3"]);
 
-		expect(ran.at(-1)).toEqual([
-			"xdg-open",
-			"mycelium:cell/A1B2C3@equilibrius/go",
-		]);
+		expect(ran.at(-1)).toEqual(["xdg-open", "mycelium:cell/A1B2C3@kestrel/go"]);
 	});
 
 	it("opens a picked look and marks it opened", async () => {
@@ -179,7 +176,7 @@ describe("/needs", () => {
 		// The cell is the pointing session's own address, not the one it signs with.
 		expect(ran.at(-1)).toEqual([
 			"xdg-open",
-			`mycelium:cell/${sessionAddress("S9")}@optimus/go`,
+			`mycelium:cell/${sessionAddress("S9")}@osprey/go`,
 		]);
 	});
 
@@ -221,9 +218,9 @@ describe("/needs", () => {
 		const { asked, ran } = await run(["You said"], "", undefined, saidListing);
 
 		expect(asked[0]).toEqual([
-			"1. You said to D4E5F6 on optimus, 20 min ago: Carry on with the sweep (working)",
+			"1. You said to D4E5F6 on osprey, 20 min ago: Carry on with the sweep (working)",
 		]);
-		expect(ran.at(-1)).toEqual(["xdg-open", "mycelium:cell/D4E5F6@optimus/go"]);
+		expect(ran.at(-1)).toEqual(["xdg-open", "mycelium:cell/D4E5F6@osprey/go"]);
 	});
 
 	it("never says nothing waits when what he said couldn't be read", async () => {
@@ -276,7 +273,7 @@ describe("/needs", () => {
 		expect(asked[1]?.find((act) => act.startsWith("Go to"))).toBeDefined();
 		expect(ran.at(-1)).toEqual([
 			"xdg-open",
-			`mycelium:cell/${sessionAddress("S9")}@optimus/go`,
+			`mycelium:cell/${sessionAddress("S9")}@osprey/go`,
 		]);
 		expect(looksIn(dir).find((one) => one.id === pointed.id)?.state).toBe(
 			"waiting",

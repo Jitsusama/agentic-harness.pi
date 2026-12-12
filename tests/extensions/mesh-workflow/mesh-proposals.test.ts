@@ -18,7 +18,7 @@ import {
 	startSession,
 } from "./support/mesh.ts";
 
-/** Ask WCJQSG whether equilibrius is ready, answering the question sent. */
+/** Ask WCJQSG whether kestrel is ready, answering the question sent. */
 async function askedOfWcjqsg(
 	tools: Awaited<ReturnType<typeof startSession>>["tools"],
 ) {
@@ -26,7 +26,7 @@ async function askedOfWcjqsg(
 	await tools.get("mesh_send")?.execute("call-1", {
 		to: "WCJQSG",
 		intent: "question",
-		text: "is equilibrius ready again?",
+		text: "is kestrel ready again?",
 	});
 	const asked = sentOut().at(-1);
 	expect(asked?.intent).toBe("question");
@@ -244,7 +244,7 @@ describe("a proposal and asking again", () => {
 		await tools.get("mesh_send")?.execute("call-1", {
 			to: "WCJQSG",
 			intent: "question",
-			text: "is equilibrius ready again?",
+			text: "is kestrel ready again?",
 		});
 		const asked = sentOut().at(-1);
 		const proposed = proposedByA2vljn(asked);

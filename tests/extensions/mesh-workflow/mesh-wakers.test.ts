@@ -43,7 +43,7 @@ describe("what will wake a resting session", () => {
 
 	// The next word from a peer the resting line names wakes it (hearing.ts).
 	it("names a peer here that its resting line names as what will wake it", async () => {
-		peer("session-w", ["WCJQSG"], ["#optimus"]);
+		peer("session-w", ["WCJQSG"], ["#osprey"]);
 		const { emit } = await startSession();
 		const ask = askerOf(emit);
 
@@ -69,7 +69,7 @@ describe("what will wake a resting session", () => {
 			presences.publish({
 				session: `session-${one}`,
 				addresses: [one],
-				groups: ["#optimus"],
+				groups: ["#osprey"],
 				worksOn: "",
 				owns: [],
 				busy: false,
@@ -77,8 +77,8 @@ describe("what will wake a resting session", () => {
 				at: new Date().toISOString(),
 			});
 		}
-		peer("session-e", ["ENDEDX"], ["#optimus"], true);
-		peer("session-w", ["WCJQSG"], ["#optimus"]);
+		peer("session-e", ["ENDEDX"], ["#osprey"], true);
+		peer("session-w", ["WCJQSG"], ["#osprey"]);
 		const { emit } = await startSession();
 		const ask = askerOf(emit);
 

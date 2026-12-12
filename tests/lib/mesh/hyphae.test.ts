@@ -202,7 +202,7 @@ describe("reading a node's answer for a quest", () => {
 	});
 
 	it("says a refusal in the node's words, on one line and bounded", () => {
-		const why = `this node's index holds no ${QUEST}, so it asked optimus, the machine it hangs from:\n${"no ".repeat(300)}`;
+		const why = `this node's index holds no ${QUEST}, so it asked osprey, the machine it hangs from:\n${"no ".repeat(300)}`;
 
 		const read = hyphaFrom(JSON.stringify({ Err: why }), QUEST);
 

@@ -14,8 +14,8 @@
  *   the Karst and walgit sessions heard the mission's progress and
  *   questions there, though none of it was their work.
  * - Named groups a peer joins for its work, such as `#harness`. They
- *   nest as subnets do, and a member of `#optimus/power` also hears
- *   `#optimus`, since what concerns the whole concerns each part.
+ *   nest as subnets do, and a member of `#harness/gate` also hears
+ *   `#harness`, since what concerns the whole concerns each part.
  */
 
 /**
@@ -174,7 +174,7 @@ export function homeOf(address: string): string {
 
 /**
  * The longest group a presence may name: a quest's group twelve deep,
- * where the deepest on equilibrius on 23 November was five (41 long).
+ * where the deepest on the Mac on 23 November was five (41 long).
  * A presence naming a longer one has it dropped where it is read, so a
  * group past it is never joined, rather than joined and heard by none.
  */

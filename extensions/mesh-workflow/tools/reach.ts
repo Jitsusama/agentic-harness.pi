@@ -76,7 +76,7 @@ export function peersNamed(
  * them, as the asker's: one is said to show no presence now, never to
  * be an address nobody goes by, which reads as a refusal of what was
  * written. On 1 December an answer written to a cloud lane whose
- * presence hadn't reached optimus told its sender no peer went by it,
+ * presence hadn't reached the desktop told its sender no peer went by it,
  * and the sender took the send for refused. `lately` are those taken
  * as heard because they spoke within the hour, said with their own
  * line.

@@ -97,7 +97,7 @@ function elsewhere(
 	const said = looksToSay(looks);
 	return presence({
 		session,
-		machine: "penelope",
+		machine: "skiff",
 		at: new Date(Date.now() + 60_000).toISOString(),
 		...(said === undefined ? {} : { looks: said }),
 		...over,

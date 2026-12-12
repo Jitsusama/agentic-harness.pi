@@ -77,9 +77,9 @@ describe("oneLine", () => {
 
 describe("isName", () => {
 	it.each([
-		["a machine", "optimus"],
-		["a cloud machine", "v2s-gcp-provider-9r6ra6-1795414159"],
-		["a machine on a domain", "equilibrius.local"],
+		["a machine", "osprey"],
+		["a cloud machine", "cloud-room-kestrel-1795414159"],
+		["a machine on a domain", "kestrel.local"],
 		["a tool", "mcp__tool_gateway"],
 		["a name 64 long", "a".repeat(64)],
 	])("takes %s", (_, text) => {
@@ -93,8 +93,8 @@ describe("isName", () => {
 		["a quest id inside it", "x-QEST-20261021-OWNERQ"],
 		["a quest id in other letters", "x-qest-20261021-ownerq"],
 		["a leading dot", ".hidden"],
-		["a newline", "optimus\nOWNERQ"],
-		["a trailing newline", "optimus\n"],
+		["a newline", "osprey\nOWNERQ"],
+		["a trailing newline", "osprey\n"],
 		["a name 65 long", "a".repeat(65)],
 		["a quest id joined by underscores", "x_QEST_20261021_OWNERQ"],
 		["a quest id joined by dots", "x.QEST.20261021.OWNERQ"],

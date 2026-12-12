@@ -486,7 +486,7 @@ describe("asking again", () => {
 		await tools.get("mesh_send")?.execute("call-1", {
 			to: "WCJQSG",
 			intent: "question",
-			text: "is equilibrius ready again?",
+			text: "is kestrel ready again?",
 		});
 
 		vi.useFakeTimers({ toFake: ["Date"] });
@@ -605,7 +605,7 @@ describe("asking again", () => {
 		await tools.get("mesh_send")?.execute("call-1", {
 			to: "WCJQSG",
 			intent: "question",
-			text: "is equilibrius ready again?",
+			text: "is kestrel ready again?",
 		});
 		const [asked = ""] = folderTransport(
 			join(fixture.paths.mesh, "messages"),

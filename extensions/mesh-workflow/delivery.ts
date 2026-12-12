@@ -106,7 +106,7 @@ const TOLD_FROM_A_ROOM =
  * What the model is told of every delivery in full, said once as
  * standing context ({@link MESH_ADVISORY}) rather than after each one.
  * Said after each, it was about 985 characters a delivery, 47% of all
- * the mesh put into optimus's sessions in an hour (K205V7, 2 December:
+ * the mesh put into the desktop's sessions in an hour (K205V7, 2 December:
  * 2.35M of 4.96M characters), and hubs compacted every 15 to 20
  * minutes. What each intent asks stays with the delivery ({@link ASKS}),
  * since that is what the model is looking at when it acts. It used to

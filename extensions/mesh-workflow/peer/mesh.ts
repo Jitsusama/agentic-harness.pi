@@ -90,8 +90,9 @@ export const WAIT_CHECK_MS = 60 * 1000;
  * How often a peer looks in the folder for messages its watcher never
  * reported. The kernel drops events when its queue fills, and a watcher
  * can die with the folder under it; either leaves a peer deaf with
- * nothing to show it. Aquifer's sessions keep a fallback poll for the
- * same reason. A look is one listing, so a minute costs nothing.
+ * nothing to show it. Another agent platform's sessions keep a
+ * fallback poll for the same reason. A look is one listing, so a
+ * minute costs nothing.
  */
 export const LOOK_AGAIN_MS = 60 * 1000;
 

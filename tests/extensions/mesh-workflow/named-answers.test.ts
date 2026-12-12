@@ -33,13 +33,13 @@ const turns = (sent: Session["sent"]) =>
 const said = (sent: Session["sent"]) =>
 	sent.map((one) => String(one.message.content)).join("\n");
 
-/** Ask WCJQSG whether equilibrius is ready, answering the question sent. */
+/** Ask WCJQSG whether kestrel is ready, answering the question sent. */
 async function askedOfWcjqsg(tools: Session["tools"]) {
 	peer("session-w", ["WCJQSG"], []);
 	await tools.get("mesh_send")?.execute("call-1", {
 		to: "WCJQSG",
 		intent: "question",
-		text: "is equilibrius ready again?",
+		text: "is kestrel ready again?",
 	});
 	const asked = sentOut().at(-1);
 	if (asked?.intent !== "question") throw new Error("no question was sent");
@@ -126,7 +126,7 @@ describe("a line put to an asker that names its question", () => {
 			pid: process.pid + 2,
 			intent: "question",
 			to: ["@WCJQSG"],
-			text: "is equilibrius ready again?",
+			text: "is kestrel ready again?",
 		});
 
 		fromElsewhere({

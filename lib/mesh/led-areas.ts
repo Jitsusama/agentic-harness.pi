@@ -20,8 +20,8 @@
  * A landing is credited to the quest that proposed the change, as the
  * record of proposals on the machine it landed on knows it, and a
  * landing whose proposer it doesn't know leads nothing. The harness's
- * gate merges on optimus what other cells proposed on the Mac, whose
- * record optimus never reads, and crediting the merger made the gate
+ * gate merges on the desktop what other cells proposed on the Mac, whose
+ * record the desktop never reads, and crediting the merger made the gate
  * lead what they wrote (FZ9MFJ, 25 November): a missing lead routes a
  * need by title words as before, a wrong one routes it to the gate.
  * Never the quest's parent either, since rolled up an orchestrator

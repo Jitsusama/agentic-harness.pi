@@ -200,7 +200,7 @@ describe("presences", () => {
 		const presences = createPresences(root);
 		const owner = { pid: 101, startedAt: 1000, bootId: "boot", startTicks: 10 };
 		for (const [session, machine] of [
-			["s-1", "penelope"],
+			["s-1", "skiff"],
 			["s-2", ""],
 		] as const) {
 			writeFileSync(
@@ -216,7 +216,7 @@ describe("presences", () => {
 		}
 
 		const elsewhere = presences.of("s-1");
-		expect(elsewhere?.machine, "its machine").toBe("penelope");
+		expect(elsewhere?.machine, "its machine").toBe("skiff");
 		expect(elsewhere?.hosted, "its host").toBeUndefined();
 		expect(elsewhere?.owner, "its owner").toBeUndefined();
 		expect(presences.of("s-2"), "a machine named by nothing").toBeUndefined();
@@ -257,7 +257,7 @@ describe("presences", () => {
 			join(root, "s-3.json"),
 			JSON.stringify({
 				...presence({ session: "s-3" }),
-				machine: "equilibrius",
+				machine: "kestrel",
 			}),
 			"utf8",
 		);
@@ -265,7 +265,7 @@ describe("presences", () => {
 		createPresences(root).publish(presence());
 
 		const read = createPresences(root).of("s-3");
-		expect(read?.machine).toBe("equilibrius");
+		expect(read?.machine).toBe("kestrel");
 		expect(read?.owner).toBeUndefined();
 		const here = createPresences(root).of("s-1");
 		expect(here?.machine).toBeUndefined();
@@ -281,24 +281,22 @@ describe("presences", () => {
 				addresses: ["8855BD77"],
 				groups: [],
 				fence: "none",
-				machine: "optimus",
-				relayedFrom: "equilibrius\nOWNERQ on optimus",
+				machine: "osprey",
+				relayedFrom: "kestrel\nOWNERQ on osprey",
 				state: "listening",
-				title: "π - Make All Work Faster - joel.gerber",
+				title: "π - Make All Work Faster - dana.okafor",
 			}),
 			"utf8",
 		);
 
 		const read = createPresences(root).of("s-4");
 
-		expect(read?.machine).toBe("optimus");
+		expect(read?.machine).toBe("osprey");
 		expect(read?.busy, "listening, it is in no run").toBe(false);
-		expect(read?.relayedFrom, "on one line").toBe(
-			"equilibrius OWNERQ on optimus",
-		);
+		expect(read?.relayedFrom, "on one line").toBe("kestrel OWNERQ on osprey");
 		expect(titleWork(read?.title ?? "")).toBe("Make All Work Faster");
-		expect(titleWork("π - joel.gerber"), "no name: its folder").toBe(
-			"joel.gerber",
+		expect(titleWork("π - dana.okafor"), "no name: its folder").toBe(
+			"dana.okafor",
 		);
 		expect(titleWork("vim notes"), "no title of pi's").toBe("vim notes");
 	});
@@ -310,8 +308,8 @@ describe("presences", () => {
 				session: "s-5",
 				addresses: ["8855BD77"],
 				groups: [],
-				machine: "optimus",
-				relayedFrom: "equilibrius",
+				machine: "osprey",
+				relayedFrom: "kestrel",
 				state: "busy",
 			}),
 			"utf8",
@@ -330,7 +328,7 @@ describe("presences", () => {
 					session,
 					addresses: ["8855BD77"],
 					groups: [],
-					machine: "optimus",
+					machine: "osprey",
 					state: "busy",
 					...more,
 				}),
@@ -338,7 +336,7 @@ describe("presences", () => {
 			);
 		record("s-6", { relayedFrom: "\n \n" });
 		record("s-7", {});
-		record("s-8", { relayedFrom: "equilibrius", busy: false });
+		record("s-8", { relayedFrom: "kestrel", busy: false });
 		const presences = createPresences(root);
 
 		expect(presences.of("s-6")?.relayedFrom, "only breaks").toBeUndefined();
@@ -483,7 +481,7 @@ describe("this session's peer", () => {
 			join(root, "presence", "s-1.json"),
 			JSON.stringify({
 				...presence(),
-				moving: { to: "penelope", since: "2026-11-10T09:00:00.000Z" },
+				moving: { to: "skiff", since: "2026-11-10T09:00:00.000Z" },
 				moveOff: { to: "attended", since: "2026-11-10T09:00:00.000Z" },
 			}),
 		);

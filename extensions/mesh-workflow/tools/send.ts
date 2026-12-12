@@ -784,7 +784,7 @@ export async function send(here: Local, params: SendParams): Promise<Answer> {
 		notes.push(`Not written to ${barred.join(", ")}: ${barredText()}`);
 	}
 	// Written to an address nobody here goes by, a message is read by
-	// nobody: on 2026-11-01 a methuselah session's findings for sessions
+	// nobody: on 2026-11-01 one session's findings for sessions
 	// in the work realm sat unread while it waited on them.
 	// Whoever wrote what this answers goes by its address here, presence
 	// or none, as the machine's crossing holds do.

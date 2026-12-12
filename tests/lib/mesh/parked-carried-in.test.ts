@@ -46,7 +46,7 @@ describe("waking a parked peer for a message carried in", () => {
 		addresses: ["80ECO2"],
 		state: "listening",
 	};
-	const elsewhere: Presence = { ...here, machine: "equilibrius" };
+	const elsewhere: Presence = { ...here, machine: "kestrel" };
 	const unread = () => undefined;
 
 	/** The sessions woken for the question, with the sender as given. */

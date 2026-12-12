@@ -32,7 +32,7 @@ import { createBoard } from "../../../lib/mesh/lease.ts";
 import { until } from "../../support/until.ts";
 
 const ORDER: OrderedCarry = {
-	to: "penelope",
+	to: "tern",
 	why: "its camera work needs the Mac",
 	by: "WCJQSG",
 };
@@ -202,11 +202,11 @@ describe("an ordered carry", () => {
 
 		expect(one.refused).toEqual([]);
 		expect(one.did).toEqual([
-			"carry to penelope",
-			"close: an ordered carry to penelope by WCJQSG, for its camera work needs the Mac",
+			"carry to tern",
+			"close: an ordered carry to tern by WCJQSG, for its camera work needs the Mac",
 		]);
 		expect(one.told.join("\n")).toContain(
-			"Carried to penelope, as WCJQSG ordered for its camera work needs the Mac",
+			"Carried to tern, as WCJQSG ordered for its camera work needs the Mac",
 		);
 	});
 
@@ -215,8 +215,8 @@ describe("an ordered carry", () => {
 	it("says a carry its machine's node chose as the node's, in every word it says of one, never as an order", async () => {
 		const eased: OrderedCarry = {
 			...ORDER,
-			by: "node@optimus",
-			why: "optimus has stalled",
+			by: "node@skiff",
+			why: "skiff has stalled",
 		};
 		const carried = session({ idle: false });
 		const refused = session({ holding: () => "it holds a lease" });
@@ -240,26 +240,26 @@ describe("an ordered carry", () => {
 
 		expect(carried.told).toEqual(
 			expect.arrayContaining([
-				"The mycelium node on optimus chose to carry this session to penelope, for optimus has stalled: letting the turn under way end first.",
-				"A carry to penelope that the mycelium node on optimus chose came while a carry is under way, so it is left to the one under way.",
+				"The mycelium node on skiff chose to carry this session to tern, for skiff has stalled: letting the turn under way end first.",
+				"A carry to tern that the mycelium node on skiff chose came while a carry is under way, so it is left to the one under way.",
 			]),
 		);
 		expect(ended.said).toEqual([
 			expect.stringContaining(
-				"] A carry to penelope that the mycelium node on optimus chose ended this run to go, then couldn't: it holds a lease.",
+				"] A carry to tern that the mycelium node on skiff chose ended this run to go, then couldn't: it holds a lease.",
 			),
 		]);
 
 		expect(carried.did).toEqual([
 			"abort",
-			"carry to penelope",
-			"close: a carry to penelope that the mycelium node on optimus chose, for optimus has stalled",
+			"carry to tern",
+			"close: a carry to tern that the mycelium node on skiff chose, for skiff has stalled",
 		]);
 		expect(carried.told.join("\n")).toContain(
-			"Carried to penelope, as the mycelium node on optimus chose for optimus has stalled",
+			"Carried to tern, as the mycelium node on skiff chose for skiff has stalled",
 		);
 		expect(refused.told.join("\n")).toContain(
-			"refused a carry to penelope that the mycelium node on optimus chose: it holds a lease",
+			"refused a carry to tern that the mycelium node on skiff chose: it holds a lease",
 		);
 		for (const one of [carried, refused, ended]) {
 			expect([...one.told, ...one.did, ...one.said].join("\n")).not.toMatch(
@@ -288,11 +288,11 @@ describe("an ordered carry", () => {
 		await ending;
 
 		expect(carried.told).toContain(
-			"WCJQSG ordered this session carried to penelope, for the Mac: letting the turn under way end first.",
+			"WCJQSG ordered this session carried to tern, for the Mac: letting the turn under way end first.",
 		);
 		expect(ended.said).toEqual([
 			expect.stringContaining(
-				"] An ordered carry to penelope by WCJQSG ended this run to go, then couldn't: it holds a lease.",
+				"] An ordered carry to tern by WCJQSG ended this run to go, then couldn't: it holds a lease.",
 			),
 		]);
 	});
@@ -307,8 +307,8 @@ describe("an ordered carry", () => {
 
 		await one.ordering.order({
 			...ORDER,
-			by: "node@optimus",
-			why: "optimus has stalled",
+			by: "node@skiff",
+			why: "skiff has stalled",
 			refused: "whose node's carry it is can't be told",
 		});
 
@@ -316,7 +316,7 @@ describe("an ordered carry", () => {
 		expect(one.did, "no run ended, nothing carried").toEqual([]);
 		expect(one.said).toEqual([]);
 		expect(one.told.join("\n")).toContain(
-			"This session refused a carry to penelope said to come from the mycelium node on optimus: whose node's carry it is can't be told. It stays here, working.",
+			"This session refused a carry to tern said to come from the mycelium node on skiff: whose node's carry it is can't be told. It stays here, working.",
 		);
 	});
 
@@ -331,8 +331,8 @@ describe("an ordered carry", () => {
 		});
 		const refusing = one.ordering.order({
 			...ORDER,
-			by: "node@optimus",
-			why: "optimus has stalled",
+			by: "node@skiff",
+			why: "skiff has stalled",
 		});
 		await Promise.resolve();
 
@@ -340,7 +340,7 @@ describe("an ordered carry", () => {
 
 		expect(one.did, "nothing carried while the refusal is written").toEqual([]);
 		expect(one.told.join("\n")).toContain(
-			"An ordered carry to penelope by WCJQSG came while a refusal is being written, so it is left unanswered: its node may read that refusal as this one's, or waits out its time",
+			"An ordered carry to tern by WCJQSG came while a refusal is being written, so it is left unanswered: its node may read that refusal as this one's, or waits out its time",
 		);
 		written();
 		await refusing;
@@ -348,7 +348,7 @@ describe("an ordered carry", () => {
 
 		await one.ordering.order(ORDER);
 		expect(one.did, "a carry once the refusal is written").toContain(
-			"carry to penelope",
+			"carry to tern",
 		);
 	});
 
@@ -362,7 +362,7 @@ describe("an ordered carry", () => {
 
 		await one.ordering.order({ ...ORDER, put: new Date(put) });
 
-		expect(one.did).toContain("carry to penelope");
+		expect(one.did).toContain("carry to tern");
 		expect(one.carriedAt).toEqual([new Date(put + 1)]);
 	});
 
@@ -382,7 +382,7 @@ describe("an ordered carry", () => {
 
 		await one.ordering.order({ ...ORDER, put: new Date(put) });
 
-		expect(one.did).toContain("carry to penelope");
+		expect(one.did).toContain("carry to tern");
 		expect(one.carriedAt).toEqual([new Date(put + 1)]);
 	});
 
@@ -402,15 +402,15 @@ describe("an ordered carry", () => {
 		const refusing = one.ordering.order({
 			...ORDER,
 			put: new Date(put),
-			by: "node@optimus",
-			why: "optimus has stalled",
+			by: "node@skiff",
+			why: "skiff has stalled",
 		});
 		await Promise.resolve();
 
 		await one.ordering.order(ORDER);
 
 		expect(one.did, "carried while the refusal is written").toContain(
-			"carry to penelope",
+			"carry to tern",
 		);
 		expect(one.told.join("\n")).not.toContain("came while a refusal");
 		written();
@@ -434,7 +434,7 @@ describe("an ordered carry", () => {
 		const refusing = one.ordering.order({
 			...ORDER,
 			put: new Date("2286-11-20T17:46:39.999Z"),
-			by: "node@optimus",
+			by: "node@skiff",
 		});
 		await Promise.resolve();
 
@@ -460,10 +460,10 @@ describe("an ordered carry", () => {
 
 		expect(one.refused, "nothing written").toEqual([]);
 		expect(one.told.join("\n")).toContain(
-			"This session refused a carry to penelope said to come from the mycelium node on kestrel: it names node@kestrel",
+			"This session refused a carry to tern said to come from the mycelium node on kestrel: it names node@kestrel",
 		);
 		await one.ordering.order(ORDER);
-		expect(one.did).toContain("carry to penelope");
+		expect(one.did).toContain("carry to tern");
 	});
 
 	it("carries what comes once a refusal couldn't be written", async () => {
@@ -475,7 +475,7 @@ describe("an ordered carry", () => {
 		expect(one.told.join("\n")).toContain("the disk is full");
 
 		await one.ordering.order(ORDER);
-		expect(one.did).toContain("carry to penelope");
+		expect(one.did).toContain("carry to tern");
 	});
 
 	it("gives up a refusal that never finishes writing, so later carries still carry", async () => {
@@ -490,7 +490,7 @@ describe("an ordered carry", () => {
 		);
 
 		await one.ordering.order(ORDER);
-		expect(one.did).toContain("carry to penelope");
+		expect(one.did).toContain("carry to tern");
 	});
 
 	// Its node counts a refusal no older than the carry it began, so one
@@ -544,7 +544,7 @@ describe("an ordered carry", () => {
 		]);
 		expect(one.did, "its run goes on untouched").toEqual([]);
 		expect(one.told.join("\n")).toContain(
-			"refused an ordered carry to penelope by WCJQSG: a work job is out",
+			"refused an ordered carry to tern by WCJQSG: a work job is out",
 		);
 		one.ordering.started();
 		one.ordering.turnEnded();
@@ -588,7 +588,7 @@ describe("an ordered carry", () => {
 			"it couldn't be looked at: the context is stale",
 		]);
 		expect(one.told.join("\n")).not.toContain("left to the one under way");
-		expect(one.did, "the next order carries").toContain("carry to penelope");
+		expect(one.did, "the next order carries").toContain("carry to tern");
 	});
 
 	it("writes its refusal though its screen throws as it is told", async () => {
@@ -609,7 +609,7 @@ describe("an ordered carry", () => {
 		one.idle = true;
 		await going;
 
-		expect(one.did).toContain("carry to penelope");
+		expect(one.did).toContain("carry to tern");
 		expect(one.refused, "its done file is its only answer").toEqual([]);
 		expect(one.said, "the carried run isn't taken up").toEqual([]);
 		expect(one.told.at(-1)).toContain("the context is stale");
@@ -626,7 +626,7 @@ describe("an ordered carry", () => {
 		one.ordering.started();
 
 		expect(one.did.filter((done) => done.startsWith("carry"))).toEqual([
-			"carry to penelope",
+			"carry to tern",
 		]);
 		expect(saidOfIt).toContain("came once this session was carried");
 		expect(
@@ -675,7 +675,7 @@ describe("an ordered carry", () => {
 
 		one.idle = true;
 		await second;
-		expect(one.did).toContain("carry to penelope");
+		expect(one.did).toContain("carry to tern");
 		expect(one.said, "carried, nothing is taken up").toEqual([]);
 		expect(one.holdsTaken(), "carried, kept as it closes").toBe(1);
 	});
@@ -710,7 +710,7 @@ describe("an ordered carry", () => {
 		expect(one.refused).toEqual([HELD, HELD]);
 		expect(one.said, "taken up once, as the first order's").toEqual([
 			expect.stringContaining(
-				`An ordered carry to penelope by WCJQSG ended this run to go, then couldn't: ${HELD}.`,
+				`An ordered carry to tern by WCJQSG ended this run to go, then couldn't: ${HELD}.`,
 			),
 		]);
 	});
@@ -763,7 +763,7 @@ describe("an ordered carry", () => {
 		written();
 		await first;
 
-		expect(one.did).toContain("carry to penelope");
+		expect(one.did).toContain("carry to tern");
 		expect(one.said, "closing, nothing is taken up").toEqual([]);
 	});
 
@@ -821,7 +821,7 @@ describe("an ordered carry", () => {
 		expect(one.did).toEqual([
 			"abort",
 			"abort",
-			"carry to penelope",
+			"carry to tern",
 			expect.stringMatching(/^close: /),
 		]);
 	});
@@ -887,7 +887,7 @@ describe("an ordered carry", () => {
 			refused: "it names node@kestrel",
 		});
 		expect(one.told.join("\n")).toContain(
-			"This session refused a carry to penelope said to come from the mycelium node on kestrel: it names node@kestrel",
+			"This session refused a carry to tern said to come from the mycelium node on kestrel: it names node@kestrel",
 		);
 		expect(one.told.join("\n")).not.toContain("left to the one under way");
 
@@ -895,7 +895,7 @@ describe("an ordered carry", () => {
 		one.idle = true;
 		await ordering;
 		expect(one.refused, "nothing written").toEqual([]);
-		expect(one.did, "the live carry still goes").toContain("carry to penelope");
+		expect(one.did, "the live carry still goes").toContain("carry to tern");
 	});
 
 	it("refuses when its run doesn't end in time, leaving it to work on", async () => {
@@ -919,7 +919,7 @@ describe("an ordered carry", () => {
 		expect(one.refused).toEqual([
 			"its work couldn't be carried: no quest is loaded",
 		]);
-		expect(one.did).toEqual(["carry to penelope"]);
+		expect(one.did).toEqual(["carry to tern"]);
 	});
 
 	// A park in the gap between ending its run and carrying would end it
@@ -990,12 +990,12 @@ describe("an ordered carry", () => {
 			"a refusal written now would read as the live carry's to the node",
 		).toEqual([]);
 		expect(one.told.join("\n")).toContain(
-			"An ordered carry to penelope by WM4KSZ came while a carry is under way",
+			"An ordered carry to tern by WM4KSZ came while a carry is under way",
 		);
 		expect(one.did).toEqual([
 			"abort",
-			"carry to penelope",
-			"close: an ordered carry to penelope by WCJQSG, for its camera work needs the Mac",
+			"carry to tern",
+			"close: an ordered carry to tern by WCJQSG, for its camera work needs the Mac",
 		]);
 	});
 });

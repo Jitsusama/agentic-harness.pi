@@ -84,7 +84,7 @@ describe("this session's peer", () => {
 		const terminal = {
 			driverId: "kitty",
 			kind: "kitty-window",
-			hostId: "optimus",
+			hostId: "osprey",
 			value: "8",
 			scope: "unix:@kitty-318380",
 		};

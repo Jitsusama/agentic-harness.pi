@@ -19,7 +19,7 @@ const peer = {
 } as unknown as Peer;
 
 const SAID = [
-	"[Automated message, no human input: a carry names none of these.] A carry to penelope takes the trees a record names.",
+	"[Automated message, no human input: a carry names none of these.] A carry to skiff takes the trees a record names.",
 	"- /work/side: on work, 2 commits no remote holds, 1 file changed",
 	"Push what no remote holds while this machine stands.",
 ].join("\n");
@@ -43,7 +43,7 @@ describe("telling whoever ordered a carry", () => {
 		const told = tellOrderer(
 			peer,
 			transport,
-			{ by: "ORCH01", to: "penelope" },
+			{ by: "ORCH01", to: "skiff" },
 			SAID,
 			[],
 		);
@@ -54,7 +54,7 @@ describe("telling whoever ordered a carry", () => {
 				from: "WORK01",
 				to: ["@ORCH01"],
 				intent: "fyi",
-				text: `WORK01, said by the mesh: 0A1B2C3D, whose carry to penelope you ordered, is told this as its carry begins:\n${SAID}`,
+				text: `WORK01, said by the mesh: 0A1B2C3D, whose carry to skiff you ordered, is told this as its carry begins:\n${SAID}`,
 			}),
 		]);
 	});
@@ -62,7 +62,7 @@ describe("telling whoever ordered a carry", () => {
 	it("sends to the address in capitals where the order wrote it small", () => {
 		const { transport, sent } = sending();
 
-		tellOrderer(peer, transport, { by: "orch01", to: "penelope" }, SAID, []);
+		tellOrderer(peer, transport, { by: "orch01", to: "skiff" }, SAID, []);
 
 		expect(sent).toEqual([expect.objectContaining({ to: ["@ORCH01"] })]);
 	});
@@ -70,14 +70,14 @@ describe("telling whoever ordered a carry", () => {
 	it("tells another session of its own quest, which goes by the same name", () => {
 		const { transport, sent } = sending();
 
-		tellOrderer(peer, transport, { by: "WORK01", to: "penelope" }, SAID, []);
+		tellOrderer(peer, transport, { by: "WORK01", to: "skiff" }, SAID, []);
 
 		expect(sent).toEqual([expect.objectContaining({ to: ["@WORK01"] })]);
 	});
 
 	it("tells nobody of a carry the session asked of itself", () => {
 		const { transport, sent } = sending();
-		const asked = { by: "WORK01", to: "penelope", itself: true } as const;
+		const asked = { by: "WORK01", to: "skiff", itself: true } as const;
 
 		expect(tellOrderer(peer, transport, asked, SAID, [])).toBeUndefined();
 		expect(sent).toEqual([]);
@@ -85,7 +85,7 @@ describe("telling whoever ordered a carry", () => {
 
 	it("tells nobody where the one named is the session's own address", () => {
 		const { transport, sent } = sending();
-		const own = { by: "0a1b2c3d", to: "penelope" };
+		const own = { by: "0a1b2c3d", to: "skiff" };
 
 		expect(tellOrderer(peer, transport, own, SAID, [])).toBeUndefined();
 		expect(sent).toEqual([]);
@@ -93,7 +93,7 @@ describe("telling whoever ordered a carry", () => {
 
 	it("tells nobody of a carry a machine's node chose", () => {
 		const { transport, sent } = sending();
-		const chosen = { by: "node@optimus", to: "penelope" };
+		const chosen = { by: "node@osprey", to: "skiff" };
 
 		expect(tellOrderer(peer, transport, chosen, SAID, [])).toBeUndefined();
 		expect(sent).toEqual([]);
@@ -105,7 +105,7 @@ describe("telling whoever ordered a carry", () => {
 			const { transport, sent } = sending();
 
 			expect(
-				tellOrderer(peer, transport, { by, to: "penelope" }, SAID, []),
+				tellOrderer(peer, transport, { by, to: "skiff" }, SAID, []),
 			).toBeUndefined();
 			expect(sent).toEqual([]);
 		},
@@ -120,7 +120,7 @@ describe("telling whoever ordered a carry", () => {
 		} as unknown as Presence;
 
 		expect(
-			tellOrderer(peer, transport, { by: "ORCH01", to: "penelope" }, SAID, [
+			tellOrderer(peer, transport, { by: "ORCH01", to: "skiff" }, SAID, [
 				stopper,
 			]),
 		).toBeUndefined();
@@ -134,7 +134,7 @@ describe("telling whoever ordered a carry", () => {
 			tellOrderer(
 				undefined,
 				transport,
-				{ by: "ORCH01", to: "penelope" },
+				{ by: "ORCH01", to: "skiff" },
 				SAID,
 				[],
 			),

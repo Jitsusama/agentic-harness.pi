@@ -1110,7 +1110,7 @@ function isTerminalHandle(value: unknown): value is TerminalSessionHandle {
 
 /**
  * The most groups or joined groups a presence may name, each printed
- * a line of its own; the most any on equilibrius named on 23 November
+ * a line of its own; the most any on the Mac named on 23 November
  * was 20. Past it the rest are dropped where it is read, so a join
  * past it is refused (`joinRefused`).
  */
@@ -1201,7 +1201,7 @@ export function roomToBringBack(
  * back to itself by `groupNamed` (`#harness`, `#quest/wcjqsg`,
  * `@5GV2AH`), so none starts a line or forges a field: the shape held
  * to rather than a list of breaks, which can't hold, as mesh_groups
- * already lists them. All 555 groups and joined groups on equilibrius's
+ * already lists them. All 555 groups and joined groups on the Mac's
  * presences on 24 November read back so. And no longer than a group
  * runs, so none floods the line it is on.
  */

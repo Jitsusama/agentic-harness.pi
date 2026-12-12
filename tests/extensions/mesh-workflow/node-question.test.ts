@@ -46,7 +46,7 @@ describe("a question put to a cell, by who signed it", () => {
 	it("starts its turn and is never asked again, signed by the machine's node", async () => {
 		const { sent } = await start();
 
-		asked("mycelium@optimus");
+		asked("mycelium@osprey");
 		await vi.waitFor(() => expect(turns(sent)).toHaveLength(1));
 		vi.useFakeTimers({ toFake: ["Date"] });
 		later();

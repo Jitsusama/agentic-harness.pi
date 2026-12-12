@@ -97,7 +97,7 @@ describe("who a message reaches", () => {
 	// A mycelium node carries another machine's sessions here; a hold
 	// before this machine restarts is none of theirs.
 	it("is never a session on another machine, for the machine's group", () => {
-		const elsewhere = { ...listener, machine: "equilibrius" };
+		const elsewhere = { ...listener, machine: "kestrel" };
 		expect(
 			reaches(message(), elsewhere, 2),
 			"the machine's group does not reach another machine's session",

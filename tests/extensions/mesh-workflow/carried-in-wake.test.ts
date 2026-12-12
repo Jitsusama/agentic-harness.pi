@@ -101,7 +101,7 @@ function wokenFor(address: string): string | undefined {
 	return JSON.parse(readFileSync(wakeOf(address), "utf8")).messageId;
 }
 
-/** A question from 85PKB2, on optimus, to one parked session's home. */
+/** A question from 85PKB2, on osprey, to one parked session's home. */
 function carriedTo(address: string, intent: Message["intent"] = "question") {
 	return fromElsewhere({
 		from: "85PKB2",
@@ -115,11 +115,11 @@ beforeEach(() => {
 	vi.stubEnv("XDG_STATE_HOME", join(fixture.root, "state"));
 	park(asleep.first);
 	park(asleep.second);
-	// A session on optimus, whose presence the node carried here.
+	// A session on osprey, whose presence the node carried here.
 	present({
 		session: "01a1ecc0-0ce5-76e8-8e98-0c2d25243c75",
 		addresses: ["85PKB2"],
-		machine: "optimus",
+		machine: "osprey",
 	});
 	// A session running on this machine beside the test's own.
 	present({

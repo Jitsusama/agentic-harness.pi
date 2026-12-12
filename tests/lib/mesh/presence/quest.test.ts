@@ -372,7 +372,7 @@ describe("this session's peer", () => {
 	});
 
 	// On 3 December a room's second lane of 5UTLKM signed with its address,
-	// unable to see the room whose session held it, and optimus's node
+	// unable to see the room whose session held it, and the desktop's node
 	// refused its every word.
 	it("signs as itself once the node says a session elsewhere holds its quest's address", () => {
 		mkdirSync(join(root, "sessions"), { recursive: true });

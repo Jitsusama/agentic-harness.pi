@@ -280,7 +280,7 @@ describe("a message as context", () => {
 		const { sent, tools } = await startSession();
 
 		fromElsewhere({ to: ["@OVAE1I"], text: "not for you" });
-		await send(tools, "#optimus", "fyi", "from me");
+		await send(tools, "#osprey", "fyi", "from me");
 		fromElsewhere({ to: ["@7M6JKG"], text: "for you" });
 
 		await vi.waitFor(() => expect(sent).toHaveLength(1));

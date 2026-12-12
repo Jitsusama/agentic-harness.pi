@@ -65,7 +65,7 @@ describe("saying and dropping what a cell wants word of", () => {
 	// taken for taken, and refused a minute on as a wait's result.
 	it("waits for the node's word and says a refusal at the want, lowering it", async () => {
 		const why =
-			"changes/delta.shopify.io/shop/world/12 isn't open on this machine to a cell that runs unfenced";
+			"changes/delta.harbour.test/shop/world/12 isn't open on this machine to a cell that runs unfenced";
 		const { peer, call, waited } = cell(
 			{ waits: [holding(record({ state: "refused", told: [], why }))] },
 			{},

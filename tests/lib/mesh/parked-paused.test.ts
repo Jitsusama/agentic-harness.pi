@@ -196,7 +196,7 @@ describe("a parked session that parked paused", () => {
 	it("is woken by an orchestrator's carry, though its person paused it", async () => {
 		const carry = {
 			act: "ordered-carry",
-			to: "penelope",
+			to: "skiff",
 			why: "the Mac",
 			by: "WCJQSG",
 			from: "WCJQSG",

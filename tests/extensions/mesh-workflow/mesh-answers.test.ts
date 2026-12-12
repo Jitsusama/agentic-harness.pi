@@ -214,7 +214,7 @@ describe("an answer", () => {
 	});
 
 	it("stands under this peer's question as it is read back", async () => {
-		peer("session-p", ["P9R1KI"], ["#optimus"]);
+		peer("session-p", ["P9R1KI"], ["#osprey"]);
 		const { tools } = await startSession();
 		await send(tools, "P9R1KI", "question", "who has qemu?");
 		const [asked = ""] = folderTransport(
@@ -239,7 +239,7 @@ describe("an answer", () => {
 	});
 
 	it("stands unanswered under a proposal, and answered by whoever confirms it", async () => {
-		peer("session-p", ["P9R1KI"], ["#optimus"]);
+		peer("session-p", ["P9R1KI"], ["#osprey"]);
 		const { tools } = await startSession();
 		await send(tools, "P9R1KI", "question", "who has qemu?");
 		const [asked = ""] = folderTransport(
@@ -252,7 +252,7 @@ describe("an answer", () => {
 			from: "WCJQSG",
 			to: ["@P9R1KI"],
 			re: asked,
-			text: "optimus may",
+			text: "osprey may",
 			proposes: true,
 		});
 
@@ -280,7 +280,7 @@ describe("an answer", () => {
 	});
 
 	it("under a receptor's name, planted in the folder, leaves this peer's question unanswered", async () => {
-		peer("session-p", ["P9R1KI"], ["#optimus"]);
+		peer("session-p", ["P9R1KI"], ["#osprey"]);
 		const { tools } = await startSession(noNode());
 		await send(tools, "P9R1KI", "question", "who has qemu?");
 		const [asked = ""] = folderTransport(
@@ -349,8 +349,8 @@ describe("an answer", () => {
 describe("a withdrawal", () => {
 	it("goes wherever what it replaces went, and only from its sender", async () => {
 		const { tools } = await startSession();
-		peer("session-w", ["WCJQSG"], ["#optimus"]);
-		await send(tools, "#optimus", "finding", "the cache is poisoned");
+		peer("session-w", ["WCJQSG"], ["#osprey"]);
+		await send(tools, "#osprey", "finding", "the cache is poisoned");
 		const transport = folderTransport(join(fixture.paths.mesh, "messages"));
 		const [said = ""] = transport.ids();
 
@@ -360,16 +360,16 @@ describe("a withdrawal", () => {
 			text: "the cache is fine; it was my disk",
 			supersedes: said.slice(-8),
 		});
-		const others = fromElsewhere({ to: ["#optimus"], text: "mine" });
+		const others = fromElsewhere({ to: ["#osprey"], text: "mine" });
 		const refused = await tools.get("mesh_send")?.execute("call-3", {
-			to: "#optimus",
+			to: "#osprey",
 			intent: "fyi",
 			text: "not yours",
 			supersedes: others.id,
 		});
 
 		expect(transport.read(transport.ids()[1] ?? "")).toMatchObject({
-			to: ["#optimus", "@WCJQSG"],
+			to: ["#osprey", "@WCJQSG"],
 			supersedes: said,
 		});
 		expect(refused?.content[0]?.text).toContain(

@@ -52,7 +52,7 @@ export const BEARING_TOOL = {
 				"read: the bearing this machine keeps for the group, whole. lay: replace it with text as its next version and say it whole in the group.",
 		}),
 		group: Type.String({
-			description: "The named group, such as #harness or #optimus/power",
+			description: "The named group, such as #harness or #harness/gate",
 		}),
 		text: Type.Optional(
 			Type.String({
@@ -130,7 +130,7 @@ export async function bearing(
 	const group = groupNamed(params.group);
 	if (group === undefined || !keepsBearing(group)) {
 		return answer(
-			`${params.group} keeps no bearing: only a named group does, as #harness or its part #optimus/power.`,
+			`${params.group} keeps no bearing: only a named group does, as #harness or its part #harness/gate.`,
 		);
 	}
 	if (at.bearings === undefined) {

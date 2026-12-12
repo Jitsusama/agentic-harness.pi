@@ -476,9 +476,9 @@ describe("what holds a move", () => {
 	// A carry ends the session's run, so it reads as free while its work
 	// is bundled; a move then would end it before its done file is written.
 	it("holds while a carry of its work is under way", () => {
-		const carry = holdForCarry(moved, "penelope");
+		const carry = holdForCarry(moved, "skiff");
 		try {
-			expect(holding(0, [])).toBe("its work is being carried to penelope");
+			expect(holding(0, [])).toBe("its work is being carried to skiff");
 		} finally {
 			carry.release();
 		}
@@ -486,14 +486,14 @@ describe("what holds a move", () => {
 	});
 
 	it("sets aside the carry asking, but not another", () => {
-		const own = holdForCarry(moved, "penelope");
+		const own = holdForCarry(moved, "skiff");
 		try {
 			const alone = holding(0, [], { ownCarry: own });
-			const person = holdForCarry(moved, "equilibrius");
+			const person = holdForCarry(moved, "kestrel");
 			try {
 				expect(alone).toBeUndefined();
 				expect(holding(0, [], { ownCarry: own })).toBe(
-					"its work is being carried to equilibrius",
+					"its work is being carried to kestrel",
 				);
 			} finally {
 				person.release();

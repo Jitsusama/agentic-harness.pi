@@ -33,7 +33,7 @@ describe("where a pivot may go", () => {
 	});
 
 	it("names the orchestrator to ask when the session is in another's orchestration", () => {
-		// Four orchestrators share optimus; one turns another's sessions
+		// Four orchestrators share the desktop; one turns another's sessions
 		// only through it, as equals.
 		const machine = [
 			...present,

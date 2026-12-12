@@ -20,7 +20,7 @@ const OWN = "363DA9A8";
 const ANOTHER = "A727363D";
 
 const order = (by: string) => ({
-	to: "penelope",
+	to: "skiff",
 	why: "its build needs more cores",
 	by,
 });
@@ -76,10 +76,10 @@ describe("a carry a session asked of itself, on the machine it leaves", () => {
 			await one.ordering.order(order(by));
 
 			expect(one.said).toEqual([
-				"Carried to penelope, as it asked itself for its build needs more cores; closing.",
+				"Carried to skiff, as it asked itself for its build needs more cores; closing.",
 			]);
 			expect(one.did).toEqual([
-				"close: a carry to penelope it asked of itself, for its build needs more cores",
+				"close: a carry to skiff it asked of itself, for its build needs more cores",
 			]);
 		},
 	);
@@ -94,7 +94,7 @@ describe("a carry a session asked of itself, on the machine it leaves", () => {
 		await carrying;
 
 		expect(one.said[0]).toBe(
-			"This session asked to be carried to penelope, for its build needs more cores: letting the turn under way end first.",
+			"This session asked to be carried to skiff, for its build needs more cores: letting the turn under way end first.",
 		);
 	});
 
@@ -104,7 +104,7 @@ describe("a carry a session asked of itself, on the machine it leaves", () => {
 		await one.ordering.order(order(OWN));
 
 		expect(one.said).toEqual([
-			"This session refused a carry to penelope it asked of itself: a work job is out. It stays here, working.",
+			"This session refused a carry to skiff it asked of itself: a work job is out. It stays here, working.",
 		]);
 	});
 });
@@ -121,10 +121,10 @@ describe("a carry a session on a quest asked of itself, on the machine it leaves
 		await one.ordering.order(own);
 
 		expect(one.said).toEqual([
-			"Carried to penelope, as it asked itself for its build needs more cores; closing.",
+			"Carried to skiff, as it asked itself for its build needs more cores; closing.",
 		]);
 		expect(one.did).toEqual([
-			"close: a carry to penelope it asked of itself, for its build needs more cores",
+			"close: a carry to skiff it asked of itself, for its build needs more cores",
 		]);
 	});
 
@@ -137,7 +137,7 @@ describe("a carry a session on a quest asked of itself, on the machine it leaves
 		await one.ordering.order(own);
 
 		expect(one.said).toEqual([
-			"This session refused a carry to penelope it asked of itself: a work job is out. It stays here, working.",
+			"This session refused a carry to skiff it asked of itself: a work job is out. It stays here, working.",
 		]);
 	});
 });
@@ -152,10 +152,10 @@ describe("a carry another address ordered, on the machine it leaves", () => {
 		await one.ordering.order(order(by));
 
 		expect(one.said).toEqual([
-			`Carried to penelope, as ${by} ordered for its build needs more cores; closing.`,
+			`Carried to skiff, as ${by} ordered for its build needs more cores; closing.`,
 		]);
 		expect(one.did).toEqual([
-			`close: an ordered carry to penelope by ${by}, for its build needs more cores`,
+			`close: an ordered carry to skiff by ${by}, for its build needs more cores`,
 		]);
 	});
 });

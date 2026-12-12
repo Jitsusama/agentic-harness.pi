@@ -103,13 +103,13 @@ describe("asking the node who is there", () => {
 				{
 					id: "far",
 					address: "42857FCD",
-					machine: "equilibrius",
+					machine: "kestrel",
 					state: "busy",
 				},
 				{
 					id: "gone",
 					address: "TRIAL1",
-					machine: "equilibrius",
+					machine: "kestrel",
 					state: "ended",
 				},
 			);
@@ -161,16 +161,16 @@ describe("asking the node who is on which machine", () => {
 						{
 							id: "far",
 							address: "EWUL44",
-							machine: "equilibrius",
+							machine: "kestrel",
 							state: "idle",
 						},
-						{ id: "here", machine: "optimus", state: "busy" },
+						{ id: "here", machine: "osprey", state: "busy" },
 					),
 		);
 
 		expect(await nodeSessionsAt(socket)).toEqual([
-			{ id: "far", address: "EWUL44", machine: "equilibrius", state: "idle" },
-			{ id: "here", machine: "optimus", state: "busy" },
+			{ id: "far", address: "EWUL44", machine: "kestrel", state: "idle" },
+			{ id: "here", machine: "osprey", state: "busy" },
 		]);
 	});
 
@@ -179,29 +179,29 @@ describe("asking the node who is on which machine", () => {
 			sessions(
 				{
 					id: "hosted",
-					machine: "optimus",
+					machine: "osprey",
 					state: "busy",
 					host: "work-background",
 				},
-				{ id: "held", machine: "optimus", state: "idle", held: "f0520da9" },
-				{ id: "plain", machine: "optimus", state: "idle", host: 3, held: "" },
+				{ id: "held", machine: "osprey", state: "idle", held: "f0520da9" },
+				{ id: "plain", machine: "osprey", state: "idle", host: 3, held: "" },
 			),
 		);
 
 		expect(heard).toEqual([
 			{
 				id: "hosted",
-				machine: "optimus",
+				machine: "osprey",
 				state: "busy",
 				host: "work-background",
 			},
-			{ id: "held", machine: "optimus", state: "idle", held: "f0520da9" },
-			{ id: "plain", machine: "optimus", state: "idle" },
+			{ id: "held", machine: "osprey", state: "idle", held: "f0520da9" },
+			{ id: "plain", machine: "osprey", state: "idle" },
 		]);
 	});
 
 	it("hears the words that join a held session, only as a list of words", () => {
-		const attach = ["gcp-provider", "run", "room", "--", "mycelium", "attach"];
+		const attach = ["room-provider", "run", "room", "--", "mycelium", "attach"];
 		const heard = nodeSessionsFrom(
 			sessions(
 				{ id: "carried", machine: "room", state: "idle", attach },
@@ -236,18 +236,18 @@ describe("asking the node who is on which machine", () => {
 	it("keeps a session in a state it doesn't know, without a machine or without an id, as the node said it", () => {
 		const held = nodeSessionsFrom(
 			sessions(
-				{ id: "odd", machine: "optimus", state: "starting" },
+				{ id: "odd", machine: "osprey", state: "starting" },
 				{ id: "nowhere", state: "idle" },
-				{ id: "stateless", machine: "optimus" },
-				{ machine: "optimus", state: "idle" },
+				{ id: "stateless", machine: "osprey" },
+				{ machine: "osprey", state: "idle" },
 			),
 		);
 
 		expect(held).toEqual([
-			{ id: "odd", machine: "optimus", state: "starting" },
+			{ id: "odd", machine: "osprey", state: "starting" },
 			{ id: "nowhere", state: "idle" },
-			{ id: "stateless", machine: "optimus", state: "unknown" },
-			{ id: "", machine: "optimus", state: "idle" },
+			{ id: "stateless", machine: "osprey", state: "unknown" },
+			{ id: "", machine: "osprey", state: "idle" },
 		]);
 	});
 });
@@ -271,7 +271,7 @@ describe("whether a node serves at a socket", () => {
 
 describe("asking the node to start a session held", () => {
 	const start = {
-		machine: "equilibrius",
+		machine: "kestrel",
 		folder: "src/core.nix",
 		command: ["pi"],
 	};
@@ -279,18 +279,10 @@ describe("asking the node to start a session held", () => {
 	it("asks as the node's wire says and hears where and how to join it", async () => {
 		const asked: unknown[] = [];
 		const started = {
-			machine: "equilibrius",
+			machine: "kestrel",
 			held: "c97b4852",
 			folder: "/Users/joel/src/core.nix",
-			attach: [
-				"ssh",
-				"-t",
-				"--",
-				"equilibrius",
-				"mycelium",
-				"attach",
-				"c97b4852",
-			],
+			attach: ["ssh", "-t", "--", "kestrel", "mycelium", "attach", "c97b4852"],
 		};
 		const socket = await serving((line) => {
 			asked.push(JSON.parse(line));
@@ -302,7 +294,7 @@ describe("asking the node to start a session held", () => {
 		expect(asked).toEqual([
 			{
 				Start: {
-					work: { needs: [{ machine: "equilibrius" }] },
+					work: { needs: [{ machine: "kestrel" }] },
 					folder: "src/core.nix",
 					command: ["pi"],
 				},
@@ -322,7 +314,7 @@ describe("asking the node to start a session held", () => {
 			...start,
 			needs: [
 				{ kind: "reach", value: "home" },
-				{ kind: "machine", value: "equilibrius" },
+				{ kind: "machine", value: "kestrel" },
 				{ kind: "cloud" },
 			],
 		});
@@ -331,7 +323,7 @@ describe("asking the node to start a session held", () => {
 			{
 				Start: {
 					work: {
-						needs: [{ reach: "home" }, "cloud", { machine: "equilibrius" }],
+						needs: [{ reach: "home" }, "cloud", { machine: "kestrel" }],
 					},
 				},
 			},
@@ -354,7 +346,7 @@ describe("asking the node to start a session held", () => {
 			{
 				Start: {
 					work: {
-						needs: [{ machine: "equilibrius" }],
+						needs: [{ machine: "kestrel" }],
 						fence: { kind: "fence", from: "spawn" },
 					},
 				},
@@ -363,11 +355,9 @@ describe("asking the node to start a session held", () => {
 	});
 
 	it("hears the node's reason when nothing starts", () => {
-		expect(
-			startedFrom('{"Err":"nowhere: optimus isn\'t equilibrius"}'),
-		).toEqual({
+		expect(startedFrom('{"Err":"nowhere: osprey isn\'t kestrel"}')).toEqual({
 			ok: false,
-			reason: "nowhere: optimus isn't equilibrius",
+			reason: "nowhere: osprey isn't kestrel",
 			nothingStarted: true,
 		});
 	});
@@ -472,8 +462,8 @@ describe("asking the node to start a session held", () => {
 	// On 4 December a room's start was answered so twice, each read as
 	// nothing started and asked again, and four pis ran.
 	it.each([
-		"the link to v2s-gcp-provider-pur3w9-1796385722 dropped before it answered",
-		"v2s-gcp-provider-pur3w9-1796385722 didn't answer within 900s",
+		"the link to cloud-room-tern-1796385722 dropped before it answered",
+		"cloud-room-tern-1796385722 didn't answer within 900s",
 	])("takes a start sent on and unanswered as one that may land: %s", (why) => {
 		const answer = startedFrom(JSON.stringify({ Err: why }));
 		expect(answer).toEqual({ ok: false, reason: why, mayLand: true });
@@ -482,7 +472,7 @@ describe("asking the node to start a session held", () => {
 	// A link that dropped before the ask went was never asked.
 	it("takes a link that dropped before the ask went as nothing started", () => {
 		const answer = startedFrom(
-			'{"Err":"the link to equilibrius has just dropped"}',
+			'{"Err":"the link to kestrel has just dropped"}',
 		);
 		expect(answer).toMatchObject({ ok: false, nothingStarted: true });
 		expect(answer).not.toHaveProperty("mayLand");
@@ -515,14 +505,14 @@ describe("asking the node where work goes", () => {
 		const socket = await serving((line) => {
 			asked.push(JSON.parse(line));
 			return JSON.stringify({
-				Ok: { Placement: { placed: { machine: "optimus", passed: [] } } },
+				Ok: { Placement: { placed: { machine: "osprey", passed: [] } } },
 			});
 		});
 
 		const answer = await placeAt(socket, [{ kind: "reach", value: "home" }]);
 
 		expect(asked).toEqual([{ Place: { needs: [{ reach: "home" }] } }]);
-		expect(answer).toEqual({ ok: true, machine: "optimus" });
+		expect(answer).toEqual({ ok: true, machine: "osprey" });
 	});
 
 	it("says why when no node answers, or none is named", async () => {
@@ -547,7 +537,7 @@ describe("asking the node where work a spawn starts goes", () => {
 		const socket = await serving((line) => {
 			asked.push(JSON.parse(line));
 			return JSON.stringify({
-				Ok: { Placement: { placed: { machine: "optimus", passed: [] } } },
+				Ok: { Placement: { placed: { machine: "osprey", passed: [] } } },
 			});
 		});
 
@@ -556,7 +546,7 @@ describe("asking the node where work a spawn starts goes", () => {
 		]);
 
 		expect(asked).toEqual([{ PlaceToStart: { needs: [{ reach: "home" }] } }]);
-		expect(answer).toEqual({ ok: true, machine: "optimus" });
+		expect(answer).toEqual({ ok: true, machine: "osprey" });
 	});
 
 	it("says the fence the work declares, here and when asked where again", async () => {
@@ -569,7 +559,7 @@ describe("asking the node where work a spawn starts goes", () => {
 					? { Err: "not a request: unknown variant `PlaceToStart`" }
 					: {
 							Ok: {
-								Placement: { placed: { machine: "optimus", passed: [] } },
+								Placement: { placed: { machine: "osprey", passed: [] } },
 							},
 						},
 			);
@@ -596,7 +586,7 @@ describe("asking the node where work a spawn starts goes", () => {
 						}
 					: {
 							Ok: {
-								Placement: { placed: { machine: "optimus", passed: [] } },
+								Placement: { placed: { machine: "osprey", passed: [] } },
 							},
 						},
 			);
@@ -610,7 +600,7 @@ describe("asking the node where work a spawn starts goes", () => {
 			{ PlaceToStart: { needs: [{ reach: "home" }] } },
 			{ Place: { needs: [{ reach: "home" }] } },
 		]);
-		expect(answer).toEqual({ ok: true, machine: "optimus" });
+		expect(answer).toEqual({ ok: true, machine: "osprey" });
 	});
 
 	it("says why a node refuses, asking nothing more", async () => {
@@ -765,18 +755,18 @@ describe("asking the node whom a cell is tied to", () => {
 
 describe("what starts an agent session on each machine", () => {
 	it("is the one command each machine declares for the node's realm", () => {
-		// As optimus's personal node answered on 30 October.
+		// As the desktop's personal node answered on 30 October.
 		const line = JSON.stringify({
 			Ok: {
 				Machines: [
-					{ name: "optimus", declared: { agents: { personal: "pi-claude" } } },
-					{ name: "penelope", declared: null },
-					{ name: "methuselah", declared: { agents: {} } },
+					{ name: "osprey", declared: { agents: { personal: "pi-claude" } } },
+					{ name: "skiff", declared: null },
+					{ name: "tern", declared: { agents: {} } },
 					{ name: "two", declared: { agents: { a: "x", b: "y" } } },
 				],
 			},
 		});
-		expect([...agentsFrom(line)]).toEqual([["optimus", "pi-claude"]]);
+		expect([...agentsFrom(line)]).toEqual([["osprey", "pi-claude"]]);
 		expect(agentsFrom("not json").size).toBe(0);
 	});
 });
@@ -789,8 +779,8 @@ describe("which machines the realm holds", () => {
 				: JSON.stringify({
 						Ok: {
 							Machines: [
-								{ name: "optimus", declared: null },
-								{ name: "penelope" },
+								{ name: "osprey", declared: null },
+								{ name: "skiff" },
 								{ declared: null },
 								{ name: "" },
 								{ name: "two words" },
@@ -799,7 +789,7 @@ describe("which machines the realm holds", () => {
 					}),
 		);
 
-		expect(await machineNamesAt(socket)).toEqual(["optimus", "penelope"]);
+		expect(await machineNamesAt(socket)).toEqual(["osprey", "skiff"]);
 	});
 
 	it("is nothing where no node answers, or its answer names none", async () => {

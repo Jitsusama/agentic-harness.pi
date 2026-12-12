@@ -297,7 +297,7 @@ const COMMON = new Set(
 
 /**
  * An id written as letters or digits joined by hyphens or underscores,
- * as Aquifer's spec writes what a cell holds as its resident need: a
+ * as one project's spec writes what a cell holds as its resident need: a
  * spirit property (I-5, XIII-2), a leg (leg-26), a seam's folder
  * (node_kubelet_cri) or a zone (cert-request), IKQ63G's forms of 21
  * November. Split into words, I-5 gives none and a seam gives words

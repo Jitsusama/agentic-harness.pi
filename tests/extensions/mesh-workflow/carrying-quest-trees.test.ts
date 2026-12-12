@@ -161,11 +161,9 @@ describe("a steered session's carry and the trees its quest lists here", () => {
 		ended("s-cut", QUEST);
 		holds("s-cut", tree);
 
-		await carryThisSession(
-			session("s-last", home, fileOf("s-last")),
-			"penelope",
-			{ home },
-		);
+		await carryThisSession(session("s-last", home, fileOf("s-last")), "skiff", {
+			home,
+		});
 
 		expect(carried("s-last")).toEqual(["~/src/quests-own"]);
 	});
@@ -183,7 +181,7 @@ describe("a steered session's carry and the trees its quest lists here", () => {
 
 		await carryThisSession(
 			session("s-after", own, fileOf("s-after")),
-			"penelope",
+			"skiff",
 			{ home },
 		);
 
@@ -202,7 +200,7 @@ describe("a steered session's carry and the trees its quest lists here", () => {
 
 		await carryThisSession(
 			session("s-twice", tree, fileOf("s-twice")),
-			"penelope",
+			"skiff",
 			{ home },
 		);
 
@@ -225,7 +223,7 @@ describe("a steered session's carry and the trees its quest lists here", () => {
 
 		await carryThisSession(
 			session("s-beside", home, fileOf("s-beside")),
-			"penelope",
+			"skiff",
 			{ home, note: (text) => void told.push(text) },
 		);
 
@@ -267,7 +265,7 @@ describe("a steered session's carry and the trees its quest lists here", () => {
 
 		await carryThisSession(
 			session("s-second", own, fileOf("s-second")),
-			"penelope",
+			"skiff",
 			{ home },
 		);
 
@@ -287,13 +285,13 @@ describe("a steered session's carry and the trees its quest lists here", () => {
 
 		await carryThisSession(
 			session("s-plain", home, fileOf("s-plain")),
-			"penelope",
+			"skiff",
 			{ home },
 		);
 
 		expect(carried("s-plain")).toEqual([]);
 		expect(written(), "said where it outlasts the session").toEqual([
-			`carry: s-plain: Carried to penelope, but this tree stays here: ${plain}: git couldn't read it as a tree.\n`,
+			`carry: s-plain: Carried to skiff, but this tree stays here: ${plain}: git couldn't read it as a tree.\n`,
 		]);
 	});
 
@@ -345,7 +343,7 @@ describe("a steered session's carry and the trees its quest lists here", () => {
 
 		await carryThisSession(
 			session("s-shares", home, fileOf("s-shares")),
-			"penelope",
+			"skiff",
 			{ home },
 		);
 

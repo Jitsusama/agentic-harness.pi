@@ -146,21 +146,21 @@ describe("laying a bearing", () => {
 	it("keeps a group's and its part's apart, each in one file", () => {
 		layBearing(
 			folder,
-			{ group: "#optimus", by: "KEEPER", text: "The whole." },
+			{ group: "#osprey", by: "KEEPER", text: "The whole." },
 			at(first.when),
 			everyone,
 		);
 		layBearing(
 			folder,
-			{ group: "#optimus/power", by: "OTHERS", text: "The part." },
+			{ group: "#osprey/power", by: "OTHERS", text: "The part." },
 			at(first.when),
 			everyone,
 		);
 
-		expect(bearingKept(folder, "#optimus")?.text).toBe("The whole.");
-		expect(bearingKept(folder, "#optimus/power")?.text).toBe("The part.");
+		expect(bearingKept(folder, "#osprey")?.text).toBe("The whole.");
+		expect(bearingKept(folder, "#osprey/power")?.text).toBe("The part.");
 		const files = readdirSync(folder).filter((name) => !name.startsWith("."));
-		expect(files.sort()).toEqual(["optimus.json", "optimus.power.json"]);
+		expect(files.sort()).toEqual(["osprey.json", "osprey.power.json"]);
 	});
 });
 

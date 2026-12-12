@@ -75,7 +75,7 @@ afterEach(() => {
 
 describe("a start on a session carried from this machine", () => {
 	it("is no peer once its start was turned away, and hears nothing", async () => {
-		turnAway(session, "It runs on penelope.");
+		turnAway(session, "It runs on skiff.");
 
 		const { sent } = await startSession();
 		fromElsewhere({ text: "for everyone" });
@@ -118,7 +118,7 @@ describe("a start on a session carried from this machine", () => {
 	});
 
 	it("is still no peer through a reload, once its start was turned away", async () => {
-		turnAway(session, "It runs on penelope.");
+		turnAway(session, "It runs on skiff.");
 		const { sent, reload } = await startSession();
 
 		await reload();
@@ -135,7 +135,7 @@ describe("a start on a session carried from this machine", () => {
 	it("is no peer through a reload once its own carry has carried, its close not landed", async () => {
 		const { sent, reload } = await startSession(here());
 		await vi.waitFor(() => expect(ownPresence()).toBeDefined());
-		turnAway(session, "It was carried to penelope.", "open");
+		turnAway(session, "It was carried to skiff.", "open");
 
 		await reload();
 		const after = sent.length;
@@ -150,7 +150,7 @@ describe("a start on a session carried from this machine", () => {
 	// again is the session being carried, as it was a peer before: were
 	// it none, a carry that then failed would leave it open and unheard.
 	it("is a peer still where its own carry is under way yet", async () => {
-		turnAway(session, "It is being carried to penelope.", {
+		turnAway(session, "It is being carried to skiff.", {
 			while: () => true,
 		});
 
@@ -162,12 +162,12 @@ describe("a start on a session carried from this machine", () => {
 	// A host frees a conversation's marks as it closes, so one closed
 	// part-way through its carry comes back unmarked.
 	it("is marked anew as being carried where a carry holds it as it starts", async () => {
-		held.push(holdForCarry(session, "penelope"));
+		held.push(holdForCarry(session, "skiff"));
 
 		await startSession(here());
 
 		await vi.waitFor(() => expect(ownPresence()).toBeDefined());
-		expect(turnedAway(session)).toMatch(/is being carried to penelope/);
+		expect(turnedAway(session)).toMatch(/is being carried to skiff/);
 	});
 
 	it("is a peer where the person's variable opens its log here all the same", async () => {

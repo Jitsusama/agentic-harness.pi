@@ -488,14 +488,14 @@ describe("a talk sent to a session that takes nothing", () => {
 		const steer = { text: "look at X", from: "joel", id: "t10", file: "f" };
 
 		following.opened(steer, inbox, said(steer));
-		following.turned("t10", "This session is being carried to penelope.");
+		following.turned("t10", "This session is being carried to skiff.");
 		following.heard(said(steer));
 		following.settled(true);
 
 		expect(stages("t10").slice(1)).toEqual([
 			{
 				stage: "failed",
-				why: "This session is being carried to penelope.",
+				why: "This session is being carried to skiff.",
 			},
 		]);
 	});

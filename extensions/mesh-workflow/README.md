@@ -42,8 +42,8 @@ Pieces, so a change to one piece touches that piece's note.
   goes to the sender's own work's groups. On 2026-10-25 the
   Karst and walgit sessions heard the mission's progress and
   questions in `#all`, none of it their work. Named
-  groups (`#harness`, `#optimus/power`) nest: a member of
-  `#optimus/power` also hears `#optimus`.
+  groups (`#harness`, `#harness/gate`) nest: a member of
+  `#harness/gate` also hears `#harness`.
 - **Realm:** a session's mesh is its realm's (see
   `lib/internal/machine/realm.ts`), and a machine in two realms keeps
   two meshes that share nothing, with one exception. A hold

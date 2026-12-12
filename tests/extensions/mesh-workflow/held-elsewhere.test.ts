@@ -22,7 +22,7 @@ function published(): readonly string[] | undefined {
 }
 
 const refused =
-	"Your words 1796286610003-7M6JKG-1-93f450e9 were signed as 7M6JKG, which a session on another machine answers to, so optimus took them no further than v2s-gcp-provider. You are still heard as 24B025FE.";
+	"Your words 1796286610003-7M6JKG-1-93f450e9 were signed as 7M6JKG, which a session on another machine answers to, so osprey took them no further than lane-room-1. You are still heard as 24B025FE.";
 
 describe("the node's word that a session elsewhere holds this one's address", () => {
 	it("leaves it signing as its session, and answering to its quest's address still", async () => {
@@ -30,7 +30,7 @@ describe("the node's word that a session elsewhere holds this one's address", ()
 		await vi.waitFor(() => expect(published()?.[0]).toBe("7M6JKG"));
 
 		fromElsewhere({
-			from: "mycelium@optimus",
+			from: "mycelium@osprey",
 			to: ["@24B025FE"],
 			intent: "finding",
 			text: refused,
@@ -43,7 +43,7 @@ describe("the node's word that a session elsewhere holds this one's address", ()
 		await startSession(noNode(), { isIdle: () => true });
 		await vi.waitFor(() => expect(published()?.[0]).toBe("7M6JKG"));
 		fromElsewhere({
-			from: "mycelium@optimus",
+			from: "mycelium@osprey",
 			to: ["@24B025FE"],
 			intent: "finding",
 			text: refused,
@@ -67,7 +67,7 @@ describe("the node's word that a session elsewhere holds this one's address", ()
 		await startSession(noNode(), { isIdle: () => true });
 		await vi.waitFor(() => expect(published()?.[0]).toBe("7M6JKG"));
 		fromElsewhere({
-			from: "mycelium@optimus",
+			from: "mycelium@osprey",
 			to: ["@24B025FE"],
 			intent: "finding",
 			text: refused,
@@ -92,14 +92,14 @@ describe("the node's word that a session elsewhere holds this one's address", ()
 		await vi.waitFor(() => expect(published()?.[0]).toBe("7M6JKG"));
 
 		const word = fromElsewhere({
-			from: "mycelium@optimus",
+			from: "mycelium@osprey",
 			to: ["@24B025FE"],
 			intent: "finding",
 			text: refused,
 		});
 		await vi.waitFor(() => expect(published()?.[0]).toBe("24B025FE"));
 		const again = fromElsewhere({
-			from: "mycelium@optimus",
+			from: "mycelium@osprey",
 			to: ["@24B025FE"],
 			intent: "finding",
 			text: refused,
@@ -117,9 +117,9 @@ describe("the node's word that a session elsewhere holds this one's address", ()
 				data: expect.objectContaining({
 					address: "7M6JKG",
 					id: word.id,
-					from: "mycelium@optimus",
+					from: "mycelium@osprey",
 					why: expect.stringContaining(
-						"a word signed mycelium@optimus says a session on another machine answers to 7M6JKG, so this session signs as 24B025FE until it starts or reloads again; it still answers to 7M6JKG",
+						"a word signed mycelium@osprey says a session on another machine answers to 7M6JKG, so this session signs as 24B025FE until it starts or reloads again; it still answers to 7M6JKG",
 					),
 				}),
 			},
@@ -131,7 +131,7 @@ describe("the node's word that a session elsewhere holds this one's address", ()
 		await vi.waitFor(() => expect(published()?.[0]).toBe("7M6JKG"));
 
 		const word = fromElsewhere({
-			from: "mycelium@optimus",
+			from: "mycelium@osprey",
 			to: ["@24B025FE"],
 			intent: "finding",
 			text: refused.replaceAll("7M6JKG", "QUEST1"),
@@ -149,7 +149,7 @@ describe("the node's word that a session elsewhere holds this one's address", ()
 
 	it.each([
 		["a peer says it", "WCJQSG", "@24B025FE"],
-		["the node says it to the quest", "mycelium@optimus", "@7M6JKG"],
+		["the node says it to the quest", "mycelium@osprey", "@7M6JKG"],
 	])("moves nothing when %s", async (_, from, to) => {
 		const { entries } = await startSession(noNode(), { isIdle: () => true });
 		await vi.waitFor(() => expect(published()?.[0]).toBe("7M6JKG"));
@@ -161,7 +161,7 @@ describe("the node's word that a session elsewhere holds this one's address", ()
 			text: refused,
 		});
 		const after = fromElsewhere({
-			from: "mycelium@optimus",
+			from: "mycelium@osprey",
 			to: ["@24B025FE"],
 			text: "heard after",
 		});

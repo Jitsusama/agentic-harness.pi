@@ -44,7 +44,7 @@ export interface Stop {
  * The longest reason a stop is read with: a stopper writes its why as
  * it likes, and every refused send and listing on the peer it stopped
  * says it, so one never floods them. About two lines of a reply, room
- * for a sentence or two of why; no presence on equilibrius named a stop
+ * for a sentence or two of why; no presence on the Mac named a stop
  * on 24 November, so it is a bound chosen, not one measured.
  */
 export const STOP_WHY_CHARS = 200;

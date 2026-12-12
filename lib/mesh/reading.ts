@@ -9,8 +9,9 @@
  * only past the marker, and the waiting act went with the process. So
  * the marker moves only to the newest message handed over below every
  * one still waiting, and whatever a reload interrupts is caught up on
- * at the next start. Aquifer dequeues a command the same way, "only when
- * delivery crosses a recoverable handoff boundary".
+ * at the next start. Another agent platform dequeues a command the
+ * same way, "only when delivery crosses a recoverable handoff
+ * boundary".
  *
  * Message ids begin with the time they were stamped, so their order as
  * strings is the order they were sent.
