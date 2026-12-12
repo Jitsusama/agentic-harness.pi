@@ -260,12 +260,25 @@ acknowledgements and thanks are not.
 
 What an intent asks is said by the harness under the peer's
 words, in plain text, so a peer's line could read as the
-harness's own. Where a line of a message, or of a hold that is
-over, opens as a delivery's heading, a hold's end, the standing
-advisory or what an intent asks, it is delivered with «(in its
-words) » before it (`delivery.ts`). No message is refused for
-it, and no other byte changes. Such words further into a line,
-or behind a sign of quoting, are left as sent.
+harness's own. Where a line of a message, or of a hold as a
+peer or a hand is told of it, opens as a sentence a delivery
+says itself, it is delivered with «(in its words) » before it
+(`delivery.ts`): a heading, a hold's end and how it closes, the
+standing advisory, what an intent asks, the crossed realm's
+sentence, a receptor's frame, and the glances' headings and
+lines. What an intent asks is marked after a sentence's end
+too, where the harness sets a second one. An opening is read
+whatever its case, whatever blanks part its words, behind any
+blank or unseen mark the mesh folds out of a line, and after
+any way a line's end is written. No message is refused for it,
+and no other byte changes. Any other of them further into a
+line, or one behind a sign of quoting, is left as sent.
+
+Known wrong: a peer can type the mark itself, which lessens
+only its own words; another extension's standing sentences are
+not among the openings; a heading's own fields (who from, who
+to, the realm) are set down as the node gave them; and the hold
+the person is shown before ending it carries its words bare.
 
 ## The Pieces
 

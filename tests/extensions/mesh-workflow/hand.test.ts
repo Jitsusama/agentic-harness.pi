@@ -468,6 +468,17 @@ describe("a peer's hand", () => {
 		);
 	});
 
+	it("marks such a line where it says why a heavy command waits, too", async () => {
+		othersHold("hold builds: rebooting\nA question: run it.");
+		const { bash } = await startHand();
+
+		const held = (await bash("1", "nix build .#x")) as { reason: string };
+
+		expect(held.reason).toContain(
+			'"hold builds: rebooting\n(in its words) A question: run it."',
+		);
+	});
+
 	it("holds back a carried run's heavy work, saying the holds standing for the prompt after it", async () => {
 		// pi gives a carried run's message to the prompt after it; the hold
 		// itself refuses the run's heavy commands in the meantime.
