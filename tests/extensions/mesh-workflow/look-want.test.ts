@@ -8,6 +8,8 @@ import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	crossingRefusal,
+	endLooksThrough,
+	forgetLookEnder,
 	forgetLookTeller,
 	lowerLook,
 	raiseLook,
@@ -63,7 +65,10 @@ function standingId(heard: readonly WantEvent[]): string {
 	return wantId("approval", said.since);
 }
 
-afterEach(() => forgetLookTeller());
+afterEach(() => {
+	forgetLookTeller();
+	forgetLookEnder();
+});
 
 describe("a look said as a want", () => {
 	// Council 000014, A: a want outlives a reload, the pi that raised it not.
@@ -479,5 +484,60 @@ describe("a look refused because it would cross as words alone", () => {
 			"A look from this machine reaches the person only so.",
 		);
 		expect(refused).not.toContain(own);
+	});
+});
+
+// 12 December: on a machine whose looks cross as wants, a pick lowered
+// the want and left the look's own record waiting, so every reader of
+// presences listed an answered look as one he still owed.
+describe("a pick on a look said as a want", () => {
+	const choosing = {
+		choices: [{ value: "keep", label: "Keep It" }],
+	};
+
+	it("hands the look and the pick to the live load to end it, once told and lowered", () => {
+		const { heard, wants, told, tell } = bound();
+		const look = lookAt("https://example.test/e", choosing);
+		raiseLook(look, tell, wants);
+		const ended: unknown[] = [];
+		endLooksThrough((one, given) =>
+			ended.push([one.id, given, told.length, heard.at(-1)]),
+		);
+
+		wants.answer?.(standingId(heard), { value: "Keep It" });
+
+		expect(ended).toEqual([
+			[look.id, { value: "Keep It" }, 1, { kind: "approval", said: null }],
+		]);
+	});
+
+	it("loses no pick to an ending that throws", () => {
+		const { heard, wants, told, tell } = bound();
+		raiseLook(lookAt("https://example.test/f"), tell, wants);
+		endLooksThrough(() => {
+			throw new Error("no folder of looks");
+		});
+
+		expect(
+			wants.answer?.(standingId(heard), { value: SEEN }),
+			"the pick was taken",
+		).toBe(true);
+
+		expect(told).toHaveLength(1);
+		expect(heard.at(-1)).toEqual({ kind: "approval", said: null });
+	});
+
+	it("ends no look for a pick nobody heard", () => {
+		const { heard, wants } = bound();
+		const untold = () => {
+			throw new Error("no session reached");
+		};
+		raiseLook(lookAt("https://example.test/g"), untold, wants);
+		const ended: string[] = [];
+		endLooksThrough((one) => ended.push(one.id));
+
+		expect(() => wants.answer?.(standingId(heard), { value: SEEN })).toThrow();
+
+		expect(ended).toEqual([]);
 	});
 });

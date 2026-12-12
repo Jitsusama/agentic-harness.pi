@@ -158,6 +158,29 @@ export function forgetLookTeller(): void {
 	sessionCell(TELLER).clear();
 }
 
+/** The session cell keeping how the live load ends a look once picked. */
+const ENDER = "agentic-harness.mesh-look-ender";
+
+/** What ends a look's record: the look as its want raised it, and the pick. */
+type LookEnder = (look: Look, given: GivenAnswer) => void;
+
+/**
+ * End each look a pick answers through `end` from now on, as each load
+ * does when its session starts: the want was the person's only row for
+ * the look, and once it is lowered the look's own record must say it
+ * ended, or a reader of presences lists an answered look as waiting
+ * (12 December). Kept as the teller is, so a want raised before a
+ * reload ends its look through the load that lives.
+ */
+export function endLooksThrough(end: LookEnder): void {
+	sessionCell<LookEnder>(ENDER).set(end);
+}
+
+/** Forget how the live load ends a picked look. For tests. */
+export function forgetLookEnder(): void {
+	sessionCell(ENDER).clear();
+}
+
 /**
  * The looks raised on `wants`, kept in the session's cell rather than
  * the module, so a reload still lowers what an earlier load raised, and

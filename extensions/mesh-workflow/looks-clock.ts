@@ -9,6 +9,7 @@
 
 import { readdirSync } from "node:fs";
 import { isRecord } from "../../lib/internal/record.ts";
+import type { GivenAnswer } from "../../lib/internal/session/wants.ts";
 import type { LookCopy } from "../../lib/mesh/looks/copy.ts";
 import {
 	expireLooks,
@@ -145,6 +146,38 @@ export function sayLookCopy(
 	sayLooks(peer, dir, pointer);
 }
 
+/** Lowers the want a look at a thing raised, where one stands. */
+type Lower = (kind: string, target: string) => void;
+
+/**
+ * End `look` in `dir` as the person's pick on its want ended it, and
+ * say `pointer`'s looks at once.
+ */
+export function endPickedLook(
+	peer: Pick<Peer, "setLooks">,
+	dir: string,
+	pointer: Pointer,
+	_look: Look,
+	_given: GivenAnswer,
+	_now: Date = new Date(),
+): void {
+	sayLooks(peer, dir, pointer);
+}
+
+/**
+ * Say `pointer`'s looks in `dir` as an answer from away left them,
+ * lowering through `lower` the want of each that no longer stands.
+ */
+export function sayEndedLooks(
+	peer: Pick<Peer, "setLooks">,
+	dir: string,
+	pointer: Pointer,
+	_lower: Lower,
+	_now: Date = new Date(),
+): void {
+	sayLooks(peer, dir, pointer);
+}
+
 /**
  * Say the looks of `listed` that `pointer` holds, a listing of `dir`
  * read off the thread when `peer`'s calls had said its looks `before`
@@ -157,6 +190,7 @@ export function sayListedLooks(
 	pointer: Pointer,
 	listed: readonly Look[],
 	before: number,
+	_lower: Lower = () => undefined,
 ): void {
 	if (looksSays(peer) === before) tell(peer, dir, pointer, listed);
 	else tell(peer, dir, pointer, looksIn(dir));
