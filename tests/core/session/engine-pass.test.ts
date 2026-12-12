@@ -19,7 +19,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	engineFoldersStamp,
 	enginePassHeldBy,
@@ -31,7 +31,6 @@ import {
 	type HeldStatus,
 	rosterPath,
 } from "../../../lib/core/session/roster.ts";
-import { stateDir } from "../../../lib/internal/paths.ts";
 
 const A = "a0000000-0000-4000-8000-000000000001";
 const B = "b0000000-0000-4000-8000-000000000002";
@@ -292,9 +291,17 @@ describe("the file that holds every pass", () => {
 		expect(enginePassHold("/state/pi/host-engine")).toBe(
 			"/state/pi/engine-pass-held",
 		);
-		expect(enginePassHold(), "on a machine").toBe(
-			join(stateDir("host-engine"), "..", "engine-pass-held"),
-		);
+	});
+
+	it("lies in the package's state folder on a machine, as the guide says", () => {
+		vi.stubEnv("XDG_STATE_HOME", "/home/skiff/.local/state");
+		try {
+			expect(enginePassHold()).toBe(
+				"/home/skiff/.local/state/pi/agentic-harness.pi/engine-pass-held",
+			);
+		} finally {
+			vi.unstubAllEnvs();
+		}
 	});
 
 	it("holds while it stands, and no longer once it is removed", async () => {
@@ -546,19 +553,47 @@ describe("takeEngineFolders", () => {
 		).toEqual({ began: NOW, ended: NOW, taken: 1, bytes, ...LEFT });
 	});
 
-	it("counts no read as a write: a store opened to be read, quiet over seven days, still goes", async () => {
-		// Reading a store in place makes its shared-memory file and an
-		// empty log beside it and dates the folder at that moment (seen
-		// at home on 12 December 2026); none of that is a word written.
+	it("counts no read as a write: a store read in place, quiet over seven days, still goes", async () => {
+		// Reading a store whose shared-memory file and log stand beside
+		// it dates the shared-memory file at that moment and writes no
+		// word: neither that file's date nor an empty log's counts.
 		await roster();
 		const made = await ready(A, 9);
 		await writeFile(join(made, "durable.sqlite-shm"), "x".repeat(32768));
 		await writeFile(join(made, "durable.sqlite-wal"), "");
+		const quiet = new Date(NOW - 9 * DAY);
+		await utimes(made, quiet, quiet);
 
 		const took = await takeEngineFolders(from);
 
 		expect(took).toMatchObject({ taken: 1 });
 		expect(existsSync(made), "the folder").toBe(false);
+	});
+
+	it("counts the folder's own date: it is the one trace of a hold no sighting saw that wrote no word", async () => {
+		// A host that held the conversation between two sightings and
+		// wrote nothing made and removed files beside the store, which
+		// only the folder's date says. The mark still stands a week old.
+		await roster();
+		const made = await ready(A, 9);
+		await utimes(made, new Date(NOW - HOUR), new Date(NOW - HOUR));
+
+		const took = await takeEngineFolders(from);
+
+		expect(took).toMatchObject({ taken: 0, recent: 1 });
+		expect(existsSync(made), "the folder").toBe(true);
+	});
+
+	it("dates a key's first sighting by the same last write: a store read in place is as quiet as it was", async () => {
+		await roster();
+		const made = await folder(A, 9 * DAY);
+		await writeFile(join(made, "durable.sqlite-shm"), "x".repeat(32768));
+		const quiet = new Date(NOW - 9 * DAY);
+		await utimes(made, quiet, quiet);
+
+		await sightEngineFolders(from);
+
+		expect(since(A)).toBe(NOW - 9 * DAY);
 	});
 
 	it("counts a log that holds anything as a write, and a file of any other name", async () => {
@@ -571,22 +606,6 @@ describe("takeEngineFolders", () => {
 		const took = await takeEngineFolders(from);
 
 		expect(took).toMatchObject({ taken: 0, recent: 2 });
-	});
-
-	it("dates a folder holding no file that counts by its own date", async () => {
-		await roster();
-		await mkdir(at(A), { recursive: true });
-		await marked(A, 9 * DAY);
-		const old = new Date(NOW - 9 * DAY);
-		await utimes(at(A), old, old);
-		await mkdir(at(B), { recursive: true });
-		await marked(B, 9 * DAY);
-
-		const took = await takeEngineFolders(from);
-
-		expect(took).toMatchObject({ taken: 1, recent: 1 });
-		expect(existsSync(at(A)), "the one empty nine days").toBe(false);
-		expect(existsSync(at(B)), "the one made now").toBe(true);
 	});
 
 	it("leaves and counts what a roster holds, what is written or marked within seven days, and what has no mark", async () => {

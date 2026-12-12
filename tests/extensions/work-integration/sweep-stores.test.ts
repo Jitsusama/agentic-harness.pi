@@ -429,7 +429,7 @@ describe("enginePassLine", () => {
 			},
 		);
 
-		it("still marks what a key sighted before holds, though it takes none", async () => {
+		it("still marks what a key sighted before holds", async () => {
 			unheld(90);
 			mkdirSync(join(engineUnder().engine, KEY, ".unheld"));
 			held();
@@ -495,6 +495,35 @@ describe("enginePassLine", () => {
 			expect(line).toContain(`, stopped by the hold at ${hold}; left: `);
 			expect(existsSync(folder), "the folder still to take").toBe(true);
 		});
+
+		it.skipIf(process.getuid?.() === 0)(
+			"says a pass stopped by doubt was stopped by doubt, and names no file as standing",
+			async () => {
+				const folder = unheld(8, 8);
+				let reads = 0;
+				// Read once as the run sights and once as its pass judges:
+				// the hold's name can't be looked at from then on.
+				const unreadAsJudged = async (): Promise<"unheld"> => {
+					reads += 1;
+					if (reads === 2) chmodSync(root, 0o000);
+					return "unheld";
+				};
+				let line = "";
+				try {
+					line = await enginePassLine(
+						asking({ pass: { ...engineUnder(), held: unreadAsJudged } }),
+					);
+				} finally {
+					chmodSync(root, 0o700);
+				}
+
+				expect(line).toContain(
+					`, stopped, since whether the hold's file ${join(root, "engine-pass-held")} stands can't be read (EACCES); left: `,
+				);
+				expect(line).not.toContain("stopped by the hold at");
+				expect(existsSync(folder), "the folder").toBe(true);
+			},
+		);
 
 		it("takes nothing at a key's first sighting of what stood quiet, and marks nothing", async () => {
 			const folder = unheld(90);
