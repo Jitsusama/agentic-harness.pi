@@ -83,9 +83,10 @@ export interface ReleaseTreeInput {
 	 * then succeeds or throws; said once the release has settled, it is
 	 * not heard. Only text counts, kept as one line of at most 400
 	 * characters and marked where it was cut, and at most eight lines
-	 * of one release. It throws where the Journey can't take the line:
-	 * nobody has then been told for good, so a provider leaves the
-	 * tree as it stood.
+	 * of one release. It throws where the Journey can't take the line,
+	 * on a ninth, and on one that is no text or says nothing: nobody
+	 * has then been told for good, so a provider leaves the tree as it
+	 * stood.
 	 */
 	say?: (line: string) => void;
 }

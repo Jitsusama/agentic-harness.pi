@@ -182,13 +182,14 @@ shipped and tested.
   worktree the quest owns and auto-prunes on conclude; `tree-adopt`
   registers an existing tree the quest only references and never
   auto-prunes. A session's record that is detached blocks neither
-  a prune nor a `tree-release`, unless the process it names still
-  runs on this machine, as one does whose session loaded another
-  quest; one still attached within the tree blocks both, the
+  a prune nor a `tree-release`, unless a pi on this machine still
+  runs that session or may, as one does whose session loaded
+  another quest (asked by the session's id, as a carry's arrival
+  asks); one still attached within the tree blocks both, the
   sealing session's own included. The refusal says the road that
   takes the tree: once each such session has ended, `tree-release`
-  from a session outside it, and `session-detach` for a record
-  whose session is already gone. A conclude or a retire of the
+  from a session outside it, and `session-detach` for an attached
+  record whose session is already gone. A conclude or a retire of the
   loaded quest tells the provider of each tree it prunes that the
   tree's work has `ended`, and so does a `tree-release` with no
   force of a tree whose quest reads sealed (`verbs/tree-ended.ts`):
@@ -196,7 +197,8 @@ shipped and tested.
   then keep that work whole somewhere of its own and remove the
   tree. What it says it did (`say`) is written to the Journey as it
   is said, at most eight lines a tree, and repeated in the answer;
-  `say` throws where the Journey can't take a line. The word goes
+  `say` throws where the Journey can't take a line, on a ninth,
+  and on one that says nothing. The word goes
   only to the provider the tree's record names, of a tree no other
   live quest tracks, with the quest's sessions read whole; a live
   quest's `tree-release` says neither, and the built-in provider

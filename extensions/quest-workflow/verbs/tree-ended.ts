@@ -8,9 +8,14 @@
  * refuse. So the word is said only where all of this holds: the quest
  * scaffolded the tree, no other live quest tracks it, the provider
  * asked is the one the tree's record names, the quest's sessions were
- * read whole, and no session stands within the tree. Anything short of
- * that is a release as it always was, which a provider refuses where
- * the tree holds work.
+ * read whole, and no session of it stands within the tree. Anything
+ * short of that is a release as it always was, which a provider
+ * refuses where the tree holds work.
+ *
+ * Known wrong, each a read that fails toward the word: an entry of the
+ * quest's sessions that won't parse is left out of a read that still
+ * counts as whole; and on a host, a `tree-release` asks which quests
+ * track the tree of a listing up to a minute old.
  */
 
 import { lstatSync, readFileSync } from "node:fs";
@@ -22,13 +27,14 @@ import {
 	type TreeProvider,
 } from "../../../lib/core/tree/index.ts";
 import { oneLine } from "../../../lib/core/work/stranded.ts";
+import { logInUseAmong } from "../../../lib/internal/carry/log-in-use.ts";
+import {
+	everyRealmsDir,
+	whyRealmsUnlisted,
+} from "../../../lib/internal/paths.ts";
 import { discoverQuests } from "../../../lib/internal/quest/discovery/discovery.ts";
 import { appendJourneyByPath } from "../../../lib/internal/quest/documents/append-journey.ts";
 import { parseQuestFrontMatter } from "../../../lib/internal/quest/documents/frontmatter.ts";
-import {
-	localProcessDeps,
-	probeProcess,
-} from "../../../lib/internal/quest/sessions/process-liveness.ts";
 import {
 	readSeatSessions,
 	seatKeepsSessions,
@@ -59,20 +65,32 @@ export interface PruneSaid {
 	line: string;
 }
 
-/** Whether the process a session's record names still runs on this machine. */
+/** Whether a pi on this machine still runs a session, or may. */
 export type StillRuns = (session: QuestSession) => boolean;
 
 /**
- * Asks the machine itself: a record that names no process, one of
- * another machine or another boot, and one the machine can't answer
- * for all read as not running, since only a process seen there keeps
- * a tree from a record that says its session left.
+ * Asks the machine by the session's id, as an arrival does before it
+ * renames a session's logs (carry/log-in-use.ts): every realm's record
+ * of it, read by the process each names, which is believed gone only
+ * from the pid namespace it was counted in. So a session started
+ * again since it left the quest is found by the record it reopened,
+ * and one a fence or a room's seat runs in a namespace of its own is
+ * not read as gone from another.
+ *
+ * It stands where a pi here runs it, or where that can't be told. One
+ * no record names, one whose own pi wrote that it ended, and one only
+ * held parked or kept on a host's roster with no pi running it stand
+ * nowhere: nothing of theirs runs in the tree.
  */
 function runsHere(): StillRuns {
-	const deps = localProcessDeps();
-	return (session) =>
-		session.process !== undefined &&
-		probeProcess(session.process, deps) === "matching";
+	const registries = everyRealmsDir("state", "quest-workflow").map((of) =>
+		join(of, "sessions"),
+	);
+	const unlisted = whyRealmsUnlisted("state");
+	return (session) => {
+		const held = logInUseAmong(session.id, registries, unlisted);
+		return held !== undefined && (held.runs === true || !held.answers);
+	};
 }
 
 /** Whether something lies at `path`, a thing that can't be looked at counting as there. */
@@ -122,16 +140,16 @@ function readWhole(
 /**
  * The sessions that stand within the tree at `path`: those whose
  * folder is the tree or under it, and whose record is attached or
- * names a process that still `runs`. A detached record keeps its
- * folder, so counting every one kept each tree a session ever worked
- * in from being pruned, at a sealing and at a release alike. But a
- * record is detached with its process still standing there whenever
- * its session loads another quest or is swapped for another, so one
- * whose process is seen running still counts.
+ * whose session still `runs`. A detached record keeps its folder, so
+ * counting every one kept each tree a session ever worked in from
+ * being pruned, at a sealing and at a release alike. But a record is
+ * detached with its session still standing there whenever that
+ * session loads another quest, so one a pi here still runs, or may,
+ * still counts.
  *
- * Known wrong: where the machine can't say whether a process runs, as
- * of a record that names none, a detached session that still sits in
- * the tree loses its folder.
+ * Known wrong: only the quest's own records are asked after, so a
+ * session of another quest, or of none, that stands in the tree is
+ * not seen.
  */
 function standingWithin(
 	sessions: readonly QuestSession[],
@@ -180,15 +198,40 @@ export function sessionsWithin(
 }
 
 /**
- * Why the tree stands, said of the sessions standing `within` it,
- * with the road that takes it: nothing takes a folder from under a
- * session, the one asking included, so each must end first, and a
- * record whose session is already gone is taken off by hand.
+ * Why the tree stands, said of the sessions standing `within` it, each
+ * by its name and id, with the road that takes it: nothing takes a
+ * folder from under a session, the one asking included, so each must
+ * end first. An attached record whose session is already gone is taken
+ * off by hand; one that left the quest has no record to take off, and
+ * frees the tree once no pi here runs it.
  */
 export function whyItStands(within: readonly QuestSession[]): string {
-	const names = within.map((session) => session.name ?? session.id).join(", ");
+	const named = (sessions: readonly QuestSession[]) =>
+		sessions
+			.map((session) =>
+				session.name ? `${session.name} (${session.id})` : session.id,
+			)
+			.join(", ");
+	const attached = within.filter((session) => session.status !== "detached");
+	const left = within.filter((session) => session.status === "detached");
+	const kept = [
+		...(attached.length > 0
+			? [
+					`${noun(attached.length, "session")} attached within it: ${named(attached)}`,
+				]
+			: []),
+		...(left.length > 0
+			? [
+					`${noun(left.length, "session")} that left the quest and may still run within it: ${named(left)}`,
+				]
+			: []),
+	].join("; ");
 	const each = within.length === 1 ? "it has" : "each has";
-	return `${noun(within.length, "session")} standing within it: ${names}. Once ${each} ended, run \`tree-release\` on the tree from a session outside it; \`session-detach\` with its id takes off the record of one that is already gone`;
+	const stale =
+		attached.length > 0
+			? "; `session-detach` with its id takes off the record of an attached one that is already gone"
+			: "";
+	return `${kept}. Once ${each} ended, run \`tree-release\` on the tree from a session outside it${stale}`;
 }
 
 /**
@@ -245,8 +288,9 @@ export function releaserOf(tree: QuestTree): TreeProvider | undefined {
  */
 function kept(line: unknown): string | undefined {
 	if (typeof line !== "string") return;
-	// By character, so no half of a pair is left at the cut.
-	const flat = [...oneLine(line).replace(/\.+$/, "")];
+	// Bounded before it is read through, then cut by character, so no
+	// half of a pair is left at the cut.
+	const flat = [...oneLine(line.slice(0, 8 * LINE_MOST)).replace(/\.+$/, "")];
 	if (flat.length === 0) return;
 	return flat.length > LINE_MOST
 		? `${flat.slice(0, LINE_MOST).join("")}... (cut)`
@@ -272,10 +316,13 @@ export function prunesSaid(said: readonly PruneSaid[]): string | undefined {
  * Each line is kept in `said` and written to the Journey of the quest
  * loaded as this is asked, the moment it is said, so it stands
  * whatever the release or the session then does. Where the Journey
- * can't take it, `say` throws, the line still in `said`: the provider
- * has then told nobody for good. A line said again, one past the
- * eight a tree's release may say, and one said once the release has
- * settled are not heard: `settled` closes it.
+ * can't take it, `say` throws, the line still in `said` for the
+ * answer: the provider has then told nobody for good, and a line said
+ * again is written again. A ninth line of one tree's release throws
+ * too, as does one that is no text or says nothing, since what it
+ * says would be lost. A line the Journey already
+ * took of this release, and one said once the release has settled,
+ * are not heard: `settled` closes it.
  */
 export function atItsEnd(
 	state: QuestState,
@@ -304,17 +351,30 @@ export function atItsEnd(
 		told: {
 			ended: true,
 			say: (line) => {
+				if (!open) return;
 				const one = kept(line);
-				if (!open || one === undefined) return;
-				if (lines.length >= LINES_MOST || lines.at(-1) === one) return;
-				lines.push(one);
+				if (one === undefined) {
+					throw new Error(
+						`What was said of the tree at ${tree.path} is no text, or says nothing, so nothing of it is kept.`,
+					);
+				}
+				if (lines.includes(one)) return;
+				if (lines.length >= LINES_MOST) {
+					throw new Error(
+						`Only ${LINES_MOST} lines are kept of one tree's release, so what more was said of the tree at ${tree.path} is kept nowhere.`,
+					);
+				}
 				const heard = { path: tree.path, line: one };
-				said.push(heard);
+				// In the answer whether or not the Journey takes it, and once.
+				if (!said.some((had) => had.path === heard.path && had.line === one)) {
+					said.push(heard);
+				}
 				if (!appendJourneyByPath(questDir, pruneSaid(heard))) {
 					throw new Error(
 						`The Journey of the quest at ${questDir} didn't take what was said of the tree at ${tree.path}.`,
 					);
 				}
+				lines.push(one);
 			},
 		},
 		settled: () => {
