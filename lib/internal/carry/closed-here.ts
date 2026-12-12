@@ -34,11 +34,16 @@
  * its closing as it left. So an ending said before its newest
  * arrival here is of an earlier stay, and ends nothing. Of a session
  * only its log says is back, an ending counts where that log holds a
- * message since the carry left and none later than the ending: it
- * ran since, and was heard to end after the last thing it took. Any
- * other is taken as of an earlier stay: a log placed with no message
- * since is of a session about to start here, and a message later
- * than the ending is of one that started since.
+ * message since the carry left, and since any done file another
+ * machine's carry of the session left here, and none later than the
+ * ending: it ran here since, and was heard to end after the last
+ * thing it took. Any other is taken as of an earlier stay. A log
+ * placed with no message since that done file came is of a session
+ * about to start here, or waiting to be brought again: what it
+ * holds was taken on the machine it came from, and a closing heard
+ * here later than that, as of a window it left that was closed
+ * late, ends no stay here. And a message later than the ending is
+ * of a session that started since.
  *
  * Where nothing was heard of its ending, as of a hosted conversation
  * whose presence went, there is nothing to weigh the log against,
@@ -54,21 +59,27 @@
  *
  * The log is read the same way: whoever can write it, or the record
  * that names its folder, can have a carried session's ending count
- * here with a message stamped later than the carry left and no
- * later than that ending.
+ * here with a message stamped later than the carry left, and than
+ * any other machine's done file came, and no later than that
+ * ending.
  *
  * What it doesn't see. A session back here with no arrival's record
  * reads as carried for as long as that done file stands, where no
  * log of it is found here or nothing was heard of its ending. One
- * whose placed log holds no message since it left, that started
+ * whose placed log holds no message since it came, that started
  * here, took nothing and ended, reads as back for as long; so does
  * one that died here with a message written after it last said
- * anything, and another machine's word then takes no look of it.
- * And a message is stamped by the machine the session ran on, whose
+ * anything, and the machine it left saying a look of it then takes
+ * none, though that machine saying the session ended there still
+ * does (extensions/mesh-workflow/peer/looks.ts). One the person's
+ * variable opened here beside a copy that still runs where it went
+ * reads as ended once it took a message here and closed, and its
+ * looks here go, though the copy may still wait on him there. And
+ * a message is stamped by the machine the session ran on, whose
  * clock is its own: a placed log whose last message that machine
- * stamped later than the carry left and no later than the closing
- * heard here, as a clock behind this one may, reads as ended while
- * the session starts here.
+ * stamped later than its done file came here and no later than the
+ * closing heard here, as a clock ahead of this one may, reads as
+ * ended while the session starts here.
  *
  * What it costs to ask: the scratch root looked at and listed once
  * for a session never carried from here, which is most; for one ever
@@ -78,7 +89,9 @@
  * heard to end, its log asked for once and, where one is found, the
  * root listed a third time, each quest's handover listed for
  * another machine's done file, and the log's end read once for each
- * thing asked of it. A root that is there and can't be looked at
+ * thing asked of it; and where that log alone says it is back, the
+ * root and each quest's handover listed once more, with each such
+ * done file read. A root that is there and can't be looked at
  * fails the asking, since it says nothing either way; a quest's own
  * folder that can't be read still reads as holding no carry.
  */
@@ -87,11 +100,14 @@ import { accessSync, constants, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { arrivalRecordOf } from "./arrival-record.ts";
 import { isMissing } from "./beside-record.ts";
+import { doneFileOf, HANDOVER, handoverOf } from "./handover.ts";
 import {
 	type AwayAsked,
 	type Carry,
 	carriedAway,
 	carriesHere,
+	handed,
+	namesIn,
 	ranSince,
 	writtenAt,
 } from "./went.ts";
@@ -129,12 +145,29 @@ export function endingHere(
 	if (said === undefined) return "carried";
 	const log = given ?? logHere?.();
 	if (log === undefined || closes(carries, bare, log)) return "carried";
-	// Its log alone says it is back: its ending counts only where it
-	// ran since the newest carry that stands, and not since that ending.
-	const left = Math.max(
-		...carries.filter((carry) => !carry.aside).map((carry) => carry.at),
+	// Its log alone says it is back. What it holds from before the
+	// newest done file of it here was taken before that carry, on the
+	// machine it came from where that is another's: only a message
+	// since says it ran here, and its ending counts where none is later.
+	if (!ranSince(log, newestDone(bare))) return "back";
+	return ranSince(log, said) ? "back" : "ended";
+}
+
+/**
+ * When the newest done file of `asked.session` in a quest's scratch
+ * here was written, a carry's from this machine or from another;
+ * before any time where none lies here.
+ */
+function newestDone(asked: AwayAsked): number {
+	const { workspaces, session, now } = asked;
+	return Math.max(
+		...readdirSync(workspaces).flatMap((quest) =>
+			namesIn(join(workspaces, quest, HANDOVER))
+				.map((machine) => handoverOf(workspaces, quest, machine))
+				.map((dir) => handed(doneFileOf(dir, session), session, now)?.at)
+				.filter((at) => at !== undefined),
+		),
 	);
-	return ranSince(log, left) && !ranSince(log, said) ? "ended" : "back";
 }
 
 /**

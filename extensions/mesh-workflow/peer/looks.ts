@@ -204,7 +204,7 @@ async function askHostsAboutLooks(
  * for as long as the folder of every quest's scratch is there and
  * can't be looked at; and each turn, for each session whose look is
  * about to go, that folder is listed and its done file looked for in
- * each quest's, once where it never left by a carry and up to three
+ * each quest's, once where it never left by a carry and up to four
  * times where it did, with its record here read where a carry
  * closes a session heard to end and, where that finds its log, the
  * log's end read for each thing asked of it (closed-here.ts).
