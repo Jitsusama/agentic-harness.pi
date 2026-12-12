@@ -50,6 +50,16 @@ export interface OpenOptions {
 	readonly immutable?: boolean;
 }
 
+/**
+ * The address of the file at `path` as one nothing changes: each
+ * step of the path written so that no character of it reads as the
+ * address's own.
+ */
+function unchanging(path: string): string {
+	const steps = path.split("/").map(encodeURIComponent).join("/");
+	return `file:${steps}?immutable=1`;
+}
+
 /** Open a SQLite database at the given path (`:memory:` for tests). */
 export async function openDb(
 	dbPath: string,
@@ -58,16 +68,21 @@ export async function openDb(
 	const sqlite3 = await import("sqlite3");
 	const database: Sqlite3Database = await new Promise((resolve, reject) => {
 		// The driver's own default is read-write, create and full mutex;
-		// read-only swaps the first two and keeps the third.
-		const access = options.readOnly
-			? sqlite3.default.OPEN_READONLY
-			: sqlite3.default.OPEN_READWRITE | sqlite3.default.OPEN_CREATE;
-		const mode = access | sqlite3.default.OPEN_FULLMUTEX;
+		// read-only swaps the first two and keeps the third. A file
+		// nothing changes is named as an address that says so, which
+		// the driver reads only where it is told the name is one.
+		const access =
+			options.readOnly || options.immutable
+				? sqlite3.default.OPEN_READONLY
+				: sqlite3.default.OPEN_READWRITE | sqlite3.default.OPEN_CREATE;
+		const named = options.immutable ? sqlite3.default.OPEN_URI : 0;
+		const mode = access | named | sqlite3.default.OPEN_FULLMUTEX;
+		const name = options.immutable ? unchanging(dbPath) : dbPath;
 		// The driver reports a failed open through this callback and
 		// nowhere else, so a missing read-only file would otherwise
 		// surface as a confusing error on the first statement.
 		const opened: Sqlite3Database = new sqlite3.default.Database(
-			dbPath,
+			name,
 			mode,
 			(err) => (err ? reject(err) : resolve(opened)),
 		);

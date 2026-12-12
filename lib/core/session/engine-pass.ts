@@ -43,7 +43,13 @@
  * What stays is counted and never guessed at: a folder a roster
  * holds, one whose rosters can't all be read, one written within
  * seven days, one not yet marked seven days, and one that is not a
- * plain folder of plain files, which no host makes.
+ * plain folder of plain files, which no host makes. One more stays
+ * at any age, ruled by our disk desk on 12 December: a folder that
+ * may go by all of that, whose store still holds a task that never
+ * ended or an input never taken up, or can't be told of
+ * (engine-holding.ts). The pass says how many it left so with
+ * their bytes and names each left for an input queued, and what
+ * becomes of them is for whoever reads that.
  *
  * A pass stops once it has freed its most, takes the longest quiet
  * first, and stamps what it took (pass.ts). A folder is moved aside
@@ -71,7 +77,7 @@ import {
 } from "../../internal/files/pass.ts";
 import { stateDir } from "../../internal/paths.ts";
 import { madeByRead } from "./engine-folders.ts";
-import type { StoreHolds } from "./engine-holding.ts";
+import { type StoreHolds, storeHolds } from "./engine-holding.ts";
 import {
 	type HeldStatus,
 	heldSessionStatus,
@@ -437,11 +443,15 @@ async function passed(
 		}
 	}
 	ready.sort((a, b) => a.newest - b.newest || a.id.localeCompare(b.id));
+	const holdsOf = options.holds ?? storeHolds;
 	for (const one of ready) {
 		if (took.bytes >= most || Date.now() > until) break;
 		// Laid while this pass takes: nothing more goes under it.
 		took.heldBy ??= await enginePassHeldBy(engine);
 		if (took.heldBy !== undefined) break;
+		// Read before the folder is moved aside, at its own name: a
+		// store that still holds work, or can't be told of, stays.
+		if (await leftForItsStore(one, holdsOf, took)) continue;
 		const end = await takeOne(one, heldOf);
 		if (end === "left") continue;
 		took[end] += 1;
@@ -457,6 +467,33 @@ async function passed(
 		// only what this one took goes unsaid there.
 	}
 	return took;
+}
+
+/**
+ * Whether `one` is left for what its store holds, counted in `took`
+ * with its bytes: a task that has not ended or an input not taken
+ * up, the folder named where an input is queued, or a store that
+ * can't be told of, a reader that fails among them. No age takes
+ * such a folder; what a pass left so is for whoever reads its line.
+ */
+async function leftForItsStore(
+	one: Ready,
+	holdsOf: (folder: string) => Promise<StoreHolds>,
+	took: EnginePass,
+): Promise<boolean> {
+	const holds = await holdsOf(join(one.keyFolder, one.id)).catch(
+		(): StoreHolds => ({ kind: "untold", why: "its reader failed" }),
+	);
+	if (holds.kind === "nothing") return false;
+	if (holds.kind === "untold") {
+		took.untold += 1;
+		took.untoldBytes += one.bytes;
+		return true;
+	}
+	took.holding += 1;
+	took.holdingBytes += one.bytes;
+	if (holds.queued > 0) took.queued.push(`${one.key}/${one.id}`);
+	return true;
 }
 
 /**

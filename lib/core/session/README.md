@@ -181,6 +181,13 @@ unsighted under it where no pass has stamped, its first sighting
 whole for the run after the hold. A folder's last write is its own
 date or a file's, but for a shared-memory file and an empty log,
 which a read of the store dates anew (madeByRead()).
+engine-holding.ts reads what a folder's store still holds:
+storeHolds() answers nothing, the tasks not ended and the inputs
+queued or placed, or that it can't be told, and makes no file and
+moves no date doing it. A pass asks it of each folder that may go
+by its age, before the folder is moved aside, and leaves one that
+holds work or can't be told of, at any age, counted with its bytes
+and named where an input is queued.
 countEngineFolders() tallies folders
 and the bytes of their files under the one thing the disk says of
 each: held by a roster; rosters unread; unheld and written within a

@@ -88,6 +88,10 @@ export function storePasses(): StampedPass[] {
 				["recent", "written within seven days and left"],
 				["undated", "not yet seen unheld seven days and left"],
 				["odd", "not a plain folder and left"],
+				["holding", "store still holding work and left"],
+				["holdingBytes", "their bytes"],
+				["untold", "store that can't be read and left"],
+				["untoldBytes", "their bytes"],
 			],
 		},
 	];
@@ -157,6 +161,16 @@ function heldBy(hold: EngineHold): string {
 /** What a pass's line ends with where a call couldn't be asked about. */
 const CALL_UNASKED = "whether the person is on a call couldn't be asked";
 
+/** The most folders a pass's line names. */
+const NAMED_MOST = 12;
+
+/** The folders a line names, and how many more it doesn't. */
+function named(folders: readonly string[]): string {
+	const more = folders.length - NAMED_MOST;
+	const said = folders.slice(0, NAMED_MOST).join(", ");
+	return more > 0 ? `${said} and ${more} more` : said;
+}
+
 /** The line of a run that takes no engine folder, with why. */
 function none(why: string): string {
 	return `engine folders: none taken this run: ${why}`;
@@ -207,6 +221,11 @@ async function enginePassSaid(asking: EnginePassAsking): Promise<string> {
 		`written within seven days ${took.recent}`,
 		`not yet seen unheld seven days ${took.undated}`,
 		`not a plain folder ${took.odd}`,
+		`store still holding work ${took.holding} (${took.holdingBytes} bytes)`,
+		`store that can't be read ${took.untold} (${took.untoldBytes} bytes)`,
+		...(took.queued.length === 0
+			? []
+			: [`left for an input still queued: ${named(took.queued)}`]),
 		// Said where it took through a call it had no way to see.
 		...(onCall === undefined ? [CALL_UNASKED] : []),
 	].join("; ");

@@ -83,6 +83,6 @@ describe("openDb", () => {
 		const file = join(root, "none.sqlite");
 
 		await expect(openDb(file, { immutable: true })).rejects.toThrow();
-		expect(existsSync(file)).toBe(false);
+		expect(existsSync(file), "the open made a file").toBe(false);
 	});
 });

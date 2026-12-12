@@ -1261,6 +1261,22 @@ wrote in it for seven; a key's first sighting dates what stood
 there at its last write. The run says what the pass took and each
 kind it left, or why it took none.
 
+One kind is left at any age. Before a folder is moved aside its
+store, `durable.sqlite`, is read
+(`lib/core/session/engine-holding.ts`), and the folder stays where
+the store holds a task that has not ended or an input queued or
+placed, or where that can't be told: a store that won't open, one
+without those tables, one with anything beside it but its log and
+its shared-memory file together. The read makes no file and moves
+no date. The run's line ends «store still holding work N (B
+bytes); store that can't be read N (B bytes)», and names each
+folder left for an input, as «left for an input still queued:
+KEY/ID», twelve at most and the count of the rest. Nothing takes
+these: whoever keeps the machine reads that line and decides, and
+a folder that should go is removed by hand, its host stopped. A
+folder with no store at all holds nothing an engine would take up
+and goes by its age.
+
 To hold every pass off on a machine, lay a file named
 `engine-pass-held` in the package's state folder, beside
 `host-engine`: `~/.local/state/pi/agentic-harness.pi/engine-pass-held`

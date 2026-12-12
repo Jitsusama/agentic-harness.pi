@@ -199,7 +199,7 @@ describe("takeEngineFolders, where a store still holds work", () => {
 			}),
 		);
 
-		expect(existsSync(folder)).toBe(true);
+		expect(existsSync(folder), "the folder still stands").toBe(true);
 		expect(took.queued).toEqual([`${KEY}/${A}`]);
 	});
 
@@ -262,7 +262,7 @@ describe("takeEngineFolders, where a store still holds work", () => {
 			}),
 		);
 
-		expect(existsSync(folder)).toBe(true);
+		expect(existsSync(folder), "the folder still stands").toBe(true);
 		expect(took).toMatchObject({ taken: 0, untold: 1 });
 	});
 
