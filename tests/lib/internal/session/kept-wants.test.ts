@@ -4,7 +4,14 @@
  * names of it where the session lands.
  */
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -12,6 +19,7 @@ import {
 	carriedWants,
 	type KeptWant,
 	readKept,
+	readTaken,
 	standingWants,
 	writeKept,
 } from "../../../../lib/internal/session/kept-wants.ts";
@@ -85,6 +93,74 @@ describe("what a running session waits on, for its carry to name", () => {
 		mkdirSync(join(dir, "s-folder.json"));
 
 		expect(standingWants("s-folder", dir)).toBeUndefined();
+	});
+});
+
+describe("the question a session took back, kept beside what stands", () => {
+	const taken = {
+		said: "Which?",
+		since: SINCE,
+		at: "2026-12-11T05:30:00.000Z",
+	};
+	const question: KeptWant = { kind: "question", said: "Or?", since: SINCE };
+
+	it("is read back as it was written, and what stands beside it", () => {
+		writeKept("s-1", [question], dir, taken);
+
+		expect(readTaken("s-1", dir)).toEqual(taken);
+		expect(readKept("s-1", dir)).toEqual([question]);
+		expect(standingWants("s-1", dir)).toEqual([question]);
+	});
+
+	it("is kept for its owner alone to read", () => {
+		writeKept("s-1", [], dir, taken);
+
+		expect(statSync(join(dir, "s-1.json")).mode & 0o777).toBe(0o600);
+	});
+
+	it("is none once the file is written with none", () => {
+		writeKept("s-1", [], dir, taken);
+		writeKept("s-1", [question], dir);
+
+		expect(readTaken("s-1", dir)).toBeUndefined();
+		expect(readFileSync(join(dir, "s-1.json"), "utf8")).not.toContain("taken");
+	});
+
+	it("is none where no file is, or one that can't be read", () => {
+		writeFileSync(join(dir, "s-cut.json"), '{"wants":[],"taken":{"said":"Wh');
+
+		expect(readTaken("s-none", dir)).toBeUndefined();
+		expect(readTaken("s-cut", dir)).toBeUndefined();
+	});
+
+	it("is none where what the file holds is no ask taken back", () => {
+		const read = (held: unknown) => {
+			writeFileSync(
+				join(dir, "s-1.json"),
+				JSON.stringify({ wants: [], taken: held }),
+			);
+			return readTaken("s-1", dir);
+		};
+
+		expect(read(taken), "one that reads").toEqual(taken);
+		expect(read({ ...taken, more: "left out" })).toEqual(taken);
+		expect(read("Which?")).toBeUndefined();
+		expect(read([taken])).toBeUndefined();
+		expect(read({ ...taken, said: "" })).toBeUndefined();
+		expect(read({ ...taken, said: 7 })).toBeUndefined();
+		expect(read({ ...taken, since: "then" })).toBeUndefined();
+		expect(read({ ...taken, since: 7 })).toBeUndefined();
+		expect(read({ ...taken, at: "later" })).toBeUndefined();
+		expect(read({ said: taken.said, since: SINCE })).toBeUndefined();
+	});
+
+	it("leaves what stands read as it was, whatever is beside it", () => {
+		writeFileSync(
+			join(dir, "s-1.json"),
+			JSON.stringify({ wants: [question], taken: "no ask" }),
+		);
+
+		expect(readKept("s-1", dir)).toEqual([question]);
 	});
 });
 

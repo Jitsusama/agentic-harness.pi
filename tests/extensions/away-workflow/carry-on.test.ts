@@ -93,7 +93,7 @@ describe("what the session is told", () => {
 		const settled: string[] = [];
 		const wanting = {
 			say: () => {},
-			settle: (kind: string) => settled.push(kind),
+			takeBack: (kind: string) => settled.push(kind),
 			standing: () => ({ said: "Shall I merge?" }),
 		};
 		askedNotice("PLAN-9", "Shall I merge?", memory);
@@ -114,7 +114,7 @@ describe("what the session is told", () => {
 		const settled: string[] = [];
 		const wanting = {
 			say: () => {},
-			settle: (kind: string) => settled.push(kind),
+			takeBack: (kind: string) => settled.push(kind),
 			standing: () => ({ said: "Shall I merge?" }),
 		};
 		askedNotice("PLAN-9", "Shall I merge?", memory);
@@ -140,7 +140,7 @@ describe("what the session is told", () => {
 		const settled: string[] = [];
 		const wanting = {
 			say: () => {},
-			settle: (kind: string) => settled.push(kind),
+			takeBack: (kind: string) => settled.push(kind),
 			standing: () =>
 				({ said: "Answered you: green.", answered: true }) as const,
 		};
@@ -161,7 +161,7 @@ describe("what the session is told", () => {
 		const memory = freshCarryOn();
 		const wanting = {
 			say: () => {},
-			settle: () => {},
+			takeBack: () => {},
 			standing: () => undefined,
 		};
 

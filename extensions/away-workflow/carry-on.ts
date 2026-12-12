@@ -24,7 +24,6 @@
 import type { Notice } from "../../lib/internal/away/notify.ts";
 import type { PlanProgress } from "../../lib/internal/away/state.ts";
 import { endingOf } from "../../lib/internal/session/ending.ts";
-import type { OwnWants } from "../../lib/internal/session/wants.ts";
 import { askIn, needsNothing } from "./asking.ts";
 import { MAX_NUDGES, type RunSummary } from "./keep-going.ts";
 import { withdrawNotices } from "./notices.ts";
@@ -85,8 +84,13 @@ export interface TakenBack {
 	readonly by: string;
 }
 
-/** The wants a take-back reads and settles. */
-export interface TakesBack extends OwnWants {
+/** The wants a take-back reads and takes from. */
+export interface TakesBack {
+	/**
+	 * This session says nothing is left for its person, so the question
+	 * no longer stands: its own word, not theirs.
+	 */
+	takeBack(kind: "question"): void;
 	/** The question that stands, and whether it is only an unseen answer. */
 	standing(
 		kind: "question",
@@ -119,7 +123,7 @@ export function takeBackOnNothingLeft(
 	if (!ended && !needsNothing(text)) return undefined;
 	const standing = wanting.standing("question");
 	if (!ended && standing?.answered === true) return undefined;
-	wanting.settle("question");
+	wanting.takeBack("question");
 	memory.askedSaid = false;
 	void withdrawNotices(["asked"]);
 	if (ended || standing === undefined) return undefined;
