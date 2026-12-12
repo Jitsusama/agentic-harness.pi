@@ -2,9 +2,10 @@
  * What asking a carry's records of a session heard to end does where
  * a record below the scratch root is there and can't be read
  * (lib/internal/carry/closed-here.ts): the asking fails, since a done
- * file, an arrival's record or a handover folder that can't be read
- * says nothing either way, and read as not there it would have a
- * session its carry closes, or one that came back, read as ended.
+ * file, an arrival's record, a machine's word home or a handover
+ * folder that can't be read says nothing either way, and read as not
+ * there it would have a session its carry closes, or one that came
+ * back, read as ended. Every other asker reads as it did.
  */
 
 import {
@@ -20,11 +21,16 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { endingHere } from "../../../../lib/internal/carry/closed-here.ts";
 import {
+	carriedAway,
+	startTurnedAway,
+} from "../../../../lib/internal/carry/went.ts";
+import {
 	arrived,
 	asideIn,
 	asked,
 	done,
 	LEFT,
+	OTHER,
 	QUEST,
 	SESSION,
 	saidHome,
@@ -213,6 +219,105 @@ describe("an arrival's record that is there and can't be looked at", () => {
 		failing.skip = 1;
 
 		expect(answered()).toContain("EIO");
+		expect(failing.look, "the look that failed was its own").toBeUndefined();
+	});
+
+	// An arrival that didn't come whole started no pi: the session
+	// still runs where it went, and its carry closes it. Read as saying
+	// nothing against the arrival, it counts as one that came, and the
+	// ending counts.
+	it.skipIf(ROOT)("fails the asking where it can't be opened", () => {
+		done(workspaces, LEFT);
+		const record = writtenAt(
+			join(workspaces, QUEST, "arrivals", `${SESSION}.json`),
+			LEFT + 30_000,
+			JSON.stringify({ whole: false }),
+		);
+		expect(answered(), "its carry closes it while it reads").toBe("carried");
+
+		shut(record, () => {
+			expect(answered()).toContain("EACCES");
+		});
+	});
+});
+
+describe("a machine's word home that is there and can't be read", () => {
+	// A done file set aside is a carry only while a machine's word
+	// home says a pi started there. Read as no word, no carry is left,
+	// and the ending counts.
+	const setAside = (): string => {
+		renameSync(done(workspaces, LEFT), asideIn(workspaces));
+		const word = saidHome(workspaces, LEFT + 30_000, { arriving: true });
+		expect(answered(), "its carry closes it while it reads").toBe("carried");
+		return word;
+	};
+
+	it.skipIf(ROOT)("fails the asking where it can't be opened", () => {
+		const word = setAside();
+
+		shut(word, () => {
+			expect(answered()).toContain("EACCES");
+		});
+	});
+
+	it("fails the asking where looking at its folder fails for a moment", () => {
+		failing.look = dirname(setAside());
+
+		expect(answered()).toContain("EIO");
+		expect(failing.look, "the look that failed was its own").toBeUndefined();
+		expect(answered()).toBe("carried");
+	});
+
+	it("fails the asking where the quest's listing fails for a moment", () => {
+		setAside();
+		failing.listing = join(workspaces, QUEST);
+
+		expect(answered()).toContain("EIO");
+		expect(failing.listing, "its listing failed").toBeUndefined();
+		expect(answered()).toBe("carried");
+	});
+});
+
+describe("a quest's handover that can't be searched", () => {
+	// Whether the session's done file is there can't be told, in a
+	// quest that may never have held one: the asking fails for every
+	// session, which is this change's cost.
+	it.skipIf(ROOT)("fails the asking of a session carried on another", () => {
+		done(workspaces, LEFT);
+		const other = dirname(dirname(done(workspaces, LEFT, OTHER)));
+		rmSync(join(other, "desk"), { recursive: true });
+
+		shut(other, () => {
+			expect(answered()).toContain("EACCES");
+		});
+		expect(answered(), "read again once it opens").toBe("carried");
+	});
+});
+
+describe("an asker that isn't sure", () => {
+	// A start asks whether its session was carried away, and is let in
+	// where the done file can't be read, as it was.
+	const start = () =>
+		startTurnedAway({ ...asked(workspaces, logged(LEFT - 60_000)), env: {} });
+
+	it.skipIf(ROOT)("reads a done file that can't be opened as none", () => {
+		const file = done(workspaces, LEFT);
+		expect(carriedAway(asked(workspaces))?.at, "while it reads").toBe(LEFT);
+		expect(start()?.at, "a start, while it reads").toBe(LEFT);
+
+		shut(file, () => {
+			expect(carriedAway(asked(workspaces))).toBeUndefined();
+			expect(start(), "a start").toBeUndefined();
+		});
+	});
+
+	it("reads one the look at fails for a moment as none", () => {
+		const file = done(workspaces, LEFT);
+
+		failing.look = file;
+		expect(carriedAway(asked(workspaces))).toBeUndefined();
+		failing.look = file;
+		expect(start(), "a start").toBeUndefined();
 		expect(failing.look, "the look that failed was its own").toBeUndefined();
 	});
 });
