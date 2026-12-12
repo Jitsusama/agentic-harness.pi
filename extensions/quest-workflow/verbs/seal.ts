@@ -11,7 +11,6 @@ import {
 	auditQuestRecord,
 	isRecordSound,
 } from "../../../lib/core/internal/quest/record-audit.ts";
-import { resolveTreeProvider } from "../../../lib/core/tree/index.ts";
 import { stateDir } from "../../../lib/internal/paths.ts";
 import { discoverQuests } from "../../../lib/internal/quest/discovery/discovery.ts";
 import { appendJourneyByPath } from "../../../lib/internal/quest/documents/append-journey.ts";
@@ -23,7 +22,6 @@ import {
 } from "../../../lib/internal/quest/fields/structural-journal.ts";
 import { sessionsRead } from "../../../lib/internal/quest/sessions/seat-sessions.ts";
 import { isSealedStatus } from "../../../lib/internal/quest/status.ts";
-import { isWithin } from "../../../lib/internal/quest/workspace/git-signals.ts";
 import { reapQuestScratchDir } from "../../../lib/internal/quest/workspace/scratch.ts";
 import { treesHere } from "../../../lib/internal/quest/workspace/tree-place.ts";
 import {
@@ -60,6 +58,13 @@ import {
 	type QuestToolParams,
 	refuse,
 } from "./shared.ts";
+import {
+	atItsEnd,
+	type PruneSaid,
+	prunesSaid,
+	releaserOf,
+	sessionsWithin,
+} from "./tree-ended.ts";
 
 /**
  * Inspect the loaded quest's primary plan for unchecked work.
@@ -119,11 +124,11 @@ async function pruneAllTreesOnQuest(
 	pruned: string[];
 	blocked: { path: string; reason: string }[];
 	/** What the providers said they did beyond removing a tree. */
-	said: string[];
+	said: PruneSaid[];
 }> {
 	const pruned: string[] = [];
 	const blocked: { path: string; reason: string }[] = [];
-	const said: string[] = [];
+	const said: PruneSaid[] = [];
 	if (!state.questDir) return { pruned, blocked, said };
 	const listing = listTreesOnQuest(state.questDir);
 	if (!listing.ok) return { pruned, blocked, said };
@@ -143,39 +148,42 @@ async function pruneAllTreesOnQuest(
 		// rather than from one snapshot taken before the loop: the
 		// awaits below yield the event loop, so another session can
 		// attach into a tree we are about to prune and must be seen.
-		const sessions = readSessionsFromQuest(state);
-		const attached = sessions.filter(
-			(s) => s.cwd && isWithin(s.cwd, tree.path),
+		const within = sessionsWithin(state, tree.path, () =>
+			readSessionsFromQuest(state),
 		);
+		const { attached } = within;
 		if (attached.length > 0) {
 			const names = attached.map((s) => s.name ?? s.id).join(", ");
+			const them = attached.length === 1 ? "it" : "them";
+			// Its folder isn't taken from under a session that stands in
+			// it, the sealing one included: its every next command would
+			// fail. The road said is one that works.
 			blocked.push({
 				path: tree.path,
-				reason: `attached ${noun(attached.length, "session")}: ${names}`,
+				reason: `attached ${noun(attached.length, "session")}: ${names}. Detach ${them} with \`session-detach\`, or seal the quest from a session outside the tree`,
 			});
 			continue;
 		}
-		const provider = resolveTreeProvider(tree.repoRoot ?? tree.path);
+		const provider = releaserOf(tree);
 		if (!provider) {
 			blocked.push({ path: tree.path, reason: "no applicable provider" });
 			continue;
 		}
+		// The quest's work is ending, so a provider may keep what the
+		// tree holds uncommitted and remove it, and says here where.
+		const end = atItsEnd(state, tree, provider, within, said);
 		try {
-			// The quest's work is ending and no session of it is in
-			// the tree, so a provider may keep what the tree holds
-			// uncommitted and remove it, and says here where.
 			await provider.release({
 				path: tree.path,
-				ended: true,
-				say: (line) => {
-					said.push(line);
-				},
+				...end.told,
 				...(signal ? { signal } : {}),
 			});
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);
 			blocked.push({ path: tree.path, reason: message });
 			continue;
+		} finally {
+			end.settled();
 		}
 		// The worktree is gone; de-register it. If the frontmatter write
 		// fails the tree is half-pruned (removed on disk, still listed),
@@ -192,11 +200,6 @@ async function pruneAllTreesOnQuest(
 		pruned.push(tree.path);
 	}
 	return { pruned, blocked, said };
-}
-
-/** What the providers said as the quest's trees were pruned, as one sentence, or nothing. */
-function prunesSaid(said: readonly string[]): string | undefined {
-	return said.length > 0 ? `Pruning its trees: ${said.join("; ")}.` : undefined;
 }
 
 /**
@@ -338,9 +341,9 @@ export async function sealLoadedQuest(
 			pruned.length > 0
 				? ` ${count(pruned.length, "tree")} already pruned: ${pruned.join(", ")}.`
 				: "";
-		// Said and kept either way: a tree's work a provider moved is
-		// where it says, whether or not the quest then sealed.
-		if (told) appendJourneyEntry(state, told);
+		// Said either way, as the Journey already holds it: a tree's
+		// work a provider moved is where it says, though the quest
+		// stays as it was.
 		return refuse(
 			`Stopped while pruning trees, so ${state.questId} was not ${action === "conclude" ? "concluded" : "retired"}.${gone}${told ? ` ${told}` : ""}`,
 		);
@@ -351,7 +354,9 @@ export async function sealLoadedQuest(
 	const priorPriority = state.questPriority ?? "active";
 	const questId = state.questId;
 	const result = setLoadedStatus(state, target);
-	if (!result.ok) return refuse(result.guidance);
+	if (!result.ok) {
+		return refuse(`${result.guidance}${told ? ` ${told}` : ""}`);
+	}
 	// Cascade the seal so the quest leaves nothing live behind: drop
 	// the priority to the least prominent bucket and seal every
 	// still-active document to the same terminal stage. Drop the
@@ -422,11 +427,8 @@ export async function sealLoadedQuest(
 	}
 	if (pruned.length > 0) message += ` Pruned ${count(pruned.length, "tree")}.`;
 	// Where a provider kept a tree's uncommitted work is for the person
-	// to read here and for whoever reads the record later.
-	if (told) {
-		appendJourneyEntry(state, told);
-		message += ` ${told}`;
-	}
+	// to read here; the Journey holds it since it was said.
+	if (told) message += ` ${told}`;
 	if (audit && audit.uncited.length > 0) {
 		message += ` No document cites ${audit.uncited.join(", ")}, so the backup leaves ${audit.uncited.length === 1 ? "it" : "them"} out.`;
 	}

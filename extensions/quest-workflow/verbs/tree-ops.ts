@@ -49,6 +49,12 @@ import {
 	type QuestToolParams,
 	refuse,
 } from "./shared.ts";
+import {
+	atItsEnd,
+	type PruneSaid,
+	prunesSaid,
+	sessionsWithin,
+} from "./tree-ended.ts";
 
 /**
  * A tree-add or tree-adopt answer, with the tree's repo rules said
@@ -517,10 +523,10 @@ export async function treeRelease(
 			`Tree at ${displayPath(target.path)} is ${kind}, not scaffolded by the tool. Releasing it would delete a shared checkout; pass force:true after confirming with the person.`,
 		);
 	}
-	const sessions = readSessionsFromQuest(state);
-	const attached = sessions.filter(
-		(s) => s.cwd && isWithin(s.cwd, target.path),
+	const within = sessionsWithin(state, target.path, () =>
+		readSessionsFromQuest(state),
 	);
+	const { attached } = within;
 	if (attached.length > 0 && !force && !gone) {
 		const names = attached.map((s) => s.name ?? s.id).join(", ");
 		return refuse(
@@ -541,10 +547,25 @@ export async function treeRelease(
 			`No tree provider applies to ${target.repoRoot ?? target.path}.`,
 		);
 	}
+	// A sealed quest's tree is one its sealing left standing, and this
+	// is the road its answer named: the tree's work has ended as it had
+	// then, so its provider is told so here too. A live quest's tree is
+	// given back by a session that may yet want its work, and force says
+	// the work is not wanted, so neither is told anything.
+	const said: PruneSaid[] = [];
+	const end =
+		isSealedStatus(state.questStatus ?? undefined) && !force
+			? atItsEnd(state, target, provider, within, said)
+			: undefined;
+	const told = () => {
+		const lines = prunesSaid(said);
+		return lines ? ` ${lines}` : "";
+	};
 	try {
 		await provider.release({
 			path: target.path,
 			force,
+			...end?.told,
 			...(signal ? { signal } : {}),
 		});
 	} catch (error) {
@@ -559,17 +580,20 @@ export async function treeRelease(
 			detectedAt,
 		});
 		return refuse(
-			`Tree release blocked: ${message} Resolve the conflict and retry, or pass force:true after confirming with the person.`,
+			`Tree release blocked: ${message} Resolve the conflict and retry, or pass force:true after confirming with the person.${told()}`,
 		);
+	} finally {
+		end?.settled();
 	}
 	const removal = removeTreeFromQuest(state.questDir, target.path);
-	if (!removal.ok) return refuse(removal.reason);
+	if (!removal.ok) return refuse(`${removal.reason}${told()}`);
 	setPendingPrune(state.questDir, null, { clearPath: target.path });
 	logHarnessEntry(state, `Released tree at ${target.path}.`);
 	// The tilde form for the person reading; the absolute path stays in details,
 	// which is what a caller acts on.
-	return ok(`Tree at ${displayPath(target.path)} released.`, {
+	return ok(`Tree at ${displayPath(target.path)} released.${told()}`, {
 		path: target.path,
+		prunesSaid: said,
 	});
 }
 

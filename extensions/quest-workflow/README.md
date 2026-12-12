@@ -181,12 +181,21 @@ shipped and tested.
   `tree-release`, `tree-expand`. `tree-add` scaffolds a fresh
   worktree the quest owns and auto-prunes on conclude; `tree-adopt`
   registers an existing tree the quest only references and never
-  auto-prunes. A conclude or a retire tells the provider of each
-  tree it prunes that the tree's work has `ended`, so one that
-  would refuse a tree holding uncommitted work may keep that work
-  somewhere of its own and remove the tree; what a provider says
-  it did (`say`) is in the answer and the Journey. A `tree-release`
-  says neither, and the built-in provider reads neither. `tree-adopt`'s
+  auto-prunes. A session's record that is detached blocks neither
+  a prune nor a `tree-release`; one still attached within the
+  tree does, the sealing session's own included, and the refusal
+  says to detach it or to seal from outside the tree. A conclude
+  or a retire of the loaded quest tells the provider of each tree
+  it prunes that the tree's work has `ended`, and so does a
+  `tree-release` of a sealed quest's tree with no force
+  (`verbs/tree-ended.ts`): a provider that would refuse a tree
+  holding uncommitted work may then keep that work whole somewhere
+  of its own and remove the tree. What it says it did (`say`) is
+  written to the Journey as it is said and repeated in the answer.
+  The word goes only to the provider the tree's record names,
+  with the quest's sessions read whole; a live quest's
+  `tree-release` says neither, and the built-in provider reads
+  neither. `tree-adopt`'s
   answer says that adopting wrote no tree record,
   so unless a tree record names this session on the tree, a carry
   of the session to another machine is to be counted on leaving
