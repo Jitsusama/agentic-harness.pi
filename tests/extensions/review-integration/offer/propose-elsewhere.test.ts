@@ -19,11 +19,26 @@ import { proposingElsewhere } from "../../../../extensions/review-integration/to
 
 /** A pi whose `exec` answers one origin URL, or fails. */
 function inCheckout(origin: string | undefined) {
+	return withRemotes(origin === undefined ? {} : { origin });
+}
+
+/**
+ * A pi whose `exec` answers a checkout's remotes, each by its name:
+ * every one where git's config is asked for them all, and origin's
+ * alone where origin is asked for.
+ */
+function withRemotes(remotes: Readonly<Record<string, string>>) {
 	return {
-		exec: async () =>
-			origin === undefined
+		exec: async (_command: string, args: readonly string[]) => {
+			const urls = args.includes("get-url")
+				? [remotes.origin].filter((url) => url !== undefined)
+				: Object.entries(remotes).map(
+						([name, url]) => `remote.${name}.url ${url}`,
+					);
+			return urls.length === 0
 				? { code: 1, stdout: "", stderr: "no such remote" }
-				: { code: 0, stdout: `${origin}\n`, stderr: "" },
+				: { code: 0, stdout: `${urls.join("\n")}\n`, stderr: "" };
+		},
 	} as unknown as Parameters<typeof proposingElsewhere>[0];
 }
 
@@ -87,6 +102,64 @@ describe("refusing a proposal aimed at another repo", () => {
 		);
 
 		expect(refusal).toBeUndefined();
+	});
+
+	// 12 December 2026: a clone cut from a local clone, its host under
+	// another remote's name, was refused with its repo named and nothing
+	// attached, since origin alone was asked where the repo was found by
+	// any remote.
+	it("permits a checkout whose origin is a local clone and whose other remote is the repo", async () => {
+		const refusal = await proposingElsewhere(
+			withRemotes({
+				origin: "/srv/clones/agentic-harness.pi",
+				github: "git@github.com:Jitsusama/agentic-harness.pi.git",
+			}),
+			"/anywhere",
+			{ repo: { key: "github:Jitsusama/agentic-harness.pi" } },
+		);
+
+		expect(refusal).toBeUndefined();
+	});
+
+	it("permits a checkout with no origin whose one remote is the repo", async () => {
+		const refusal = await proposingElsewhere(
+			withRemotes({
+				upstream: "https://github.com/Jitsusama/agentic-harness.pi.git",
+			}),
+			"/anywhere",
+			{ repo: { key: "github:Jitsusama/agentic-harness.pi" } },
+		);
+
+		expect(refusal).toBeUndefined();
+	});
+
+	it("refuses where none of several remotes is the repo, naming origin", async () => {
+		const refusal = await proposingElsewhere(
+			withRemotes({
+				fork: "git@github.com:someone/agentic-harness.pi.git",
+				origin: "https://github.com/Jitsusama/agentic-harness.pi.git",
+			}),
+			"/anywhere",
+			{ repo: { key: "meteorite:quay/world" } },
+		);
+
+		expect(refusal).toContain("meteorite:quay/world");
+		expect(refusal).toContain("Jitsusama/agentic-harness.pi");
+		expect(refusal).not.toContain("someone/");
+	});
+
+	it("refuses where no remote is the repo and none is origin, naming the first", async () => {
+		const refusal = await proposingElsewhere(
+			withRemotes({
+				fork: "git@github.com:someone/agentic-harness.pi.git",
+				mirror: "/srv/clones/agentic-harness.pi",
+			}),
+			"/anywhere",
+			{ repo: { key: "meteorite:quay/world" } },
+		);
+
+		expect(refusal).toContain("meteorite:quay/world");
+		expect(refusal).toContain("someone/agentic-harness.pi");
 	});
 
 	it("says nothing about an unhosted target", async () => {
