@@ -803,7 +803,7 @@ The `review` section of
   "sections": {
     "review": {
       "repos": [
-        { "match": "shop/world", "providers": ["meteorite", "github"] }
+        { "match": "quay/world", "providers": ["meteorite", "github"] }
       ],
       "references": [
         {
@@ -817,7 +817,7 @@ The `review` section of
           { "author": "a-colleague" },
           {
             "author": "another",
-            "repos": ["shop/world"],
+            "repos": ["quay/world"],
             "paths": ["areas/platforms/their-project"]
           }
         ]
@@ -955,16 +955,15 @@ the merge is held to the head the gate was handed. No backend
 guards the base, so it is read once more after the merge is
 approved, and one that moved meanwhile is refused too.
 
-A forge that lands a change through a queue, such as Delta's Merge
-Garden, puts it onto main's newest tip itself and runs its own
-checks there, so comparing the base guards nothing; on World, whose
-main moved 40 times in 140 seconds on 23 November, it would refuse
-nearly every merge. Such a gate says its base is queued, and its
-base is neither read nor compared, while its head is read again as
-any gate's is:
+A forge that lands a change through a queue puts it onto main's
+newest tip itself and runs its own checks there, so comparing the
+base guards nothing; on World, whose main moved 40 times in 140
+seconds on 23 November, it would refuse nearly every merge. Such a
+gate says its base is queued, and its base is neither read nor
+compared, while its head is read again as any gate's is:
 
 ```json
-{ "merge": { "gates": { "delta:shop/world":
+{ "merge": { "gates": { "delta:quay/world":
   { "command": "zone-gate ready", "base": "queued" } } } }
 ```
 
@@ -1381,7 +1380,7 @@ that provider is usually the whole reason the consumer cares.
 
 ```ts
 const engine = await substrate.engine();
-const bound = await engine.resolve("Shopify/world#2000970");
+const bound = await engine.resolve("Harbour/world#2000970");
 const threads = await bound.conversation?.threads(bound.target.change);
 ```
 

@@ -36,8 +36,8 @@
  * a dot) and its root files name no area, since everyone touches them,
  * and nor does a path git had to quote, whose name it can't say plainly. Nor do World's zones
  * under `areas/` yet: said by their names they would hold words such as
- * shopify and dev, which many needs carry, and no World landing was in
- * the replay that measured these rules.
+ * the workplace's name and dev, which many needs carry, and no World
+ * landing was in the replay that measured these rules.
  */
 
 /** The most areas one landing says: past this a change is a sweep. */

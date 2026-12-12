@@ -423,14 +423,14 @@ real path of each link it resolved for the life of the process, and pi
 hands its loader the link, so after a link in `~/.pi/agent/extensions`
 moves, a reload reads the new entry file against the first target's
 helpers, or fails once that target is collected: on 2026-11-11 the
-Shopify proxy's link moved and reloads failed with "Cannot find module
+work proxy's link moved and reloads failed with "Cannot find module
 './optimize-images.js'". So when the install moves and a link there
 was made after the process started (`lib/internal/reload/extension-links.ts`),
 the follower asks the park watch to start the session again on its own
 log through its holder (`session:restart-ask:v1`), as a rollover does.
 A link made again from one Nix store folder onto another the same, file
 for file and byte for byte, with the first still there, is told apart:
-the Mac's switch remakes its Shopify links onto the pi config's new
+the Mac's switch remakes its work links onto the pi config's new
 store path whether their code changed or not, and on 2026-11-26 that
 kept 25 of its 125 sessions, each with a command out, on code up to two
 days old. An import reaching out of a link's folder isn't compared and

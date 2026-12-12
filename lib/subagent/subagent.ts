@@ -534,7 +534,7 @@ export interface SubagentJob {
 	 * events before declaring the child stuck. Overrides
 	 * the runner's configured default. Bump this when the
 	 * subagent's natural workflow contains long bash
-	 * commands that stream no progress (gsperf bench runs,
+	 * commands that stream no progress (lsperf bench runs,
 	 * git pushes against a large mirror, gcloud deploys).
 	 */
 	readonly idleTimeoutMs?: number;

@@ -3,11 +3,11 @@
  *
  * A quest shared between machines (mycelium's share) lists every
  * machine's trees in one README, each path written for the machine
- * that reads it. A tree cut on optimus then reads, on a Mac, as a path
- * that isn't there, and before trees named their machine the Mac took
- * it for a tree released by hand and dropped its record, which left
- * optimus's checkout owned by no quest. So every verb that acts on a
- * tree asks this first, and acts only on this machine's.
+ * that reads it. A tree cut on the Linux desktop then reads, on a Mac,
+ * as a path that isn't there, and before trees named their machine the
+ * Mac took it for a tree released by hand and dropped its record, which
+ * left the desktop's checkout owned by no quest. So every verb that
+ * acts on a tree asks this first, and acts only on this machine's.
  */
 
 import { existsSync } from "node:fs";

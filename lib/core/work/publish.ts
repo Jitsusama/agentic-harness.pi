@@ -121,7 +121,7 @@ export function refspecCovers(refspec: string, ref: string): boolean {
  *
  * Git keeps a branch's tracking ref, resolves its upstream and works out
  * a lease only through the remote's fetch refspec. A checkout whose fetch
- * is narrowed to a few branches, as monorepo checkouts often are, left a
+ * is narrowed to a few branches, as a large repository's often is, left a
  * published branch with none of the three, so every later lease was
  * refused as stale, saying the remote had moved when nothing had. This
  * is what `git remote set-branches --add` is for, and it adds one branch,

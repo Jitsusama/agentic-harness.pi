@@ -80,7 +80,7 @@ describe("classifyWrite", () => {
 
 	it("labels a tracked in-tree target as tracked-code with its tree root", async () => {
 		const result = await classifyWrite(
-			"/work/tree/areas/tools/gsperf/main.go",
+			"/work/tree/areas/tools/lsperf/main.go",
 			options({ gitTreeRootOf: async () => "/work/tree", isTracked: always }),
 		);
 		expect(result.category).toBe("tracked-code");

@@ -117,7 +117,7 @@ defaults, then what discovery finds and `tab`.
     "terminal": {
       "defaults": { "driver": "kitty", "layout": "window" },
       "projects": {
-        "github:Shopify/world": {
+        "github:Harbour/world": {
           "layout": "tab",
           "nesting": { "tab": "outermost" }
         }

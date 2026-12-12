@@ -70,11 +70,11 @@ export interface Facts {
  * it is the one reading here that changes what to do next, so when even
  * that won't fit beside the path, the folder's name stands with it.
  *
- * Joel, 11 November, at 76 columns: "only the text dotfiles shows in my
- * status bar. early on i defined the requirement of gracefully handling
- * small screen widths. this is not that." Statuses written as words, and
- * marks that were never given up, left nothing to take but the whole
- * line.
+ * Joel, 11 November, at 76 columns, when only the folder's name showed
+ * in his status bar: "early on i defined the requirement of gracefully
+ * handling small screen widths. this is not that." Statuses written as
+ * words, and marks that were never given up, left nothing to take but
+ * the whole line.
  */
 export const STEPS = [
 	"words",

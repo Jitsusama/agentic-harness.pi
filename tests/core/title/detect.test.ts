@@ -123,7 +123,7 @@ describe("detectTitleViolations", () => {
 
 	it("spares lowercase proper nouns that do not outnumber capitalized words", () => {
 		expect(
-			detectTitleViolations("Integrate gsperf with longshore Benchmarks"),
+			detectTitleViolations("Integrate lsperf with longshore Benchmarks"),
 		).toEqual([]);
 	});
 });

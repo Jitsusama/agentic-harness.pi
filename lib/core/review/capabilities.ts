@@ -153,7 +153,7 @@ export type RetargetScope = "change" | "stack" | "never";
  * How a backend names a person.
  *
  * The same string is a valid assignee on one backend and meaningless on
- * another: GitHub wants a login, gitstream wants a Shopify email address.
+ * another: GitHub wants a login, gitstream wants a work email address.
  * Declared rather than inferred, because the failure otherwise arrives
  * from the create route after the change exists.
  *
@@ -206,7 +206,7 @@ export interface AuthoringCapabilities {
 	 * permissions, so a provider can report checks and decline to
 	 * rerun them. What counts as a rerun is the backend's business:
 	 * an API call against the change's own runs on one, and on
-	 * another a build tool that is simply how that monorepo
+	 * another a build tool that is simply how that repository
 	 * triggers CI.
 	 */
 	rerunChecks: boolean;

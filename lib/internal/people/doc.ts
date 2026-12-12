@@ -5,17 +5,17 @@
  * The on-disk shape:
  *
  *     ---
- *     id: joel-gerber
+ *     id: dana-okafor
  *     names:
- *       - Joel Gerber
- *       - Joel
+ *       - Dana Okafor
+ *       - Dana
  *     handles:
- *       - slack:joel.gerber
- *       - github:Jitsusama
- *       - email:joel.gerber@shopify.com
+ *       - slack:dana.okafor
+ *       - github:DanaOk
+ *       - email:dana.okafor@example.test
  *     ---
  *
- *     # Joel Gerber
+ *     # Dana Okafor
  *
  *     ## quest-workflow
  *

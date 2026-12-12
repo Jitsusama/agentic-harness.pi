@@ -5,8 +5,8 @@
  * work tree. This deliberately uses `git rev-parse
  * --is-inside-work-tree` rather than a cwd-local `.git` check:
  * most authoring happens deep inside worktrees (for example
- * `~/world/trees/<tree>/src`) where the git root is several
- * levels up and a local `.git` probe would miss it.
+ * `~/trees/<tree>/src`) where the git root is several levels
+ * up and a local `.git` probe would miss it.
  */
 
 /** Minimal shape of pi's exec, narrowed to what the check needs. */

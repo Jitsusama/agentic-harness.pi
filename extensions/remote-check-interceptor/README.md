@@ -55,8 +55,8 @@ can't be sent as written (a loop's variable, a `$(...)`, a flag it
 doesn't pass on) is refused while a builder stands or `there` asks
 for one itself, with a reason naming `nix-offload there` and
 `run-subtests --there`, so the session sends it itself. A VM here
-starves the person's desktop: on 30 October ten took optimus to load
-43. A run asking for a prompt or kept machines (`-I`, `-K`), one asked
+starves the person's desktop: on 30 October ten took it to load 43.
+A run asking for a prompt or kept machines (`-I`, `-K`), one asked
 for here on purpose with `--here` (`nix-offload there --here`, or
 changed-checks'), and any VM work of another repository, runs here
 as before, taking its turn in the machine queue. changed-checks is
