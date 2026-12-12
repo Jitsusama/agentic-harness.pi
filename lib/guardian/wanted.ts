@@ -23,6 +23,7 @@
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { sessionSlot } from "../core/session/index.ts";
+import type { Wants } from "../internal/session/wants.ts";
 
 /** How long an act waits for their word before it is asked anew, in ms. */
 const HELD_FOR_MS = 12 * 60 * 60 * 1000;
@@ -54,6 +55,26 @@ function wanted(session: ExtensionContext): Wanted {
 	}));
 }
 
+/** How an act held is put to the person as a row they answer anywhere. */
+export interface HeldRow {
+	/** What its yes is called: the act and the change, as "Merge a#1". */
+	readonly yes: string;
+	/** Whether a yes typed in the session's own window takes it too. */
+	readonly typed: boolean;
+	/** The wants it is raised on: the session's own, unless given. */
+	readonly wants?: Wants;
+	/** The time a pick is taken at: the clock's, unless given. */
+	readonly now?: () => number;
+}
+
+/** Tell `session` of a pick on a row of its own through `tell`, from now on. */
+export function tellHeldThrough(
+	_session: ExtensionContext,
+	_tell: (text: string) => void,
+): void {
+	// Not yet: no row is raised.
+}
+
 /**
  * Keep the act `key`, said to the person as `what`, as held for
  * their word since `at`. Answers whether it is newly held, so the
@@ -65,6 +86,7 @@ export function noteWanted(
 	key: string,
 	what: string,
 	at: number,
+	_row?: HeldRow,
 ): boolean {
 	const state = wanted(session);
 	const held = state.held.get(key);
