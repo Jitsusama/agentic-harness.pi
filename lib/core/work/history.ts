@@ -88,6 +88,14 @@ interface WorktreeAsk {
 	 */
 	readonly statusExec?: Exec;
 	/**
+	 * Whether another tree may still be asked its status, asked before
+	 * each: a caller with a clock over the whole asking says no once it
+	 * has run out, so a survey of slow trees ends in the time its caller
+	 * has. A tree not asked is reported unasked, never as clean. Every
+	 * tree is asked when absent.
+	 */
+	readonly stillAsking?: () => boolean;
+	/**
 	 * Which of the trees asked goes first, the rest following in git's
 	 * order and round to it; the first by default.
 	 */

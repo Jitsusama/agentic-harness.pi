@@ -683,6 +683,71 @@ describe("reading a repository with many branches and trees", () => {
 		expect(most, "statuses running together").toBe(1);
 	});
 
+	// One at a time, a survey of slow trees runs as long as their sum,
+	// and whoever asked is waiting: its clock ends the asking, and what
+	// it didn't reach is kept as unasked, never guessed at as clean.
+	it("asks no tree once its caller's time for asking is up, and keeps the rest", async () => {
+		const { local } = await repoWithRemote();
+		for (const name of ["first", "second", "third"]) {
+			await git(local, "branch", name, "main");
+			await git(local, "worktree", "add", "-q", `${local}/.wt/${name}`, name);
+		}
+		let asked = 0;
+		const statusExec: typeof exec = (command, args) => {
+			asked += 1;
+			return exec(command, args);
+		};
+
+		const trees = await createGitHistory({ exec }).worktrees(local, "main", {
+			statusExec,
+			stillAsking: () => asked < 2,
+		});
+		const plan = orphanedTrees({
+			mainPath: realpathSync(local),
+			worktrees: trees,
+			remembered: [],
+		});
+
+		expect(asked, "the checkout and the first tree").toBe(2);
+		expect(plan.reclaimable).toEqual([
+			{ path: realpathSync(`${local}/.wt/first`), branch: "first" },
+		]);
+		expect(
+			plan.retained
+				.filter((tree) => tree.why.includes("wasn't asked"))
+				.map((tree) => tree.path),
+		).toEqual([
+			realpathSync(`${local}/.wt/second`),
+			realpathSync(`${local}/.wt/third`),
+		]);
+	});
+
+	// A caller whose asking was cut short begins elsewhere the next
+	// time, so the trees it didn't reach get their turn.
+	it("begins at the tree its caller names, and goes round", async () => {
+		const { local } = await repoWithRemote();
+		for (const name of ["first", "second", "third"]) {
+			await git(local, "branch", name, "main");
+			await git(local, "worktree", "add", "-q", `${local}/.wt/${name}`, name);
+		}
+		const order: string[] = [];
+		const statusExec: typeof exec = (command, args) => {
+			order.push(realpathSync(args[1] ?? ""));
+			return exec(command, args);
+		};
+
+		await createGitHistory({ exec }).worktrees(local, "main", {
+			statusExec,
+			from: 6,
+		});
+
+		expect(order).toEqual(
+			["second", "third"]
+				.map((name) => realpathSync(`${local}/.wt/${name}`))
+				.concat(realpathSync(local), realpathSync(`${local}/.wt/first`)),
+		);
+	});
+
 	// One World tree took 733 s to answer its status, and the survey of
 	// every other tree waited on it. Its clock stops it, as the caller's
 	// exec is told to, and that one tree is kept rather than guessed at.

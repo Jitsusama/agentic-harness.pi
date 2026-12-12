@@ -150,6 +150,27 @@ describe("tidy", () => {
 		expect(await git(checkout(), "branch", "--list", "done")).toContain("done");
 	});
 
+	// Asked one at a time, slow trees take as long as their sum while
+	// whoever asked waits: a tidy asks for two minutes, then keeps what
+	// it didn't reach and says so of each.
+	it("keeps a tree it had no time left to ask, saying it wasn't asked", async () => {
+		const spare = await spareTree();
+		const began = Date.now();
+		let reads = 0;
+		// Three minutes on at each reading of the clock.
+		vi.spyOn(Date, "now").mockImplementation(() => began + reads++ * 180_000);
+		let answer: Awaited<ReturnType<typeof work>>;
+		try {
+			answer = await work({ action: "tidy", tree: checkout() });
+		} finally {
+			vi.restoreAllMocks();
+		}
+
+		expect(answer.text).toContain(displayPath(spare));
+		expect(answer.text).toContain("wasn't asked");
+		expect(answer.details).toMatchObject({ reclaimable: 0 });
+	});
+
 	it("names a tree nothing holds, and sends the reader to reclaim", async () => {
 		const spare = await spareTree();
 		const answer = await work({ action: "tidy", tree: checkout() });

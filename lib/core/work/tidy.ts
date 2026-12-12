@@ -62,6 +62,8 @@ export interface WorktreeOnDisk {
 	dirty?: boolean;
 	/** Whether git failed to say, or ran out of time saying, if it is dirty. */
 	unread?: boolean;
+	/** Whether it was never asked, its caller's time for asking having run out. */
+	unasked?: boolean;
 	/** Whether trunk already contains that branch's commits. */
 	mergedIntoTrunk?: boolean;
 	/**
