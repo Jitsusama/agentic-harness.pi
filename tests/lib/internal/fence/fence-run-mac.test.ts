@@ -83,7 +83,7 @@ describe("the fence on a Mac", () => {
 		);
 	});
 
-	it("hides the Aquifer cells' provider logins, under either kind", () => {
+	it("hides a work project's cells' provider logins, under either kind", () => {
 		const logins = join(
 			home,
 			".local/state/aquifer-cell/basin-1/aquifer/credentials",

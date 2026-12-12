@@ -460,10 +460,10 @@ describe("refusing to run where the fence can't hold", () => {
 	});
 
 	it("refuses a folder inside a closed path reached through a link", () => {
-		mkdirSync(join(base, "dotfiles", "config", "git"), { recursive: true });
-		symlinkSync(join(base, "dotfiles", "config"), join(home, ".config"));
+		mkdirSync(join(base, "settings", "config", "git"), { recursive: true });
+		symlinkSync(join(base, "settings", "config"), join(home, ".config"));
 		try {
-			const made = onEither(join(base, "dotfiles", "config", "git"), "linux");
+			const made = onEither(join(base, "settings", "config", "git"), "linux");
 			expect(
 				JSON.stringify(made),
 				"names the path the link leads from",

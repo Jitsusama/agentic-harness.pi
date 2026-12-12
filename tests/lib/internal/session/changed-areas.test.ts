@@ -56,12 +56,13 @@ describe("the areas a change touched", () => {
 		expect(areasOf(["lib/corelike/x/y.ts"])).toEqual(["lib/corelike"]);
 	});
 
-	// FZ9MFJ, 25 November: World's zones would be said as shopify or dev,
-	// words many needs carry, and no World landing has been measured.
+	// FZ9MFJ, 25 November: World's zones would be said as the workplace's
+	// name or dev, words many needs carry, and no World landing has been
+	// measured.
 	it("names none for World's zones, until their landings are measured", () => {
 		expect(
 			areasOf([
-				"areas/core/shopify/app/models/shop.rb",
+				"areas/core/harbour/app/models/shop.rb",
 				"areas/tools/dev/lib/dev.rb",
 			]),
 		).toEqual([]);

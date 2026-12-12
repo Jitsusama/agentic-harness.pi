@@ -6,12 +6,15 @@ import {
 	servedFrom,
 } from "../../../../lib/internal/session/served.ts";
 
-/** The headers one response through Shopify's proxy carried on 9 November. */
+/**
+ * The headers a response through the workplace's proxy carries, as one
+ * did on 9 November, with ids made up in place of its own.
+ */
 const PROXIED = {
 	"x-shopify-proxy-provider": "anthropic-dev",
-	"anthropic-organization-id": "d7eadd60-ad57-4596-8568-d316d773eb14",
-	"anthropic-workspace-id": "wrkspc_01Ha2NTyMsTP2YW2gPt76FY8",
-	"cf-ray": "a579bec959c9e826-ORD",
+	"anthropic-organization-id": "00000000-0000-4000-8000-000000000001",
+	"anthropic-workspace-id": "wrkspc_01MadeUpForThisTest0000000",
+	"cf-ray": "0123456789abcdef-ORD",
 	"content-type": "text/event-stream",
 };
 
@@ -20,7 +23,7 @@ describe("who served a response", () => {
 		expect(servedBy(PROXIED)).toEqual({
 			backend: "anthropic-dev",
 			account:
-				"d7eadd60-ad57-4596-8568-d316d773eb14/wrkspc_01Ha2NTyMsTP2YW2gPt76FY8",
+				"00000000-0000-4000-8000-000000000001/wrkspc_01MadeUpForThisTest0000000",
 			edge: "ORD",
 		});
 	});
