@@ -173,7 +173,11 @@ engine-pass.ts is what removes them: sightEngineFolders() marks a
 folder the first time no roster holds it, takeEngineFolders()
 removes, up to two gibibytes a pass, those seen unheld and unwritten
 for seven days, and engine-pass-when.ts says at which moments a
-pass may ride. countEngineFolders() tallies folders
+pass may ride. A file named `engine-pass-held` beside `host-engine`
+holds every pass while it stands (enginePassHold(),
+enginePassHeldBy()), and a key never sighted is left unsighted
+under it, its first sighting whole for the run after the hold.
+countEngineFolders() tallies folders
 and the bytes of their files under the one thing the disk says of
 each: held by a roster; rosters unread; unheld and written within a
 day; unheld, a day quiet, its session log gone; the same with its log

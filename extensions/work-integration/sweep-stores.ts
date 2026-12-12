@@ -22,8 +22,11 @@ import {
 	engineFoldersLine,
 } from "../../lib/core/session/engine-folders.ts";
 import {
+	type EngineHold,
 	type EnginePassOptions,
 	engineFoldersStamp,
+	enginePassHeldBy,
+	enginePassHold,
 	type NoEnginePass,
 	sightEngineFolders,
 	takeEngineFolders,
@@ -140,11 +143,18 @@ export async function enginePassLine(
 }
 
 /** Why a pass walked nothing, as a run's line says it. */
-const NO_PASS: Record<NoEnginePass, string> = {
+const NO_PASS: Record<Exclude<NoEnginePass, "held-by-file">, string> = {
 	"held-off": "a pass began within 55 minutes",
 	"no-folder": "no engine folder stands",
 	unread: "the engine's folder can't be read",
 };
+
+/** Why no folder goes under the hold, naming its file whole. */
+function heldBy(hold: EngineHold): string {
+	return hold.unread === undefined
+		? `held by ${hold.file}, until that file is removed`
+		: `whether the hold's file ${hold.file} stands can't be read (${hold.unread})`;
+}
 
 /** What a pass's line ends with where a call couldn't be asked about. */
 const CALL_UNASKED = "whether the person is on a call couldn't be asked";
@@ -156,6 +166,10 @@ function none(why: string): string {
 
 async function enginePassSaid(asking: EnginePassAsking): Promise<string> {
 	await sightEngineFolders(asking.pass);
+	// Said before any other reason, and before a call is asked about:
+	// under the hold the moment is not what keeps the folders.
+	const hold = await enginePassHeldBy(asking.pass?.engine);
+	if (hold !== undefined) return none(heldBy(hold));
 	const why = whyNoEnginePass({
 		began: asking.began,
 		now: Date.now(),
@@ -174,6 +188,12 @@ async function enginePassSaid(asking: EnginePassAsking): Promise<string> {
 		everyMs: ENGINE_PASS_EVERY_MS,
 		...asking.pass,
 	});
+	// Laid since it was read above: the pass took nothing either.
+	if (took === "held-by-file") {
+		const engine = asking.pass?.engine;
+		const laid = await enginePassHeldBy(engine);
+		return none(heldBy(laid ?? { file: enginePassHold(engine) }));
+	}
 	if (typeof took === "string") return none(NO_PASS[took]);
 	const seconds = ((Date.now() - from) / 1000).toFixed(1);
 	return [

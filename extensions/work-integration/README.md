@@ -1259,9 +1259,26 @@ switch or an install (`lib/core/session/engine-pass-when.ts`). A
 folder goes only once it was seen unheld seven days and nothing
 wrote in it for seven; a key's first sighting dates what stood
 there at its last write. The run says what the pass took and each
-kind it left, or why it took none. To hold every pass off, leave
-the person's word unset outside those hours; inside them, an armed
-act holds it.
+kind it left, or why it took none.
+
+To hold every pass off on a machine, lay a file named
+`engine-pass-held` in the package's state folder, beside
+`host-engine`. While anything stands at that name no folder is
+taken at any hour, away or not, and no pass is stamped; the run's
+line reads «engine folders: none taken this run: held by FILE,
+until that file is removed», FILE being the file's whole path.
+A hold laid while a pass takes stops it before its next folder.
+Where the file's name can't be looked at, the line says that and
+the fault in place of «held by», and none is taken either.
+
+Nothing new is marked under the hold: a host key never sighted
+before it is left unsighted, so its first sighting, which dates
+what stood there at its last write, is whole for the first run
+after the file is removed. That run takes what was then quiet over
+seven days, so it is the one to watch. A key sighted before the
+hold goes on being marked under it. Removing the file is all that
+ends the hold: the next run sights and takes again, with no
+restart.
 
 Then it says two things and removes nothing by them. One is what
 the host engine's folders hold, counted. The other is what each

@@ -5,6 +5,7 @@
  */
 
 import {
+	chmodSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -333,6 +334,138 @@ describe("enginePassLine", () => {
 
 		expect(line).toContain("engine folders: took 1, ");
 		expect(existsSync(folder), "the folder").toBe(false);
+	});
+
+	describe("while the hold's file stands", () => {
+		/** Lay the hold beside the engine's folder, as a person would. */
+		function held(): string {
+			const hold = join(root, "engine-pass-held");
+			writeFileSync(hold, "");
+			return hold;
+		}
+
+		it("takes none in the hours, and says the file whole and what ends the hold", async () => {
+			const folder = unheld(8, 8);
+			const hold = held();
+
+			const line = await enginePassLine(asking());
+
+			expect(line).toBe(
+				`engine folders: none taken this run: held by ${hold}, until that file is removed`,
+			);
+			expect(existsSync(folder), "the folder").toBe(true);
+		});
+
+		it("takes none at any hour while the person is away", async () => {
+			const folder = unheld(8, 8);
+			const hold = held();
+
+			const line = await enginePassLine(
+				asking({ began: Date.UTC(2026, 11, 12, 15), away: true }),
+			);
+
+			expect(line).toBe(
+				`engine folders: none taken this run: held by ${hold}, until that file is removed`,
+			);
+			expect(existsSync(folder), "the folder").toBe(true);
+		});
+
+		it("says the hold before the hours, where the hours alone would hold the run", async () => {
+			unheld(8, 8);
+			const hold = held();
+
+			const line = await enginePassLine(
+				asking({ began: Date.UTC(2026, 11, 12, 15) }),
+			);
+
+			expect(line).toContain(`held by ${hold}`);
+		});
+
+		it("asks about no call, where a run in its hours would", async () => {
+			unheld(8, 8);
+			held();
+			let asked = 0;
+			const onCall = async () => {
+				asked += 1;
+				return false;
+			};
+
+			await enginePassLine(asking({ onCall }));
+
+			expect(asked, "calls asked about").toBe(0);
+		});
+
+		it("takes none where it is laid after the run read it, as the call is asked about", async () => {
+			const folder = unheld(8, 8);
+			let hold = "";
+			const onCall = async () => {
+				hold = held();
+				return false;
+			};
+
+			const line = await enginePassLine(asking({ onCall }));
+
+			expect(line).toBe(
+				`engine folders: none taken this run: held by ${hold}, until that file is removed`,
+			);
+			expect(existsSync(folder), "the folder").toBe(true);
+		});
+
+		it.skipIf(process.getuid?.() === 0)(
+			"says so where whether the file stands can't be read, and takes none",
+			async () => {
+				const folder = unheld(8, 8);
+				chmodSync(root, 0o000);
+				let line = "";
+				try {
+					line = await enginePassLine(asking());
+				} finally {
+					chmodSync(root, 0o700);
+				}
+
+				expect(line).toBe(
+					`engine folders: none taken this run: whether the hold's file ${join(root, "engine-pass-held")} stands can't be read (EACCES)`,
+				);
+				expect(existsSync(folder), "the folder").toBe(true);
+			},
+		);
+
+		it("takes nothing at a key's first sighting of what stood quiet, and marks nothing", async () => {
+			const folder = unheld(90);
+			held();
+
+			await enginePassLine(asking());
+
+			expect(existsSync(folder), "the folder").toBe(true);
+			expect(
+				existsSync(join(engineUnder().engine, KEY, ".unheld")),
+				"the key's marks' folder",
+			).toBe(false);
+		});
+
+		it("takes what stood quiet at the first run after the file is removed", async () => {
+			const folder = unheld(90);
+			const hold = held();
+			await enginePassLine(asking());
+
+			rmSync(hold);
+			const line = await enginePassLine(asking());
+
+			expect(line).toMatch(/^engine folders: took 1, [1-9][0-9]* bytes freed /);
+			expect(existsSync(folder), "the folder").toBe(false);
+		});
+
+		it("takes the run after the file is removed, with no restart", async () => {
+			const folder = unheld(8, 8);
+			const hold = held();
+			await enginePassLine(asking());
+
+			rmSync(hold);
+			const line = await enginePassLine(asking());
+
+			expect(line).toContain("engine folders: took 1, ");
+			expect(existsSync(folder), "the folder").toBe(false);
+		});
 	});
 
 	it("takes at a key's first sighting what stood quiet over seven days", async () => {
