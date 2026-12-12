@@ -14,7 +14,11 @@ import {
 	vi,
 } from "vitest";
 import type { TestModule } from "vitest/node";
-import EveryCaseRan, { skipsIn, twiceIn } from "./every-case-ran.mts";
+import EveryCaseRan, {
+	saidTwice,
+	skipsIn,
+	twiceIn,
+} from "./every-case-ran.mts";
 import { onlyOnBody, onlyOnNote } from "./only-on.mts";
 
 /** A case as a file ended it: its name, its state, and its note and meta if any. */
@@ -25,6 +29,8 @@ interface Case {
 	readonly onlyOn?: string;
 	/** Whether it failed once and passed when asked again. */
 	readonly twice?: boolean;
+	/** What each failed asking of it threw, as vitest keeps them. */
+	readonly errors?: readonly { readonly message?: string }[];
 }
 
 /** A file whose cases ended as given. */
@@ -33,10 +39,14 @@ function file(moduleId: string, cases: readonly Case[]) {
 		moduleId,
 		children: {
 			*allTests() {
-				for (const { name, state, note, onlyOn, twice } of cases)
+				for (const { name, state, note, onlyOn, twice, errors } of cases)
 					yield {
 						fullName: name,
-						result: () => (note === undefined ? { state } : { state, note }),
+						result: () => ({
+							state,
+							...(note === undefined ? {} : { note }),
+							...(errors === undefined ? {} : { errors }),
+						}),
 						meta: () => (onlyOn === undefined ? {} : { onlyOn }),
 						// vitest says nothing of a case that never ran.
 						diagnostic: () =>
@@ -180,6 +190,53 @@ describe("twiceIn", () => {
 		]);
 	});
 
+	// A second asking that passes must not take the first's reason with
+	// it: on 12 December nobody could say what the failed asking saw.
+	it("says after each name how its first asking failed, on one line", () => {
+		expect(
+			twiceIn([
+				file("early-attach.test.ts", [
+					{
+						name: "draws a window",
+						state: "passed",
+						twice: true,
+						errors: [
+							{
+								message:
+									"the attach ended while the start was held: expected 'with a window' to be undefined\n\n- Expected\n+ Received",
+							},
+							{ message: "a later one" },
+						],
+					},
+				]),
+			]),
+		).toEqual([
+			"early-attach.test.ts: draws a window (first: the attach ended while the start was held: expected 'with a window' to be undefined)",
+		]);
+	});
+
+	it("cuts a long first failure, and says nothing of one vitest kept no words of", () => {
+		const long = "x".repeat(400);
+		expect(
+			twiceIn([
+				file("engine.test.ts", [
+					{
+						name: "opens",
+						state: "passed",
+						twice: true,
+						errors: [{ message: long }],
+					},
+					{ name: "aborts", state: "passed", twice: true, errors: [{}] },
+					{ name: "resumes", state: "passed", twice: true, errors: [] },
+				]),
+			]),
+		).toEqual([
+			`engine.test.ts: opens (first: ${"x".repeat(160)}...)`,
+			"engine.test.ts: aborts",
+			"engine.test.ts: resumes",
+		]);
+	});
+
 	it("names none where each case passed at its first asking, failed or skipped", () => {
 		expect(
 			twiceIn([
@@ -246,33 +303,11 @@ describe("the reporter", () => {
 			"linux",
 		);
 		expect(exitCode).toBe(0);
+		expect(said).toBe(saidTwice(["early-attach.test.ts: draws a window"]));
+		// The gate relays the block by these words (scripts/gate-here.sh).
 		expect(said).toBe(
 			"pnpm test:host asked 1 case(s) twice, each passing the second time:\n  early-attach.test.ts: draws a window",
 		);
-	});
-
-	/** How often the process lane asks a failed case again, with the variable as given. */
-	async function retries(required: string | undefined) {
-		vi.stubEnv("PI_HOST_REQUIRED", required);
-		vi.resetModules();
-		onTestFinished(() => {
-			vi.unstubAllEnvs();
-			vi.resetModules();
-		});
-		const { default: config } = await import("../../../../vitest.config.ts");
-		for (const project of config.test?.projects ?? []) {
-			if (typeof project !== "object" || !("test" in project)) continue;
-			if (project.test?.name === "process") return project.test.retry;
-		}
-		return undefined;
-	}
-
-	it("is given a second asking to name: where host cases must run, a failed one is asked once more", async () => {
-		expect(await retries("1")).toBe(1);
-	});
-
-	it("has none to name in an ordinary run, which asks each case once", async () => {
-		expect(await retries(undefined)).toBe(0);
 	});
 
 	it("says nothing of asking twice where no case was", () => {
@@ -326,6 +361,45 @@ describe("the reporter", () => {
 		expect(said).toContain(
 			"1 skipped:\n  engine.test.ts: resumes: No pi built",
 		);
+	});
+});
+
+describe("how often the process lane asks a failed case again", () => {
+	/** The lane's `retry`, read from the config afresh with the variables as given. */
+	async function retries(given: { asksTwice?: string; required?: string }) {
+		vi.stubEnv("PI_HOST_ASKS_TWICE", given.asksTwice);
+		vi.stubEnv("PI_HOST_REQUIRED", given.required);
+		vi.resetModules();
+		onTestFinished(() => {
+			vi.unstubAllEnvs();
+			vi.resetModules();
+		});
+		const { default: config } = await import("../../../../vitest.config.ts");
+		for (const project of config.test?.projects ?? []) {
+			if (typeof project !== "object" || !("test" in project)) continue;
+			if (project.test?.name === "process") return project.test.retry;
+		}
+		return undefined;
+	}
+
+	it("is once more where a room's gate asks for it", async () => {
+		expect(await retries({ asksTwice: "1", required: "1" })).toBe(1);
+	});
+
+	// A runtime's proof, a lent builder's run and a keeper's kept pass
+	// all set the second variable, and none says which case it asked
+	// twice, so none asks twice.
+	it("is never where the host's cases must run but nothing asked for it", async () => {
+		expect(await retries({ required: "1" })).toBe(0);
+	});
+
+	it("is never in an ordinary run", async () => {
+		expect(await retries({})).toBe(0);
+	});
+
+	it("is never for any word but the gate's", async () => {
+		expect(await retries({ asksTwice: "0", required: "1" })).toBe(0);
+		expect(await retries({ asksTwice: "yes" })).toBe(0);
 	});
 });
 

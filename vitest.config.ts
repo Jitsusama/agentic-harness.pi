@@ -91,6 +91,8 @@ const PROCESS_TESTS = [
 	"tests/lib/internal/reload/load-check.test.ts",
 	"tests/setup/scripts-as-text-changed.test.ts",
 	"tests/setup/lanes-start-together.test.ts",
+	"tests/setup/asked-twice.test.ts",
+	"tests/setup/fails-its-first-asking.test.ts",
 	"tests/lib/internal/reload/stale-rejections.test.ts",
 	"tests/core/package/heavy-dependencies-load-on-use.test.ts",
 	"tests/package/hosted-loads-add-no-process-listeners.test.ts",

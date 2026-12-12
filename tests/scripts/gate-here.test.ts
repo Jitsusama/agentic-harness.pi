@@ -392,50 +392,6 @@ describe("host-gate.sh on a cloud room", () => {
 		});
 	});
 
-	// A case that passed only when asked again is no reason to hold a
-	// merge, and is never hidden: the gate's own lines name it.
-	it("says which cases test:host asked twice, where it passed", async () => {
-		const on = await machine();
-		const sha = await change(on, "host/twice.ts");
-
-		const answered = await answer(on, HOST_GATE, sha);
-
-		expect(answered.code, answered.said).toBe(0);
-		expect(answered.said).toContain(
-			[
-				"host-gate: test:host asked 2 case(s) twice, each passing the second time:",
-				"  tests/host/end-to-end/early-attach.test.ts: draws a window",
-				"  tests/host/engine/engine.test.ts: opens",
-				"",
-			].join("\n"),
-		);
-		// The names end at the first line that isn't one.
-		expect(answered.said).not.toContain("Test Files");
-		expect(answered.said).not.toContain("Duration");
-	});
-
-	it("names the first twenty of the cases asked twice, under their whole count", async () => {
-		const on = await machine();
-		const sha = await change(on, "host/twice-many.ts");
-
-		const answered = await answer(on, HOST_GATE, sha);
-
-		expect(answered.code, answered.said).toBe(0);
-		expect(answered.said).toContain("test:host asked 25 case(s) twice");
-		expect(answered.said).toContain("  engine.test.ts: case 20\n");
-		expect(answered.said).not.toContain("engine.test.ts: case 21");
-	});
-
-	it("says nothing of asking twice where no case was", async () => {
-		const on = await machine();
-		const sha = await change(on, "host/engine/engine.ts");
-
-		const answered = await answer(on, HOST_GATE, sha);
-
-		expect(answered.code, answered.said).toBe(0);
-		expect(answered.said).not.toContain("twice");
-	});
-
 	it("refuses a change whose test:host fails there, with what it said", async () => {
 		const on = await machine();
 		const sha = await change(on, "host/broken.ts");

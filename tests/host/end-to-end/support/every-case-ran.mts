@@ -85,6 +85,15 @@ export function twiceIn(modules: readonly Ran[], root = ""): string[] {
 	return twice;
 }
 
+/**
+ * The block that names the cases asked `twice`. A room's gate finds it
+ * in the run's log by its first line, whole (`gate_here_twice`,
+ * scripts/gate-here.sh), so the two change together.
+ */
+export function saidTwice(twice: readonly string[]): string {
+	return `pnpm test:host asked ${twice.length} case(s) twice, each passing the second time:\n${indented(twice)}`;
+}
+
 /** Fails the run, listing them, when any case skipped but one only Linux runs on a Mac. */
 export default class EveryCaseRan implements Reporter {
 	onTestRunEnd(modules: readonly TestModule[]): void {
@@ -92,10 +101,7 @@ export default class EveryCaseRan implements Reporter {
 		const twice = twiceIn(modules, process.cwd());
 		// What passed, though not plainly: each a block of its own.
 		const letBy: string[] = [];
-		if (twice.length > 0)
-			letBy.push(
-				`pnpm test:host asked ${twice.length} case(s) twice, each passing the second time:\n${indented(twice)}`,
-			);
+		if (twice.length > 0) letBy.push(saidTwice(twice));
 		if (elsewhere.length > 0)
 			letBy.push(
 				`pnpm test:host let by ${elsewhere.length} only Linux runs:\n${indented(elsewhere)}`,
