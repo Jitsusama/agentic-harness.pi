@@ -32,12 +32,19 @@ const STORE = "durable.sqlite";
 const LOG = `${STORE}-wal`;
 const SHARED = `${STORE}-shm`;
 
+/** How long a store is given to answer. */
+const READ_MOST_MS = 5_000;
+
 /** The most of a fault's words that is said. */
 const WHY_MOST = 160;
 
 /** What a store holds: nothing, work, or what can't be told. */
 export type StoreHolds =
-	| { readonly kind: "nothing" }
+	| {
+			readonly kind: "nothing";
+			/** No store stands in the folder, or one never written. */
+			readonly storeless?: true;
+	  }
 	| {
 			readonly kind: "holding";
 			/** Tasks that have not ended. */
@@ -87,6 +94,7 @@ function opening(
 export async function storeHolds(
 	folder: string,
 	open: typeof openDb = openDb,
+	_mostMs: number = READ_MOST_MS,
 ): Promise<StoreHolds> {
 	let beside: string[];
 	try {

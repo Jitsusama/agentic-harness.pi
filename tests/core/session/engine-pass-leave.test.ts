@@ -15,6 +15,7 @@ import {
 	takeEngineFolders,
 } from "../../../lib/core/session/engine-pass.ts";
 import { rosterPath } from "../../../lib/core/session/roster.ts";
+import { readStamp } from "../../../lib/internal/files/pass.ts";
 
 const A = "a0000000-0000-4000-8000-000000000001";
 const B = "b0000000-0000-4000-8000-000000000002";
@@ -170,7 +171,111 @@ describe("takeEngineFolders, where a store still holds work", () => {
 			holdingBytes: 0,
 			untold: 1,
 			untoldBytes: bytes,
+			untoldWhy: `${KEY}/${A}: no such table`,
 		});
+	});
+
+	it("says why of the first it can't tell of, and of no other", async () => {
+		const first = await ready(A, 30);
+		const second = await ready(B, 20);
+
+		const took = walked(
+			await takeEngineFolders({
+				...from,
+				holds: holding({
+					[first]: { kind: "untold", why: "the first's fault" },
+					[second]: { kind: "untold", why: "the second's fault" },
+				}),
+			}),
+		);
+
+		expect(took).toMatchObject({
+			untold: 2,
+			untoldWhy: `${KEY}/${A}: the first's fault`,
+		});
+	});
+
+	it("names twelve of those left for an input and counts the rest, in a stamp that reads back", async () => {
+		const ids = Array.from(
+			{ length: 40 },
+			(_, n) => `d0000000-0000-4000-8000-0000000000${n + 10}`,
+		);
+		for (const [n, id] of ids.entries()) await ready(id, 100 - n);
+
+		const took = walked(
+			await takeEngineFolders({
+				...from,
+				holds: async () => ({ kind: "holding", tasks: 0, queued: 1 }),
+			}),
+		);
+
+		expect(took.queued).toEqual(ids.slice(0, 12).map((id) => `${KEY}/${id}`));
+		expect(took).toMatchObject({ holding: 40, queuedMore: 28 });
+		expect(
+			await readStamp(join(from.engine, ".passed.json")),
+			"the stamp as the next pass reads it",
+		).toMatchObject({ held: { holding: 40, queuedMore: 28 } });
+	});
+
+	it("counts apart a folder it took that held no store", async () => {
+		const bare = await ready(A);
+		const stored = await ready(B);
+
+		const took = walked(
+			await takeEngineFolders({
+				...from,
+				holds: holding({ [bare]: { kind: "nothing", storeless: true } }),
+			}),
+		);
+
+		expect([existsSync(bare), existsSync(stored)]).toEqual([false, false]);
+		expect(took).toMatchObject({ taken: 2, storeless: 1 });
+	});
+
+	it("counts nothing for a folder gone as its store was read", async () => {
+		const folder = await ready(A);
+
+		const took = walked(
+			await takeEngineFolders({
+				...from,
+				holds: async (asked) => {
+					await rm(asked, { recursive: true });
+					return { kind: "nothing" };
+				},
+			}),
+		);
+
+		expect(existsSync(folder), "the folder").toBe(false);
+		expect(took).toMatchObject({
+			taken: 0,
+			bytes: 0,
+			storeless: 0,
+			holding: 0,
+			untold: 0,
+		});
+	});
+
+	it("names no folder under a key no roster is named for: its rosters read as unread", async () => {
+		const odd = join(from.engine, "odd key; not said", A);
+		await mkdir(odd, { recursive: true });
+		await writeFile(join(odd, "durable.sqlite"), "x");
+		const then = new Date(NOW - 30 * DAY);
+		await utimes(join(odd, "durable.sqlite"), then, then);
+		await utimes(odd, then, then);
+		let asked = 0;
+
+		const took = walked(
+			await takeEngineFolders({
+				...from,
+				holds: async () => {
+					asked += 1;
+					return { kind: "holding", tasks: 0, queued: 1 };
+				},
+			}),
+		);
+
+		expect(took).toMatchObject({ unknown: 1, holding: 0, queued: [] });
+		expect(asked, "stores read").toBe(0);
 	});
 
 	it("takes the folder beside it whose store holds nothing", async () => {
@@ -307,23 +412,43 @@ describe("takeEngineFolders, reading the stores themselves", () => {
 		expect(existsSync(filler), "no store that can be read").toBe(true);
 		expect(took).toMatchObject({
 			taken: 1,
+			storeless: 0,
 			holding: 1,
 			queued: [`${KEY}/${A}`],
 			untold: 1,
 		});
+		expect(took.untoldWhy).toMatch(new RegExp(`^${KEY}/${C}: .+`));
+	});
+
+	it("takes a folder with no store and one whose store was never written, and counts them", async () => {
+		await mkdir(at(A), { recursive: true });
+		await writeFile(join(at(A), "notes.txt"), "x");
+		await aged(A, 8);
+		await mkdir(at(B), { recursive: true });
+		await writeFile(join(at(B), "durable.sqlite"), "");
+		await aged(B, 8);
+
+		const took = walked(await takeEngineFolders(from));
+
+		expect([existsSync(at(A)), existsSync(at(B))]).toEqual([false, false]);
+		expect(took).toMatchObject({ taken: 2, storeless: 2, untold: 0 });
 	});
 
 	it("leaves the store it kept as it stood: no file beside it, no date moved", async () => {
 		const folder = await stored(A, { tasks: ["running"] });
+		const store = join(folder, "durable.sqlite");
 		const before = {
 			date: lstatSync(folder).mtimeMs,
+			stored: lstatSync(store).mtimeMs,
 			files: readdirSync(folder),
 		};
 
-		await takeEngineFolders(from);
+		const took = walked(await takeEngineFolders(from));
 
+		expect(took, "the store was read").toMatchObject({ taken: 0, holding: 1 });
 		expect({
 			date: lstatSync(folder).mtimeMs,
+			stored: lstatSync(store).mtimeMs,
 			files: readdirSync(folder),
 		}).toEqual(before);
 	});

@@ -2,6 +2,10 @@
  * The stores the hourly sweeper speaks of: each pass's stamp is read
  * where its pass writes it, and each count a real pass writes is said
  * under its store's own words.
+ *
+ * Long because the engine folders' line and its stamp are said here
+ * whole, each kind a pass leaves with a case of its own, beside the
+ * four older stores' stamps.
  */
 
 import {
@@ -78,13 +82,22 @@ async function tookAsSaid(what: string, stamp: string): Promise<string[]> {
 }
 
 /**
- * The counts the stamp at `stamp` holds beside its times, its bytes
- * and the folders it names as left for an input queued.
+ * The counts the stamp at `stamp` holds beside its times, its bytes,
+ * the folders it names as left for an input queued and the why of the
+ * first whose store it couldn't tell of.
  */
 function countsIn(stamp: string): string[] {
 	const said: unknown = JSON.parse(readFileSync(stamp, "utf8"));
 	if (typeof said !== "object" || said === null) return [];
-	const apart = ["began", "ended", "full", "bytes", "heldBy", "queued"];
+	const apart = [
+		"began",
+		"ended",
+		"full",
+		"bytes",
+		"heldBy",
+		"queued",
+		"untoldWhy",
+	];
 	return Object.keys(said)
 		.filter((key) => !apart.includes(key))
 		.sort();
@@ -249,21 +262,64 @@ describe("what a real pass stamps, for the engine's folders", () => {
 		const stamp = engineFoldersStamp(engineUnder().engine);
 		expect(await tookAsSaid("engine folders", stamp)).toEqual([
 			"folders taken 1",
+			"taken with no store 0",
 			"held by a roster and left 0",
 			"rosters unread and left 0",
 			"written within seven days and left 0",
 			"not yet seen unheld seven days and left 0",
 			"not a plain folder and left 0",
 			"store still holding work and left 0",
-			"their bytes 0",
+			"bytes of those still holding work 0",
 			"store that can't be read and left 0",
-			"their bytes 0",
+			"bytes of those that can't be read 0",
+			"left for an input queued and not named 0",
 			expect.stringMatching(/^0\.0 MiB$/),
 		]);
 		expect(countsIn(stamp), "every count the pass wrote is one said").toEqual(
 			countsSaidFor("engine folders"),
 		);
 	});
+
+	it.each([
+		[
+			"holds work",
+			{ kind: "holding", tasks: 1, queued: 0 },
+			[
+				"store still holding work and left 1",
+				expect.stringMatching(/^bytes of those still holding work [1-9]/),
+				"store that can't be read and left 0",
+				"bytes of those that can't be read 0",
+			],
+		],
+		[
+			"can't be read",
+			{ kind: "untold", why: "not a database" },
+			[
+				"store still holding work and left 0",
+				"bytes of those still holding work 0",
+				"store that can't be read and left 1",
+				expect.stringMatching(/^bytes of those that can't be read [1-9]/),
+			],
+		],
+	] as const)(
+		"says a folder left because its store %s under that kind's own words",
+		async (_, holds, said) => {
+			unheld(8, 8);
+
+			await takeEngineFolders({
+				...engineUnder(),
+				holds: async () => holds,
+			});
+
+			const stamp = engineFoldersStamp(engineUnder().engine);
+			expect((await tookAsSaid("engine folders", stamp)).slice(7, 11)).toEqual(
+				said,
+			);
+			expect(countsIn(stamp), "every count the pass wrote is one said").toEqual(
+				countsSaidFor("engine folders"),
+			);
+		},
+	);
 });
 
 describe("enginePassLine", () => {
@@ -291,10 +347,27 @@ describe("enginePassLine", () => {
 		const line = await enginePassLine(asking());
 
 		expect(line).toMatch(
-			/^engine folders: took 1, [1-9][0-9]* bytes freed on the disk, in [0-9]+\.[0-9] s; left: /,
+			/^engine folders: took 1, [1-9][0-9]* bytes freed on the disk, in [0-9]+\.[0-9] s; of those taken, with no store 0; left: /,
 		);
 		expect(line.endsWith(LEFT_NONE), line).toBe(true);
 		expect(existsSync(folder), "the folder").toBe(false);
+	});
+
+	it("says how many of those it took held no store", async () => {
+		unheld(8, 8);
+
+		const line = await enginePassLine(
+			asking({
+				pass: {
+					...engineUnder(),
+					holds: async () => ({ kind: "nothing", storeless: true }),
+				},
+			}),
+		);
+
+		expect(line).toMatch(
+			/^engine folders: took 1, [^;]+; of those taken, with no store 1; left: /,
+		);
 	});
 
 	it("says what it left for the work its store still holds, and names one left for an input queued", async () => {
@@ -316,28 +389,35 @@ describe("enginePassLine", () => {
 		);
 	});
 
-	it("names twelve of the folders left for an input, and counts the rest", async () => {
-		const ids = Array.from(
-			{ length: 14 },
-			(_, n) => `a0000000-0000-4000-8000-0000000000${n + 10}`,
-		);
-		for (const id of ids) unheld(8, 8, id);
+	it.each([
+		[12, ""],
+		[13, " and 1 more"],
+		[14, " and 2 more"],
+	])(
+		"names twelve of %i folders left for an input, and counts the rest",
+		async (count, rest) => {
+			const ids = Array.from(
+				{ length: count },
+				(_, n) => `a0000000-0000-4000-8000-0000000000${n + 10}`,
+			);
+			for (const [n, id] of ids.entries()) unheld(40 - n, 40 - n, id);
 
-		const line = await enginePassLine(
-			asking({
-				pass: {
-					...engineUnder(),
-					holds: async () => ({ kind: "holding", tasks: 0, queued: 1 }),
-				},
-			}),
-		);
+			const line = await enginePassLine(
+				asking({
+					pass: {
+						...engineUnder(),
+						holds: async () => ({ kind: "holding", tasks: 0, queued: 1 }),
+					},
+				}),
+			);
 
-		const named = line.split("left for an input still queued: ")[1];
-		expect(named?.split(", ").length, named).toBe(12);
-		expect(named?.endsWith(`${KEY}/${ids[11]} and 2 more`), named).toBe(true);
-	});
+			const named = line.split("left for an input still queued: ")[1];
+			expect(named?.split(", ").length, named).toBe(12);
+			expect(named?.endsWith(`${KEY}/${ids[11]}${rest}`), named).toBe(true);
+		},
+	);
 
-	it("says what it left because its store couldn't be read, and names none", async () => {
+	it("says what it left because its store couldn't be read, and the first with why", async () => {
 		const folder = unheld(8, 8);
 
 		const line = await enginePassLine(
@@ -351,7 +431,7 @@ describe("enginePassLine", () => {
 
 		expect(existsSync(folder), "the folder").toBe(true);
 		expect(line).toMatch(
-			/; store still holding work 0 \(0 bytes\); store that can't be read 1 \([1-9][0-9]* bytes\)$/,
+			/; store still holding work 0 \(0 bytes\); store that can't be read 1 \([1-9][0-9]* bytes\), the first work-attended\/a0000000-0000-4000-8000-000000000001: not a database$/,
 		);
 	});
 

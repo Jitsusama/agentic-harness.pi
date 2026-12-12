@@ -67,13 +67,22 @@ async function cutOff(name: string, made: Made = {}): Promise<string> {
 	return folder;
 }
 
-/** What stands in a folder: each name with its size, and the folder's own date. */
+/**
+ * What stands in a folder: the folder's own date, and each name with
+ * its size and its date, but for the shared-memory file's date, which
+ * a pass doesn't go by and a read of a logged store may move.
+ */
 function standing(folder: string): unknown {
 	return {
 		date: lstatSync(folder).mtimeMs,
 		files: readdirSync(folder)
 			.sort()
-			.map((name) => `${name} ${lstatSync(join(folder, name)).size}`),
+			.map((name) => {
+				const { size, mtimeMs } = lstatSync(join(folder, name));
+				return name.endsWith("-shm")
+					? `${name} ${size}`
+					: `${name} ${size} ${mtimeMs}`;
+			}),
 	};
 }
 
@@ -92,7 +101,58 @@ describe("storeHolds", () => {
 		await mkdir(folder);
 		await writeFile(join(folder, "notes.txt"), "x");
 
+		expect(await storeHolds(folder)).toEqual({
+			kind: "nothing",
+			storeless: true,
+		});
+	});
+
+	it("says nothing is held by a store never written, and makes nothing beside it", async () => {
+		const folder = join(root, "unwritten");
+		await mkdir(folder);
+		await writeFile(join(folder, STORE), "");
+
+		expect(await storeHolds(folder)).toEqual({
+			kind: "nothing",
+			storeless: true,
+		});
+		expect(readdirSync(folder)).toEqual([STORE]);
+	});
+
+	it("says nothing is held where the folder is gone", async () => {
+		expect(await storeHolds(join(root, "gone"))).toEqual({ kind: "nothing" });
+	});
+
+	it("says nothing is held where every input is done or went unanswered", async () => {
+		const folder = await closed("settled", {
+			tasks: ["terminal"],
+			submissions: ["done", "unanswered"],
+		});
+
 		expect(await storeHolds(folder)).toEqual({ kind: "nothing" });
+	});
+
+	it("says an input in a state it doesn't know is held", async () => {
+		const folder = await closed("new-state", {
+			tasks: ["terminal"],
+			submissions: ["done", "retrying"],
+		});
+
+		expect(await storeHolds(folder)).toEqual({
+			kind: "holding",
+			tasks: 0,
+			queued: 1,
+		});
+	});
+
+	it("says a task in a state it doesn't know is held", async () => {
+		const folder = await closed("new-task", { tasks: ["sleeping", "paused"] });
+
+		expect(await storeHolds(folder)).toEqual({
+			kind: "holding",
+			tasks: 2,
+			queued: 0,
+		});
 	});
 
 	it("says a task that has not ended is held", async () => {
@@ -138,6 +198,34 @@ describe("storeHolds", () => {
 
 		expect(holds).toEqual({ kind: "holding", tasks: 0, queued: 1 });
 		expect(standing(folder)).toEqual(before);
+	});
+
+	it("reads a store an earlier read left an empty log and a shared-memory file beside", async () => {
+		const folder = await closed("read-before", { tasks: ["waiting"] });
+		await writeFile(join(folder, `${STORE}-wal`), "");
+		await writeFile(join(folder, `${STORE}-shm`), Buffer.alloc(32768));
+		const before = standing(folder);
+
+		const holds = await storeHolds(folder);
+
+		expect(holds).toEqual({ kind: "holding", tasks: 1, queued: 0 });
+		expect(standing(folder)).toEqual(before);
+	});
+
+	it("reads a store a host still has open, through its log", async () => {
+		const folder = join(root, "live");
+		const db = await opened(folder, { submissions: ["placed"] });
+		const before = standing(folder);
+		try {
+			expect(await storeHolds(folder)).toEqual({
+				kind: "holding",
+				tasks: 0,
+				queued: 1,
+			});
+			expect(standing(folder)).toEqual(before);
+		} finally {
+			await db.close();
+		}
 	});
 
 	it.each([
@@ -192,8 +280,26 @@ describe("storeHolds", () => {
 		expect((await storeHolds(folder)).kind).toBe("untold");
 	});
 
-	it("can't tell where the folder is gone", async () => {
-		expect((await storeHolds(join(root, "gone"))).kind).toBe("untold");
+	it("can't tell where a store gives no answer in the time it is given, and closes it", async () => {
+		const closes: string[] = [];
+		const stuck: typeof openDb = async (path, options) => {
+			const db = await openDb(path, options);
+			return {
+				...db,
+				all: () => new Promise(() => {}),
+				close: async () => {
+					closes.push(path);
+					await db.close();
+				},
+			};
+		};
+		const folder = await closed("stuck", { tasks: ["running"] });
+
+		expect(await storeHolds(folder, stuck, 20)).toEqual({
+			kind: "untold",
+			why: "its store gave no answer in 20 ms",
+		});
+		expect(closes).toEqual([join(folder, STORE)]);
 	});
 
 	it("closes the store it opened, read or not", async () => {
@@ -220,13 +326,17 @@ describe("storeHolds", () => {
 		expect(closes).toEqual([join(read, STORE), join(bare, STORE)]);
 	});
 
-	it("says its why in one line", async () => {
-		const folder = join(root, "filler");
-		await mkdir(folder);
-		await writeFile(join(folder, STORE), "x".repeat(5000));
+	it("says its why in one line, and no more than a line's worth", async () => {
+		const folder = await closed("faulty");
+		const faulty: typeof openDb = async () => {
+			throw new Error(`first line\nsecond  line\r\n${"x".repeat(400)}`);
+		};
 
-		const holds = await storeHolds(folder);
+		const holds = await storeHolds(folder, faulty);
 
-		expect((holds as { why: string }).why).not.toMatch(/[\r\n]/);
+		expect(holds).toEqual({
+			kind: "untold",
+			why: `first line second line ${"x".repeat(137)}`,
+		});
 	});
 });

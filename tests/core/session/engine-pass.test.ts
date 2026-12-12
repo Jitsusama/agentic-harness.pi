@@ -50,7 +50,9 @@ const LEFT = {
 	odd: 0,
 	holding: 0,
 	holdingBytes: 0,
+	storeless: 0,
 	queued: [],
+	queuedMore: 0,
 	untold: 0,
 	untoldBytes: 0,
 };

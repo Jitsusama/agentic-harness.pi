@@ -210,8 +210,17 @@ export interface EnginePass {
 	holding: number;
 	/** The bytes those hold on the disk. */
 	holdingBytes: number;
-	/** Of those, each left for an input still queued, as its key and id. */
+	/** Folders removed whose folder held no store, or one never written. */
+	storeless: number;
+	/**
+	 * Of those, the first twelve left for an input still queued, each
+	 * as its key and id.
+	 */
 	queued: string[];
+	/** How many more were left for an input queued, and are not named. */
+	queuedMore: number;
+	/** The first whose store can't be told of, as its key and id, and why. */
+	untoldWhy?: string;
 	/** Left: what its store holds can't be told. */
 	untold: number;
 	/** The bytes those hold on the disk. */
@@ -413,7 +422,9 @@ async function passed(
 		odd: 0,
 		holding: 0,
 		holdingBytes: 0,
+		storeless: 0,
 		queued: [],
+		queuedMore: 0,
 		untold: 0,
 		untoldBytes: 0,
 	};
