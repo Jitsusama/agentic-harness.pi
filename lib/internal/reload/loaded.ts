@@ -187,3 +187,13 @@ export function describeLoaded(name: string, loaded: Loaded): string {
 			: `the install is ${homely(loaded.install)}`;
 	return `${name} runs ${where}${revision(loaded)}, not its install: ${install}.`;
 }
+
+/** The commit a version's folder is named by: none read, until the mend. */
+export function commitNamed(_version: string): string | undefined {
+	return undefined;
+}
+
+/** The mirror an install keeps: none found, until the mend. */
+export function mirrorOf(_root: string): string | undefined {
+	return undefined;
+}

@@ -4,13 +4,14 @@
  * either has moved.
  */
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	commitsBehindReader,
 	headOf,
+	isCheckout,
 } from "../../../extensions/install-check-workflow/probe.ts";
 import { disposeRepo, freshRepo, git } from "../../support/git-fixture.ts";
 
@@ -55,6 +56,32 @@ describe("the install check's checkout", () => {
 		expect(await behind(clone), "as cloned").toBe(0);
 		await movedUpstream(clone);
 		expect(await behind(clone), "after a fetch").toBe(1);
+	});
+
+	// A package moved into the repository of what installs it: the
+	// checkout is a folder above, and most of its commits are not the
+	// package's.
+	it("takes a package one folder down its repository as a checkout, behind only by what moved its folder", async () => {
+		origin = await freshRepo();
+		mkdirSync(join(origin, "harness"));
+		writeFileSync(join(origin, "harness", "package.json"), "{}\n");
+		await git(origin, "add", "-A");
+		await git(origin, "commit", "-qm", "the package");
+		const parent = mkdtempSync(join(tmpdir(), "probe-"));
+		made.push(parent);
+		const clone = join(parent, "clone");
+		await git(parent, "clone", "-q", origin, clone);
+		const within = join(clone, "harness");
+		const behind = commitsBehindReader();
+
+		expect(isCheckout(within), "one folder down").toBe(true);
+		expect(isCheckout(parent), "no checkout").toBe(false);
+		expect(await headOf(within)).toBe(await git(clone, "rev-parse", "HEAD"));
+		await movedUpstream(clone);
+		expect(await behind(within), "a commit elsewhere").toBe(0);
+		writeFileSync(join(origin, "harness", "index.ts"), "x");
+		await movedUpstream(clone);
+		expect(await behind(within), "a commit in its folder").toBe(1);
 	});
 
 	it("asks git nothing while neither HEAD nor the upstream has moved", async () => {

@@ -3,12 +3,13 @@
  * for a branch in its own file or packed, a detached HEAD and a worktree.
  */
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	headFromFiles,
+	repositoryOf,
 	upstreamFromFiles,
 } from "../../../../lib/internal/reload/head.ts";
 import { disposeRepo, freshRepo, git } from "../../../support/git-fixture.ts";
@@ -69,6 +70,50 @@ describe("reading HEAD from git's files", () => {
 		const dir = mkdtempSync(join(tmpdir(), "head-none-"));
 		made.push(dir);
 		expect(headFromFiles(dir)).toBeUndefined();
+	});
+
+	// A package moved into the repository of what installs it is one
+	// folder of that repository, whose `.git` is a folder above.
+	it("reads the HEAD of the repository a package is one folder of", async () => {
+		repo = await freshRepo();
+		const within = join(repo, "harness");
+		mkdirSync(within);
+		writeFileSync(join(within, "package.json"), "{}\n");
+		const head = await committed(repo);
+
+		expect(headFromFiles(within)).toBe(head);
+		expect(repositoryOf(within)).toEqual({ top: repo, within: "harness" });
+		expect(repositoryOf(repo)).toEqual({ top: repo, within: "" });
+	});
+
+	it("reads it through a worktree's .git file as well", async () => {
+		repo = await freshRepo();
+		const parent = mkdtempSync(join(tmpdir(), "head-tree-"));
+		made.push(parent);
+		const tree = join(parent, "tree");
+		await git(repo, "worktree", "add", "-q", "-b", "side", tree);
+		mkdirSync(join(tree, "harness"));
+		const head = await committed(tree);
+
+		expect(headFromFiles(join(tree, "harness"))).toBe(head);
+	});
+
+	it("reads none two folders down a repository, nor under its node_modules", async () => {
+		repo = await freshRepo();
+		await committed(repo);
+		const deep = join(repo, "one", "two");
+		const installed = join(repo, "node_modules", "package");
+		const beside = join(repo, "node_modules");
+		mkdirSync(deep, { recursive: true });
+		mkdirSync(installed, { recursive: true });
+
+		expect(headFromFiles(deep), "two folders down").toBeUndefined();
+		expect(repositoryOf(deep), "two folders down").toBeUndefined();
+		expect(headFromFiles(installed), "installed there").toBeUndefined();
+		expect(
+			repositoryOf(join(beside, "package", "node_modules", "inner")),
+			"installed further in",
+		).toBeUndefined();
 	});
 });
 

@@ -10,10 +10,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+	commitNamed,
 	describeLoaded,
 	homely,
 	isSwapped,
 	lastingPath,
+	mirrorOf,
 	readLoaded,
 	runsOf,
 } from "../../../../lib/internal/reload/loaded.ts";
@@ -115,11 +117,86 @@ describe("the version that runs, in one word", () => {
 	});
 });
 
+describe("the commit a version's folder is named by", () => {
+	it("is its name, less what a rebuild adds", () => {
+		expect(commitNamed(`/opt/h/versions/${SHA}`)).toBe(SHA);
+		expect(commitNamed(`/opt/h/versions/${SHA}+1795740138`)).toBe(SHA);
+		expect(commitNamed(`${SHA}+1795740138`)).toBe(SHA);
+	});
+
+	it("is nothing where the name is no commit's", () => {
+		expect(commitNamed("/opt/h/versions/unread")).toBeUndefined();
+		expect(commitNamed(`/opt/h/versions/${SHA.slice(0, 12)}`)).toBeUndefined();
+		expect(commitNamed(`/opt/h/versions/${SHA}x`)).toBeUndefined();
+		expect(commitNamed("/opt/h/current")).toBeUndefined();
+	});
+});
+
+describe("the mirror an install keeps of its package's repository", () => {
+	const made: string[] = [];
+	afterEach(() => {
+		for (const dir of made.splice(0))
+			rmSync(dir, { recursive: true, force: true });
+	});
+
+	it("is the install's mirror.git, for a version in it", () => {
+		const install = mkdtempSync(join(tmpdir(), "loaded-mirror-"));
+		made.push(install);
+		mkdirSync(join(install, "mirror.git"));
+		writeFileSync(
+			join(install, "mirror.git", "HEAD"),
+			"ref: refs/heads/main\n",
+		);
+
+		expect(mirrorOf(join(install, "versions", SHA))).toBe(
+			join(install, "mirror.git"),
+		);
+		expect(mirrorOf(join(install, "releases", SHA))).toBe(
+			join(install, "mirror.git"),
+		);
+	});
+
+	it("is nothing for a folder that is no version, or an install that keeps none", () => {
+		const install = mkdtempSync(join(tmpdir(), "loaded-mirror-"));
+		made.push(install);
+
+		expect(mirrorOf(join(install, "versions", SHA)), "no mirror").toBe(
+			undefined,
+		);
+		mkdirSync(join(install, "mirror.git"));
+		expect(mirrorOf(join(install, "versions", SHA)), "an empty folder").toBe(
+			undefined,
+		);
+		writeFileSync(
+			join(install, "mirror.git", "HEAD"),
+			"ref: refs/heads/main\n",
+		);
+		expect(mirrorOf(join(install, "current")), "the link").toBeUndefined();
+		expect(mirrorOf(install), "the install itself").toBeUndefined();
+	});
+});
+
 describe("reading what runs from git", () => {
 	let repo: string | undefined;
 	afterEach(() => {
 		if (repo) disposeRepo(repo);
 		repo = undefined;
+	});
+
+	it("reads the commit of the repository a package is one folder of, and counts only what differs in that folder", async () => {
+		repo = await freshRepo();
+		const within = join(repo, "harness");
+		mkdirSync(within);
+		writeFileSync(join(within, "package.json"), "{}\n");
+		await git(repo, "add", "-A");
+		await git(repo, "commit", "-qm", "the package");
+		writeFileSync(join(repo, "elsewhere.txt"), "x");
+		writeFileSync(join(within, "new.txt"), "x");
+
+		const loaded = await readLoaded(within, undefined);
+
+		expect(loaded.head).toBe(await git(repo, "rev-parse", "HEAD"));
+		expect(loaded.uncommitted, "what differs in its folder alone").toBe(1);
 	});
 
 	it("reads the checkout's commit and counts what differs from it", async () => {

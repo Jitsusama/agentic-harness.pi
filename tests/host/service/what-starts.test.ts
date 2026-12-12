@@ -341,6 +341,27 @@ describe("installStepsBackFrom", () => {
 		expect(await steps(), "an older commit is a step back").toBe(true);
 	});
 
+	// A version built as the package's files alone holds no repository:
+	// its folder's name says its commit, and the install's mirror the order.
+	it("says so of versions that hold no repository, by their names and the install's mirror", async () => {
+		await git(
+			root,
+			"clone",
+			"-q",
+			"--mirror",
+			source,
+			join(root, "install", "mirror.git"),
+		);
+		await put(`install/versions/${newer}/package.json`, "{}\n");
+		await put(`install/versions/${older}/package.json`, "{}\n");
+		const own = join(root, "install", "versions", newer);
+		const steps = installStepsBackFrom(own);
+		await current(own);
+		expect(await steps(), "its own version").toBe(false);
+		await current(join(root, "install", "versions", older));
+		expect(await steps(), "an older commit is a step back").toBe(true);
+	});
+
 	it("takes a move forward, or onto a commit beside its own history, as no step back", async () => {
 		const own = await version(older);
 		const steps = installStepsBackFrom(own);

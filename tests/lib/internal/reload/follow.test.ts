@@ -240,6 +240,135 @@ describe("cameIn", () => {
 			"#582 Deliver Mail Only Where It Bears",
 		]);
 	});
+
+	/** A commit that writes `file` in `dir`, and the commit it made. */
+	async function moved(
+		dir: string,
+		file: string,
+		message: string,
+	): Promise<string> {
+		mkdirSync(join(dir, file, ".."), { recursive: true });
+		writeFileSync(join(dir, file), `${message}\n`);
+		await git(dir, "add", "-A");
+		await git(dir, "commit", "-qm", message);
+		return (await headOf(dir)) ?? "";
+	}
+
+	/** A package's own file, saying its name. */
+	const named = (name: string) => `${JSON.stringify({ name })}\n`;
+
+	/**
+	 * An install as its builder leaves one whose versions hold the
+	 * package's files alone: a mirror of `source`, a folder for each
+	 * version named in `versions`, and `current` on the last.
+	 */
+	async function install(
+		source: string,
+		versions: readonly string[],
+		name = "example.pi",
+	): Promise<string> {
+		const at = join(await repo(), "install");
+		mkdirSync(join(at, "versions"), { recursive: true });
+		await git(
+			source,
+			"clone",
+			"-q",
+			"--mirror",
+			source,
+			join(at, "mirror.git"),
+		);
+		for (const version of versions) {
+			mkdirSync(join(at, "versions", version));
+			writeFileSync(join(at, "versions", version, "package.json"), named(name));
+		}
+		symlinkSync(
+			join(at, "versions", versions.at(-1) ?? ""),
+			join(at, "current"),
+		);
+		return at;
+	}
+
+	// A version is named by its commit, and a rebuild of it by a `+` and
+	// more, which git reads as no commit at all.
+	it("takes a version folder's name for its commit, a rebuild's too", async () => {
+		const dir = await repo();
+		const from = (await headOf(dir)) ?? "";
+		const to = await moved(dir, "one.txt", "fix: one");
+
+		expect(await cameIn(dir, `${from}+1795740100`, `${to}+1795740138`)).toEqual(
+			["fix: one"],
+		);
+	});
+
+	it("asks the install's mirror of a version that holds no repository, naming only what moved the package's folder", async () => {
+		const source = await repo();
+		const from = await moved(
+			source,
+			"harness/package.json",
+			named("example.pi"),
+		);
+		await moved(source, "elsewhere/notes.txt", "chore: elsewhere");
+		await moved(source, "harness/index.ts", "fix: the harness");
+		const to = await moved(
+			source,
+			"elsewhere/more.txt",
+			"chore: more elsewhere",
+		);
+		const at = await install(source, [from, `${to}+1795740138`]);
+
+		expect(
+			await cameIn(join(at, "current"), from, `${to}+1795740138`),
+			"through the link",
+		).toEqual(["fix: the harness"]);
+		expect(
+			await cameIn(join(at, "versions", from), from, to),
+			"at a version's own folder",
+		).toEqual(["fix: the harness"]);
+	});
+
+	it("names everything where the package is the mirror's top", async () => {
+		const source = await repo();
+		const from = await moved(source, "package.json", named("example.pi"));
+		await moved(source, "elsewhere/notes.txt", "chore: elsewhere");
+		const to = await moved(source, "index.ts", "fix: the harness");
+		const at = await install(source, [from, to]);
+
+		expect(await cameIn(join(at, "current"), from, to)).toEqual([
+			"fix: the harness",
+			"chore: elsewhere",
+		]);
+	});
+
+	it("names nothing where the mirror holds no package of that name, or there is no mirror", async () => {
+		const source = await repo();
+		const from = await moved(
+			source,
+			"harness/package.json",
+			named("example.pi"),
+		);
+		const to = await moved(source, "harness/index.ts", "fix: the harness");
+		const other = await install(source, [from, to], "another.pi");
+		const none = await install(source, [from, to]);
+		rmSync(join(none, "mirror.git"), { recursive: true });
+
+		expect(await cameIn(join(other, "current"), from, to), "another's").toEqual(
+			[],
+		);
+		expect(await cameIn(join(none, "current"), from, to), "no mirror").toEqual(
+			[],
+		);
+	});
+
+	it("names only what moved the folder of a package kept one folder down its checkout", async () => {
+		const dir = await repo();
+		const from = await moved(dir, "harness/package.json", named("example.pi"));
+		await moved(dir, "elsewhere/notes.txt", "chore: elsewhere");
+		const to = await moved(dir, "harness/index.ts", "fix: the harness");
+
+		expect(await cameIn(join(dir, "harness"), from, to)).toEqual([
+			"fix: the harness",
+		]);
+	});
 });
 
 describe("watchHeads", () => {
@@ -269,6 +398,25 @@ describe("watchHeads", () => {
 		expect(at).toBeGreaterThanOrEqual(before - burstMs);
 		expect(at).toBeLessThanOrEqual(after - burstMs);
 	}, 30_000);
+
+	it("says a move of the repository a package is one folder of", async () => {
+		const dir = await repo();
+		const within = join(dir, "harness");
+		mkdirSync(within);
+		writeFileSync(join(within, "package.json"), "{}\n");
+		await commit(dir, "the package");
+		const from = await headOf(dir);
+		const seen: Moved[] = [];
+		stops.push(await watchHeads([within], (moved) => seen.push(moved), 50));
+		await quietFor(50, 4);
+
+		await commit(dir, "moved");
+
+		await until("the move is said", () => seen.length > 0);
+		expect(seen).toEqual([
+			{ root: within, from, to: await headOf(dir), at: expect.any(Number) },
+		]);
+	});
 
 	// pi reuses the loaded code when a rollover replaces the session, so
 	// the runtime after it runs code from before a move it never saw.

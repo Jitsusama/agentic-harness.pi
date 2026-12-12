@@ -77,6 +77,25 @@ function branchSettings(
 	return settings;
 }
 
+/** Where a package's repository is checked out, and the package in it. */
+export interface Kept {
+	/** The checkout's top folder, which holds its `.git`. */
+	readonly top: string;
+	/** The package's folder in it, or nothing where it is the top. */
+	readonly within: string;
+}
+
+/** The checkout a package at `root` is kept in: its own alone, until the mend. */
+export function repositoryOf(root: string): Kept | undefined {
+	try {
+		statSync(join(root, ".git"));
+		return { top: root, within: "" };
+	} catch {
+		// No .git there: not a checkout's top.
+		return undefined;
+	}
+}
+
 /** The folder git keeps `root`'s repository in: `.git`, or where a worktree's `.git` file points. */
 function gitDirOf(root: string): string | undefined {
 	const dotGit = join(root, ".git");
