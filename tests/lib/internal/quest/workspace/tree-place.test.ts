@@ -28,9 +28,7 @@ describe("where a tree is", () => {
 	});
 
 	it("is elsewhere when it names another machine, even at a path that is here", () => {
-		expect(treePlace(tree("/here", "kestrel"), onOsprey)).toBe(
-			"elsewhere",
-		);
+		expect(treePlace(tree("/here", "kestrel"), onOsprey)).toBe("elsewhere");
 	});
 
 	it("is here for a tree from before machines were named, when its folder is here", () => {

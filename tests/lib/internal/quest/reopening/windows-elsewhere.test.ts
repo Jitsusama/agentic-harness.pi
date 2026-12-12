@@ -16,14 +16,7 @@ import {
 	writeWindowsNote,
 } from "../../../../../lib/internal/quest/reopening/windows-elsewhere.ts";
 
-const MAC_ATTACH = [
-	"ssh",
-	"-t",
-	"kestrel",
-	"mycelium",
-	"attach",
-	"9f2c1a07",
-];
+const MAC_ATTACH = ["ssh", "-t", "kestrel", "mycelium", "attach", "9f2c1a07"];
 const LOCAL_ATTACH = ["mycelium", "--realm", "work", "attach", "603b1c53"];
 
 /** The node's Sessions answer, as `mycelium sessions` prints it. */
@@ -43,7 +36,7 @@ const sessions = {
 				id: "01a17858-f49a-7339-b39c-e82ddb30d155",
 				address: "WCJQSG",
 				machine: "osprey",
-				title: "π - Osprey - dotfiles",
+				title: "π - Osprey - notes",
 				quest: "QEST-20261007-WCJQSG",
 				held: "603b1c53",
 				attach: LOCAL_ATTACH,

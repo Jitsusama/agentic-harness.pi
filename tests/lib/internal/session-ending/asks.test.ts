@@ -47,10 +47,7 @@ describe("a reply that asks", () => {
 		["1. Restart the machine.", "restart"],
 		["Once you've rebooted, check the mic.", "reboot"],
 		["Go ahead and power off the computer.", "shut down"],
-		[
-			"Joel: sign out of your session on osprey, then sign back in.",
-			"log out",
-		],
+		["Joel: sign out of your session on osprey, then sign back in.", "log out"],
 		["If the mic is still dead, reboot osprey.", "reboot"],
 		["Try logging out and back in.", "log out"],
 		["Restart now to finish the update.", "restart"],
@@ -130,9 +127,7 @@ describe("a reply that asks", () => {
 	});
 
 	it("names the machines its sentence names, and none when it names none", () => {
-		expect(named("Please log out of macOS on kestrel.")).toEqual([
-			["kestrel"],
-		]);
+		expect(named("Please log out of macOS on kestrel.")).toEqual([["kestrel"]]);
 		expect(named("Please reboot osprey and kestrel.")).toEqual([
 			["osprey", "kestrel"],
 		]);
@@ -140,15 +135,13 @@ describe("a reply that asks", () => {
 	});
 
 	it("names none when it also acts on a machine it doesn't name, so every one is checked", () => {
-		expect(named("Once kestrel has finished, reboot your laptop.")).toEqual(
-			[[]],
-		);
+		expect(named("Once kestrel has finished, reboot your laptop.")).toEqual([
+			[],
+		]);
 		expect(
 			named("Log out of macOS here, then check kestrel picked it up."),
 		).toEqual([[]]);
-		expect(named("Once kestrel is free, reboot this machine.")).toEqual([
-			[],
-		]);
+		expect(named("Once kestrel is free, reboot this machine.")).toEqual([[]]);
 	});
 
 	it("reads a machine named in another case", () => {
@@ -451,12 +444,12 @@ describe("a command in fenced code", () => {
 	});
 
 	it("reads a fence of prose, or of no shell it knows, as prose too", () => {
-		expect(
-			acts("```markdown\n1. Log out of macOS on kestrel\n```"),
-		).toEqual(["log out"]);
-		expect(
-			acts("```text\nPlease log out of macOS on kestrel.\n```"),
-		).toEqual(["log out"]);
+		expect(acts("```markdown\n1. Log out of macOS on kestrel\n```")).toEqual([
+			"log out",
+		]);
+		expect(acts("```text\nPlease log out of macOS on kestrel.\n```")).toEqual([
+			"log out",
+		]);
 	});
 
 	it("names the machine an ssh in front of it reaches", () => {
@@ -569,9 +562,7 @@ describe("a label, choice or title, which is the ask itself", () => {
 
 	it("still asks where a step's verb puts the act to the person", () => {
 		expect(
-			asksInLabel("Approve restarts on kestrel", MACHINES).map(
-				(a) => a.act,
-			),
+			asksInLabel("Approve restarts on kestrel", MACHINES).map((a) => a.act),
 		).toEqual(["restart"]);
 	});
 

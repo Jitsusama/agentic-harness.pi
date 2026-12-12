@@ -67,10 +67,7 @@ describe("an ask on a named machine", () => {
 		expect(
 			refusalOf(
 				[ask("reboot", "osprey")],
-				[
-					on("osprey", "ended", "GONE01"),
-					on("osprey", "busy", "ME0001", SELF),
-				],
+				[on("osprey", "ended", "GONE01"), on("osprey", "busy", "ME0001", SELF)],
 				SELF,
 			),
 		).toBeUndefined();
@@ -112,9 +109,9 @@ describe("a session the node says little of", () => {
 	it("counts as on every machine when the node names none for it", () => {
 		const nowhere: NodeSession = { id: "x", address: "LOST01", state: "idle" };
 
-		expect(
-			refusalOf([ask("reboot", "kestrel")], [nowhere], SELF),
-		).toContain("LOST01 (idle)");
+		expect(refusalOf([ask("reboot", "kestrel")], [nowhere], SELF)).toContain(
+			"LOST01 (idle)",
+		);
 	});
 
 	it("is named only by an address of an address's shape, and a state of a state's", () => {
@@ -245,15 +242,10 @@ describe("a log-out on a machine whose services outlive it", () => {
 	});
 
 	it("still counts them all where the services don't outlive a log-out", () => {
-		const reason = refusalOf(
-			[ask("log out", "osprey")],
-			[hosted, held],
-			SELF,
-			{
-				...lingering,
-				lingers: false,
-			},
-		);
+		const reason = refusalOf([ask("log out", "osprey")], [hosted, held], SELF, {
+			...lingering,
+			lingers: false,
+		});
 
 		expect(reason).toMatch(/H00001.*K00001/);
 	});
@@ -452,9 +444,9 @@ describe("the machines an ask can name", () => {
 	});
 
 	it("keep the realm's listed machines when its sessions can't be read", () => {
-		expect(
-			machinesKnown(undefined, ["osprey", "skiff", ""], "osprey"),
-		).toEqual(["osprey", "skiff"]);
+		expect(machinesKnown(undefined, ["osprey", "skiff", ""], "osprey")).toEqual(
+			["osprey", "skiff"],
+		);
 	});
 
 	it("include the realm's machines that no session is on", () => {

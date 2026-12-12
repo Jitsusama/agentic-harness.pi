@@ -407,14 +407,7 @@ describe("the restore file", () => {
 	});
 
 	it("offers a window on another machine's session by its attach, beside this machine's sessions", () => {
-		const attach = [
-			"ssh",
-			"-t",
-			"kestrel",
-			"mycelium",
-			"attach",
-			"9f2c1a07",
-		];
+		const attach = ["ssh", "-t", "kestrel", "mycelium", "attach", "9f2c1a07"];
 		const asked: (string | undefined)[] = [];
 		const file = restoreFileOf([], "now", undefined, undefined, (lastBoot) => {
 			asked.push(lastBoot);

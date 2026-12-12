@@ -1,6 +1,6 @@
 # The files with a line that says a name core.nix may not hold, and how
 # many such lines each still has, as names-stay-out.test.ts counted them
-# on 12 December 2026: 3,399 lines in 576 files. It holds every file to
+# on 12 December 2026: 2,979 lines in 547 files. It holds every file to
 # its count here, and the list only shrinks.
 AGENTS.md 5
 data/fence-hidden.json 2
@@ -431,14 +431,8 @@ tests/lib/internal/fence/fence-run-mac.test.ts 2
 tests/lib/internal/fence/fence-run.test.ts 3
 tests/lib/internal/fence/fence-stage.test.ts 1
 tests/lib/internal/fence/fence.test.ts 1
-tests/lib/internal/files/folder-mirror.test.ts 2
 tests/lib/internal/install/held.test.ts 2
-tests/lib/internal/links/targets.test.ts 2
-tests/lib/internal/machine/machine.test.ts 15
 tests/lib/internal/paths.test.ts 8
-tests/lib/internal/pineapple/cover.test.ts 4
-tests/lib/internal/pineapple/park.test.ts 2
-tests/lib/internal/pineapple/stops.test.ts 2
 tests/lib/internal/priority/dry-push.test.ts 2
 tests/lib/internal/priority/elsewhere-here.test.ts 5
 tests/lib/internal/priority/fetched-git.test.ts 2
@@ -461,16 +455,8 @@ tests/lib/internal/priority/waits.test.ts 1
 tests/lib/internal/priority/walk-memory-hold.test.ts 2
 tests/lib/internal/priority/world-builds.test.ts 87
 tests/lib/internal/priority/world-walk.test.ts 33
-tests/lib/internal/quest/documents/session-order.test.ts 6
-tests/lib/internal/quest/fields/budget.test.ts 2
-tests/lib/internal/quest/reopening/carried.test.ts 6
-tests/lib/internal/quest/reopening/restore-file.test.ts 5
-tests/lib/internal/quest/reopening/windows-elsewhere.test.ts 13
 tests/lib/internal/quest/sessions/necromass.test.ts 18
-tests/lib/internal/quest/workspace/tree-place.test.ts 17
-tests/lib/internal/reload/follow.test.ts 1
 tests/lib/internal/reload/said.test.ts 4
-tests/lib/internal/reload/start-again.test.ts 3
 tests/lib/internal/sandbox/git-under.test.ts 11
 tests/lib/internal/sandbox/machine-grants.test.ts 7
 tests/lib/internal/sandbox/own-settings.test.ts 2
@@ -479,25 +465,10 @@ tests/lib/internal/sandbox/strict-rules-room.test.ts 2
 tests/lib/internal/sandbox/strict-said.test.ts 1
 tests/lib/internal/sandbox/tree-git.test.ts 5
 tests/lib/internal/sandbox/unfenced-folder.test.ts 12
-tests/lib/internal/secrets/room-ask.test.ts 2
 tests/lib/internal/secrets/secret-ask.test.ts 1
-tests/lib/internal/secrets/secrets-words.test.ts 1
-tests/lib/internal/session-ending/asks.test.ts 156
-tests/lib/internal/session-ending/judge.test.ts 78
-tests/lib/internal/session-ending/plain.test.ts 34
-tests/lib/internal/session/carried-model.test.ts 4
 tests/lib/internal/session/changed-areas.test.ts 2
-tests/lib/internal/session/move.test.ts 1
-tests/lib/internal/session/park.test.ts 1
-tests/lib/internal/session/refuse-start.test.ts 1
 tests/lib/internal/session/remade-folder.test.ts 2
-tests/lib/internal/session/restart-program.test.ts 7
 tests/lib/internal/session/served.test.ts 2
-tests/lib/internal/session/turned-away.test.ts 34
-tests/lib/internal/shell/idle-spawners.test.ts 1
-tests/lib/internal/shell/ssh-guard.test.ts 16
-tests/lib/internal/spend/claude-plan.test.ts 1
-tests/lib/internal/spend/spend-watch.test.ts 3
 tests/lib/internal/stray/report.test.ts 1
 tests/lib/internal/void-owner.test.ts 42
 tests/lib/ledger/session.test.ts 15
