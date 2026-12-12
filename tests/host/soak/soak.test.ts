@@ -10,7 +10,7 @@
 import { describe, expect, it } from "vitest";
 import { isRecord } from "../../../lib/internal/record.ts";
 import {
-	RUN_MS,
+	SOAK_CASE,
 	saidAfter,
 	soaked,
 	soakOut,
@@ -25,6 +25,7 @@ describe.skipIf(!packageDir)(
 	() => {
 		it(
 			"takes every turn on both sides, answers each, and reports",
+			SOAK_CASE,
 			async () => {
 				const { said, report } = await soaked(out, ["--no-park"]);
 				expect(report, said).toMatchObject({
@@ -144,7 +145,6 @@ describe.skipIf(!packageDir)(
 						`plain conversation ${index}'s latency, said as it ends`,
 					).toMatchObject({ count: 2 });
 			},
-			RUN_MS,
 		);
 	},
 );

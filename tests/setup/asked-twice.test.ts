@@ -99,9 +99,7 @@ describe("a case that fails its first asking, run by vitest with the host suite'
 
 			expect(code, said).toBe(0);
 			expect(said).toContain(
-				saidTwice([
-					`${CASE}: ${NAME} (first: the first asking fails: expected true to be false)`,
-				]),
+				saidTwice([`${CASE}: ${NAME} (first: the first asking fails)`]),
 			);
 		},
 		RUN_MS + 10_000,

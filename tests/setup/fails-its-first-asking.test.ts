@@ -7,7 +7,9 @@ import { expect, it } from "vitest";
 
 it("passes once its mark is made", () => {
 	const mark = process.env.FAILS_FIRST_MARK;
-	const first = mark !== undefined && !existsSync(mark);
-	if (mark !== undefined && first) writeFileSync(mark, "");
-	expect(first, "the first asking fails").toBe(false);
+	if (mark !== undefined && !existsSync(mark)) {
+		writeFileSync(mark, "");
+		throw new Error("the first asking fails");
+	}
+	expect(mark === undefined || existsSync(mark), "the mark is made").toBe(true);
 });

@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { isRecord } from "../../../lib/internal/record.ts";
-import { RUN_MS, soaked, soakOut, soakPackageDir } from "./soaked.ts";
+import { SOAK_CASE, soaked, soakOut, soakPackageDir } from "./soaked.ts";
 
 const packageDir = soakPackageDir();
 const out = soakOut("mid");
@@ -15,6 +15,7 @@ describe.skipIf(!packageDir)(
 	() => {
 		it(
 			"steers, aborts and compacts on both sides, and carries a turn the restart cut off to its answer",
+			SOAK_CASE,
 			async () => {
 				const { said, report } = await soaked(
 					out,
@@ -113,7 +114,6 @@ describe.skipIf(!packageDir)(
 					"only the conversation the restart cut leaves the host's own records out",
 				).toEqual([undefined, true]);
 			},
-			RUN_MS,
 		);
 	},
 );

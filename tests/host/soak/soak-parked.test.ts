@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { isRecord } from "../../../lib/internal/record.ts";
-import { RUN_MS, soaked, soakOut, soakPackageDir } from "./soaked.ts";
+import { SOAK_CASE, soaked, soakOut, soakPackageDir } from "./soaked.ts";
 
 const packageDir = soakPackageDir();
 const out = soakOut("parked");
@@ -16,6 +16,7 @@ describe.skipIf(!packageDir)(
 	() => {
 		it(
 			"wakes a window's conversation on its own, timing its answer apart from its first drawing",
+			SOAK_CASE,
 			async () => {
 				const { said, report } = await soaked(out, []);
 				expect(report, said).toMatchObject({ faults: [] });
@@ -37,7 +38,6 @@ describe.skipIf(!packageDir)(
 					],
 				});
 			},
-			RUN_MS,
 		);
 	},
 );

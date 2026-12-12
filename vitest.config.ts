@@ -234,18 +234,24 @@ const PROCESS_WORKERS = Math.min(
 );
 
 /**
- * How often a failed process case is asked again: once where the host's
- * cases must run (`PI_HOST_REQUIRED`, which `pnpm test:host` and `pnpm
- * test:fenced` set), never otherwise. A host case starts real processes
- * and measures the machine as much as the code: on 12 December 2026 one
- * timing case of 248 failed off its head, and the whole gate ran again
- * to re-ask it, 25 minutes of the one seat that gates merges. A case
- * that passes at its second asking is named by the run's reporter
- * (tests/host/end-to-end/support/every-case-ran.mts), never hidden. It
- * is set here and not as a flag in package.json, which the pi hosts
- * count as their own code and restart for.
+ * How often a failed process case is asked again: once where a room's
+ * merge gate asks for it (`PI_HOST_ASKS_TWICE=1`, which
+ * scripts/host-gate.sh sets for its own run of `pnpm test:host`), never
+ * otherwise. A host case starts real processes and measures the machine
+ * as much as the code: on 12 December 2026 one timing case of 248
+ * failed off its head, and the whole gate ran again to re-ask it, 25
+ * minutes of the one seat that gates merges. A case that passes at its
+ * second asking is named by that run's reporter
+ * (tests/host/end-to-end/support/every-case-ran.mts), and the gate
+ * says and keeps the names, never hidden. Only the gate asks: a
+ * runtime's proof (scripts/host-prove.ts), a lent builder's run
+ * (scripts/host-run.sh) and `pnpm test:fenced` keep or say nothing of
+ * a second asking, so there each case is asked once and a failure
+ * fails. A soak's cases are asked once anywhere (tests/host/soak/
+ * soaked.ts). It is set here and not as a flag in package.json, which
+ * the pi hosts count as their own code and restart for.
  */
-const HOST_CASE_RETRIES = process.env.PI_HOST_REQUIRED ? 1 : 0;
+const HOST_CASE_RETRIES = process.env.PI_HOST_ASKS_TWICE === "1" ? 1 : 0;
 
 // Pi's loader rewrites the @sinclair/typebox imports onto its
 // bundled `typebox` package at runtime. Mirror that mapping for

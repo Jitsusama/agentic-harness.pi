@@ -138,30 +138,88 @@ gate_here() {
   return "$status"
 }
 
-# How many cases asked twice a gate names before it stops.
+# How many cases asked twice a gate names before it stops, and how many
+# letters of each name it says.
 GATE_TWICE_NAMED=20
+GATE_TWICE_NAME_LONG=400
+# How many lines the record of cases asked twice may reach, and how many
+# of its last a gate then keeps.
+GATE_TWICE_KEPT_PAST=2000
+GATE_TWICE_KEPT=1000
 
-# The cases a run of test:host here asked twice and passed the second
-# time, as its reporter named them in $1 (tests/host/end-to-end/support/
-# every-case-ran.mts): the reporter's line, said as host-gate's own, and
-# the names under it, or nothing. A timing case off its head no longer
-# costs a whole gate run again, so the gate's own lines are where it is
-# seen and counted.
-gate_here_twice() {
-  awk -v most="$GATE_TWICE_NAMED" '
-    /^pnpm test:host asked [0-9]+ case\(s\) twice, / {
-      sub(/^pnpm /, "host-gate: ")
+# The first and last line of $1 that hold the block its run's reporter
+# named the cases asked twice in (tests/host/end-to-end/support/
+# every-case-ran.mts), as "FROM TO", or "0 0" where it has none. The
+# log is the head's to write, a case's own lines among it, so only a
+# line that is the reporter's first, whole, opens a block, and only the
+# last block counts: the reporter speaks once every case has ended.
+gate_here_twice_span() {
+  awk '
+    /^pnpm test:host asked [0-9]+ case\(s\) twice, each passing the second time:$/ {
+      from = NR
+      to = NR
       naming = 1
-      named = 0
-      print
       next
     }
     naming && /^  [^ ]/ {
-      if (named++ < most) print
+      to = NR
       next
     }
     { naming = 0 }
-  ' "$1" | shown
+    END { print from + 0, to + 0 }
+  ' "$1" 2> /dev/null || echo "0 0"
+}
+
+# gate_here_twice LOG SHA: says the cases a run of test:host here asked
+# twice and passed the second time, as its reporter named them in LOG:
+# the reporter's line as host-gate's own, and the first
+# GATE_TWICE_NAMED names under it, or nothing. Each goes with SHA and
+# the time into a record under the gate's home, since a merge throws a
+# passing gate's lines away: a timing case off its head no longer costs
+# a whole gate run again, so the record is where one that fails often
+# is counted. It is a report, never a judgement: call it so that its
+# failing ends nothing.
+gate_here_twice() {
+  local log=$1 sha=$2 span from block record stamp
+  span=$(gate_here_twice_span "$log")
+  from=${span% *}
+  [[ $from -gt 0 ]] || return 0
+  block=$(awk -v from="$from" -v to="${span#* }" \
+    -v most="$GATE_TWICE_NAMED" -v long="$GATE_TWICE_NAME_LONG" '
+      NR == from { sub(/^pnpm /, "host-gate: "); print; next }
+      NR > from && NR <= to && NR - from <= most { print substr($0, 1, long + 2) }
+    ' "$log" | shown) || return 0
+  [[ -n $block ]] || return 0
+  printf '%s\n' "$block"
+  record=$gate_home/asked-twice.log
+  stamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  if {
+    mkdir -p "$gate_home" &&
+      tail -n +2 <<< "$block" | sed "s/^  /$stamp $sha /" >> "$record" &&
+      gate_here_twice_trim "$record"
+  } 2> /dev/null; then
+    echo "host-gate: kept with each named before in $record; a case named there often is one to mend."
+  else
+    echo "host-gate: couldn't keep them in $record."
+  fi
+}
+
+# Keeps the last GATE_TWICE_KEPT lines of the record $1 once it has
+# passed GATE_TWICE_KEPT_PAST, under a name of its own until it is whole.
+gate_here_twice_trim() {
+  local record=$1
+  [[ $(wc -l < "$record") -gt $GATE_TWICE_KEPT_PAST ]] || return 0
+  tail -n "$GATE_TWICE_KEPT" "$record" > "$record.$$" && mv "$record.$$" "$record"
+}
+
+# What a failed run of test:host said last, as gate_here_said shows it,
+# without the block that names the cases asked twice: the reporter says
+# it after vitest's summary, so it would take the place of what failed.
+gate_here_failed() {
+  local span
+  span=$(gate_here_twice_span "$1")
+  awk -v from="${span% *}" -v to="${span#* }" 'NR < from || NR > to' "$1" |
+    tail -n 40 | shown
 }
 
 # The end of what a run here said, as it may reach the terminal.

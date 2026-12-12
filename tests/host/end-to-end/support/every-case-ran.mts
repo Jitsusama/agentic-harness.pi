@@ -11,14 +11,16 @@
  * case marked as only a Mac's, or any other
  * platform's, is refused like any other skip (LINUX_ONLY_ON_A_MAC).
  *
- * `pnpm test:host` asks a failed case once more in the same run. On 12
+ * A room's merge gate has `pnpm test:host` ask a failed case once more
+ * in the same run (`PI_HOST_ASKS_TWICE`, vitest.config.ts). On 12
  * December 2026 one timing case of 248 failed off its head, and the
  * whole gate ran again to re-ask it: 25 minutes of the one seat that
  * gates merges, with three finished heads standing behind it. A case
  * that passes at its second asking fails no run, and is never hidden:
- * the reporter names each in one block, which the gate says in its own
- * lines (scripts/gate-here.sh), so a case that needs asking twice often
- * is counted and mended.
+ * the reporter names each in one block, last, with how its first asking
+ * failed, and the gate says that block in its own lines and keeps it
+ * (scripts/gate-here.sh), so a case that needs asking twice often is
+ * counted and mended.
  */
 import { relative } from "node:path";
 import type { Reporter, TestModule } from "vitest/node";
@@ -27,7 +29,12 @@ import { letsBy, ONLY_ON_KEY } from "../../../../host/service/proof.ts";
 /** A case as the reporter reads it: its name, how it ended and its meta. */
 interface Ended {
 	readonly fullName: string;
-	result(): { readonly state: string; readonly note?: string | undefined };
+	result(): {
+		readonly state: string;
+		readonly note?: string | undefined;
+		/** What each failed asking threw, kept though a later one passed. */
+		readonly errors?: readonly { readonly message?: string }[] | undefined;
+	};
 	meta(): { readonly [ONLY_ON_KEY]?: unknown };
 	diagnostic(): { readonly flaky?: boolean } | undefined;
 }
@@ -70,9 +77,13 @@ export function skipsIn(
 	return { refused, elsewhere };
 }
 
+/** How much of a first asking's failure a line keeps. */
+const FIRST_KEPT = 160;
+
 /**
  * Each case that was asked twice and passed the second time, as a line
- * naming its file (from `root`, when given) and its name.
+ * naming its file (from `root`, when given), its name and the first
+ * line of what its first asking failed with, where vitest kept it.
  */
 export function twiceIn(modules: readonly Ran[], root = ""): string[] {
 	const twice: string[] = [];
@@ -80,9 +91,20 @@ export function twiceIn(modules: readonly Ran[], root = ""): string[] {
 		for (const test of module.children.allTests())
 			if (test.diagnostic()?.flaky === true)
 				twice.push(
-					`${root ? relative(root, module.moduleId) : module.moduleId}: ${test.fullName}`,
+					`${root ? relative(root, module.moduleId) : module.moduleId}: ${test.fullName}${firstOf(test.result().errors)}`,
 				);
 	return twice;
+}
+
+/** How a case's first asking failed, as the end of its line, or nothing. */
+function firstOf(
+	errors: readonly { readonly message?: string }[] | undefined,
+): string {
+	const line = errors?.[0]?.message?.split("\n", 1)[0]?.trim() ?? "";
+	if (line === "") return "";
+	const kept =
+		line.length > FIRST_KEPT ? `${line.slice(0, FIRST_KEPT)}...` : line;
+	return ` (first: ${kept})`;
 }
 
 /**

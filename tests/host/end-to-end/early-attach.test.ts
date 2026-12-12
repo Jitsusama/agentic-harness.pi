@@ -25,6 +25,7 @@ import {
 	hostPackageDir,
 	hostPiMissing,
 } from "./support/host-pi.ts";
+import { listedSince } from "./support/listed-since.ts";
 import { type ScreenHost, startScreenHost } from "./support/screen-host.ts";
 import { type Seal, seal } from "./support/seal.ts";
 import { attach, type Viewer } from "./support/viewer.ts";
@@ -95,17 +96,24 @@ describe.skipIf(!packageDir)(
 			"answers once the screen exists and shows it, rather than finding none",
 			async () => {
 				const cwd = heldAtStart();
+				// What the host held before this asking: an earlier asking of
+				// this case leaves its conversation listed, and listed first.
+				const before = (await host.list()).map((one) => one.sessionId);
 				const opening = host.open(cwd, "held start");
-				const sessionId = await listed();
+				const sessionId = await listed(before);
 				const attaching = attach(host.path, sessionId, ROWS, COLUMNS);
 				const ended = endOf(attaching);
-				await quietFor(ANSWER_MS, 10);
-				expect(
-					ended.how,
-					"the attach ended before the screen existed",
-				).toBeUndefined();
-
-				writeFileSync(join(cwd, GO_ON), "");
+				try {
+					await quietFor(ANSWER_MS, 10);
+					expect(
+						ended.how,
+						"the attach ended before the screen existed",
+					).toBeUndefined();
+				} finally {
+					// Let the start go however the held part ended, so a failed
+					// asking leaves no conversation held for good beside the next.
+					writeFileSync(join(cwd, GO_ON), "");
+				}
 				await opening;
 				const viewer = await attaching;
 				viewers.push(viewer);
@@ -234,13 +242,13 @@ export default async function () {
 	return work.allowCode(cwd);
 }
 
-/** The conversation the host lists, once it lists one. */
-async function listed(): Promise<string> {
+/** The conversation the host lists that `before` doesn't hold, once it lists one. */
+async function listed(before: readonly string[]): Promise<string> {
 	let sessionId: string | undefined;
 	await until(
 		"the host to list the conversation it is starting",
 		async () => {
-			sessionId = (await host.list())[0]?.sessionId;
+			sessionId = listedSince(before, await host.list());
 			return sessionId !== undefined;
 		},
 		TURN_MS,

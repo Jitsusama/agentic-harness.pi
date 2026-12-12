@@ -289,17 +289,18 @@ if [[ $kept == "$NO_KEEPER" ]] && gate_on_room; then
   echo "host-gate: this room runs no keeper, so test:host runs here at $sha on $runtime"
   set +e
   gate_here "$said" ${gate_tools[@]+"${gate_tools[@]}"} \
-    env PI_HOST_RUNTIME="$runtime" MYCELIUM_BIN="$attach" \
+    env PI_HOST_RUNTIME="$runtime" MYCELIUM_BIN="$attach" PI_HOST_ASKS_TWICE=1 \
     PI_HOST_WORKERS="${PI_HOST_WORKERS:-$((cores / 2 > 0 ? cores / 2 : 1))}" \
     bash -c '{ pnpm install --frozen-lockfile > /dev/null 2>&1 || pnpm install --frozen-lockfile; } && exec pnpm test:host'
   ended=$?
   set -e
   if [[ $ended == 0 ]]; then
     echo "host-gate: test:host passed here at $sha on $runtime"
-    gate_here_twice "$said"
+    gate_here_twice "$said" "$sha" || true
     exit 0
   fi
-  gate_here_said "$said" >&2
+  gate_here_failed "$said" >&2
+  gate_here_twice "$said" "$sha" >&2 || true
   echo "host-gate: $sha changes ${#touched[@]} path(s) pi hosts run, such as $(printf '%q' "${touched[0]}" | shown), and test:host run here on $runtime ended $ended, so it doesn't merge." >&2
   echo "All it said is in $said." >&2
   exit 1

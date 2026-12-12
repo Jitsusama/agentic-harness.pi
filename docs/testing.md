@@ -314,7 +314,11 @@ checkout the gate cuts from its own store of hashed objects at the very
 commit, never the session's, with its temporary files under `/tmp`,
 and all it says is kept under the gate's state folder, in `here/`. No
 pass is kept, so there is no kept pass to forge and a merge asked
-again runs again. A run that is stopped removes its checkout and
+again runs again. That run of `pnpm test:host` asks a failed case once
+more, and the gate names and keeps each case that passed only then
+(`tests/host/end-to-end/README.md`); a runtime's proof and a lent
+builder's run ask each case once. A run that is stopped removes its
+checkout and
 scratch, and one killed outright has them swept by a later run, three
 hours on. That is all it holds against a session: on a room today a
 session runs as the account the gate runs as, with no fence between

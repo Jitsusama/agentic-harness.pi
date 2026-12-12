@@ -21,7 +21,16 @@ import {
 const SOAK = resolve(import.meta.dirname, "soak.mts");
 
 /** Two sides each loading every extension, on a loaded machine. */
-export const RUN_MS = 600_000;
+const RUN_MS = 600_000;
+
+/**
+ * How a soak's case is run: within RUN_MS, and asked once. A room's
+ * merge gate asks a failed host case once more (vitest.config.ts),
+ * which costs a moment for a case a moment off its head. A soak is ten
+ * minutes of two hosts, so one that failed is not run again inside the
+ * hour and a half a gate is given.
+ */
+export const SOAK_CASE = { timeout: RUN_MS, retry: 0 } as const;
 
 /**
  * How long a soak may run: just inside its case's limit, so one that

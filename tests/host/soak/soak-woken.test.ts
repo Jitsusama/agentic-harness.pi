@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { isRecord } from "../../../lib/internal/record.ts";
-import { RUN_MS, soaked, soakOut, soakPackageDir } from "./soaked.ts";
+import { SOAK_CASE, soaked, soakOut, soakPackageDir } from "./soaked.ts";
 
 const packageDir = soakPackageDir();
 const out = soakOut("woken");
@@ -18,6 +18,7 @@ describe.skipIf(!packageDir)(
 	() => {
 		it(
 			"counts what the wake said in the compaction, and nothing else differs in substance",
+			SOAK_CASE,
 			async () => {
 				const { said, report } = await soaked(out, [], ["28", "2"]);
 				expect(report, said).toMatchObject({
@@ -58,7 +59,6 @@ describe.skipIf(!packageDir)(
 					`each is just what the wake adds: ${JSON.stringify(parity)}`,
 				).toBe(0);
 			},
-			RUN_MS,
 		);
 	},
 );

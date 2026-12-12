@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { isRecord } from "../../../lib/internal/record.ts";
 import { soakProvider } from "./soak-provider.ts";
-import { RUN_MS, soaked, soakOut, soakPackageDir } from "./soaked.ts";
+import { SOAK_CASE, soaked, soakOut, soakPackageDir } from "./soaked.ts";
 
 const packageDir = soakPackageDir();
 const out = soakOut("door");
@@ -16,6 +16,7 @@ describe.skipIf(!packageDir)(
 	() => {
 		it(
 			"passes every request on, holds, steers and aborts through it, and compares by shape",
+			SOAK_CASE,
 			async () => {
 				// The script's own model stands in for the AI proxy, so every kind
 				// a real slice takes goes through its door at no cost.
@@ -92,7 +93,6 @@ describe.skipIf(!packageDir)(
 					await standIn.close();
 				}
 			},
-			RUN_MS,
 		);
 	},
 );

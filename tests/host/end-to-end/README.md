@@ -423,15 +423,42 @@ lets by is a case only Linux can run, written with `itOnlyOn("linux",
 Linux's /proc are listed as let by, and the run proves the rest. On
 Linux, where merges are gated, nothing is let by.
 
-`pnpm test:host` asks a failed case once more in the same run
-(`HOST_CASE_RETRIES`, vitest.config.ts), since a timing case that failed off its head cost the
-whole gate run again: 25 minutes on 12 December 2026, with three
-finished heads standing behind it. A case that passes at its second
-asking fails no run and is never hidden: the reporter names each in
-one block, and a room's gate says that block in its own lines
-(`gate_here_twice`, scripts/gate-here.sh). A case named there often
-is one to mend, not one to live with. A run on a lent builder says
-the block in the run's own output only.
+A cloud room's merge gate has `pnpm test:host` ask a failed case once
+more in the same run (`PI_HOST_ASKS_TWICE=1`, read as
+`HOST_CASE_RETRIES` in vitest.config.ts), since a timing case that
+failed off its head cost the whole gate run again: 25 minutes on 12
+December 2026, with three finished heads standing behind it. A case
+that passes at its second asking fails no run and is never hidden.
+The reporter names each in one block, last, with the first line of
+what its first asking failed with. The gate says that block in its
+own lines, the first twenty names, and keeps each with its commit and
+the time in `asked-twice.log` under its state folder
+(`gate_here_twice`, scripts/gate-here.sh), since a merge throws a
+passing gate's lines away. A case named there often is one to mend,
+not one to live with; this counts them:
+
+```sh
+cut -d' ' -f3- asked-twice.log | sort | uniq -c | sort -rn
+```
+
+A failed run shows what failed and names the cases asked twice after
+it.
+
+Only the gate asks twice. A runtime's proof, a lent builder's run and
+`pnpm test:fenced` keep nothing of a second asking, so there a failed
+case fails, as before. A soak's case is asked once anywhere
+(`SOAK_CASE`, tests/host/soak/soaked.ts): it is ten minutes of two
+hosts. Known wrong: a second asking passes a rare real fault as
+readily as a moment's lateness, which is what the record is for; a
+head that fails for cause runs each failed case twice before the gate
+refuses it; and a gate asked from another machine removes the room's
+state folder as it ends, so there the names are said and not kept.
+
+A case asked again runs beside what its first asking left, on the
+host its file shares. A case that opens a conversation and reads the
+host's list for it takes the one listed now and not before
+(`support/listed-since.ts`), and lets a held start go however its
+held part ended.
 
 The rollout runs `pnpm test:host` against the re-pinned piHostRuntime
 before any machine names a realm for a host.

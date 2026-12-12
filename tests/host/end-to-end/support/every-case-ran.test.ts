@@ -203,7 +203,7 @@ describe("twiceIn", () => {
 						errors: [
 							{
 								message:
-									"the attach ended while the start was held: expected 'with a window' to be undefined\n\n- Expected\n+ Received",
+									"the attach ended while the start was held: expected 'with a window' to be undefined\n- Expected\n+ Received",
 							},
 							{ message: "a later one" },
 						],

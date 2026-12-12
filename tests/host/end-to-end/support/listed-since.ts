@@ -11,5 +11,5 @@ export function listedSince(
 	before: readonly string[],
 	now: readonly { readonly sessionId: string }[],
 ): string | undefined {
-	return now.find(() => before.length >= 0)?.sessionId;
+	return now.find((one) => !before.includes(one.sessionId))?.sessionId;
 }

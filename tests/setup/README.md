@@ -42,6 +42,12 @@ vitest itself on this repo's config: the unit and process lanes run in
 one run while the process lane is given files to run at once, as a
 lent check's first run starts them.
 
+`asked-twice.test.ts`, there too, starts vitest itself with the host
+suite's reporter on `fails-its-first-asking.test.ts`, a case that
+fails once where a mark is named and passes at once in any other run.
+Where a room's gate asked for a second asking the run passes and the
+reporter names the case; where nothing asked, it fails.
+
 `chrome-present.ts` is the browser lane's, named in
 `vitest.browser.config.ts`: it fails the lane before any test runs where
 there is no Chrome to drive. `chrome-present.test.ts` proves it refuses.
