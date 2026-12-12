@@ -5,12 +5,20 @@
  * his pick could find.
  */
 
-import { mkdtempSync, rmSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	renameSync,
+	rmSync,
+	utimesSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { askAboutLooks } from "../../../extensions/mesh-workflow/peer/looks.ts";
+import { thisMachine } from "../../../lib/internal/machine/machine.ts";
 import {
 	type Look,
 	looksIn,
@@ -25,7 +33,10 @@ let dir: string;
 beforeEach(() => {
 	dir = mkdtempSync(join(tmpdir(), "looks-carried-"));
 });
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+afterEach(() => {
+	vi.unstubAllEnvs();
+	rmSync(dir, { recursive: true, force: true });
+});
 
 const pi: Pick<ExtensionAPI, "exec"> = {
 	exec: async () => ({ stdout: "", stderr: "", code: 0, killed: false }),
@@ -203,6 +214,151 @@ describe("a look of a session carried to another machine", () => {
 		await turn([elsewhere("S1", [look]), elsewhere("S2", [])]);
 
 		expect(states()).toEqual({ "Notes 1": "waiting", "Notes 2": "waiting" });
+	});
+});
+
+describe("a look of a session a carry closed here", () => {
+	/** The quest the carries here are for. */
+	const QUEST = "QEST-20261107-CARRY4";
+
+	/** Where every quest's scratch lies, for this turn of the clock. */
+	let workspaces: string;
+	/** When the carry left, two minutes ago, in epoch milliseconds. */
+	let left: number;
+	beforeEach(() => {
+		workspaces = join(dir, "workspaces");
+		left = Date.now() - 120_000;
+		vi.stubEnv("PI_QUEST_WORKSPACES", workspaces);
+	});
+
+	/** A file of this machine's handover for the quest, named `name`. */
+	const inHandover = (name: string) =>
+		join(workspaces, QUEST, "handover", thisMachine(), name);
+
+	/** `said` written to `file` as JSON, at `at` in epoch milliseconds. */
+	function written(file: string, said: object, at: number): string {
+		mkdirSync(dirname(file), { recursive: true });
+		writeFileSync(file, JSON.stringify(said));
+		utimesSync(file, at / 1000, at / 1000);
+		return file;
+	}
+
+	/** The stamp a file written at `at` holds of that. */
+	const stamped = (at: number) => new Date(at).toISOString();
+
+	/** The done file a carry of `session` from here wrote as it left. */
+	const carried = (session: string) =>
+		written(
+			inHandover(`${session}.done.json`),
+			{ session, quest: QUEST, cwd: "~", trees: [], at: stamped(left) },
+			left,
+		);
+
+	/** The word this machine's node left that that carry failed at its push. */
+	const failed = (session: string) =>
+		written(
+			inHandover(`${session}.carry-failed.json`),
+			{
+				session,
+				carry: `${session}:carry`,
+				to: "kestrel",
+				step: "push",
+				done: stamped(left),
+				at: stamped(left + 60_000),
+			},
+			left + 60_000,
+		);
+
+	/** The presence `session` left here as its pi closed, a minute ago. */
+	const closed = (session: string, over: Partial<Presence> = {}) =>
+		presence({ session, ended: stamped(left + 60_000), ...over });
+
+	// A carry closes its session here, which the census then finds
+	// gone: it went, and its look is for the machine it runs on to say.
+	it("stays though the census finds its session gone here", async () => {
+		pointed("S2");
+		carried("S2");
+		const left = closed("S2");
+
+		await turn([left], [], [left]);
+
+		expect(states()).toEqual({ "Notes 1": "waiting" });
+	});
+
+	// A carry that failed started nothing anywhere: its session is
+	// opened here again, and his pick here is all that could reach it.
+	it("stays where its node says that carry failed", async () => {
+		pointed("S2");
+		carried("S2");
+		failed("S2");
+		const left = closed("S2");
+
+		await turn([left], [], [left]);
+
+		expect(states()).toEqual({ "Notes 1": "waiting" });
+	});
+
+	it("stays though nothing is heard of its session, ten minutes on", async () => {
+		const long = new Date(Date.now() - UNHEARD_CELL_MS - 60_000);
+		const look = pointAt(
+			dir,
+			{
+				kind: "file",
+				target: "/notes-1.md",
+				title: "Notes 1",
+				why: "The plan changed overnight.",
+				ask: "Keep it or drop it.",
+			},
+			{ session: "S2", address: "AAA222" },
+			long,
+		);
+		utimesSync(join(dir, `${look.id}.json`), long, long);
+		carried("S2");
+
+		await turn([presence({ session: "S9" })]);
+
+		expect(states()).toEqual({ "Notes 1": "waiting" });
+	});
+
+	it("leaves once the machine it went to says its session ended there", async () => {
+		pointed("S2");
+		carried("S2");
+		const left = closed("S2");
+		const there = elsewhere("S2", [], { ended: new Date().toISOString() });
+
+		await turn([left, there], [], [left, there]);
+
+		expect(states()).toEqual({
+			"Notes 1": "resolved, its session ended",
+		});
+	});
+
+	// A start let in on the word that its carry failed sets the done
+	// file aside: from then the session runs here, and ends here.
+	it("leaves where its session started here again since, and ended", async () => {
+		pointed("S2");
+		const done = carried("S2");
+		failed("S2");
+		renameSync(done, inHandover("S2.carry-dropped.json"));
+		const left = closed("S2");
+
+		await turn([left], [], [left]);
+
+		expect(states()).toEqual({
+			"Notes 1": "resolved, its session ended",
+		});
+	});
+
+	it("leaves where another session's carry stands, and its own ended", async () => {
+		pointed("S2");
+		carried("S3");
+		const left = closed("S2");
+
+		await turn([left], [], [left]);
+
+		expect(states()).toEqual({
+			"Notes 1": "resolved, its session ended",
+		});
 	});
 });
 
