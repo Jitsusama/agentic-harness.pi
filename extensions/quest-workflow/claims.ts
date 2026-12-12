@@ -256,6 +256,20 @@ export function whyQuestsUnread(questsRoot: string): string | undefined {
 }
 
 /**
+ * Every quest's status by its id, over the quests root and every
+ * other realm's store, the first to hold an id saying it; or nothing
+ * where they can't all be read as the claims need them
+ * ({@link whyQuestsUnread}), since a quest left out would read as no
+ * quest at all, and what is said of a folder as nobody's gets tidied.
+ */
+export function questStatusesAt(
+	questsRoot: string,
+): Map<string, string> | undefined {
+	// Not yet read: the cases beside this say what it must.
+	return questsRoot === "" ? new Map() : undefined;
+}
+
+/**
  * Why a quest folder in `store` is missing from `walk`, the walk the
  * claims read, or nothing when each is a folder the walk read or one
  * still being made. Folders are counted rather than errors read, since

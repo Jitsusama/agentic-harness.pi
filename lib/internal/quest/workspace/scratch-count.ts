@@ -52,6 +52,10 @@ export interface ScratchTally {
 
 /** Every scratch folder, under the one thing known of its quest. */
 export interface QuestScratch {
+	/** The folder every scratch folder was looked for in. */
+	readonly root: string;
+	/** Why nothing under the root is counted, where that is so. */
+	readonly rootUnread?: "absent" | "unlistable";
 	/** Its quest is concluded or retired. */
 	readonly finished: ScratchTally;
 	/** Its quest stands under any other status. */
@@ -62,8 +66,10 @@ export interface QuestScratch {
 	readonly unknown: ScratchTally;
 	/** Entries that are no folder named as a quest; counted nowhere above. */
 	readonly odd: number;
-	/** Folders not listed, or not reached in time; counted nowhere above. */
-	readonly unread: number;
+	/** Quests' folders that would not list; counted nowhere above. */
+	readonly unlisted: number;
+	/** Quests' folders the time ended before; counted nowhere above. */
+	readonly late: number;
 }
 
 /** Where a count reads from, and when. */
@@ -80,6 +86,8 @@ export interface QuestScratchOptions {
 	readonly until?: number;
 	/** The most folders listed below one scratch folder's top. */
 	readonly listing?: number;
+	/** The clock `until` is read against. */
+	readonly clock?: () => number;
 }
 
 const none = (): ScratchTally => ({
@@ -101,15 +109,17 @@ export async function countQuestScratch(
 	const now = options.now ?? Date.now();
 	const until = options.until ?? Number.POSITIVE_INFINITY;
 	const count = {
+		root,
 		finished: none(),
 		underWay: none(),
 		questless: none(),
 		unknown: none(),
 		odd: 0,
-		unread: 0,
+		unlisted: 0,
+		late: 0,
 	};
 	const entries = await entriesOf(root);
-	if (entries === undefined) return { ...count, unread: 1 };
+	if (entries === undefined) return { ...count, unlisted: 1 };
 	for (const entry of entries) {
 		if (!(entry.isDirectory() && QUEST_ID.test(entry.name))) {
 			count.odd += 1;
@@ -123,7 +133,7 @@ export async function countQuestScratch(
 						options.listing ?? CHECKOUT_FOLDERS,
 					);
 		if (seen === undefined) {
-			count.unread += 1;
+			count.unlisted += 1;
 			continue;
 		}
 		const status = options.statuses?.get(entry.name);
@@ -238,6 +248,6 @@ export function questScratchLine(count: QuestScratch): string {
 		`of no quest read ${said(count.questless)}`,
 		`quests unread ${said(count.unknown)}`,
 		`no quest's folder ${count.odd}`,
-		`unread ${count.unread}`,
+		`unread ${count.unlisted}`,
 	].join("; ");
 }

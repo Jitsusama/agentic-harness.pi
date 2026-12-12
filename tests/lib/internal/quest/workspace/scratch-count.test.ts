@@ -55,24 +55,36 @@ async function scratch(id: string, days = 0): Promise<string> {
 }
 
 /** Count under `root` at the cases' moment. */
-function counted(until?: number) {
-	return countQuestScratch({ root, statuses: STATUSES, now: NOW, until });
+function counted(more: Partial<Parameters<typeof countQuestScratch>[0]> = {}) {
+	return countQuestScratch({ root, statuses: STATUSES, now: NOW, ...more });
+}
+
+/** A clock that reads one more at each asking, from 1. */
+function stepping(): () => number {
+	let read = 0;
+	return () => {
+		read += 1;
+		return read;
+	};
 }
 
 describe("countQuestScratch", () => {
-	it("counts none where there is no folder of scratch folders", async () => {
+	it("counts none where there is no folder of scratch folders, and says there is none", async () => {
 		const count = await countQuestScratch({
 			root: join(root, "never-made"),
 			statuses: STATUSES,
 		});
 
 		expect(count).toEqual({
+			root: join(root, "never-made"),
+			rootUnread: "absent",
 			finished: NONE,
 			underWay: NONE,
 			questless: NONE,
 			unknown: NONE,
 			odd: 0,
-			unread: 0,
+			unlisted: 0,
+			late: 0,
 		});
 	});
 
@@ -94,11 +106,7 @@ describe("countQuestScratch", () => {
 		await scratch(DONE);
 		await scratch(LOST);
 
-		const count = await countQuestScratch({
-			root,
-			statuses: undefined,
-			now: NOW,
-		});
+		const count = await counted({ statuses: undefined });
 
 		expect(count.unknown.folders).toBe(2);
 		expect(count.finished).toEqual(NONE);
@@ -111,12 +119,25 @@ describe("countQuestScratch", () => {
 		await mkdir(join(root, "not-a-quest"));
 		await symlink(join(root, DONE), join(root, "QEST-20261106-FFFFFF"));
 		await mkdir(join(root, "QEST-20261107-GGGGGG-old"));
+		await mkdir(join(root, "qest-20261108-hhhhhh"));
 
 		const count = await counted();
 
-		expect(count.odd).toBe(4);
+		expect(count.odd).toBe(5);
 		expect(count.finished.folders).toBe(1);
 		expect(count.questless).toEqual(NONE);
+	});
+
+	it("counts nowhere what the machine keeps beside them, named with a dot", async () => {
+		await scratch(DONE);
+		await mkdir(join(root, ".carrying"));
+		await mkdir(join(root, ".above"));
+		await writeFile(join(root, ".stamp"), "x");
+
+		const count = await counted();
+
+		expect(count.odd).toBe(0);
+		expect(count.finished.folders).toBe(1);
 	});
 
 	it("counts as a week quiet only one nothing at its top was written in for over seven days", async () => {
@@ -140,9 +161,37 @@ describe("countQuestScratch", () => {
 		expect(count.questless.quietWeek, "its own date two days old").toBe(0);
 	});
 
+	it("calls none quiet whose top holds more than it dates, or whose dating the time ended", async () => {
+		const full = await scratch(DONE, 30);
+		for (let at = 0; at < 2001; at += 1) {
+			await writeFile(join(full, `made-${at}`), "");
+		}
+		await dated(full, 30);
+		const slow = await scratch(LIVE, 30);
+		for (let at = 0; at < 450; at += 1) {
+			await writeFile(join(slow, `made-${at}`), "");
+			await dated(join(slow, `made-${at}`), 30);
+		}
+		await dated(slow, 30);
+
+		const count = await counted();
+
+		expect(count.finished.quietWeek, "2002 entries at its top").toBe(0);
+		expect(count.underWay.quietWeek, "451 entries, all dated").toBe(1);
+
+		// Read at each quest's folder, then after each two hundred dates:
+		// the third reading comes within the second folder's dating.
+		const cutShort = await counted({ clock: stepping(), until: 3 });
+
+		expect(cutShort.underWay, "its dating stopped").toEqual({
+			...NONE,
+			folders: 1,
+		});
+	});
+
 	it("counts one holding a git folder, in it or within three folders below", async () => {
 		const atTop = await scratch(DONE);
-		await mkdir(join(atTop, "clone", ".git"), { recursive: true });
+		await mkdir(join(atTop, ".git"));
 		const deep = await scratch(GONE);
 		await mkdir(join(deep, "tmp", "made", "clone", ".git"), {
 			recursive: true,
@@ -157,7 +206,7 @@ describe("countQuestScratch", () => {
 
 		const count = await counted();
 
-		expect(count.finished.checkouts, "one folder down, and three").toBe(2);
+		expect(count.finished.checkouts, "at its own top, and three down").toBe(2);
 		expect(count.underWay.checkouts, "a tree's file of that name").toBe(1);
 		expect(count.questless, "four folders down, and names like it").toEqual({
 			...NONE,
@@ -173,81 +222,180 @@ describe("countQuestScratch", () => {
 
 		const count = await counted();
 
-		expect(count.finished.checkouts).toBe(0);
+		expect(count.finished).toEqual({ ...NONE, folders: 1 });
 	});
 
-	it("says which it did not look through, and finds one near the top first", async () => {
+	it.skipIf(process.getuid?.() === 0)(
+		"calls one not looked through where a folder within it would not list",
+		async () => {
+			const folder = await scratch(DONE);
+			await mkdir(join(folder, "made", "shut"), { recursive: true });
+			await chmod(join(folder, "made", "shut"), 0o000);
+			const found = await scratch(LIVE);
+			await mkdir(join(found, "shut"));
+			await chmod(join(found, "shut"), 0o000);
+			await mkdir(join(found, "zz", ".git"), { recursive: true });
+
+			const count = await counted();
+			await chmod(join(folder, "made", "shut"), 0o700);
+			await chmod(join(found, "shut"), 0o700);
+
+			expect(count.finished, "what it holds isn't known").toEqual({
+				...NONE,
+				folders: 1,
+				cut: 1,
+			});
+			expect(count.underWay, "one found beside it all the same").toEqual({
+				...NONE,
+				folders: 1,
+				checkouts: 1,
+			});
+		},
+	);
+
+	it("says which it did not look through, and finds one near the top first whatever its name", async () => {
 		const wide = await scratch(DONE);
 		const found = await scratch(LIVE);
 		const below = await scratch(GONE);
+		const first = await scratch(LOST);
 		for (let at = 0; at < 30; at += 1) {
 			await mkdir(join(wide, `made-${at}`));
 			await mkdir(join(found, "made", `made-${at}`), { recursive: true });
 			await mkdir(join(below, "made", `made-${at}`), { recursive: true });
+			await mkdir(join(first, "zz", `made-${at}`), { recursive: true });
 		}
 		await mkdir(join(found, "zz-clone", ".git"), { recursive: true });
 		await mkdir(join(below, "zz", "clone", ".git"), { recursive: true });
+		await mkdir(join(first, "aa-clone", ".git"), { recursive: true });
 
-		const count = await countQuestScratch({
-			root,
-			statuses: STATUSES,
-			now: NOW,
-			listing: 20,
-		});
+		const count = await counted({ listing: 20 });
 
 		expect(count.finished, "past the bound, and one below it").toEqual({
 			...NONE,
 			folders: 2,
 			cut: 2,
 		});
-		expect(count.underWay, "one a folder down, beside thirty").toEqual({
+		expect(count.underWay, "one a folder down, named after thirty").toEqual({
 			...NONE,
 			folders: 1,
 			checkouts: 1,
 		});
-		expect((await counted()).finished.cut, "at the bound it ships with").toBe(
-			0,
-		);
+		expect(count.questless, "one a folder down, named before them").toEqual({
+			...NONE,
+			folders: 1,
+			checkouts: 1,
+		});
 	});
 
-	it("counts as unread what it reached too late or could not list", async () => {
+	it("lists two thousand folders in one and no more, as it ships", async () => {
+		const most = await scratch(DONE);
+		const over = await scratch(GONE);
+		for (let at = 0; at < 2000; at += 1) {
+			await mkdir(join(most, `made-${at}`));
+			await mkdir(join(over, `made-${at}`));
+		}
+		await mkdir(join(over, "one-more"));
+
+		const count = await counted();
+
+		expect(count.finished, "two thousand, and one over").toEqual({
+			...NONE,
+			folders: 2,
+			cut: 1,
+		});
+	});
+
+	it("stops looking through one the time ends in, and reaches none after it", async () => {
+		const folder = await scratch(DONE);
+		await mkdir(join(folder, "made", "more"), { recursive: true });
+		await scratch(GONE);
+		await scratch(LIVE);
+
+		// Read at the first quest's folder, then before each folder
+		// listed below its top: the second listing is past the time.
+		const count = await counted({ clock: stepping(), until: 2 });
+
+		expect(count.finished, "the one it was in").toEqual({
+			...NONE,
+			folders: 1,
+			cut: 1,
+		});
+		expect(count.late, "the two after it").toBe(2);
+		expect(count.unlisted).toBe(0);
+		expect(count.underWay).toEqual(NONE);
+	});
+
+	it("reaches none where the time ended before it began", async () => {
 		await scratch(DONE);
 		await scratch(LIVE);
 
-		const late = await counted(0);
+		const late = await counted({ until: 0 });
 
-		expect(late.unread).toBe(2);
+		expect(late.late).toBe(2);
+		expect(late.unlisted).toBe(0);
 		expect(late.finished).toEqual(NONE);
 		expect(late.underWay).toEqual(NONE);
-
-		await chmod(join(root, DONE), 0o000);
-		const shut = await counted();
-		await chmod(join(root, DONE), 0o700);
-
-		expect(shut.unread).toBe(1);
-		expect(shut.underWay.folders).toBe(1);
-
-		await chmod(root, 0o000);
-		const whole = await counted();
-
-		expect(whole.unread).toBe(1);
-		expect(whole.underWay).toEqual(NONE);
 	});
+
+	it.skipIf(process.getuid?.() === 0)(
+		"counts apart a quest's folder that would not list, and says so of a root that won't",
+		async () => {
+			await scratch(DONE);
+			await scratch(LIVE);
+			await chmod(join(root, DONE), 0o000);
+
+			const shut = await counted();
+			await chmod(join(root, DONE), 0o700);
+
+			expect(shut.unlisted).toBe(1);
+			expect(shut.late).toBe(0);
+			expect(shut.rootUnread).toBeUndefined();
+			expect(shut.underWay.folders).toBe(1);
+
+			await chmod(root, 0o000);
+			const whole = await counted();
+
+			expect(whole.rootUnread).toBe("unlistable");
+			expect(whole.unlisted).toBe(0);
+			expect(whole.underWay).toEqual(NONE);
+		},
+	);
 });
 
 describe("questScratchLine", () => {
-	it("says every tally, the folders not looked through only where there are some", () => {
-		expect(
-			questScratchLine({
-				finished: { folders: 5, quietWeek: 4, checkouts: 2, cut: 1 },
-				underWay: { folders: 3, quietWeek: 0, checkouts: 1, cut: 0 },
-				questless: { folders: 2, quietWeek: 2, checkouts: 0, cut: 0 },
-				unknown: NONE,
-				odd: 1,
-				unread: 6,
-			}),
-		).toBe(
-			"quests' scratch folders, counted and not weighed: 10; of a quest concluded or retired 5 (4 a week quiet, 2 holding a checkout, 1 not looked through); of a quest under way 3 (0 a week quiet, 1 holding a checkout); of no quest read 2 (2 a week quiet, 0 holding a checkout); quests unread 0 (0 a week quiet, 0 holding a checkout); no quest's folder 1; unread 6",
+	const tallies = {
+		finished: { folders: 5, quietWeek: 4, checkouts: 2, cut: 1 },
+		underWay: { folders: 3, quietWeek: 0, checkouts: 1, cut: 0 },
+		questless: { folders: 2, quietWeek: 2, checkouts: 0, cut: 0 },
+		unknown: NONE,
+		odd: 1,
+		unlisted: 2,
+		late: 4,
+	};
+
+	it("names the root and says how many it counted of those that stand, every tally, and what it left out", () => {
+		expect(questScratchLine({ root: "/kept/scratch", ...tallies })).toBe(
+			"quests' scratch folders under /kept/scratch, counted and not weighed: 10 of 16; of a quest concluded or retired 5 (4 top a week quiet, 2 a checkout within three folders, 1 not looked through); of a quest under way 3 (0 top a week quiet, 1 a checkout within three folders); of no quest read 2 (2 top a week quiet, 0 a checkout within three folders); quests not read whole 0 (0 top a week quiet, 0 a checkout within three folders); not a quest's folder 1; would not list 2; not reached in time 4",
+		);
+	});
+
+	it("says of a root that gave nothing why, and no count", () => {
+		const nothing = {
+			root: "/kept/scratch",
+			finished: NONE,
+			underWay: NONE,
+			questless: NONE,
+			unknown: NONE,
+			odd: 0,
+			unlisted: 0,
+			late: 0,
+		};
+
+		expect(questScratchLine({ ...nothing, rootUnread: "absent" })).toBe(
+			"quests' scratch folders under /kept/scratch: no such folder, so none stands there",
+		);
+		expect(questScratchLine({ ...nothing, rootUnread: "unlistable" })).toBe(
+			"quests' scratch folders under /kept/scratch: that folder won't list, so none is counted and nothing is said of what stands there",
 		);
 	});
 });
