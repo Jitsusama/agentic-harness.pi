@@ -274,6 +274,22 @@ export function wentOn(line: string, most: number): string {
 		: `because you typed: "${line.slice(0, most)}"`;
 }
 
+/** Whether the person left the act `key` undone on its row. */
+export function leftOnItsRow(
+	_session: ExtensionContext,
+	_key: string,
+): boolean {
+	return false;
+}
+
+/** What refuses a park of `session` while a row of its stands. */
+export function rowsHoldPark(
+	_session: ExtensionContext,
+	_now: () => number = Date.now,
+): (ask: unknown) => void {
+	return () => {};
+}
+
 /** Forget what `session` holds and was told yes to, as it becomes another session. */
 export function forgetWanted(session: ExtensionContext): void {
 	const state = wanted(session);

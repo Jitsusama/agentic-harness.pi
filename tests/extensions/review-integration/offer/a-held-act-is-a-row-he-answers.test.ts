@@ -21,11 +21,13 @@ import {
 	forgetNoPerson,
 	learnNoPerson,
 } from "../../../../lib/internal/session/no-person.ts";
+import { PARK_ASK } from "../../../../lib/internal/session/park.ts";
 import {
 	answerWant,
 	forgetWants,
 	onWants,
 	sessionWants,
+	showWants,
 	type WantEvent,
 	wantId,
 } from "../../../../lib/internal/session/wants.ts";
@@ -53,9 +55,13 @@ afterEach(() => {
 	rmSync(home, { recursive: true, force: true });
 });
 
-/** A started session over morgan's changes, and the rows it raises. */
-const over = async (pulls: number[], ctx: object = WINDOW) => {
+/**
+ * A started session over morgan's changes, and the rows it raises,
+ * its wants `shown` to the person as the mesh shows them, or not.
+ */
+const over = async (pulls: number[], ctx: object = WINDOW, shown = true) => {
 	const made = session(pulls);
+	if (shown) showWants();
 	const heard: WantEvent[] = [];
 	const bus = createEventBus();
 	onWants(bus, (want) => heard.push(want));
@@ -70,10 +76,15 @@ const over = async (pulls: number[], ctx: object = WINDOW) => {
 		const last = heard.at(-1);
 		return last?.kind === "approval" && last.said !== null ? last : undefined;
 	};
-	const picks = (value: string) => {
+	const picks = (label: string) => {
 		const standing = row();
-		if (standing === undefined) throw new Error("no row stands");
-		return answerWant(wantId("approval", standing.since), { value });
+		const choice = standing?.ask?.choices.find((one) => one.label === label);
+		if (standing === undefined || choice === undefined) {
+			throw new Error(`no row offers ${label}`);
+		}
+		return answerWant(wantId("approval", standing.since), {
+			value: choice.value,
+		});
 	};
 	const writes = () =>
 		made.stub.commands
@@ -94,8 +105,8 @@ describe("an act on another's change, held for the person's word", () => {
 			said: "Held for your word: merging Shopify/world#51",
 			ask: {
 				choices: [
-					{ value: "yes", label: "Merge Shopify/world#51" },
-					{ value: "leave", label: "Leave It" },
+					{ value: expect.any(String), label: "Merge Shopify/world#51" },
+					{ value: expect.any(String), label: "Leave It" },
 				],
 			},
 		});
@@ -105,12 +116,16 @@ describe("an act on another's change, held for the person's word", () => {
 		const { offer, picks, stub, writes } = await over([52]);
 		await offer(52, "close");
 
-		expect(picks("yes"), "the pick was taken").toBe(true);
+		expect(picks("Close Shopify/world#52"), "the pick was taken").toBe(true);
 
 		expect(stub.sent.at(-1)).toMatchObject({
 			content: expect.stringMatching(/closing Shopify\/world#52.*do it now/su),
 		});
-		expect(stub.sentHow.at(-1)).toMatchObject({ triggerTurn: true });
+		// Told into the run under way, since the yes runs from the pick.
+		expect(stub.sentHow.at(-1)).toEqual({
+			triggerTurn: true,
+			deliverAs: "steer",
+		});
 		expect(await offer(52, "close")).not.toContain("wrote this change");
 		expect(writes()).not.toEqual([]);
 		expect(told.at(-1), "a row's yes was said as a line typed").toBe(
@@ -121,7 +136,7 @@ describe("an act on another's change, held for the person's word", () => {
 	it("takes the row's yes for that act alone: another act on the change stays held", async () => {
 		const { offer, picks, writes } = await over([53]);
 		await offer(53, "close");
-		picks("yes");
+		picks("Close Shopify/world#53");
 
 		expect(await offer(53, "merge")).toMatch(UNASKED);
 		expect(writes()).toEqual([]);
@@ -131,12 +146,18 @@ describe("an act on another's change, held for the person's word", () => {
 		const { offer, picks, stub, writes } = await over([54]);
 		await offer(54, "merge");
 
-		picks("leave");
+		picks("Leave It");
 
 		expect(stub.sent.at(-1)).toMatchObject({
 			content: expect.stringMatching(/merging Shopify\/world#54.*undone/su),
 		});
-		expect(await offer(54, "merge")).toMatch(UNASKED);
+		const again = await offer(54, "merge");
+		expect(again).toMatch(UNASKED);
+		expect(again).toContain("left it undone on its row");
+		expect(again, "a row was promised for an act left").not.toContain(ON_A_ROW);
+		expect(again, "a yes was promised for an act left").not.toContain(
+			"a plain yes typed there",
+		);
 		expect(writes()).toEqual([]);
 	});
 
@@ -155,7 +176,7 @@ describe("an act on another's change, held for the person's word", () => {
 		const { offer, picks, writes } = await over([56], HEADLESS);
 		await offer(56, "close");
 
-		picks("yes");
+		picks("Close Shopify/world#56");
 
 		expect(await offer(56, "close")).not.toContain("wrote this change");
 		expect(writes()).not.toEqual([]);
@@ -165,6 +186,55 @@ describe("an act on another's change, held for the person's word", () => {
 		const { offer } = await over([57]);
 
 		expect(await offer(57, "close")).toContain(ON_A_ROW);
+	});
+
+	it("promises no row where nothing shows the session's rows to the person", async () => {
+		const bare = await over([59], HEADLESS, false);
+		expect(await bare.offer(59, "close")).not.toContain(ON_A_ROW);
+
+		const seated = await over([60], WINDOW, false);
+		const refused = await seated.offer(60, "close");
+		expect(refused).toContain("a plain yes typed there");
+		expect(refused).not.toContain(ON_A_ROW);
+	});
+
+	it("says what a row's yes covers where the act shares its yes with others", async () => {
+		const { offer, picks, row, stub } = await over([61], HEADLESS);
+
+		const refused = await offer(61, "ready");
+
+		expect(refused).toContain(ON_A_ROW);
+		expect(refused).not.toContain("this one act");
+		expect(refused).toContain("short of a merge, a close or a comment");
+		expect(row()?.said).toBe(
+			"Held for your word: marking ready Shopify/world#61",
+		);
+		picks("Mark Ready Shopify/world#61");
+		expect(stub.sent.at(-1)).toMatchObject({
+			content: expect.stringContaining(
+				"short of a merge, a close or a comment",
+			),
+		});
+		expect(JSON.stringify(stub.sent.at(-1))).not.toContain("nothing else");
+	});
+
+	it("keeps its session from parking while the row stands", async () => {
+		const { offer, picks, stub } = await over([62], HEADLESS);
+		const parks = () => {
+			const ask = {
+				session: HEADLESS.sessionManager.getSessionId(),
+				refusals: [] as string[],
+			};
+			stub.pi.events.emit(PARK_ASK, ask);
+			return ask.refusals;
+		};
+		expect(parks(), "with nothing held").toEqual([]);
+		await offer(62, "close");
+
+		expect(parks()).toEqual(["an act waits on a row for the person's word"]);
+
+		picks("Leave It");
+		expect(parks(), "once the row was answered").toEqual([]);
 	});
 
 	it("promises no row where the session was started with no person", async () => {
