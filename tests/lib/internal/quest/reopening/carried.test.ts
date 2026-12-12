@@ -76,9 +76,9 @@ describe("sessions carried home", () => {
 	it("finds what other machines carried, never what this one did", () => {
 		const workspaces = folder();
 		const sessions = carry(workspaces, "sandbox-7", NOTE);
-		carry(workspaces, "optimus", { ...NOTE, id: "01a19222-mine" });
+		carry(workspaces, "osprey", { ...NOTE, id: "01a19222-mine" });
 
-		expect(carriedSessions(workspaces, "optimus")).toEqual([
+		expect(carriedSessions(workspaces, "osprey")).toEqual([
 			{
 				id: "01a19111-sbx1",
 				quest: QUEST,
@@ -97,14 +97,14 @@ describe("sessions carried home", () => {
 		carry(workspaces, "unsafe", { ...NOTE, file: "../../escape.jsonl" });
 		carry(workspaces, "torn", NOTE, '{"type":"sess');
 
-		expect(carriedSessions(workspaces, "optimus")).toEqual([]);
+		expect(carriedSessions(workspaces, "osprey")).toEqual([]);
 	});
 
 	it("places a copy that pi finds in its home folder and opens there", () => {
 		const workspaces = folder();
 		const store = folder();
 		carry(workspaces, "sandbox-7", NOTE);
-		const [carried] = carriedSessions(workspaces, "optimus");
+		const [carried] = carriedSessions(workspaces, "osprey");
 		if (carried === undefined) throw new Error("nothing was carried");
 
 		const placed = placeCarried(
@@ -131,7 +131,7 @@ describe("sessions carried home", () => {
 		const workspaces = folder();
 		const store = folder();
 		carry(workspaces, "sandbox-7", NOTE);
-		const [carried] = carriedSessions(workspaces, "optimus");
+		const [carried] = carriedSessions(workspaces, "osprey");
 		if (carried === undefined) throw new Error("nothing was carried");
 		const mine = join(store, "--elsewhere--", FILE);
 		mkdirSync(join(store, "--elsewhere--"));
@@ -178,7 +178,7 @@ describe("sessions carried home", () => {
 
 		const offered = takeUpCarried({
 			workspaces,
-			here: "optimus",
+			here: "osprey",
 			sessions: store,
 			known: new Map(),
 			quests,

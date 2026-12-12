@@ -73,8 +73,8 @@ describe("where a place opens", () => {
 	});
 
 	it("opens owner/repo#N on GitHub", () => {
-		expect(targetOf(place("github-ref", "shop/world#47281"), world)).toBe(
-			"https://github.com/shop/world/issues/47281",
+		expect(targetOf(place("github-ref", "quay/world#47281"), world)).toBe(
+			"https://github.com/quay/world/issues/47281",
 		);
 	});
 

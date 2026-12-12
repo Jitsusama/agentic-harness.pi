@@ -7,7 +7,7 @@ import {
 } from "../../../../lib/internal/session/quit-asker.ts";
 import { refuseStart } from "../../../../lib/internal/session/refuse-start.ts";
 
-const LINE = "Session s1 runs on penelope, so its log here wasn't opened.";
+const LINE = "Session s1 runs on skiff, so its log here wasn't opened.";
 
 /** Exit listeners a test added, taken off after it whatever it checked. */
 const listening: Array<() => void> = [];

@@ -19,7 +19,7 @@ import {
 const MAC_ATTACH = [
 	"ssh",
 	"-t",
-	"equilibrius",
+	"kestrel",
 	"mycelium",
 	"attach",
 	"9f2c1a07",
@@ -33,7 +33,7 @@ const sessions = {
 			{
 				id: "01a19000-0000-7000-8000-00000000mac1",
 				address: "SAK9FZ",
-				machine: "equilibrius",
+				machine: "kestrel",
 				title: "π - Steer Across Machines",
 				quest: "QEST-20261029-SAK9FZ",
 				held: "9f2c1a07",
@@ -42,13 +42,13 @@ const sessions = {
 			{
 				id: "01a17858-f49a-7339-b39c-e82ddb30d155",
 				address: "WCJQSG",
-				machine: "optimus",
-				title: "π - Optimus - dotfiles",
+				machine: "osprey",
+				title: "π - Osprey - dotfiles",
 				quest: "QEST-20261007-WCJQSG",
 				held: "603b1c53",
 				attach: LOCAL_ATTACH,
 			},
-			{ id: "unheld", address: "N10TYF", machine: "equilibrius", title: "x" },
+			{ id: "unheld", address: "N10TYF", machine: "kestrel", title: "x" },
 		],
 	},
 };
@@ -75,14 +75,14 @@ const macWindow: ElsewhereWindow = {
 	address: "SAK9FZ",
 	title: "π - Steer Across Machines",
 	quest: "QEST-20261029-SAK9FZ",
-	machine: "equilibrius",
+	machine: "kestrel",
 	attach: MAC_ATTACH,
 	cwd: "/home/someone",
 };
 
 describe("the windows joined to another machine's session", () => {
 	it("notes a window whose foreground command is that session's attach", () => {
-		expect(windowsElsewhere([kitty(MAC_ATTACH)], sessions, "optimus")).toEqual([
+		expect(windowsElsewhere([kitty(MAC_ATTACH)], sessions, "osprey")).toEqual([
 			macWindow,
 		]);
 	});
@@ -93,25 +93,25 @@ describe("the windows joined to another machine's session", () => {
 			["/run/current-system/sw/bin/zsh"],
 			["pi"],
 		);
-		expect(windowsElsewhere([answer], sessions, "optimus")).toEqual([]);
+		expect(windowsElsewhere([answer], sessions, "osprey")).toEqual([]);
 	});
 
 	it("needs the attach word for word, not a near one", () => {
-		const typed = ["ssh", "equilibrius", "mycelium", "attach", "9f2c1a07"];
-		expect(windowsElsewhere([kitty(typed)], sessions, "optimus")).toEqual([]);
+		const typed = ["ssh", "kestrel", "mycelium", "attach", "9f2c1a07"];
+		expect(windowsElsewhere([kitty(typed)], sessions, "osprey")).toEqual([]);
 	});
 
 	it("notes a session once however many windows show it", () => {
 		const both = [kitty(MAC_ATTACH), kitty(MAC_ATTACH)];
-		expect(windowsElsewhere(both, sessions, "optimus")).toHaveLength(1);
+		expect(windowsElsewhere(both, sessions, "osprey")).toHaveLength(1);
 	});
 
 	it("notes nothing from answers it can't read", () => {
-		expect(windowsElsewhere([undefined, "no"], undefined, "optimus")).toEqual(
+		expect(windowsElsewhere([undefined, "no"], undefined, "osprey")).toEqual(
 			[],
 		);
 		expect(
-			windowsElsewhere([kitty(MAC_ATTACH)], { Err: "no node" }, "optimus"),
+			windowsElsewhere([kitty(MAC_ATTACH)], { Err: "no node" }, "osprey"),
 		).toEqual([]);
 	});
 });
