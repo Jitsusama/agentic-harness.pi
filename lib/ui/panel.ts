@@ -19,6 +19,7 @@ import {
 	type WantAsk,
 	waitedOn,
 } from "../internal/session/wants.ts";
+import { holdsFocus, keysWatched, lastSeenAt } from "./dock.ts";
 import { chord, frameRule, frameTitle } from "./frame.ts";
 import { mountPanel, type PanelFactory } from "./mount.ts";
 import { optionValue } from "./option-list.ts";
@@ -47,10 +48,46 @@ import type {
 /** The line a prompt with no title is waited on with. */
 const UNTITLED_WANT = "Waiting for your answer";
 
+/** How long after a sign of the person they count as at the window. */
+const AT_IT_MS = 60_000;
+
+/**
+ * How long after a sign somebody may still be reading a window that
+ * holds focus: the ten minutes after which a gate nobody answered is
+ * taken back (lib/guardian/unanswered.ts).
+ */
+const READING_MS = 600_000;
+
+/**
+ * How long a panel put up now stands before it counts as a want. The
+ * wait is for a glance: a panel its person answers as it opens says
+ * nothing to a launcher, as it never has. So the wait stands wherever
+ * somebody may be at the window: where nothing watches the window,
+ * so who is at it can't be told; where a key, a click, a scroll or
+ * focus arrived within the last minute; and where the window holds
+ * focus and such a sign came within ten, since reading sends none.
+ * Elsewhere no glance is coming, and the panel counts at once. A
+ * window that reports no focus is judged by the minute alone. Words
+ * said to the session are no sign, since a launcher sends them too,
+ * and an absence changes nothing: a panel put up in one is judged as
+ * any other. It asks only what this session's window heard, never
+ * how many windows view it.
+ */
+function wantAfter(): number {
+	if (!keysWatched()) return WANT_AFTER_MS;
+	const seen = lastSeenAt();
+	if (seen === undefined) return 0;
+	const ago = Date.now() - seen;
+	if (ago < AT_IT_MS) return WANT_AFTER_MS;
+	return holdsFocus() === true && ago < READING_MS ? WANT_AFTER_MS : 0;
+}
+
 /**
  * Show a single interactive prompt. Returns the user's decision
- * or null on cancel (Escape). Left unanswered a while, it says the
- * session wants its person (see `lib/internal/session/wants.ts`).
+ * or null on cancel (Escape). Left unanswered it says the session
+ * wants its person (see `lib/internal/session/wants.ts`): after a
+ * glance's wait where somebody may be at its window, at once where
+ * its window says nobody is.
  */
 export async function promptSingle(
 	ctx: ExtensionContext,
@@ -67,7 +104,7 @@ export async function promptSingle(
 			said,
 			showSinglePrompt(ctx, config),
 			sessionWants(),
-			WANT_AFTER_MS,
+			wantAfter(),
 			undefined,
 			asked,
 		);
@@ -98,7 +135,7 @@ async function askedElsewhereToo(
 		said,
 		shown,
 		sessionWants(),
-		WANT_AFTER_MS,
+		wantAfter(),
 		{
 			...ask,
 			take: (answer) => {
@@ -141,7 +178,7 @@ export async function promptTabbed(
 		config.want?.said ?? config.title ?? UNTITLED_WANT,
 		showTabbedPrompt(ctx, config),
 		sessionWants(),
-		WANT_AFTER_MS,
+		wantAfter(),
 		undefined,
 		config.want?.asked,
 	);
