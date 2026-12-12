@@ -397,8 +397,8 @@ it("asks again once a carry begun as it asked lets go, not taking the carry for 
 	const landed = runner;
 	let hold: CarryHold | undefined;
 	runner = async () => {
-		hold = holdForCarry("a", "penelope");
-		throw new Error("its work is being carried to penelope");
+		hold = holdForCarry("a", "skiff");
+		throw new Error("its work is being carried to skiff");
 	};
 	const a = await start("a");
 	try {

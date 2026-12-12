@@ -112,7 +112,7 @@ describe("detectProseViolations", () => {
 	it("leaves names alone that only look like words", () => {
 		const text = [
 			"fix(enroll): build the app from its Go module",
-			"Branch joel/hold-d159-catalog-only and jitsusama/optimus-enrollment-fixes.",
+			"Branch joel/hold-d159-catalog-only and jitsusama/osprey-enrollment-fixes.",
 			"The tag deploy/d159-catalog-guard marks the floor.",
 			"A check named enroll-builds-from-its-go-module lists the app.",
 			"Chromium converts colours when given --force-color-profile.",

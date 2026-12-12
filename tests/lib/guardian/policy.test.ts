@@ -322,20 +322,20 @@ describe("a refusal under the policy", () => {
 		const busy = { block: true as const, reason: "EWUL44 (busy) is there" };
 		const idle = { block: true as const, reason: "EWUL44 (idle) is there" };
 
-		refusalUnder("t-prose", busy, "Prose", "same", "reboot:optimus");
+		refusalUnder("t-prose", busy, "Prose", "same", "reboot:osprey");
 
 		expect(
-			refusalUnder("t-prose", idle, "Prose", "same", "reboot:optimus"),
+			refusalUnder("t-prose", idle, "Prose", "same", "reboot:osprey"),
 		).toBeUndefined();
 	});
 
 	it("still tells a changed call from the first by its subject, under a key", () => {
 		setSessionMode("t-prose", "redirect");
 
-		refusalUnder("t-prose", refusal, "Prose", "first", "reboot:optimus");
+		refusalUnder("t-prose", refusal, "Prose", "first", "reboot:osprey");
 
 		expect(
-			refusalUnder("t-prose", refusal, "Prose", "second", "reboot:optimus"),
+			refusalUnder("t-prose", refusal, "Prose", "second", "reboot:osprey"),
 		).toBeDefined();
 	});
 

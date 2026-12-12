@@ -37,14 +37,14 @@ const ctx = { sessionManager: { getSessionId: () => SELF } };
 const me: NodeSession = {
 	id: SELF,
 	address: "0IM95G",
-	machine: "optimus",
+	machine: "osprey",
 	state: "busy",
 };
 
 const hosted = (state: string): NodeSession => ({
 	id: "hosted",
 	address: "H00001",
-	machine: "optimus",
+	machine: "osprey",
 	state,
 	host: "work-background",
 });
@@ -68,7 +68,7 @@ function interceptorOver(
 		onMesh: () => true,
 		sessions: async () => node,
 		machines: async () => undefined,
-		here: () => "optimus",
+		here: () => "osprey",
 		spares,
 	})(pi);
 }
@@ -193,7 +193,7 @@ describe("what spares this machine's sessions", () => {
 	it("lets a log-out through that ends no session, all being hosted", async () => {
 		interceptorOver([hosted("busy"), me], answering(true));
 
-		expect(await reply("Please log out of niri on optimus.")).toBeUndefined();
+		expect(await reply("Please log out of niri on osprey.")).toBeUndefined();
 		expect(asked).toBe(1);
 	});
 
@@ -202,7 +202,7 @@ describe("what spares this machine's sessions", () => {
 
 		expect(
 			await reply(
-				"Please log out of niri on optimus. The quickest way is `loginctl terminate-user joel`.",
+				"Please log out of niri on osprey. The quickest way is `loginctl terminate-user joel`.",
 			),
 		).toBeDefined();
 	});
@@ -211,7 +211,7 @@ describe("what spares this machine's sessions", () => {
 		interceptorOver([hosted("idle"), me], answering(false, ["hosted"]));
 
 		expect(
-			await look("Reboot optimus. Use `sudo systemctl soft-reboot` for it"),
+			await look("Reboot osprey. Use `sudo systemctl soft-reboot` for it"),
 		).toMatchObject({ block: true });
 	});
 
@@ -220,7 +220,7 @@ describe("what spares this machine's sessions", () => {
 
 		expect(
 			await look(
-				"Reboot optimus to install it",
+				"Reboot osprey to install it",
 				"The quickest way is `sudo systemctl soft-reboot`, which keeps the kernel.",
 			),
 		).toMatchObject({ block: true });
@@ -230,26 +230,26 @@ describe("what spares this machine's sessions", () => {
 		const there: NodeSession = {
 			id: "there",
 			address: "T00001",
-			machine: "equilibrius",
+			machine: "kestrel",
 			state: "busy",
 		};
 		interceptorOver([hosted("idle"), there, me], answering(false, ["hosted"]));
 
 		expect(
-			await look("Reboot optimus. Then `ssh equilibrius sudo reboot` for it"),
+			await look("Reboot osprey. Then `ssh kestrel sudo reboot` for it"),
 		).toMatchObject({ block: true });
 	});
 
 	it.each([
-		"Reboot optimus. Then `ssh joel@10.0.0.7 sudo reboot` for it",
-		"Reboot optimus. Then the same on equilibrius: `sudo reboot`",
+		"Reboot osprey. Then `ssh joel@10.0.0.7 sudo reboot` for it",
+		"Reboot osprey. Then the same on kestrel: `sudo reboot`",
 	])(
 		"refuses %s past parked sessions, with another machine busy",
 		async (ask) => {
 			const there: NodeSession = {
 				id: "there",
 				address: "T00001",
-				machine: "equilibrius",
+				machine: "kestrel",
 				state: "busy",
 			};
 			interceptorOver(
@@ -264,19 +264,19 @@ describe("what spares this machine's sessions", () => {
 	it("still refuses a reboot of hosted sessions", async () => {
 		interceptorOver([hosted("busy"), me], answering(true));
 
-		expect(await reply("Please reboot optimus.")).toBeDefined();
+		expect(await reply("Please reboot osprey.")).toBeDefined();
 	});
 
 	it("lets a reboot through past the sessions that parked", async () => {
 		interceptorOver([hosted("idle"), me], answering(false, ["hosted"]));
 
-		expect(await look("Reboot optimus to install it")).toBeUndefined();
+		expect(await look("Reboot osprey to install it")).toBeUndefined();
 	});
 
 	it("refuses that reboot when nobody parked, so the look's ask is read", async () => {
 		interceptorOver([hosted("idle"), me], answering(false));
 
-		expect(await look("Reboot optimus to install it")).toMatchObject({
+		expect(await look("Reboot osprey to install it")).toMatchObject({
 			block: true,
 		});
 	});
@@ -284,7 +284,7 @@ describe("what spares this machine's sessions", () => {
 	it("still refuses a reboot of a session busy since it parked", async () => {
 		interceptorOver([hosted("busy"), me], answering(false, ["hosted"]));
 
-		expect(await look("Reboot optimus to install it")).toMatchObject({
+		expect(await look("Reboot osprey to install it")).toMatchObject({
 			block: true,
 		});
 	});
@@ -294,7 +294,7 @@ describe("what spares this machine's sessions", () => {
 			throw new Error("logind went away");
 		});
 
-		expect(await look("Reboot optimus to install it")).toMatchObject({
+		expect(await look("Reboot osprey to install it")).toMatchObject({
 			block: true,
 		});
 	});
@@ -302,7 +302,7 @@ describe("what spares this machine's sessions", () => {
 	it("asks nothing of what spares when the ask would go ahead anyway", async () => {
 		interceptorOver([me], answering(false));
 
-		await reply("Please reboot optimus.");
+		await reply("Please reboot osprey.");
 		await reply("All done here.");
 
 		expect(asked).toBe(0);
@@ -316,9 +316,9 @@ describe("a spare beside the commands a reply shows", () => {
 		interceptorOver([hosted("busy"), me], answering(true));
 
 	it.each([
-		"Please reboot optimus.",
-		"Please reboot optimus with `sudo systemctl reboot`.",
-		"Please reboot optimus:\n\n```sh\n# from a terminal\n$ sudo reboot\n```",
+		"Please reboot osprey.",
+		"Please reboot osprey with `sudo systemctl reboot`.",
+		"Please reboot osprey:\n\n```sh\n# from a terminal\n$ sudo reboot\n```",
 	])(
 		"lets a parked reboot through beside only plain commands: %s",
 		async (said) => {
@@ -329,10 +329,10 @@ describe("a spare beside the commands a reply shows", () => {
 	);
 
 	it.each([
-		"Please reboot optimus. First run `sudo systemctl rescue`.",
-		"Please reboot optimus, or `sudo init 1` if it hangs.",
-		"Please reboot optimus. If it hangs, sudo kexec -e brings it back.",
-		"Please reboot optimus:\n\n```sh\nsudo systemctl isolate rescue.target\n```",
+		"Please reboot osprey. First run `sudo systemctl rescue`.",
+		"Please reboot osprey, or `sudo init 1` if it hangs.",
+		"Please reboot osprey. If it hangs, sudo kexec -e brings it back.",
+		"Please reboot osprey:\n\n```sh\nsudo systemctl isolate rescue.target\n```",
 	])("spares nothing beside a command off the plain list: %s", async (said) => {
 		parked();
 
@@ -346,7 +346,7 @@ describe("a spare beside the commands a reply shows", () => {
 	it("says nothing of commands where no spare would have stood anyway", async () => {
 		interceptorOver([hosted("busy"), me], answering(false));
 
-		const verdict = await look("Reboot optimus with `sudo systemctl rescue`");
+		const verdict = await look("Reboot osprey with `sudo systemctl rescue`");
 
 		expect(verdict).toMatchObject({ block: true });
 		expect(verdict).not.toMatchObject({
@@ -360,7 +360,7 @@ describe("a spare beside the commands a reply shows", () => {
 
 		expect(
 			await reply(
-				"Please log out of niri on optimus with `loginctl terminate-session`.",
+				"Please log out of niri on osprey with `loginctl terminate-session`.",
 			),
 		).toBeUndefined();
 	});
@@ -370,7 +370,7 @@ describe("a spare beside the commands a reply shows", () => {
 
 		expect(
 			await reply(
-				"Please log out of niri on optimus, then `systemctl --user exit`.",
+				"Please log out of niri on osprey, then `systemctl --user exit`.",
 			),
 		).toBeDefined();
 	});
@@ -385,14 +385,14 @@ describe("what a spare leaves in the session's log", () => {
 	it("names the sessions a spare let an ask past, and why", async () => {
 		interceptorOver([hosted("idle"), me], answering(false, ["hosted"]));
 
-		await look("Reboot optimus to install it");
+		await look("Reboot osprey to install it");
 
 		expect(traces()).toEqual([
 			{
 				customType: "session-ending-spare",
 				data: {
 					outcome: "spared",
-					asks: [{ act: "reboot", machines: ["optimus"] }],
+					asks: [{ act: "reboot", machines: ["osprey"] }],
 					spared: [{ address: "H00001", why: "parked" }],
 				},
 			},
@@ -404,7 +404,7 @@ describe("what a spare leaves in the session's log", () => {
 			throw new Error("logind went away");
 		});
 
-		const verdict = await look("Reboot optimus to install it");
+		const verdict = await look("Reboot osprey to install it");
 
 		expect(verdict).toMatchObject({
 			block: true,
@@ -418,7 +418,7 @@ describe("what a spare leaves in the session's log", () => {
 	it("says, and logs, that a command off the plain list spared nothing", async () => {
 		interceptorOver([hosted("idle"), me], answering(false, ["hosted"]));
 
-		const verdict = await look("Reboot optimus with `sudo systemctl rescue`");
+		const verdict = await look("Reboot osprey with `sudo systemctl rescue`");
 
 		expect(verdict).toMatchObject({
 			block: true,
@@ -436,7 +436,7 @@ describe("what a spare leaves in the session's log", () => {
 			throw new Error("logind went away");
 		});
 
-		const verdict = await look("Reboot optimus with `sudo systemctl rescue`");
+		const verdict = await look("Reboot osprey with `sudo systemctl rescue`");
 
 		expect(verdict).toMatchObject({
 			block: true,
@@ -453,7 +453,7 @@ describe("what a spare leaves in the session's log", () => {
 		expect(
 			await reply("If it hangs, `sudo kexec -e` brings it back."),
 		).toBeUndefined();
-		const verdict = await look("Reboot optimus to install it");
+		const verdict = await look("Reboot osprey to install it");
 
 		expect(verdict).toMatchObject({ block: true });
 		expect(traces()).toMatchObject([
@@ -468,7 +468,7 @@ describe("what a spare leaves in the session's log", () => {
 		await replyCalling(undefined, [
 			{ name: "read", arguments: { path: "notes.md" } },
 		]);
-		const verdict = await look("Reboot optimus to install it");
+		const verdict = await look("Reboot osprey to install it");
 
 		expect(verdict).toMatchObject({ block: true });
 		expect(traces()).toMatchObject([
@@ -482,7 +482,7 @@ describe("what a spare leaves in the session's log", () => {
 		await replyCalling("If it hangs, `sudo kexec -e` brings it back.", [
 			{ name: "read", arguments: { path: "notes.md" } },
 		]);
-		const refused = await reply("Please reboot optimus.");
+		const refused = await reply("Please reboot osprey.");
 
 		expect(refused, "the later ask is refused").toBeDefined();
 		expect(traces()).toMatchObject([
@@ -493,7 +493,7 @@ describe("what a spare leaves in the session's log", () => {
 	it("reads an ask beside the calls the reply making it makes", async () => {
 		interceptorOver([hosted("idle"), me], answering(false, ["hosted"]));
 
-		await replyCalling("Please reboot optimus.", [
+		await replyCalling("Please reboot osprey.", [
 			{
 				name: "show_person",
 				arguments: {
@@ -504,7 +504,7 @@ describe("what a spare leaves in the session's log", () => {
 				},
 			},
 		]);
-		const refused = await ask("Please reboot optimus.");
+		const refused = await ask("Please reboot osprey.");
 
 		expect(refused, "the ask is refused").toBeDefined();
 		expect(traces()).toMatchObject([
@@ -531,11 +531,11 @@ describe("what a spare leaves in the session's log", () => {
 					kind: "page",
 					target: "https://example.org/bios",
 					title: "BIOS 1.13.0",
-					ask: "Reboot optimus to install it",
+					ask: "Reboot osprey to install it",
 				},
 			},
 		]);
-		const verdict = await look("Reboot optimus to install it");
+		const verdict = await look("Reboot osprey to install it");
 
 		expect(verdict).toMatchObject({ block: true });
 		expect(traces()).toMatchObject([
@@ -547,10 +547,10 @@ describe("what a spare leaves in the session's log", () => {
 		interceptorOver([hosted("idle"), me], answering(false, ["hosted"]));
 		const call = {
 			name: "constructor",
-			arguments: { prompt: "Reboot optimus" },
+			arguments: { prompt: "Reboot osprey" },
 		};
 
-		await replyCalling("Reboot optimus to install it.", [call]);
+		await replyCalling("Reboot osprey to install it.", [call]);
 		const verdict = await handler("tool_call")(
 			{
 				type: "tool_call",
@@ -570,7 +570,7 @@ describe("what a spare leaves in the session's log", () => {
 		await reply("If it hangs, `sudo kexec -e` brings it back.");
 		await handler("agent_settled")({ type: "agent_settled" }, ctx);
 
-		expect(await look("Reboot optimus to install it")).toBeUndefined();
+		expect(await look("Reboot osprey to install it")).toBeUndefined();
 	});
 
 	it.each(["interactive", "rpc"] as const)(
@@ -581,7 +581,7 @@ describe("what a spare leaves in the session's log", () => {
 			await reply("If it hangs, `sudo kexec -e` brings it back.");
 			await personSays("Go ahead.", source);
 
-			expect(await look("Reboot optimus to install it")).toBeUndefined();
+			expect(await look("Reboot osprey to install it")).toBeUndefined();
 		},
 	);
 
@@ -595,20 +595,20 @@ describe("what a spare leaves in the session's log", () => {
 		);
 		await userMessage("Job j7 finished.");
 
-		expect(await look("Reboot optimus to install it")).toMatchObject({
+		expect(await look("Reboot osprey to install it")).toMatchObject({
 			block: true,
 		});
 	});
 
 	it("says nothing of what wasn't read where nothing here could have spared", async () => {
 		interceptorOver(
-			[{ ...hosted("idle"), machine: "equilibrius" }, me],
+			[{ ...hosted("idle"), machine: "kestrel" }, me],
 			async () => {
 				throw new Error("logind went away");
 			},
 		);
 
-		const verdict = await look("Reboot equilibrius to install it");
+		const verdict = await look("Reboot kestrel to install it");
 
 		expect(verdict).toMatchObject({ block: true });
 		expect(verdict).not.toMatchObject({
@@ -621,7 +621,7 @@ describe("what a spare leaves in the session's log", () => {
 		const terminal: NodeSession = {
 			id: "terminal",
 			address: "T00002",
-			machine: "optimus",
+			machine: "osprey",
 			state: "idle",
 		};
 		interceptorOver([terminal, me], async () => ({
@@ -630,7 +630,7 @@ describe("what a spare leaves in the session's log", () => {
 			unread: "the host list 7-1.json can't be read",
 		}));
 
-		const verdict = await look("Reboot optimus to install it");
+		const verdict = await look("Reboot osprey to install it");
 
 		expect(verdict).toMatchObject({ block: true });
 		expect(verdict).not.toMatchObject({
@@ -646,8 +646,8 @@ describe("what a spare leaves in the session's log", () => {
 		});
 		interceptorOver([hosted("idle"), me], spares);
 
-		expect(await reply("Please log out of niri on optimus.")).toBeUndefined();
-		const verdict = await look("Reboot optimus to install it");
+		expect(await reply("Please log out of niri on osprey.")).toBeUndefined();
+		const verdict = await look("Reboot osprey to install it");
 
 		expect(verdict).toMatchObject({
 			block: true,
@@ -664,7 +664,7 @@ describe("what a spare leaves in the session's log", () => {
 	it("logs nothing for an ask nothing spared or refused", async () => {
 		interceptorOver([me], answering(false));
 
-		await reply("Please reboot optimus.");
+		await reply("Please reboot osprey.");
 
 		expect(traces()).toEqual([]);
 	});

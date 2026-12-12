@@ -34,14 +34,14 @@ const SAMPLE_QUEST_FM = {
 	due: "2026-08-01",
 	eta: "2026-07-15",
 	aliases: [
-		{ type: "github-issue", value: "shop/world#47281" },
-		{ type: "slack-thread", value: "shopify/CXXXX/p1778683833000200" },
+		{ type: "github-issue", value: "quay/world#47281" },
+		{ type: "slack-thread", value: "harbour/CXXXX/p1778683833000200" },
 	],
 	sessions: [
 		{
 			id: "abc-def-ghi",
 			name: "investigation",
-			cwd: "/Users/joel/world",
+			cwd: "/Users/joel/quay",
 			started: "2026-06-03T18:14:00Z",
 			status: "active",
 		},
@@ -168,11 +168,11 @@ describe("quest front-matter", () => {
 					providerId: "git-worktree",
 				},
 				{
-					path: "/Users/joel/world/trees/49736-mirror-retry-api",
+					path: "/Users/joel/quay/trees/49736-mirror-retry-api",
 					branch: "49736-mirror-retry-api",
-					repoRoot: "/Users/joel/world",
+					repoRoot: "/Users/joel/quay",
 					providerId: "dev-tree",
-					zones: ["system/gitstream", "system/mirror"],
+					zones: ["system/ferry", "system/mirror"],
 				},
 			],
 			pendingPrune: [
@@ -203,7 +203,7 @@ describe("quest front-matter", () => {
 					origin: "scaffolded",
 				},
 				{
-					path: "/Users/joel/world/trees/root",
+					path: "/Users/joel/quay/trees/root",
 					providerId: "dev-tree",
 					origin: "adopted",
 				},
@@ -378,12 +378,12 @@ describe("every front-matter field", () => {
 	it("round-trips every field a quest can hold", () => {
 		const fm: EveryField<QuestFrontMatter> = {
 			...SAMPLE_QUEST_FM,
-			aliases: [{ type: "github-issue", value: "shop/world#47281" }],
+			aliases: [{ type: "github-issue", value: "quay/world#47281" }],
 			sessions: [
 				{
 					id: "live-session",
 					name: "investigation",
-					cwd: "/Users/joel/world",
+					cwd: "/Users/joel/quay",
 					started: "2026-06-03T18:14:00Z",
 					status: "active",
 					deliberate: true,
@@ -429,7 +429,7 @@ describe("every front-matter field", () => {
 					providerId: "world-dev-tree",
 					zones: ["areas/tools/pi"],
 					origin: "scaffolded",
-					host: "optimus",
+					host: "osprey",
 				},
 			],
 			pendingPrune: [
@@ -612,14 +612,14 @@ describe("frontmatter parser failure branches", () => {
 			"started: 2026-06-03",
 			"updated: 2026-06-03",
 			"aliases:",
-			"  - github-pr:shop/world#1",
+			"  - github-pr:quay/world#1",
 			"sessions: []",
 			"---",
 			"# Title",
 		].join("\n");
 		const parsed = parseQuestFrontMatter(text);
 		expect(parsed?.frontMatter.aliases).toEqual([
-			{ type: "github-pr", value: "shop/world#1" },
+			{ type: "github-pr", value: "quay/world#1" },
 		]);
 	});
 

@@ -118,7 +118,7 @@ describe("an orchestrator's limit on what is done in the person's name", () => {
 	it("goes for limits on anything else, which the day's replay found sound", () => {
 		letsEachGo([
 			"No router, modem or switch change without Joel's yes; reading is fine.",
-			"Never on methuselah's Rosetta VM.",
+			"Never on tern's Rosetta VM.",
 			"A roster entry the host doesn't hold must never block a held restart for more than a minute.",
 			"If nothing meets the bar, it is an approve with a one- or two-sentence body.",
 			"approve if nothing must change before it merges, request changes if something must.",
