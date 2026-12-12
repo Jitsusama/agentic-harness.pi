@@ -391,7 +391,7 @@ export function keptWants(wants: OwnWants, store: KeptStore): KeptWants {
 		const since = now.getTime() - Date.parse(taken.at);
 		const stood = now.getTime() - Date.parse(taken.since);
 		if (since < 0 || since > SAME_ASK_WITHIN_MS) return undefined;
-		if (stood > SAME_ASK_FOR_MS) return undefined;
+		if (stood < 0 || stood > SAME_ASK_FOR_MS) return undefined;
 		return sameAsk(taken.said, keptLine(said)) ? taken : undefined;
 	};
 	return {
