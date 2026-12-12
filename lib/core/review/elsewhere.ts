@@ -41,3 +41,11 @@ export function repoElsewhere(
 
 	return { checkout: tidied, repo: repoKey };
 }
+
+/**
+ * Whether a remote's address is a folder on this machine, not a host.
+ * Stubbed: answers false until the fix.
+ */
+export function remoteIsFolder(_address: string): boolean {
+	return false;
+}

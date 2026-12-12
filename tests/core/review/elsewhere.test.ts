@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { repoElsewhere } from "../../../lib/core/review/elsewhere.ts";
+import {
+	remoteIsFolder,
+	repoElsewhere,
+} from "../../../lib/core/review/elsewhere.ts";
 
 describe("telling a checkout apart from the repo in play", () => {
 	it("says nothing when the remote names the same repo", () => {
@@ -83,5 +86,29 @@ describe("telling a checkout apart from the repo in play", () => {
 		expect(
 			repoElsewhere("https://host/a:b/c", "meteorite:a:b/c"),
 		).toBeUndefined();
+	});
+});
+
+describe("a remote that is a folder on this machine", () => {
+	it.each([
+		"/srv/clones/world",
+		"/srv/my clones/world",
+		"./world",
+		"../world",
+		"~/src/world",
+		"file:///srv/clones/world",
+		"clones/world",
+	])("is %s", (address) => {
+		expect(remoteIsFolder(address), address).toBe(true);
+	});
+
+	it.each([
+		"git@github.com:quay/world.git",
+		"https://github.com/quay/world.git",
+		"ssh://git@example.com/quay/world",
+		"example.com:quay/world",
+		"w:world",
+	])("is not %s", (address) => {
+		expect(remoteIsFolder(address), address).toBe(false);
 	});
 });
