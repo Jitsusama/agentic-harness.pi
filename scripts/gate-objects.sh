@@ -2,7 +2,8 @@
 # What the merge gates judge, read only from objects git hashed as they
 # came in. merge-gate.sh, lent-check-gate.sh and host-gate.sh source it,
 # and gate_objects sets main_id and head_id, each found whole in
-# gate_store.
+# gate_store, and asked_id, the commit it was asked to judge; gate_as
+# is what a gate's lines say after that commit's name.
 #
 # Git never rehashes an object it reads, so a loose object a strict
 # session writes into the checkout's object folder under a commit's id
@@ -28,6 +29,17 @@
 # other's. The refs are also what a later fetch offers origin as had, so
 # each brings only what's new rather than the whole history again, and
 # what gc keeps.
+
+# The folder of origin's repository that holds the package, with no
+# slash at either end, or nothing while the package is the repository's
+# top, as it is. Where it names one, gate_objects stands that folder in
+# for the repository (gate_folder, below), so every gate reads, merges
+# and checks out the package as its top, as where the two are one, and
+# gate-there.sh names the folder to the room it asks. It is a word here
+# rather than a variable a gate is given, so nothing in a gate's
+# environment moves what it judges. The address gate-there.sh sends a
+# room (its GATE_ORIGIN) is that repository's, so the two turn together.
+GATE_FOLDER=
 
 gate_home=${XDG_STATE_HOME:-$HOME/.local/state}/pi/agentic-harness.pi/merge-gate
 gate_store=$gate_home/objects.git
@@ -161,8 +173,193 @@ made_by_another() {
   return 1
 }
 
+# A commit of the gate's own making that holds `tree`, on `parent` or on
+# nothing. Who made it and when are fixed, so the same tree on the same
+# parent is the same commit whichever gate makes it, and a gate handed
+# the commit asked judges the very one the gate before it did. `clean`
+# reads no config but the store's, so nothing signs it, and it is given
+# no ref: gc may take it, and the next gate makes it again.
+folded() {
+  local tree=$1 parent=${2:-}
+  clean GIT_AUTHOR_NAME=merge-gate GIT_AUTHOR_EMAIL=merge-gate@localhost \
+    GIT_AUTHOR_DATE='@0 +0000' GIT_COMMITTER_NAME=merge-gate \
+    GIT_COMMITTER_EMAIL=merge-gate@localhost GIT_COMMITTER_DATE='@0 +0000' \
+    git --git-dir="$gate_store" -c core.hooksPath=/dev/null commit-tree \
+    ${parent:+-p "$parent"} -m "$GATE_FOLDER, as a repository's top" "$tree"
+}
+
+# The tree GATE_FOLDER names in `id`, a commit or a tree, or nothing
+# where it holds no such folder. The entry's own kind is read, never
+# the kind of the object its id names: a submodule's entry gives
+# whatever id its writer likes, a tree's among them, and git checks none
+# of it, so a head holding the folder as a submodule at main's own
+# folder tree would read as the package unchanged. A link or a file
+# there, or part-way down to it, is no folder either.
+folder_of() {
+  local id=$1 entry
+  entry=$(stored ls-tree --format='%(objectmode) %(objectname)' "$id" -- "$GATE_FOLDER") &&
+    [[ $entry =~ ^040000\ [0-9a-f]+$ ]] && echo "${entry#* }"
+}
+
+# The tree two commits merge to, on the first line git says, as
+# merge-gate.sh merges for its counts: no attributes or driver shape it.
+# It ends 1 where the two conflict, having still said a tree, and past 1
+# where git couldn't merge them, saying why.
+merged_of() {
+  clean GIT_ATTR_SOURCE=4b825dc642cb6eb9a060e54bf8d69288fbee4904 GIT_ATTR_NOSYSTEM=1 \
+    git --git-dir="$gate_store" -c core.hooksPath=/dev/null -c core.attributesFile=/dev/null \
+    -c core.commitGraph=false merge-tree --write-tree --no-messages "$1" "$2"
+}
+
+# Refuses, as `gate`, a head whose package lands other than as the gate
+# judges it. What merges is the whole repository, where git follows a
+# file across the folder's edge: a head that edits a file beside the
+# folder, which main has since moved into it, lands that edit in the
+# package, and the folder's own commits `made_main` and `made_head`
+# show none of it. So the folder in the merge of main and the commit
+# asked must be the very tree the two made commits merge to. Rebased on
+# main the head holds main's moves, and the two are one. A merge that
+# conflicts only beside the folder still says the folder's tree. Made
+# commits that conflict where the whole repository's merge does too
+# are left to the gates as a head that conflicts with no folder named
+# is: merge-gate.sh refuses it in its own words, and the two after it,
+# which merge nothing, judge the head alone. Made commits that conflict
+# where the repository's merge is clean land other than as judged, as
+# where main changed a file the head moved out of the folder.
+lands_as_judged() {
+  local gate=$1 made_main=$2 made_head=$3 judged lands="" ended=0 landed=0
+  judged=$(merged_of "$made_main" "$made_head") || ended=$?
+  if ((ended <= 1)); then
+    lands=$(merged_of "$main_id" "$head_id") || landed=$?
+    if ((landed > 1)); then ended=$landed; fi
+  fi
+  if ((ended > 1)); then
+    echo "$gate: git couldn't merge $asked_id with main to see what lands under $GATE_FOLDER (it ended $ended); above says why." >&2
+    if [[ $ended == 129 ]]; then
+      echo "That merge needs git 2.38: merge from a machine with a newer git." >&2
+    fi
+    exit 1
+  fi
+  [[ $ended != 1 || $landed != 1 ]] || return 0
+  if [[ $ended == 1 || $(folder_of "${lands%%$'\n'*}") != "${judged%%$'\n'*}" ]]; then
+    echo "$gate: $asked_id merges with main to another $GATE_FOLDER than its own changes there make, as where a file crossed the folder's edge on one side and changed on the other, so what would land can't be judged." >&2
+    echo "Rebase the branch on origin/main, push, and merge the new head." >&2
+    exit 1
+  fi
+}
+
+# What `id` holds beside GATE_FOLDER, at each folder on the way down to
+# it, that reaches into the package wherever the whole repository is
+# checked out, a line each: `twin NAME` for a name that differs from the
+# folder's only by case, which a Mac's disk writes into the folder
+# itself; `modules NAME` for a node_modules folder, in any case, where
+# node looks for what the package's own install lacks; and `attributes`
+# with the entry of each .gitattributes, whose patterns git applies to
+# every file beneath it.
+beside_folder() {
+  local id=$1 at="" part rows
+  local -a parts
+  IFS=/ read -ra parts <<< "$GATE_FOLDER"
+  for part in "${parts[@]}"; do
+    rows=$(stored -c core.quotePath=false ls-tree "$id" ${at:+-- "$at/"}) || return 1
+    awk -F'\t' -v at="$at" -v part="$part" '
+      {
+        name = at == "" ? $2 : substr($2, length(at) + 2)
+        low = tolower(name)
+      }
+      low == ".gitattributes" { print "attributes " $0 }
+      low == "node_modules" { print "modules " name }
+      low == tolower(part) && name != part { print "twin " name }
+    ' <<< "$rows"
+    at=${at:+$at/}$part
+  done
+}
+
+# Refuses, as `gate`, a head that holds beside the folder what reaches
+# into it (beside_folder), none of which the folder's own commits show,
+# so a head the gate read as changing nothing could change what the
+# package is wherever the repository is checked out. A name like the
+# folder's and a node_modules above it are refused outright, as
+# merge-gate.sh refuses a tracked node_modules in the package; a
+# .gitattributes above it is refused where the head changed it since
+# `cut`, the commit it was cut from main at, since main's own is the
+# repository's to judge.
+reaches_in() {
+  local gate=$1 cut=$2 beside was named
+  beside=$(beside_folder "$head_id")
+  was=$(beside_folder "$cut")
+  if named=$(grep -m 1 -E '^(twin|modules) ' <<< "$beside"); then
+    echo "$gate: $asked_id holds ${named#* } beside or above $GATE_FOLDER, which a checkout of the repository takes into the package: a Mac's disk writes a name that differs only by case into the folder itself, and node looks in a node_modules above it. The gate judges the folder alone, so what would land can't be judged." >&2
+    echo "Take it out of the branch, push, and merge the new head." >&2
+    exit 1
+  fi
+  if [[ $(grep '^attributes ' <<< "$beside") != "$(grep '^attributes ' <<< "$was")" ]]; then
+    echo "$gate: $asked_id changes a .gitattributes above $GATE_FOLDER, which git applies to the package's files wherever the repository is checked out. The gate judges the folder alone, so what would land can't be judged." >&2
+    echo "Land that change apart, by the repository's own gate, then rebase the branch on origin/main, push, and merge the new head." >&2
+    exit 1
+  fi
+}
+
+# Stands the package's folder in for the repository, as `gate`: main_id
+# and head_id become commits made here that hold only GATE_FOLDER's
+# tree, as their top, each on one made the same way of the commit the
+# two were cut from. So what a gate reads as changed, merges and checks
+# out is the package alone, a head that moves nothing under the folder
+# changes nothing, and a main that moved only outside it is the same
+# main. They are made in the store and stay there: none is named by a
+# ref, pushed or signed, and a checkout is cut from one by its id
+# (gate-here.sh). A main with no such folder is the gate's word naming
+# nothing, and a head or the commit it was cut from with none, as a
+# branch cut before the package came into the repository, is the
+# branch's to mend; each is refused, saying which, as is a head that
+# holds beside the folder what reaches into it (reaches_in) and one
+# whose package would land other than as those commits merge
+# (lands_as_judged).
+gate_folder() {
+  local gate=$1 cut of_cut of_main of_head
+  if ! of_main=$(folder_of "$main_id"); then
+    echo "$gate: main's $main_id holds no folder $GATE_FOLDER, which the gate reads the package from (GATE_FOLDER in its gate-objects.sh), so nothing can be judged against it." >&2
+    echo "That is the gate's to mend, not the branch's: no head merges until the word names the package's folder on main, the head that mends it among them, which its owner merges past the gate." >&2
+    exit 1
+  fi
+  if ! of_head=$(folder_of "$head_id"); then
+    echo "$gate: $asked_id holds no folder $GATE_FOLDER, where the package is on main, so nothing of it can be judged." >&2
+    echo "Rebase the branch on origin/main, push, and merge the new head." >&2
+    exit 1
+  fi
+  if ! cut=$(stored -c core.commitGraph=false merge-base "$main_id" "$head_id"); then
+    echo "$gate: $asked_id shares no commit with main, so what it changes under $GATE_FOLDER can't be told." >&2
+    echo "Rebase the branch on origin/main, push, and merge the new head." >&2
+    exit 1
+  fi
+  if ! of_cut=$(folder_of "$cut"); then
+    echo "$gate: $asked_id was cut from main at $cut, which holds no folder $GATE_FOLDER, so what it changes there can't be told." >&2
+    echo "Rebase the branch on origin/main, push, and merge the new head." >&2
+    exit 1
+  fi
+  reaches_in "$gate" "$cut"
+  cut=$(folded "$of_cut")
+  of_main=$(folded "$of_main" "$cut")
+  of_head=$(folded "$of_head" "$cut")
+  lands_as_judged "$gate" "$of_main" "$of_head"
+  main_id=$of_main
+  head_id=$of_head
+}
+
+# What a gate's line says after the name of the commit it was asked,
+# once gate_objects has run: the folder's own commit, where that is
+# what was judged, and nothing where the commit asked was.
+gate_as() {
+  [[ $asked_id == "$head_id" ]] || echo " (the folder $GATE_FOLDER as $head_id)"
+}
+
 # Sets main_id to origin's main and head_id to the commit `sha` names,
-# both whole in the store, or refuses, saying why, as `gate`.
+# both whole in the store, or refuses, saying why, as `gate`. asked_id
+# is that commit as origin's repository holds it, which a gate hands the
+# next and names a run by. Where GATE_FOLDER names a folder, main_id and
+# head_id are then the folder's own commits (gate_folder), which gate_as
+# says for a gate's lines: each gate adds it to the name it says the
+# commit by, which with no folder named adds nothing.
 gate_objects() {
   local gate=$1 sha=$2 url bare listed line checkout said= version
   # whole() lists a tree by `ls-tree --format`, and a store that lost
@@ -260,4 +457,6 @@ gate_objects() {
     fi
   fi
   head_id=$(stored rev-parse --verify "$head_id^{commit}")
+  asked_id=$head_id
+  if [[ -n $GATE_FOLDER ]]; then gate_folder "$gate"; fi
 }

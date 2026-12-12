@@ -1,6 +1,6 @@
 # The files with a line that says a name core.nix may not hold, and how
 # many such lines each still has, as names-stay-out.test.ts counted them
-# on 12 December 2026: 1,389 lines in 250 files. It holds every file to
+# on 12 December 2026: 1,385 lines in 249 files. It holds every file to
 # its count here, and the list only shrinks.
 data/fence-hidden.json 2
 extensions/change-read-interceptor/README.md 7
@@ -244,8 +244,7 @@ tests/lib/mesh/unanswered.test.ts 2
 tests/lib/subagent/install.test.ts 5
 tests/lib/subagent/runpi/spawn.test.ts 1
 tests/lib/subagent/runpi/supervisor-environment.test.ts 1
-tests/scripts/gate-here.test.ts 5
-tests/scripts/gate-there.test.ts 2
+tests/scripts/gate-here.test.ts 3
 tests/scripts/host-gate.test.ts 1
 tests/scripts/host-send-runtime.test.ts 1
 tests/scripts/merge-gate.test.ts 1
