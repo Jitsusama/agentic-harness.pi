@@ -436,7 +436,9 @@ describe("one look handed on", () => {
 		);
 
 		expect(handOn(dir, gone, AFTER), "the one gone").toBe(false);
-		expect(handOn(dir, torn, AFTER), "the torn one").toBe(false);
+		// Torn as it is read again is a write caught half way: it says
+		// nothing of the look, which stays to be tried again.
+		expect(() => handOn(dir, torn, AFTER), "the torn one").toThrow(SyntaxError);
 		expect(handOn(dir, nothing, AFTER), "one that says null").toBe(false);
 		expect(handOn(dir, list, AFTER), "one that is a list").toBe(false);
 		expect(handOn(dir, taken, AFTER), "the one taken").toBe(false);

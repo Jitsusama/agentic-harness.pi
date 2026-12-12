@@ -20,6 +20,7 @@ import {
 	machineAwayPath,
 	readMachineWord,
 } from "../../../lib/internal/away/machine.ts";
+import type { HandedOn } from "../../../lib/mesh/looks/handed-on.ts";
 import {
 	type Look,
 	looksIn,
@@ -215,11 +216,11 @@ describe("the clock a start sets over a session's looks", () => {
 	it("says them only once what the start hands it has been handed", async () => {
 		const { m, peer, told } = mesh();
 		let handed = (): void => undefined;
-		const handing = new Promise<number>((resolve) => {
-			handed = () => resolve(0);
+		const first = new Promise<HandedOn>((resolve) => {
+			handed = () => resolve({ handed: 0, stayed: 0 });
 		});
 
-		keepLooksClock(m, peer, handing);
+		keepLooksClock(m, peer, { first, again: () => first });
 		// A real wait: long enough for a listing that waited on nothing.
 		await new Promise((resolve) => setTimeout(resolve, 100));
 		expect(told, "nothing is said while it is handed").toEqual([]);
@@ -306,7 +307,8 @@ describe("the clock a start sets over a session's looks", () => {
 	it("says them at a tick though what the start hands it is never handed", async () => {
 		vi.useFakeTimers();
 		const { m, peer, told } = mesh();
-		keepLooksClock(m, peer, new Promise<number>(() => undefined));
+		const never = new Promise<HandedOn>(() => undefined);
+		keepLooksClock(m, peer, { first: never, again: () => never });
 		await vi.advanceTimersByTimeAsync(1);
 		pointAt(dir, shows, { session: "S1" }, new Date());
 
