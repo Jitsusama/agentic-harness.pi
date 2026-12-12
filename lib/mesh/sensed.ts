@@ -36,8 +36,9 @@ import {
 	senseRefusal,
 	unitRefusal,
 } from "./sense.ts";
+import { SENSED_RUNS, type SensedRuns } from "./sensed-below.ts";
 import { shownLines } from "./shown-line.ts";
-import { type RunProgram, runProgram } from "./sprout.ts";
+import type { RunProgram } from "./sprout.ts";
 
 /** What the node did with a want. */
 export type SensedState = "taken" | "refused" | "ended";
@@ -569,12 +570,15 @@ const RUN_IN = "/";
  * and the node answers only where the asking process or a forebear
  * holds a live presence of that address (J181AW, 5 December).
  *
- * The command is a child of pi's own process, with no spawner of a
- * session above it, so on a host of several sessions the node can't
- * tell by the process which of them asks. It takes the child's
- * `PI_SESSION_ID` for that, among the host's own proved sessions, and
- * answers exit 77 where the cell named isn't that session's (J181AW's
- * b94caed4, 5 December). A host already shows each session its own
+ * On a host of several sessions the command runs below a pi-spawner
+ * the host said serves the asking session (sensed-below.ts), so the
+ * node proves the session by the host's word and its fence judges what
+ * it is shown. Where that spawner can't start, the command is a child
+ * of pi's own process, which the node can't tell apart by the process:
+ * it takes the child's `PI_SESSION_ID` for that, among the host's own
+ * proved sessions, shows it only records of units open to every cell,
+ * and answers exit 77 where the cell named isn't that session's
+ * (J181AW's b94caed4, 5 December). A host already shows each session its own
  * environment in `process.env`, its id among it, while that session's
  * call runs (host/engine/process-env.ts), but a wait reads the tray
  * long after the call, and one a move carried in is taken up outside
@@ -587,7 +591,7 @@ const RUN_IN = "/";
 export function commandTray(
 	cell: () => string | undefined,
 	session: () => string | undefined,
-	run: RunProgram = runProgram,
+	run: RunProgram | SensedRuns = SENSED_RUNS,
 ): Tray {
 	const ask = async (
 		args: readonly string[],
@@ -601,7 +605,8 @@ export function commandTray(
 		}
 		const { PI_SESSION_ID: _inherited, ...env } = process.env;
 		const asking = session();
-		const ran = await run("mycelium", ["sensed", "--cell", address, ...args], {
+		const runs = typeof run === "function" ? run : run.runFor(asking);
+		const ran = await runs("mycelium", ["sensed", "--cell", address, ...args], {
 			cwd: RUN_IN,
 			timeoutMs,
 			...(signal ? { signal } : {}),
