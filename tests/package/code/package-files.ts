@@ -1,13 +1,18 @@
 /**
  * The package's files, as code-health reads them, for the count rules
- * beside this: what git keeps or would keep, or, with no git at the root,
- * as in the copy of a head merge-gate.sh judges, every file. merge-gate.sh
- * runs main's copy of this with main's copies of the rules, so a head
- * can't hide a file from them by changing it.
+ * beside this: what git keeps or would keep, or, where git keeps none of
+ * it, as in the copy of a head merge-gate.sh judges, every file.
+ * merge-gate.sh runs main's copy of this with main's copies of the rules,
+ * so a head can't hide a file from them by changing it.
+ *
+ * Git keeps the package where it keeps its package.json, whether the
+ * package is the repository's top or a folder of one, as it is to be of
+ * core.nix. Asked from the folder, git lists that folder alone, by each
+ * file's path from it.
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readdirSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 
 /**
@@ -17,11 +22,7 @@ import { join, relative } from "node:path";
 export function packageFiles(root: string): string[] {
 	const git = (...args: string[]) =>
 		spawnSync("git", args, { cwd: root, encoding: "utf8" });
-	const top = git("rev-parse", "--show-toplevel");
-	if (
-		top.status !== 0 ||
-		realpathSync(top.stdout.trim()) !== realpathSync(root)
-	) {
+	if (git("ls-files", "--error-unmatch", "package.json").status !== 0) {
 		return filesUnder(root, root);
 	}
 	const kept = git(
