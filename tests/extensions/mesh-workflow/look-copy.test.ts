@@ -6,7 +6,9 @@
  */
 import { createHash } from "node:crypto";
 import {
+	chmodSync,
 	existsSync,
+	linkSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
@@ -126,6 +128,63 @@ describe("a look's file that lies within a quest's folder", () => {
 				sha256: hashOf(PLAN),
 			},
 		});
+	});
+});
+
+describe("a look's file within a quest that only its owner may read", () => {
+	/** A picture laid in the quest as a screenshot is: its owner's alone. */
+	function ownersAlone(): string {
+		const at = join(quest, "attachments", "page.md");
+		writeFileSync(at, PLAN, { mode: 0o600 });
+		chmodSync(at, 0o600);
+		return at;
+	}
+
+	it("is let be read by the group its quest's folder lets in, which is who carries a record", () => {
+		chmodSync(quest, 0o750);
+		const at = ownersAlone();
+
+		keptCopy(at, keeping());
+
+		expect(statSync(at).mode & 0o777).toBe(0o640);
+	});
+
+	it("is left as it is where its quest's folder lets no group in", () => {
+		chmodSync(quest, 0o700);
+		const at = ownersAlone();
+
+		keptCopy(at, keeping());
+
+		expect(statSync(at).mode & 0o777).toBe(0o600);
+	});
+
+	it("is left as it is where a fence hides it", () => {
+		chmodSync(quest, 0o750);
+		const at = ownersAlone();
+
+		keptCopy(at, keeping({ mayCopy: () => false }));
+
+		expect(statSync(at).mode & 0o777).toBe(0o600);
+	});
+
+	it("is left as it is where it has another name elsewhere", () => {
+		chmodSync(quest, 0o750);
+		const at = ownersAlone();
+		linkSync(at, join(work, "elsewhere.md"));
+
+		keptCopy(at, keeping());
+
+		expect(statSync(at).mode & 0o777).toBe(0o600);
+	});
+
+	it("gains nothing but the group's read", () => {
+		chmodSync(quest, 0o770);
+		const at = ownersAlone();
+		chmodSync(at, 0o400);
+
+		keptCopy(at, keeping());
+
+		expect(statSync(at).mode & 0o777).toBe(0o440);
 	});
 });
 
