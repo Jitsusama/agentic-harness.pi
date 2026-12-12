@@ -57,11 +57,13 @@ export interface QuestState {
 	readonly inUse?: WorkspaceUsers;
 
 	/**
-	 * Whether the process a session's record names still runs here, so
-	 * a tree isn't taken from under a session its record says has left.
-	 * Unset, the machine itself is asked.
+	 * Why a session whose record says it left the quest still counts as
+	 * standing in a tree, or nothing where no pi here runs it or will,
+	 * so a tree isn't taken from under it. Only a suite sets this:
+	 * unset, the machine itself is asked, by the session's id and by
+	 * the process its record names.
 	 */
-	readonly sessionRuns?: (session: QuestSession) => boolean;
+	readonly sessionRuns?: (session: QuestSession) => string | undefined;
 
 	/** Absolute path to the loaded quest's directory. */
 	questDir: string | null;
@@ -170,7 +172,7 @@ export function createQuestState(opts: {
 	autoloadFromCwd?: boolean;
 	sessionRetentionDays?: number;
 	inUse?: WorkspaceUsers;
-	sessionRuns?: (session: QuestSession) => boolean;
+	sessionRuns?: (session: QuestSession) => string | undefined;
 }): QuestState {
 	return {
 		questsRoot: opts.questsRoot,

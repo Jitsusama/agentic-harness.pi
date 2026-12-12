@@ -64,6 +64,7 @@ import {
 	prunesSaid,
 	releaserOf,
 	sessionsWithin,
+	unsaidEnded,
 	whyItStands,
 } from "./tree-ended.ts";
 
@@ -157,7 +158,7 @@ async function pruneAllTreesOnQuest(
 			// Its folder isn't taken from under a session that stands in
 			// it, the sealing one included: its every next command would
 			// fail. The road said is one that works.
-			blocked.push({ path: tree.path, reason: whyItStands(attached) });
+			blocked.push({ path: tree.path, reason: whyItStands(within) });
 			continue;
 		}
 		const provider = releaserOf(tree);
@@ -176,7 +177,10 @@ async function pruneAllTreesOnQuest(
 			});
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);
-			blocked.push({ path: tree.path, reason: message });
+			blocked.push({
+				path: tree.path,
+				reason: `${message}${unsaidEnded(end.withheld)}`,
+			});
 			continue;
 		} finally {
 			end.settled();

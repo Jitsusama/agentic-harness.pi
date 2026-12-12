@@ -184,12 +184,16 @@ shipped and tested.
   auto-prunes. A session's record that is detached blocks neither
   a prune nor a `tree-release`, unless a pi on this machine still
   runs that session or may, as one does whose session loaded
-  another quest (asked by the session's id, as a carry's arrival
-  asks); one still attached within the tree blocks both, the
-  sealing session's own included. The refusal says the road that
-  takes the tree: once each such session has ended, `tree-release`
-  from a session outside it, and `session-detach` for an attached
-  record whose session is already gone. A conclude or a retire of the
+  another quest, was swapped for another or is held parked (asked
+  by the process its record names and by the session's id, as a
+  carry's arrival asks; what can't be told keeps the tree); one
+  still attached within the tree blocks both, the sealing
+  session's own included. The refusal says why each stands and the
+  road that takes the tree: once each such session has ended,
+  `tree-release` from a session outside it, and `session-detach`
+  for an attached record whose session is already gone. A
+  `tree-release` reads every quest afresh, so on a host whose disk
+  is slow it is refused until the read answers. A conclude or a retire of the
   loaded quest tells the provider of each tree it prunes that the
   tree's work has `ended`, and so does a `tree-release` with no
   force of a tree whose quest reads sealed (`verbs/tree-ended.ts`):

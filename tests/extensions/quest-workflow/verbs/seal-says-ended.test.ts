@@ -30,6 +30,7 @@ import { handle } from "../../../../extensions/quest-workflow/transitions.ts";
 import {
 	atItsEnd,
 	sessionsWithin,
+	type Within,
 } from "../../../../extensions/quest-workflow/verbs/tree-ended.ts";
 import {
 	clearTreeProviders,
@@ -63,6 +64,10 @@ import {
 let tmpRoot: string;
 const envGuard = createEnvGuard();
 
+/** Whether this runner hides the pid namespace its processes are counted in. */
+const HIDES_ITS_PID_SPACE =
+	process.platform === "linux" && !existsSync("/proc/self/ns/pid");
+
 /**
  * The sessions whose processes still run, by id: none unless a case
  * says so, in place of asking the machine, where every session of
@@ -74,7 +79,8 @@ const running = new Set<string>();
 const sessionState = () =>
 	createQuestState({
 		questsRoot: join(tmpRoot, "quests"),
-		sessionRuns: (session) => running.has(session.id),
+		sessionRuns: (session) =>
+			running.has(session.id) ? "a pi here runs it" : undefined,
 	});
 
 beforeEach(() => {
@@ -565,7 +571,7 @@ describe("the session records that keep a quest's tree from being pruned", () =>
 		const held = refused(await act({ action: "tree-release", cwd: path }));
 		// No record of it is left to take off, so the road names none.
 		expect(held.guidance).toContain(
-			"is kept by the session that left the quest and may still run within it: sess-sealer. Once it has ended, run `tree-release` on the tree from a session outside it. Passing force:true",
+			"is kept by the session that left the quest and may still run within it: sess-sealer, since a pi here runs it. Once it has ended, run `tree-release` on the tree from a session outside it. Passing force:true",
 		);
 
 		// Ended.
@@ -625,7 +631,7 @@ describe("the session records that keep a quest's tree from being pruned", () =>
 				{
 					path,
 					reason:
-						"session that left the quest and may still run within it: sess-moved. Once it has ended, run `tree-release` on the tree from a session outside it",
+						"session that left the quest and may still run within it: sess-moved, since a pi here runs it. Once it has ended, run `tree-release` on the tree from a session outside it",
 				},
 			],
 		});
@@ -648,6 +654,33 @@ describe("the session records that keep a quest's tree from being pruned", () =>
 		const sealed = succeeded(await seal("conclude"));
 
 		expect(sealed.details).toMatchObject({ prunedTrees: [path] });
+	});
+
+	it("says, where a provider refuses a tree at the sealing, why it wasn't told the tree's work had ended", async () => {
+		const { path, seal } = await questWithTrees(() => {
+			throw new Error("It holds work.");
+		});
+		// Adopting asks for a git tree.
+		execFileSync("git", ["init", "--quiet", path]);
+		const other = sessionState();
+		const elsewhere = fakeCtx(tmpRoot, "sess-other");
+		for (const params of [
+			{ action: "create", title: "Another Quest on the Tree" },
+			{ action: "tree-adopt", cwd: path, force: true },
+		] as const) {
+			succeeded(await handle(other, fakePi(), elsewhere, params));
+		}
+
+		const sealed = succeeded(await seal("conclude"));
+
+		expect(sealed.details).toMatchObject({
+			blockedTrees: [
+				{
+					path,
+					reason: `It holds work. Its provider wasn't told that the tree's work has ended, so it kept nothing of it aside: another live quest, ${other.questId}, tracks the tree.`,
+				},
+			],
+		});
 	});
 
 	it("releases a tree as it always was, its work not said to have ended, where another live quest tracks it too", async () => {
@@ -675,6 +708,29 @@ describe("the session records that keep a quest's tree from being pruned", () =>
 		expect(asked.map((input) => [input.path, input.ended, input.say])).toEqual([
 			[path, undefined, undefined],
 		]);
+	});
+
+	it("says of several sessions within a tree which are attached and which left the quest, each by its name and id, and why each that left still counts", async () => {
+		const { state, path, act, attach } = await questWithTrees();
+		for (const id of ["sess-inside", "sess-moved", "sess-parked"]) {
+			await attach(id);
+		}
+		succeeded(
+			await handle(state, fakePi(), fakeCtx(path, "sess-inside"), {
+				action: "session-rename",
+				name: "the builder",
+			}),
+		);
+		for (const sessionId of ["sess-moved", "sess-parked"]) {
+			succeeded(await act({ action: "session-detach", sessionId }));
+			running.add(sessionId);
+		}
+
+		const held = refused(await act({ action: "tree-release", cwd: path }));
+
+		expect(held.guidance).toContain(
+			"is kept by the session attached within it: the builder (sess-inside); sessions that left the quest and may still run within it: sess-moved, since a pi here runs it; sess-parked, since a pi here runs it. Once each has ended, run `tree-release` on the tree from a session outside it; `session-detach` with its id takes off the record of an attached one that is already gone. Passing force:true",
+		);
 	});
 
 	it("gives a tree back at `tree-release` once the session within it is detached, as its refusal says", async () => {
@@ -745,6 +801,38 @@ describe("a quest's tree given back with `tree-release`", () => {
 		expect(held.guidance).toContain(`Pruning the tree at ${path}: ${KEPT}.`);
 	});
 
+	it("says, where a sealed quest's tree is refused by its provider, why that provider wasn't told the tree's work had ended", async () => {
+		const { path, act } = await sealedWithATreeLeft(() => {
+			throw new Error("It holds work.");
+		});
+		// Adopting asks for a git tree.
+		execFileSync("git", ["init", "--quiet", path]);
+		const other = sessionState();
+		const elsewhere = fakeCtx(tmpRoot, "sess-other");
+		for (const params of [
+			{ action: "create", title: "Another Quest on the Tree" },
+			{ action: "tree-adopt", cwd: path, force: true },
+		] as const) {
+			succeeded(await handle(other, fakePi(), elsewhere, params));
+		}
+
+		const blocked = refused(await act({ action: "tree-release", cwd: path }));
+
+		expect(blocked.guidance).toContain(
+			`Tree release blocked: It holds work. Resolve the conflict and retry, or pass force:true after confirming with the person. Its provider wasn't told that the tree's work has ended, so it kept nothing of it aside: another live quest, ${other.questId}, tracks the tree.`,
+		);
+	});
+
+	it("says no such thing where a sealed quest's tree is refused by a provider that was told", async () => {
+		const { path, act } = await sealedWithATreeLeft(() => {
+			throw new Error("It holds work.");
+		});
+
+		const blocked = refused(await act({ action: "tree-release", cwd: path }));
+
+		expect(blocked.guidance).not.toContain("wasn't told");
+	});
+
 	it("is not said to have ended where another session has reopened its quest since this one last looked", async () => {
 		const { state, asked, path, act } = await sealedWithATreeLeft();
 		const readme = join(state.questDir ?? "", "README.md");
@@ -800,23 +888,45 @@ describe("a quest's tree given back with `tree-release`", () => {
 
 describe("what a release is told of a tree whose work has ended", () => {
 	/** Nobody standing within, read whole, of a quest being sealed. */
-	const NOBODY = { attached: [], whole: true, sealed: false };
+	const NOBODY: Within = {
+		attached: [],
+		why: new Map(),
+		whole: true,
+		sealed: false,
+	};
 
 	it.each([
-		["the quest adopted", { origin: "adopted" as const }, NOBODY],
-		["no record marks as scaffolded", { origin: undefined }, NOBODY],
-		["another provider cut", { providerId: "another" }, NOBODY],
+		[
+			"the quest adopted",
+			{ origin: "adopted" as const },
+			NOBODY,
+			"the quest didn't cut the tree",
+		],
+		[
+			"no record marks as scaffolded",
+			{ origin: undefined },
+			NOBODY,
+			"the quest didn't cut the tree",
+		],
+		[
+			"another provider cut",
+			{ providerId: "another" },
+			NOBODY,
+			"the tree's record doesn't name the provider asked, recording",
+		],
 		[
 			"a session is attached within",
 			{},
 			{ ...NOBODY, attached: [{ id: "sess-inside", cwd: "/trees/a/src" }] },
+			"a session stands within it",
 		],
 		[
 			"nobody could be read to be within or not",
 			{},
 			{ ...NOBODY, whole: false },
+			"the quest's sessions couldn't be read whole",
 		],
-	])("says nothing of a tree %s", async (_, over, within) => {
+	])("says nothing of a tree %s, and why", async (_, over, within, why) => {
 		const { state, provider } = await questWithTrees();
 		const tree = {
 			path: "/trees/a",
@@ -825,9 +935,10 @@ describe("what a release is told of a tree whose work has ended", () => {
 			...over,
 		};
 
-		const { told } = atItsEnd(state, tree, provider, within, []);
+		const { told, withheld } = atItsEnd(state, tree, provider, within, []);
 
 		expect(told).toEqual({});
+		expect(withheld).toBe(why);
 	});
 
 	it("says a tree its quest cut has ended, to the provider that cut it, where nobody is attached within", async () => {
@@ -838,9 +949,10 @@ describe("what a release is told of a tree whose work has ended", () => {
 			origin: "scaffolded" as const,
 		};
 
-		const { told } = atItsEnd(state, tree, provider, NOBODY, []);
+		const { told, withheld } = atItsEnd(state, tree, provider, NOBODY, []);
 
 		expect(told.ended).toBe(true);
+		expect(withheld).toBeUndefined();
 	});
 });
 
@@ -883,7 +995,7 @@ describe("who stands within a quest's tree", () => {
 	});
 });
 
-describe("whether a session that left a quest still runs, asked of the machine by its id", () => {
+describe("whether a session that left a quest still stands in its tree, asked of the machine", () => {
 	/** This process, as a session's record names the pi that runs it. */
 	const here = () => {
 		const identity = currentProcessIdentity();
@@ -891,28 +1003,50 @@ describe("whether a session that left a quest still runs, asked of the machine b
 		return identity;
 	};
 
-	/** The machine's record of the session `id`, opened by the process `ran`. */
-	const opened = (id: string, ran = here()) =>
+	/** A process of this machine, counted here, that is gone. */
+	const gone = () => ({ ...here(), pid: 4_194_000, startTicks: 1 });
+
+	/** The machine's record of the session sess-left, opened by the process `ran`. */
+	const opened = (ran = here()) =>
 		openRecord({
-			sessionId: id,
-			instanceId: id,
+			sessionId: "sess-left",
+			instanceId: "sess-left",
 			cwd: tmpRoot,
 			process: ran,
 			now: new Date(),
 		});
 
-	/** Who stands within a tree whose one session, sess-left, is detached, by the machine's own word. */
-	async function standing(record?: SessionRecord): Promise<string[]> {
+	/**
+	 * Why sess-left, detached from a quest within its tree, stands in
+	 * that tree by the machine's own word, or nothing where it doesn't.
+	 * The quest's record of it names a process that is gone, as of a
+	 * session started again since, unless `questNamesThisProcess`; the
+	 * machine keeps `record` of it, or none.
+	 */
+	async function standing(
+		record?: SessionRecord,
+		questNamesThisProcess = false,
+	): Promise<string | undefined> {
 		const { state, path, act, attach } = await questWithTrees();
 		await attach("sess-left");
 		succeeded(await act({ action: "session-detach", sessionId: "sess-left" }));
+		if (!questNamesThisProcess) {
+			const readme = join(state.questDir ?? "", "README.md");
+			const named = readFileSync(readme, "utf8");
+			const pid = `pid: ${process.pid}\n`;
+			expect(named, "a record naming this process").toContain(pid);
+			writeFileSync(readme, named.replaceAll(pid, "pid: 4194000\n"));
+		}
 		if (record) saveRecord(record);
 		const asking = createQuestState({ questsRoot: join(tmpRoot, "quests") });
 		asking.questDir = state.questDir;
 		asking.questId = state.questId;
-		return sessionsWithin(asking, path, () => []).attached.map(
-			(session) => session.id,
+		const within = sessionsWithin(asking, path, () => []);
+		expect(within.whole, "whether the quest's sessions were read").toBe(true);
+		expect(within.attached.map((session) => session.id)).toEqual(
+			within.why.has("sess-left") ? ["sess-left"] : [],
 		);
+		return within.why.get("sess-left");
 	}
 
 	afterEach(() => {
@@ -920,42 +1054,86 @@ describe("whether a session that left a quest still runs, asked of the machine b
 		rmSync(parkedPath("sess-left"), { force: true });
 	});
 
-	it("stands where its record on the machine is open and names a process that runs, whatever the quest's record of it names", async () => {
-		expect(await standing(opened("sess-left"))).toEqual(["sess-left"]);
+	it.each([
+		[
+			"the machine keeps no record of it, as of a pi that only prints",
+			undefined,
+		],
+		[
+			"its record says it was swapped for another session, which the same pi runs on",
+			() => closeRecord(opened(), "swapped", new Date()),
+		],
+	])(
+		"stands by the process the quest's record of it names, which runs, where %s",
+		async (_, record) => {
+			expect(await standing(record?.(), true)).toBe(
+				"the process its record names still runs on this machine",
+			);
+		},
+	);
+
+	it("stands where it was started again since it left: the quest's record names a process that is gone, and its record on the machine one that runs", async () => {
+		expect(await standing(opened())).toBe(
+			"a pi here runs this session and writes its log by name",
+		);
 	});
 
 	it("stands where its record names a process this machine can't be asked after, since that can't be told", async () => {
-		const elsewhere = { ...here(), hostId: "kestrel" };
+		expect(await standing(opened({ ...here(), hostId: "kestrel" }))).toMatch(
+			/^its record here names a process on kestrel and this machine is /,
+		);
+	});
 
-		expect(await standing(opened("sess-left", elsewhere))).toEqual([
-			"sess-left",
-		]);
+	it("stands where it is held parked, since its holder starts it again in the tree", async () => {
+		mkdirSync(dirname(parkedPath("sess-left")), { recursive: true });
+		writeFileSync(parkedPath("sess-left"), "");
+
+		expect(await standing()).toBe(
+			"this session is held parked here, and its holder starts it again by its log's path",
+		);
 	});
 
 	it.each([
 		["the machine keeps no record of it", () => undefined],
 		[
-			"its own pi wrote that it ended, and the process it named is gone",
+			"its own pi wrote that it ended, of a process this machine can't be asked after",
 			() =>
 				closeRecord(
-					opened("sess-left", { ...here(), pid: 4_194_000, startTicks: 1 }),
+					opened({ ...here(), hostId: "kestrel" }),
 					"quit",
 					new Date(),
 				),
 		],
-		[
-			"its record is open and names a process of this machine, counted here, that is gone",
-			() => opened("sess-left", { ...here(), pid: 4_194_000, startTicks: 1 }),
-		],
-	])("stands nowhere where %s", async (_, record) => {
-		expect(await standing(record())).toEqual([]);
-	});
+	])(
+		"stands nowhere where the process the quest's record names is gone and %s",
+		async (_, record) => {
+			expect(await standing(record())).toBeUndefined();
+		},
+	);
 
-	it("stands nowhere where it is only held parked, no pi running it", async () => {
-		mkdirSync(dirname(parkedPath("sess-left")), { recursive: true });
-		writeFileSync(parkedPath("sess-left"), "");
+	// What this machine says of a pid is believed gone only from the
+	// namespace it was counted in, which such a runner doesn't show.
+	it.skipIf(HIDES_ITS_PID_SPACE)(
+		"stands nowhere where its record on the machine is open and names a process of this machine, counted here, that is gone",
+		async () => {
+			expect(await standing(opened(gone()))).toBeUndefined();
+		},
+	);
 
-		expect(await standing()).toEqual([]);
+	it("stands, asked after nowhere, where its id is no file's name", () => {
+		const state = createQuestState({ questsRoot: join(tmpRoot, "quests") });
+		const shown = [
+			{ id: "../../elsewhere", cwd: tmpRoot, status: "detached" as const },
+		];
+
+		const within = sessionsWithin(state, tmpRoot, () => shown);
+
+		expect([...within.why]).toEqual([
+			[
+				"../../elsewhere",
+				"its id names no record this machine could ask after",
+			],
+		]);
 	});
 });
 

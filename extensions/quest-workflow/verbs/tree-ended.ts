@@ -14,12 +14,13 @@
  *
  * Known wrong, each a read that fails toward the word: an entry of the
  * quest's sessions that won't parse is left out of a read that still
- * counts as whole; and on a host, a `tree-release` asks which quests
- * track the tree of a listing up to a minute old.
+ * counts as whole; and at a sealing of several trees, which quests
+ * track a tree is asked of a listing as old as the releases before
+ * it took.
  */
 
 import { lstatSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import {
 	getTreeProvider,
 	type ReleaseTreeInput,
@@ -35,6 +36,10 @@ import {
 import { discoverQuests } from "../../../lib/internal/quest/discovery/discovery.ts";
 import { appendJourneyByPath } from "../../../lib/internal/quest/documents/append-journey.ts";
 import { parseQuestFrontMatter } from "../../../lib/internal/quest/documents/frontmatter.ts";
+import {
+	localProcessDeps,
+	probeProcess,
+} from "../../../lib/internal/quest/sessions/process-liveness.ts";
 import {
 	readSeatSessions,
 	seatKeepsSessions,
@@ -65,31 +70,56 @@ export interface PruneSaid {
 	line: string;
 }
 
-/** Whether a pi on this machine still runs a session, or may. */
-export type StillRuns = (session: QuestSession) => boolean;
+/**
+ * Why a session that left the quest still counts as standing in a
+ * tree, or nothing where no pi on this machine runs it or will.
+ */
+export type StillRuns = (session: QuestSession) => string | undefined;
 
 /**
- * Asks the machine by the session's id, as an arrival does before it
- * renames a session's logs (carry/log-in-use.ts): every realm's record
- * of it, read by the process each names, which is believed gone only
- * from the pid namespace it was counted in. So a session started
- * again since it left the quest is found by the record it reopened,
- * and one a fence or a room's seat runs in a namespace of its own is
- * not read as gone from another.
+ * Asks the machine two ways, and a session stands by either.
  *
- * It stands where a pi here runs it, or where that can't be told. One
- * no record names, one whose own pi wrote that it ended, and one only
- * held parked or kept on a host's roster with no pi running it stand
- * nowhere: nothing of theirs runs in the tree.
+ * By the process the quest's record of it names: a pi swapped to
+ * another session runs on under that process, and one that prints or
+ * serves RPC keeps no other record.
+ *
+ * By the session's id, as an arrival does before it renames a
+ * session's logs (carry/log-in-use.ts): every realm's record of it,
+ * read by the process each names, which is believed gone only from
+ * the pid namespace it was counted in. So a session started again
+ * since it left the quest is found by the record it reopened, and one
+ * a fence or a room's seat runs in a namespace of its own is not read
+ * as gone from another. One held parked or kept on a host's roster
+ * stands too, since its holder starts it again in the tree; so does
+ * one of which nothing can be told.
+ *
+ * Known wrong: what can't be told may stay so, as of a record under a
+ * name the machine no longer has, and then keeps its tree until the
+ * release is forced, which keeps none of its work; the why is said so
+ * a person can mend it. A pi that keeps no record of its own and was
+ * started again since it left the quest is seen by neither way.
  */
 function runsHere(): StillRuns {
 	const registries = everyRealmsDir("state", "quest-workflow").map((of) =>
 		join(of, "sessions"),
 	);
 	const unlisted = whyRealmsUnlisted("state");
+	const deps = localProcessDeps();
 	return (session) => {
+		if (
+			session.process !== undefined &&
+			probeProcess(session.process, deps) === "matching"
+		) {
+			return "the process its record names still runs on this machine";
+		}
+		// It is joined into each registry's path, and a record can come
+		// from another machine or a hand.
+		if (basename(session.id) !== session.id) {
+			return "its id names no record this machine could ask after";
+		}
 		const held = logInUseAmong(session.id, registries, unlisted);
-		return held !== undefined && (held.runs === true || !held.answers);
+		// What it holds of the session, without what that means for a log.
+		return held?.why.split(", so ")[0];
 	};
 }
 
@@ -140,11 +170,12 @@ function readWhole(
 /**
  * The sessions that stand within the tree at `path`: those whose
  * folder is the tree or under it, and whose record is attached or
- * whose session still `runs`. A detached record keeps its folder, so
- * counting every one kept each tree a session ever worked in from
- * being pruned, at a sealing and at a release alike. But a record is
- * detached with its session still standing there whenever that
- * session loads another quest, so one a pi here still runs, or may,
+ * whose session still `runs`, with why each of the second kind does.
+ * A detached record keeps its folder, so counting every one kept each
+ * tree a session ever worked in from being pruned, at a sealing and
+ * at a release alike. But a record is detached with its session still
+ * standing there whenever that session loads another quest, is
+ * swapped for another or parks, so one a pi here still runs, or may,
  * still counts.
  *
  * Known wrong: only the quest's own records are asked after, so a
@@ -155,20 +186,25 @@ function standingWithin(
 	sessions: readonly QuestSession[],
 	path: string,
 	runs: StillRuns,
-): QuestSession[] {
-	return sessions.filter(
-		(session) =>
-			session.cwd !== undefined &&
-			session.cwd !== "" &&
-			isWithin(session.cwd, path) &&
-			(session.status !== "detached" || runs(session)),
-	);
+): Pick<Within, "attached" | "why"> {
+	const why = new Map<string, string>();
+	const attached = sessions.filter((session) => {
+		if (!session.cwd || !isWithin(session.cwd, path)) return false;
+		if (session.status !== "detached") return true;
+		const stands = runs(session);
+		if (stands === undefined) return false;
+		why.set(session.id, stands);
+		return true;
+	});
+	return { attached, why };
 }
 
 /** Who stands within a tree, and what else one read of the quest's record said. */
 export interface Within {
 	/** The sessions standing within it, as far as could be read. */
 	attached: QuestSession[];
+	/** Why each of them that left the quest still stands, by its id. */
+	why: ReadonlyMap<string, string>;
 	/** Whether the quest's sessions were read whole, so nobody else is. */
 	whole: boolean;
 	/** Whether that same read found the quest sealed; never where it wasn't whole. */
@@ -191,7 +227,7 @@ export function sessionsWithin(
 ): Within {
 	const read = readWhole(state);
 	return {
-		attached: standingWithin(read?.sessions ?? otherwise(), path, runs),
+		...standingWithin(read?.sessions ?? otherwise(), path, runs),
 		whole: read !== undefined,
 		sealed: read?.sealed === true,
 	};
@@ -202,27 +238,31 @@ export function sessionsWithin(
  * by its name and id, with the road that takes it: nothing takes a
  * folder from under a session, the one asking included, so each must
  * end first. An attached record whose session is already gone is taken
- * off by hand; one that left the quest has no record to take off, and
- * frees the tree once no pi here runs it.
+ * off by hand; one that left the quest has no record to take off, so
+ * why it still counts is said beside it, and it frees the tree once
+ * that no longer holds.
  */
-export function whyItStands(within: readonly QuestSession[]): string {
-	const named = (sessions: readonly QuestSession[]) =>
-		sessions
-			.map((session) =>
-				session.name ? `${session.name} (${session.id})` : session.id,
-			)
-			.join(", ");
+export function whyItStands({
+	attached: within,
+	why,
+}: Pick<Within, "attached" | "why">): string {
+	const called = (session: QuestSession) =>
+		session.name ? `${session.name} (${session.id})` : session.id;
+	const reasoned = (session: QuestSession) => {
+		const stands = why.get(session.id);
+		return stands ? `${called(session)}, since ${stands}` : called(session);
+	};
 	const attached = within.filter((session) => session.status !== "detached");
 	const left = within.filter((session) => session.status === "detached");
 	const kept = [
 		...(attached.length > 0
 			? [
-					`${noun(attached.length, "session")} attached within it: ${named(attached)}`,
+					`${noun(attached.length, "session")} attached within it: ${attached.map(called).join(", ")}`,
 				]
 			: []),
 		...(left.length > 0
 			? [
-					`${noun(left.length, "session")} that left the quest and may still run within it: ${named(left)}`,
+					`${noun(left.length, "session")} that left the quest and may still run within it: ${left.map(reasoned).join("; ")}`,
 				]
 			: []),
 	].join("; ");
@@ -308,6 +348,38 @@ export function prunesSaid(said: readonly PruneSaid[]): string | undefined {
 }
 
 /**
+ * Why a release of `tree` by `provider` isn't told its work has ended,
+ * or nothing where the header above holds.
+ */
+function whyWithheld(
+	state: QuestState,
+	tree: QuestTree,
+	provider: TreeProvider,
+	within: Within,
+): string | undefined {
+	if (tree.origin !== "scaffolded") return "the quest didn't cut the tree";
+	if (tree.providerId !== provider.id) {
+		return `the tree's record doesn't name the provider asked, ${provider.id}`;
+	}
+	if (!within.whole) return "the quest's sessions couldn't be read whole";
+	if (within.attached.length > 0) return "a session stands within it";
+	const other = heldByAnotherQuest(state, tree.path);
+	return other === undefined
+		? undefined
+		: `another live quest, ${other}, tracks the tree`;
+}
+
+/**
+ * How a failed release says that its provider wasn't told the tree's
+ * work had ended, so a person can mend that rather than force it.
+ */
+export function unsaidEnded(withheld: string | undefined): string {
+	return withheld === undefined
+		? ""
+		: ` Its provider wasn't told that the tree's work has ended, so it kept nothing of it aside: ${withheld}.`;
+}
+
+/**
  * What a release of `tree` by `provider` is told beside its path:
  * that its work has ended, with a way to say a line, where the header
  * above holds, and nothing otherwise. `within` is who stands within
@@ -333,17 +405,17 @@ export function atItsEnd(
 ): {
 	told: Pick<ReleaseTreeInput, "ended" | "say">;
 	settled: () => void;
+	/** Why the provider is not told the tree's work has ended, where it isn't. */
+	withheld?: string;
 } {
 	const questDir = state.questDir;
-	if (
-		!questDir ||
-		tree.origin !== "scaffolded" ||
-		tree.providerId !== provider.id ||
-		!within.whole ||
-		within.attached.length > 0 ||
-		heldByAnotherQuest(state, tree.path) !== undefined
-	) {
-		return { told: {}, settled: () => undefined };
+	const withheld = whyWithheld(state, tree, provider, within);
+	if (!questDir || withheld !== undefined) {
+		return {
+			told: {},
+			settled: () => undefined,
+			withheld: withheld ?? "no quest is loaded",
+		};
 	}
 	let open = true;
 	const lines: string[] = [];

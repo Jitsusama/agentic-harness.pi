@@ -53,6 +53,7 @@ import {
 	type PruneSaid,
 	prunesSaid,
 	sessionsWithin,
+	unsaidEnded,
 	whyItStands,
 } from "./tree-ended.ts";
 
@@ -498,7 +499,7 @@ export async function treeRelease(
 	const { attached } = within;
 	if (attached.length > 0 && !force && !gone) {
 		return refuse(
-			`Tree at ${displayPath(target.path)} is kept by the ${whyItStands(attached)}. Passing force:true, after confirming with the person, takes it from under them and discards what it holds.`,
+			`Tree at ${displayPath(target.path)} is kept by the ${whyItStands(within)}. Passing force:true, after confirming with the person, takes it from under them and discards what it holds.`,
 		);
 	}
 	// Prefer the provider that created the tree, recorded as its
@@ -550,7 +551,7 @@ export async function treeRelease(
 			detectedAt,
 		});
 		return refuse(
-			`Tree release blocked: ${message} Resolve the conflict and retry, or pass force:true after confirming with the person.${told()}`,
+			`Tree release blocked: ${message} Resolve the conflict and retry, or pass force:true after confirming with the person.${unsaidEnded(end?.withheld)}${told()}`,
 		);
 	} finally {
 		end?.settled();
