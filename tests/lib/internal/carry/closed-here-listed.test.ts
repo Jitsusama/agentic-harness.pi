@@ -7,7 +7,14 @@
  * at once too.
  */
 
-import { lstatSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import {
+	accessSync,
+	constants,
+	lstatSync,
+	mkdtempSync,
+	readdirSync,
+	rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -19,6 +26,7 @@ vi.mock("node:fs", async (importOriginal) => {
 	const real = await importOriginal<typeof import("node:fs")>();
 	return {
 		...real,
+		accessSync: vi.fn(real.accessSync),
 		lstatSync: vi.fn(real.lstatSync),
 		readdirSync: vi.fn(real.readdirSync),
 	};
@@ -29,6 +37,7 @@ beforeEach(() => {
 	workspaces = mkdtempSync(join(tmpdir(), "closed-here-listed-"));
 	vi.mocked(readdirSync).mockClear();
 	vi.mocked(lstatSync).mockClear();
+	vi.mocked(accessSync).mockClear();
 });
 afterEach(() => rmSync(workspaces, { recursive: true, force: true }));
 
@@ -113,6 +122,19 @@ describe("a listing of the scratch root that fails", () => {
 
 		expect(() => endingHere(asked(workspaces), LEFT + 60_000)).toThrow("EIO");
 		expect(endingHere(asked(workspaces), LEFT + 60_000)).toBe("carried");
+	});
+
+	// A root that lists and can't be searched would read every quest
+	// in it as holding no carry.
+	it("is asked for only of a root that can be read and searched", () => {
+		done(workspaces, LEFT);
+
+		endingHere(asked(workspaces), LEFT + 60_000);
+
+		expect(vi.mocked(accessSync).mock.calls).toContainEqual([
+			workspaces,
+			constants.R_OK | constants.X_OK,
+		]);
 	});
 
 	it("is none where the root isn't there: nothing was carried from here", () => {

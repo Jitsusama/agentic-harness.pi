@@ -140,6 +140,11 @@ export interface AwayAsked {
 	 * word where none is given.
 	 */
 	readonly born?: (path: string) => number | undefined;
+	/**
+	 * The names in `workspaces`, where its asker listed it already:
+	 * what is asked then goes by that listing, and lists it no more.
+	 */
+	readonly quests?: readonly string[];
 }
 
 /** A session's newest carry from this machine, not come back from. */
@@ -507,7 +512,7 @@ function carriesOf(asked: AwayAsked, every: readonly string[]): Carry[] {
 
 /** Every carry of `asked.session` from this machine, in each quest's scratch ({@link carriesOf}). */
 export function carriesHere(asked: AwayAsked): Carry[] {
-	return carriesOf(asked, namesIn(asked.workspaces));
+	return carriesOf(asked, asked.quests ?? namesIn(asked.workspaces));
 }
 
 /** When `word` was said, as a field to spread, where it says. */
@@ -553,7 +558,7 @@ export function failedCarryHere(asked: AwayAsked): FailedWord | undefined {
  */
 function newestFailed(asked: AwayAsked): Carry | undefined {
 	const { workspaces, session, here } = asked;
-	const every = namesIn(workspaces);
+	const every = asked.quests ?? namesIn(workspaces);
 	const word = (quest: string) =>
 		carryFailedFileOf(handoverOf(workspaces, quest, here), session);
 	const worded =
@@ -572,12 +577,16 @@ function newestFailed(asked: AwayAsked): Carry | undefined {
  * The newest carry of `session` from this machine, where it hasn't come
  * back since; nothing for one never carried from here, one that came
  * back or has run here since, or an id no file could be named for. A
- * carry its node says failed before anything started is none.
+ * carry its node says failed before anything started is none. Its
+ * carries are `known` where the asker walked them already.
  */
-export function carriedAway(asked: AwayAsked): Away | undefined {
+export function carriedAway(
+	asked: AwayAsked,
+	known?: readonly Carry[],
+): Away | undefined {
 	const { workspaces, session, here, now } = asked;
-	const every = namesIn(workspaces);
-	const carries = carriesOf(asked, every).filter(
+	const every = asked.quests ?? namesIn(workspaces);
+	const carries = (known ?? carriesOf(asked, every)).filter(
 		(carry) => carry.failed === undefined,
 	);
 	if (carries.length === 0) return undefined;
