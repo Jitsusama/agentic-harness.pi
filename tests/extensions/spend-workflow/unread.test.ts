@@ -34,20 +34,27 @@ const at = (ms: number): string => new Date(NOON + ms).toISOString();
 /** How far apart a keeper's passes are. */
 const HALF_HOUR = 30 * 60_000;
 
-/** Stands in for a ledger: the table's top row, and what a drop does. */
-function ledger(top: number | undefined, drop: number | Error = 12) {
-	const state = { top, drops: 0 };
+/**
+ * Stands in for a ledger: the table's top row, what a drop does, and
+ * a clock that a drop moves on by the time it `took`.
+ */
+function ledger(top: number | undefined, drop: number | Error = 12, took = 0) {
+	const state = { top, drops: 0, clock: 0, took };
 	const store = {
 		unreadTop: async () => state.top,
 		dropUnread: async () => {
 			state.drops += 1;
+			state.clock += state.took;
 			if (drop instanceof Error) throw drop;
 			state.top = undefined;
 			return drop;
 		},
 	};
-	return { state, store };
+	return { state, store, clock: () => state.clock };
 }
+
+/** A clock that stands still, so a drop reads as taking no time. */
+const STILL = (): number => 0;
 
 /**
  * Settle at every half hour from `from` to `to`, as a keeper's passes
@@ -57,10 +64,11 @@ async function watchedThrough(
 	store: Parameters<typeof settleUnread>[1],
 	from: number,
 	to: number,
+	clock: () => number = STILL,
 ): Promise<Awaited<ReturnType<typeof settleUnread>>> {
-	let did = await settleUnread(dir, store, from);
+	let did = await settleUnread(dir, store, from, clock);
 	for (let at = from + HALF_HOUR; at <= to; at += HALF_HOUR)
-		did = await settleUnread(dir, store, at);
+		did = await settleUnread(dir, store, at, clock);
 	return did;
 }
 
@@ -157,17 +165,50 @@ describe("the table nothing reads, at a keeper's pass", () => {
 		expect(state.drops).toBe(0);
 	});
 
-	it("is dropped once its top row has been watched standing still a day, and the line says the pages freed", async () => {
-		const { state, store } = ledger(40, 9000);
+	it("is dropped once its top row has been watched standing still a day, and the line says the pages freed and how long the drop took", async () => {
+		const { state, store, clock } = ledger(40, 9000, 4200);
 
-		const did = await watchedThrough(store, NOON, NOON + UNREAD_QUIET_MS);
+		const did = await watchedThrough(
+			store,
+			NOON,
+			NOON + UNREAD_QUIET_MS,
+			clock,
+		);
 
-		expect(did).toEqual({ kind: "dropped", pagesFreed: 9000 });
+		expect(did).toEqual({ kind: "dropped", pagesFreed: 9000, dropMs: 4200 });
 		expect(state.drops).toBe(1);
 		expect(said()).toEqual({
 			table: "sightings",
 			dropped: at(UNREAD_QUIET_MS),
 			pagesFreed: 9000,
+			dropMs: 4200,
+		});
+	});
+
+	it("says no time for a drop whose clock fell behind", async () => {
+		const { store, clock } = ledger(40, 9000, -30);
+
+		await watchedThrough(store, NOON, NOON + UNREAD_QUIET_MS, clock);
+
+		expect(said()).toMatchObject({ pagesFreed: 9000, dropMs: 0 });
+	});
+
+	it("says no time taken where the drop threw after the table had gone, or was never counted", async () => {
+		const { state, store, clock } = ledger(40, 9000, 4200);
+		const closedUnder = {
+			unreadTop: store.unreadTop,
+			dropUnread: async (): Promise<number | undefined> => {
+				state.clock += 4200;
+				state.top = undefined;
+				throw new Error("database handle is closed");
+			},
+		};
+
+		await watchedThrough(closedUnder, NOON, NOON + UNREAD_QUIET_MS, clock);
+
+		expect(said()).toEqual({
+			table: "sightings",
+			dropped: at(UNREAD_QUIET_MS),
 		});
 	});
 
@@ -240,6 +281,7 @@ describe("the table nothing reads, at a keeper's pass", () => {
 			table: "sightings",
 			dropped: at(UNREAD_QUIET_MS),
 			pagesFreed: 9000,
+			dropMs: 0,
 			droppedAgain: at(3 * UNREAD_QUIET_MS),
 		});
 	});
@@ -273,21 +315,24 @@ describe("the table nothing reads, at a keeper's pass", () => {
 	it("keeps the first drop's time and pages where a table made again is dropped later", async () => {
 		// The first drop freed what older code had gathered; the drop
 		// of a table made again, empty, frees a page or two.
-		const { state, store } = ledger(40, 9000);
-		await watchedThrough(store, NOON, NOON + UNREAD_QUIET_MS);
+		const { state, store, clock } = ledger(40, 9000, 4200);
+		await watchedThrough(store, NOON, NOON + UNREAD_QUIET_MS, clock);
 		state.top = 0;
+		state.took = 7;
 
 		const did = await watchedThrough(
 			store,
 			NOON + 2 * UNREAD_QUIET_MS,
 			NOON + 3 * UNREAD_QUIET_MS,
+			clock,
 		);
 
-		expect(did).toEqual({ kind: "dropped", pagesFreed: 9000 });
+		expect(did).toEqual({ kind: "dropped", pagesFreed: 9000, dropMs: 7 });
 		expect(said()).toEqual({
 			table: "sightings",
 			dropped: at(UNREAD_QUIET_MS),
 			pagesFreed: 9000,
+			dropMs: 4200,
 			droppedAgain: at(3 * UNREAD_QUIET_MS),
 		});
 	});
@@ -312,6 +357,7 @@ describe("the table nothing reads, at a keeper's pass", () => {
 			table: "sightings",
 			dropped: at(UNREAD_QUIET_MS),
 			pagesFreed: 9000,
+			dropMs: 0,
 		});
 	});
 
@@ -335,6 +381,7 @@ describe("the table nothing reads, at a keeper's pass", () => {
 			stillMs: 0,
 			dropped: at(UNREAD_QUIET_MS),
 			pagesFreed: 9000,
+			dropMs: 0,
 		});
 	});
 

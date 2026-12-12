@@ -46,7 +46,11 @@ export const UNREAD_LOOK_MOST_MS = 60 * 60_000;
 export type UnreadSettled =
 	| { readonly kind: "none" }
 	| { readonly kind: "watched"; readonly top: number; readonly since: string }
-	| { readonly kind: "dropped"; readonly pagesFreed?: number }
+	| {
+			readonly kind: "dropped";
+			readonly pagesFreed?: number;
+			readonly dropMs?: number;
+	  }
 	| { readonly kind: "failed"; readonly why: string };
 
 /** What the line beside the ledger holds. */
@@ -135,10 +139,11 @@ export async function settleUnread(
 	dir: string,
 	store: Pick<TurnStore, "unreadTop" | "dropUnread">,
 	now: number,
+	clock: () => number = Date.now,
 ): Promise<UnreadSettled> {
 	const line = lineIn(dir);
 	try {
-		return await settled(dir, store, now, line);
+		return await settled(dir, store, now, line, clock);
 	} catch (error) {
 		const why = describe(error);
 		try {
@@ -182,6 +187,7 @@ async function settled(
 	store: Pick<TurnStore, "unreadTop" | "dropUnread">,
 	now: number,
 	line: Partial<UnreadLine>,
+	_clock: () => number,
 ): Promise<UnreadSettled> {
 	const top = await store.unreadTop();
 	if (top === undefined) {
