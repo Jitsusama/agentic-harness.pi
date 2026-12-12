@@ -243,6 +243,25 @@ describe("a question the session took back and asks again", () => {
 		expect(onDisk()?.[0]?.since).toBe(early.toISOString());
 	});
 
+	// Only a written file or a clock that moved reaches it: raised
+	// from a time ahead, the ask would be newer than anything he did.
+	it("is a new ask where its first start reads ahead of the clock", () => {
+		const ahead = new Date(LATER.getTime() + 60 * 60 * 1000).toISOString();
+		writeFileSync(
+			join(dir, "sess-1.json"),
+			JSON.stringify({
+				wants: [],
+				taken: { said: ASK, since: ahead, at: TOOK.toISOString() },
+			}),
+		);
+		const { wants, onDisk, again } = kept();
+
+		wants.say("question", AGAIN, LATER);
+
+		expect(onDisk()?.[0]?.since).toBe(LATER.toISOString());
+		expect(again).toEqual([]);
+	});
+
 	it("remembers no reply that only answered them unseen", () => {
 		const { wants, onDisk, remembered } = kept();
 		wants.sayAnswered("Answered you: it is green.", "It is green.");
