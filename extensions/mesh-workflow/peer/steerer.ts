@@ -5,7 +5,7 @@
 
 import { basename } from "node:path";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { sessionKeyOf } from "../../../lib/core/session/index.ts";
+import { sessionKeyOf, withSession } from "../../../lib/core/session/index.ts";
 import { PERSON_TALKED } from "../../../lib/internal/priority/typed.ts";
 import { startAgainOf } from "../../../lib/internal/reload/start-again.ts";
 import { userTextOf } from "../../../lib/internal/session/driven.ts";
@@ -28,6 +28,8 @@ import {
 	orderedAsWritten,
 	takenFrom,
 } from "../../../lib/mesh/steer-who.ts";
+import { lowerLook } from "../look-want.ts";
+import { sayEndedLooks } from "../looks-clock.ts";
 import { leavesPaused } from "../pausing.ts";
 import {
 	answerLookSteered,
@@ -204,13 +206,24 @@ export function createSteerer(m: MeshState) {
 			return false;
 		}
 		const quest = loadedQuest(m.peer.session, m.paths.sessions);
-		return answerLookSteered(
+		const own = m.peer.session;
+		const answering = { session: own, ...(quest ? { quest } : {}) };
+		const taken = answerLookSteered(
 			one,
 			m.paths.looks,
-			{ session: m.peer.session, ...(quest ? { quest } : {}) },
+			answering,
 			(text) => steered(text, at.isIdle?.() ?? true),
 			tell,
 		);
+		// Where a look stood as a want too (look-want.ts), the want goes
+		// with it, and the session's looks are said now and not at the
+		// clock's next tick, so no reader lists an answered look on.
+		// Whether the answer was taken or not: one that came for a look
+		// already gone finds its want as stale as one just answered.
+		sayEndedLooks(m.peer, m.paths.looks, answering, (kind, target, showing) =>
+			withSession(own, () => lowerLook(kind, target, undefined, showing)),
+		);
+		return taken;
 	};
 
 	// The start these are of, counted, whether its first look has begun,

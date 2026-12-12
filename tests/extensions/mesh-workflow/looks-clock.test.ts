@@ -1,4 +1,5 @@
 import {
+	chmodSync,
 	mkdtempSync,
 	readFileSync,
 	rmSync,
@@ -10,18 +11,27 @@ import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	endPickedLook,
 	expiredText,
 	keepLooks,
+	looksSays,
+	sayEndedLooks,
+	sayListedLooks,
+	sayLooks,
 } from "../../../extensions/mesh-workflow/looks-clock.ts";
 import {
 	askAboutLooks,
 	keepLooksFor,
 } from "../../../extensions/mesh-workflow/peer/looks.ts";
+import { SEEN } from "../../../lib/internal/session/wants.ts";
 import {
+	clearLook,
+	type Look,
 	looksIn,
 	OPENED_LASTS_MS,
 	pointAt,
 	SHOWING_LASTS_MS,
+	seeLook,
 	UNHEARD_CELL_MS,
 } from "../../../lib/mesh/looks/looks.ts";
 import type { Presence } from "../../../lib/mesh/presence.ts";
@@ -327,5 +337,285 @@ describe("the looks of sessions that ended", () => {
 		});
 
 		expect(looksIn(dir)[0]?.state).toBe("waiting");
+	});
+});
+
+/** A peer that keeps each saying of its looks, as title and state. */
+function saying() {
+	const said: string[][] = [];
+	const peer = {
+		setLooks: (looks: readonly Look[]) => {
+			said.push(looks.map((look) => `${look.title}: ${look.state}`).sort());
+		},
+	};
+	return { said, peer };
+}
+
+/** What the looks in `dir` say of how each stands. */
+const standings = () =>
+	looksIn(dir).map((look) => [look.state, look.how, look.answer]);
+
+// 12 December: a pick on a look's want told the session and lowered the
+// want, and the look's record stood on, said as waiting in presence.
+describe("a look whose want the person picked on", () => {
+	const owner = { session: "S1", quest: "Q1" };
+	const asking = {
+		...shows,
+		ask: "Keep the narrow bar?",
+		choices: ["Keep It", "Roll It Back"],
+	};
+	// His own words are taken only by a look said in its second form.
+	const worded = {
+		...shows,
+		ask: "Say how it reads.",
+		happened: "The bar keeps the model at narrow widths.",
+		matters: "You can see what a session costs.",
+		act: "Say It",
+		words: true,
+	};
+
+	it("resolves as answered with the choice its label names, and is said at once", () => {
+		const { said, peer } = saying();
+		const look = pointAt(dir, asking, owner, t0);
+
+		endPickedLook(peer, dir, owner, look, { value: "Keep It" }, t0);
+
+		expect(standings()).toEqual([["resolved", "answered: Keep It", "Keep It"]]);
+		expect(said).toEqual([["The narrow bar: resolved"]]);
+	});
+
+	it("leaves his list as seen where it asked nothing back", () => {
+		const { said, peer } = saying();
+		const look = pointAt(dir, shows, owner, t0);
+
+		endPickedLook(peer, dir, owner, look, { value: SEEN }, t0);
+
+		expect(standings()).toEqual([["resolved", "seen", undefined]]);
+		expect(said).toEqual([["The narrow bar: resolved"]]);
+	});
+
+	it("keeps his own words where it takes them", () => {
+		const { peer } = saying();
+		const look = pointAt(dir, worded, owner, t0);
+
+		endPickedLook(peer, dir, owner, look, { other: "Reads well." }, t0);
+
+		expect(standings()).toEqual([
+			["resolved", "answered: Reads well.", "Reads well."],
+		]);
+	});
+
+	// Its want offered «seen» beside his words: he saw it and said nothing.
+	it("is cleared where he only saw one that asked for his words", () => {
+		const { peer } = saying();
+		const look = pointAt(dir, worded, owner, t0);
+
+		endPickedLook(peer, dir, owner, look, { value: SEEN }, t0);
+
+		expect(standings()).toEqual([["cleared", "cleared by you", undefined]]);
+	});
+
+	it("stands where it was pointed at again after the want he picked on", () => {
+		const { said, peer } = saying();
+		const first = pointAt(dir, asking, owner, t0);
+		pointAt(dir, asking, owner, t0);
+
+		endPickedLook(peer, dir, owner, first, { value: "Keep It" }, t0);
+		endPickedLook(peer, dir, owner, first, { value: SEEN }, t0);
+
+		expect(looksIn(dir).map((look) => look.state)).toEqual(["waiting"]);
+		expect(said.at(-1)).toEqual(["The narrow bar: waiting"]);
+	});
+
+	// A want's choice is said by its label, a look's kept by its value;
+	// only a record laid by another writer has the two differ.
+	it("answers with the value of the choice whose label he picked", () => {
+		const { peer } = saying();
+		const look = pointAt(dir, asking, owner, t0);
+		const file = join(dir, `${look.id}.json`);
+		const kept: Record<string, unknown> = JSON.parse(
+			readFileSync(file, "utf8"),
+		);
+		const choices = [
+			{ value: "keep", label: "Keep It" },
+			{ value: "back", label: "Roll It Back" },
+		];
+		writeFileSync(file, JSON.stringify({ ...kept, choices }));
+		const laid = looksIn(dir)[0] ?? look;
+
+		endPickedLook(peer, dir, owner, laid, { value: "Keep It" }, t0);
+
+		expect(standings()).toEqual([["resolved", "answered: Keep It", "keep"]]);
+	});
+
+	// Root writes through a folder's mode, so nothing would be refused.
+	it.skipIf(process.getuid?.() === 0)(
+		"fails nothing where its record can't be written, and says it as it stands",
+		() => {
+			const { said, peer } = saying();
+			const look = pointAt(dir, asking, owner, t0);
+			chmodSync(dir, 0o555);
+
+			try {
+				expect(() =>
+					endPickedLook(peer, dir, owner, look, { value: "Keep It" }, t0),
+				).not.toThrow();
+			} finally {
+				chmodSync(dir, 0o755);
+			}
+			expect(said).toEqual([["The narrow bar: waiting"]]);
+		},
+	);
+
+	it("fails nothing where the folder of looks is gone, and says none", () => {
+		const { said, peer } = saying();
+		const look = pointAt(dir, asking, owner, t0);
+		rmSync(dir, { recursive: true, force: true });
+
+		expect(() =>
+			endPickedLook(peer, dir, owner, look, { value: "Keep It" }, t0),
+		).not.toThrow();
+		expect(said).toEqual([[]]);
+	});
+});
+
+// The other way round: a look that ended by any road but its want (an
+// answer by its id, its time, its change merging) left the want standing,
+// a row he could still answer for a look no longer his to answer.
+describe("the wants of looks that ended", () => {
+	const owner = { session: "S1", quest: "Q1" };
+	const page = { ...shows, kind: "page" as const, target: "https://a.test" };
+
+	it("are lowered as an answer from away is said, what he saw leaving first", () => {
+		const { said, peer } = saying();
+		const cleared = pointAt(dir, { ...page, title: "cleared" }, owner, t0);
+		clearLook(dir, cleared.id, t0);
+		pointAt(dir, { ...shows, title: "stands" }, owner, t0);
+		const file = { ...shows, kind: "file" as const, target: "/notes.md" };
+		const seen = pointAt(dir, { ...file, title: "seen" }, owner, t0);
+		seeLook(dir, seen.id, t0, seen.raised);
+		const lowered: string[][] = [];
+
+		sayEndedLooks(
+			peer,
+			dir,
+			owner,
+			(kind, target) => lowered.push([kind, target]),
+			t0,
+		);
+
+		expect(lowered.sort()).toEqual([
+			["file", "/notes.md"],
+			["page", "https://a.test"],
+		]);
+		expect(said).toEqual([
+			["cleared: cleared", "seen: resolved", "stands: waiting"],
+		]);
+	});
+
+	it("leave the want of a look that stands at the same thing", () => {
+		const { peer } = saying();
+		const mates = pointAt(dir, page, { session: "S5", quest: "Q1" }, t0);
+		clearLook(dir, mates.id, t0);
+		const own = pointAt(dir, page, { session: "S1" }, t0);
+		const lowered: string[][] = [];
+
+		sayEndedLooks(peer, dir, owner, (kind, target) =>
+			lowered.push([kind, target]),
+		);
+
+		expect(own.id, "two records at one thing").not.toBe(mates.id);
+		expect(lowered).toEqual([]);
+	});
+
+	it("are lowered at the clock's tick by its listing, and by the folder where a call said since", () => {
+		const { peer } = saying();
+		const look = pointAt(dir, page, owner, t0);
+		const expired = [{ ...look, state: "expired" as const }];
+		const lowered: string[][] = [];
+		const lower = (kind: string, target: string) =>
+			lowered.push([kind, target]);
+
+		// The listing is older than the call that pointed at it again.
+		const before = looksSays(peer);
+		sayLooks(peer, dir, owner);
+		sayListedLooks(peer, dir, owner, expired, before, lower);
+		expect(lowered, "a look standing in the folder").toEqual([]);
+
+		sayListedLooks(peer, dir, owner, expired, looksSays(peer), lower);
+		expect(lowered).toEqual([["page", "https://a.test"]]);
+	});
+
+	it("are lowered by the showing that ended, which a want of another is not", () => {
+		const { peer } = saying();
+		const look = pointAt(dir, page, owner, t0);
+		const again = pointAt(dir, { ...page, title: "again" }, owner, t0);
+		clearLook(dir, again.id, t0);
+		const lowered: unknown[][] = [];
+
+		sayEndedLooks(
+			peer,
+			dir,
+			owner,
+			(kind, target, showing) => lowered.push([kind, target, showing]),
+			t0,
+		);
+
+		expect(again.id, "one record, shown twice").toBe(look.id);
+		expect(again.raised, "another showing").not.toBe(look.raised);
+		expect(lowered).toEqual([["page", "https://a.test", again.raised]]);
+	});
+
+	// The answer is taken by then: a throw here would leave it unmarked.
+	it.skipIf(process.getuid?.() === 0)(
+		"fail nothing where what he saw can't be written as leaving",
+		() => {
+			const { said, peer } = saying();
+			const look = pointAt(dir, shows, owner, t0);
+			const file = join(dir, `${look.id}.json`);
+			const kept: Record<string, unknown> = JSON.parse(
+				readFileSync(file, "utf8"),
+			);
+			writeFileSync(file, JSON.stringify({ ...kept, state: "opened" }));
+			chmodSync(dir, 0o555);
+
+			try {
+				expect(() =>
+					sayEndedLooks(peer, dir, owner, () => undefined, t0),
+				).not.toThrow();
+			} finally {
+				chmodSync(dir, 0o755);
+			}
+			expect(said).toEqual([["The narrow bar: opened"]]);
+		},
+	);
+
+	// A tick's listing read before the answer would say the look as it
+	// stood, waiting again for a minute.
+	it("count as a saying, so a tick's older listing is not said over them", () => {
+		const { said, peer } = saying();
+		const look = pointAt(dir, page, owner, t0);
+		const stale = looksIn(dir);
+		const before = looksSays(peer);
+		clearLook(dir, look.id, t0);
+
+		sayEndedLooks(peer, dir, owner, () => undefined, t0);
+		sayListedLooks(peer, dir, owner, stale, before);
+
+		expect(looksSays(peer), "said once more").toBe(before + 1);
+		expect(said.at(-1)).toEqual(["The narrow bar: cleared"]);
+	});
+
+	it("lose nothing to a lowering that throws", () => {
+		const { said, peer } = saying();
+		const look = pointAt(dir, page, owner, t0);
+		clearLook(dir, look.id, t0);
+
+		expect(() =>
+			sayEndedLooks(peer, dir, owner, () => {
+				throw new Error("no session's wants");
+			}),
+		).not.toThrow();
+		expect(said).toHaveLength(1);
 	});
 });

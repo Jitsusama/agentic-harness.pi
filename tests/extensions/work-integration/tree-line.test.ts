@@ -8,11 +8,17 @@
  * mark, so the same tree had two appearances depending on which verb spoke.
  */
 
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	GLYPH,
 	treeLine,
 } from "../../../extensions/work-integration/render.ts";
+import { tellUnheld } from "../../../lib/internal/carry/arrival-holds.ts";
+import { sessionAddress } from "../../../lib/mesh/address.ts";
+import { inboxOf, takeSteers } from "../../../lib/mesh/steer.ts";
 
 /** A held tree, with only the fields a line is made of. */
 function held(key: string, shareable: boolean) {
@@ -51,5 +57,32 @@ describe("a held tree as a line", () => {
 		const line = treeLine(held("worktree-repo-topic", false), false);
 
 		expect(line).toContain("from an earlier session");
+	});
+
+	it("draws that mark in the words an arrival's steer quotes", () => {
+		// The steer sends a session to this listing to look for the mark, so
+		// a reworded mark that left the steer behind would send it to look
+		// for words nothing prints.
+		const tree = held("worktree-repo-topic", false);
+		const [first] = treeLine(tree, false).split("\n");
+		const mark = first?.slice(`${GLYPH.tree} ${tree.identity.key} · `.length);
+		const root = mkdtempSync(join(tmpdir(), "steer-mark-"));
+		const session = "0193a5c0-0000-7000-8000-00000000a001";
+
+		tellUnheld(root, session, [
+			{
+				kind: "tree",
+				path: "/home/w/src/app",
+				unheld: "It stood here before.",
+			},
+		]);
+		const [steer] = takeSteers(
+			inboxOf(root, sessionAddress(session)),
+			"1",
+		).steers;
+		rmSync(root, { recursive: true, force: true });
+
+		expect(mark).toBe("from an earlier session");
+		expect(steer?.text).toContain(`«${mark}»`);
 	});
 });
