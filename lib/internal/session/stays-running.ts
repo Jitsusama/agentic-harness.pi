@@ -29,6 +29,17 @@ export const SUSPEND_SAID =
  * Keep `proc` running through a terminal stop signal, however it was
  * sent, and continue the rest of its group. Answers what ends that.
  */
-export function staysRunning(_proc: Stoppable): () => void {
-	return () => {};
+export function staysRunning(proc: Stoppable): () => void {
+	const wake = () => {
+		try {
+			proc.kill(0, "SIGCONT");
+		} catch {
+			// A group that can't be signalled is one this can't wake; the
+			// process itself heard the signal and so never stopped.
+		}
+	};
+	proc.on("SIGTSTP", wake);
+	return () => {
+		proc.off("SIGTSTP", wake);
+	};
 }

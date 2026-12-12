@@ -5,6 +5,12 @@
  * a conversation in a host, are left as pi has them.
  */
 
+import {
+	getKeybindings,
+	KeybindingsManager,
+	setKeybindings,
+	TUI_KEYBINDINGS,
+} from "@earendil-works/pi-tui";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import terminalModesWidget from "../../../extensions/terminal-modes-widget/index.ts";
 import { type Host, installHost } from "../../../lib/core/session/host.ts";
@@ -14,10 +20,18 @@ import { fakePi } from "../../support/fake-pi.ts";
 type Listener = (data: string) => { consume?: boolean } | undefined;
 
 const SUSPEND = "\x1a";
+const KEYS_BEFORE = getKeybindings();
 let heardBefore: number;
 
 beforeEach(() => {
 	heardBefore = process.listenerCount("SIGTSTP");
+	// pi's keys as it sets them at its start: suspend on Ctrl+Z.
+	setKeybindings(
+		new KeybindingsManager({
+			...TUI_KEYBINDINGS,
+			"app.suspend": { defaultKeys: "ctrl+z", description: "Suspend" },
+		}),
+	);
 	// Never pi-tui's log of the runner's own pi.
 	vi.stubEnv("PI_TUI_DEBUG_REDRAW", "0");
 	// The runner may itself be a held pi; each test says whether it is.
@@ -25,6 +39,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	setKeybindings(KEYS_BEFORE);
 	vi.unstubAllEnvs();
 });
 

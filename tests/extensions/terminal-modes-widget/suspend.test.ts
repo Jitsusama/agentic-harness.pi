@@ -3,7 +3,13 @@
  * itself for a shell that isn't there, and says why it did nothing.
  */
 
-import { describe, expect, it } from "vitest";
+import {
+	getKeybindings,
+	KeybindingsManager,
+	setKeybindings,
+	TUI_KEYBINDINGS,
+} from "@earendil-works/pi-tui";
+import { afterEach, describe, expect, it } from "vitest";
 import { takeSuspend } from "../../../extensions/terminal-modes-widget/suspend.ts";
 import { SUSPEND_SAID } from "../../../lib/internal/session/stays-running.ts";
 
@@ -29,7 +35,27 @@ function ui() {
 }
 
 const SUSPEND = "\x1a";
+const CTRL_Y = "\x19";
 const isSuspend = (data: string) => data === SUSPEND;
+
+const KEYS_BEFORE = getKeybindings();
+
+/** pi's keys as it sets them at its start, with what the person bound. */
+function piKeys(bound: { "app.suspend"?: "ctrl+y" } = {}) {
+	setKeybindings(
+		new KeybindingsManager(
+			{
+				...TUI_KEYBINDINGS,
+				"app.suspend": { defaultKeys: "ctrl+z", description: "Suspend" },
+			},
+			bound,
+		),
+	);
+}
+
+afterEach(() => {
+	setKeybindings(KEYS_BEFORE);
+});
 
 describe("a held session's suspend key", () => {
 	it("never reaches pi", () => {
@@ -53,7 +79,7 @@ describe("a held session's suspend key", () => {
 		takeSuspend(given, isSuspend);
 
 		expect(given.listeners[0]?.("z")).toBeUndefined();
-		expect(given.listeners[0]?.("\x19")).toBeUndefined();
+		expect(given.listeners[0]?.(CTRL_Y)).toBeUndefined();
 		expect(given.said).toEqual([]);
 	});
 
@@ -66,11 +92,31 @@ describe("a held session's suspend key", () => {
 		expect(given.listeners).toHaveLength(0);
 	});
 
-	it("reads the key as the person bound it: Ctrl+Z as pi ships", () => {
+	it("is Ctrl+Z as pi ships", () => {
+		piKeys();
 		const given = ui();
 		takeSuspend(given);
 
 		expect(given.listeners[0]?.(SUSPEND)).toEqual({ consume: true });
-		expect(given.listeners[0]?.("\x03")).toBeUndefined();
+		expect(given.listeners[0]?.(CTRL_Y)).toBeUndefined();
+	});
+
+	it("is whatever key the person bound to suspend, and no longer Ctrl+Z", () => {
+		piKeys({ "app.suspend": "ctrl+y" });
+		const given = ui();
+		takeSuspend(given);
+
+		expect(given.listeners[0]?.(CTRL_Y)).toEqual({ consume: true });
+		expect(given.listeners[0]?.(SUSPEND)).toBeUndefined();
+	});
+
+	it("leaves the key's release to pi", () => {
+		piKeys();
+		const given = ui();
+		takeSuspend(given);
+
+		// Ctrl+Z let go, as kitty's keyboard protocol reports it.
+		expect(given.listeners[0]?.("\x1b[122;5:3u")).toBeUndefined();
+		expect(given.said).toEqual([]);
 	});
 });

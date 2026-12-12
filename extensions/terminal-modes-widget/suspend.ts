@@ -10,6 +10,7 @@
 
 import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import { getKeybindings, isKeyRelease } from "@earendil-works/pi-tui";
+import { SUSPEND_SAID } from "../../lib/internal/session/stays-running.ts";
 
 /** Does `data` press the key the person bound to suspend. */
 export type SuspendKey = (data: string) => boolean;
@@ -23,8 +24,12 @@ export const boundSuspend: SuspendKey = (data) =>
  * Answers what gives the key back.
  */
 export function takeSuspend(
-	_ui: Pick<ExtensionUIContext, "onTerminalInput" | "notify">,
-	_pressed: SuspendKey = boundSuspend,
+	ui: Pick<ExtensionUIContext, "onTerminalInput" | "notify">,
+	pressed: SuspendKey = boundSuspend,
 ): () => void {
-	return () => {};
+	return ui.onTerminalInput((data) => {
+		if (!pressed(data)) return undefined;
+		ui.notify(SUSPEND_SAID, "info");
+		return { consume: true };
+	});
 }

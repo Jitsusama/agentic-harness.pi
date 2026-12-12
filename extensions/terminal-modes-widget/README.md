@@ -43,5 +43,33 @@ keeping one older copy. Hosted conversations aren't counted: their
 screens share the host's process, whose environment this leaves
 alone.
 
+## A Held Session Is Never Left Stopped
+
+pi's suspend key stops pi for a shell's job control to continue: it
+gives the terminal back and sends its own process group the terminal
+stop signal. A session a holder keeps has no such shell above it, so
+nothing continued it: on 12 December a held session Joel was typing
+into stood stopped, its window blank and his letters echoed by the
+terminal pi had given back.
+
+So a session a holder keeps (`MYCELIUM_HELD`) does two things from
+its start to its end:
+
+- It hears the stop signal, which is what keeps a process from
+  stopping at it, and continues its whole group at once
+  (`lib/internal/session/stays-running.ts`). However the signal was
+  sent, pi keeps running, draws its screen again if it had given the
+  terminal back, and anything in its group the signal did stop is
+  continued.
+- Where it draws to a terminal, it takes the suspend key before pi
+  hears it, as the person bound it, and says why nothing happened
+  (`suspend.ts`).
+
+A session no holder keeps suspends as pi has it, since a shell above
+it wakes it. A conversation in a host is left alone: the host
+suspends only the viewer that pressed the key. The stop signal that
+can't be heard (`SIGSTOP`) still stops a held session, and only
+whoever sent it can continue it.
+
 It draws nothing: its widget is only how it is handed pi's TUI. Where
 pi draws to no terminal, it does nothing.
