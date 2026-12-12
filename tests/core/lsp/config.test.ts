@@ -54,7 +54,7 @@ describe("resolveRoot", () => {
 		expect(resolveRoot(join(nested, "file.ts"), ["tsconfig.json"])).toBe(root);
 	});
 
-	it("prefers the closest marker in a monorepo layout", () => {
+	it("prefers the closest marker in a layout of nested packages", () => {
 		const repo = tmp();
 		writeFileSync(join(repo, "package.json"), "{}");
 		const pkg = join(repo, "packages", "inner");

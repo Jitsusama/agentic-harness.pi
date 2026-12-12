@@ -1061,14 +1061,14 @@ describe("hearing that a sweep took a tree", () => {
 		// Another provider's record names the folder, and the quest the
 		// checkout it was adopted at.
 		const root = questsRootHolding(
-			"/src/world/trees/s-spent/src",
+			"/src/quay/trees/s-spent/src",
 			"/src/repo/.worktrees/working",
 		);
 		const pi = bus();
 		answerTreeClaims(pi as never, root);
 		forgetSweptTrees(pi as never, root);
 
-		const swept: SweptTrees = { paths: ["/src/world/trees/s-spent"] };
+		const swept: SweptTrees = { paths: ["/src/quay/trees/s-spent"] };
 		pi.events.emit(WORK_TREES_SWEPT, swept);
 
 		await vi.waitFor(() => {
@@ -1082,18 +1082,18 @@ describe("hearing that a sweep took a tree", () => {
 
 	it("keeps a tree whose path only begins as a taken one's does", async () => {
 		const root = questsRootHolding(
-			"/src/world/trees/s-spent-too",
-			"/src/world/trees/s-spent",
+			"/src/quay/trees/s-spent-too",
+			"/src/quay/trees/s-spent",
 		);
 		const pi = bus();
 		answerTreeClaims(pi as never, root);
 		forgetSweptTrees(pi as never, root);
 
-		const swept: SweptTrees = { paths: ["/src/world/trees/s-spent"] };
+		const swept: SweptTrees = { paths: ["/src/quay/trees/s-spent"] };
 		pi.events.emit(WORK_TREES_SWEPT, swept);
 
-		const listed = await listedOnceGone(pi, "/src/world/trees/s-spent");
-		expect(listed).toEqual(["/src/world/trees/s-spent-too"]);
+		const listed = await listedOnceGone(pi, "/src/quay/trees/s-spent");
+		expect(listed).toEqual(["/src/quay/trees/s-spent-too"]);
 	});
 
 	/**

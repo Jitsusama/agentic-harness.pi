@@ -46,7 +46,7 @@ describe("alias-add collision", () => {
 		const firstId = (first.details as { id: string }).id;
 		await handle(state, fakePi(), ctx, {
 			action: "alias-add",
-			ref: "github-pr:shop/world#7",
+			ref: "github-pr:quay/world#7",
 		});
 
 		const second = await handle(state, fakePi(), ctx, {
@@ -61,7 +61,7 @@ describe("alias-add collision", () => {
 
 		const result = await handle(state, fakePi(), ctx, {
 			action: "alias-add",
-			ref: "github-pr:shop/world#7",
+			ref: "github-pr:quay/world#7",
 		});
 		expect(result).toMatchObject({ ok: false });
 		if (result.ok) throw new Error("unreachable");
@@ -80,7 +80,7 @@ describe("alias-add with a list", () => {
 		if (!created.ok) throw new Error(created.guidance);
 		const result = await handle(state, fakePi(), ctx, {
 			action: "alias-add",
-			ref: "github-pr:shop/world#1, github-issue:shop/world#2",
+			ref: "github-pr:quay/world#1, github-issue:quay/world#2",
 		});
 		expect(result).toMatchObject({ ok: true });
 		const readme = readFileSync(
@@ -91,9 +91,9 @@ describe("alias-add with a list", () => {
 		// value swallowed the rest of the list.
 		expect(readme).toMatch(/type: github-pr/);
 		expect(readme).toMatch(/type: github-issue/);
-		expect(readme).toMatch(/value: shop\/world#2/);
-		expect(readme).not.toMatch(/value: 'shop\/world#1,/);
-		expect(readme).not.toMatch(/value: "shop\/world#1,/);
+		expect(readme).toMatch(/value: quay\/world#2/);
+		expect(readme).not.toMatch(/value: 'quay\/world#1,/);
+		expect(readme).not.toMatch(/value: "quay\/world#1,/);
 	});
 
 	it("reports already-present entries and stays idempotent on re-add", async () => {
@@ -106,21 +106,21 @@ describe("alias-add with a list", () => {
 		if (!created.ok) throw new Error(created.guidance);
 		await handle(state, fakePi(), ctx, {
 			action: "alias-add",
-			ref: "github-pr:shop/world#1",
+			ref: "github-pr:quay/world#1",
 		});
 		// A list that re-states the present one and adds a new one: the
 		// new lands, the present is reported, not duplicated.
 		const result = await handle(state, fakePi(), ctx, {
 			action: "alias-add",
-			ref: "github-pr:shop/world#1, github-issue:shop/world#2",
+			ref: "github-pr:quay/world#1, github-issue:quay/world#2",
 		});
 		expect(result).toMatchObject({ ok: true });
 		const readme = readFileSync(
 			join(state.questDir ?? "", "README.md"),
 			"utf8",
 		);
-		expect(readme.match(/value: shop\/world#1/g)?.length).toBe(1);
-		expect(readme).toMatch(/value: shop\/world#2/);
+		expect(readme.match(/value: quay\/world#1/g)?.length).toBe(1);
+		expect(readme).toMatch(/value: quay\/world#2/);
 	});
 });
 
@@ -214,7 +214,7 @@ describe("alias-remove contract parity", () => {
 		if (!created.ok) throw new Error(created.guidance);
 		await handle(state, fakePi(), ctx, {
 			action: "alias-add",
-			ref: "github-pr:shop/world#1, github-issue:shop/world#2",
+			ref: "github-pr:quay/world#1, github-issue:quay/world#2",
 		});
 		return { state, ctx };
 	}
@@ -223,7 +223,7 @@ describe("alias-remove contract parity", () => {
 		const { state, ctx } = await questWithAliases();
 		const result = await handle(state, fakePi(), ctx, {
 			action: "alias-remove",
-			ref: "github-pr:shop/world#1, github-issue:shop/world#2",
+			ref: "github-pr:quay/world#1, github-issue:quay/world#2",
 		});
 		expect(result).toMatchObject({ ok: true });
 		const readme = readFileSync(
@@ -238,7 +238,7 @@ describe("alias-remove contract parity", () => {
 		const { state, ctx } = await questWithAliases();
 		const result = await handle(state, fakePi(), ctx, {
 			action: "alias-remove",
-			ref: "github-pr:shop/world#999",
+			ref: "github-pr:quay/world#999",
 		});
 		// alias-add reports an already-present no-op as ok; alias-remove
 		// now reports a nothing-to-remove no-op as ok too.

@@ -74,7 +74,7 @@ const PROVIDERS: readonly [string, ReviewProvider][] = [
  * ever reads off a locator.
  */
 /** The repository the GitHub provider is asked about. */
-const GITHUB_REPO: RepoLocator = { key: "github:Shopify/world" };
+const GITHUB_REPO: RepoLocator = { key: "github:Harbour/world" };
 
 const REPO_FOR: Record<string, RepoLocator> = {
 	github: GITHUB_REPO,

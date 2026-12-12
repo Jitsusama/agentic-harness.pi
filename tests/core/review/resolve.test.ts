@@ -7,13 +7,13 @@ import {
 } from "../../../lib/core/review/index.ts";
 import { claimingProvider, stubProvider } from "../../support/stub-provider.ts";
 
-const world = { key: "gitstream:shop/world" };
-const mirror = { key: "github:Shopify/world" };
+const world = { key: "longshore:quay/world" };
+const mirror = { key: "github:Harbour/world" };
 
-/** A checkout of shop/world, as the resolver would probe it. */
+/** A checkout of quay/world, as the resolver would probe it. */
 const inWorld = {
-	repoRoot: "/Users/j/world/trees/root/src",
-	remoteUrls: ["https://github.com/Shopify/world.git"],
+	repoRoot: "/Users/j/quay/trees/root/src",
+	remoteUrls: ["https://github.com/Harbour/world.git"],
 };
 
 afterEach(() => clearReviewProviders());
@@ -28,11 +28,11 @@ describe("resolveReference", () => {
 
 	it("resolves through the only provider that claims", () => {
 		registerReviewProvider(claimingProvider("github", 100, mirror));
-		const result = resolveReference("Shopify/world#12");
+		const result = resolveReference("Harbour/world#12");
 		expect(result.resolved && result.provider.id).toBe("github");
 		expect(result.resolved && result.via).toBe("claim");
 		expect(result.resolved && result.change.repo.key).toBe(
-			"github:Shopify/world",
+			"github:Harbour/world",
 		);
 	});
 
@@ -61,9 +61,9 @@ describe("resolveReference", () => {
 			}),
 		);
 		const result = resolveReference("123", { probe: inWorld });
-		expect(seen).toEqual(["github:Shopify/world"]);
+		expect(seen).toEqual(["github:Harbour/world"]);
 		expect(result.resolved && result.change.repo.key).toBe(
-			"github:Shopify/world",
+			"github:Harbour/world",
 		);
 	});
 
@@ -87,13 +87,13 @@ describe("resolveReference", () => {
 	it("skips a provider that does not recognize the reference", () => {
 		registerReviewProvider(stubProvider({ id: "blind", priority: 10 }));
 		registerReviewProvider(claimingProvider("github", 100, mirror));
-		const result = resolveReference("Shopify/world#12");
+		const result = resolveReference("Harbour/world#12");
 		expect(result.resolved && result.provider.id).toBe("github");
 	});
 
 	describe("with a repo mapped in config", () => {
 		const config: ReviewConfig = {
-			repos: [{ match: "Shopify/world", providers: ["meteorite", "github"] }],
+			repos: [{ match: "Harbour/world", providers: ["meteorite", "github"] }],
 		};
 
 		it("hands the repo to the mapped provider over priority order", () => {
@@ -143,7 +143,7 @@ describe("resolveReference", () => {
 
 		it("falls through to claim order when no mapped provider claims", () => {
 			const onlyMeteorite: ReviewConfig = {
-				repos: [{ match: "Shopify/world", providers: ["meteorite"] }],
+				repos: [{ match: "Harbour/world", providers: ["meteorite"] }],
 			};
 			registerReviewProvider(stubProvider({ id: "meteorite", priority: 5 }));
 			registerReviewProvider(claimingProvider("github", 900, mirror));
@@ -189,14 +189,14 @@ describe("resolveReference", () => {
 					{
 						pattern: "^pull-(?<id>\\d+)$",
 						provider: "meteorite",
-						repo: "gitstream:shop/world",
+						repo: "longshore:quay/world",
 					},
 				],
 			};
 			const result = resolveReference("pull-42", { config });
 			expect(result.resolved && result.change).toEqual({
 				provider: "meteorite",
-				repo: { key: "gitstream:shop/world" },
+				repo: { key: "longshore:quay/world" },
 				id: "42",
 				label: "pull-42",
 			});
@@ -237,7 +237,7 @@ describe("resolveReference", () => {
 	it("names a mapped provider that never registered", () => {
 		registerReviewProvider(stubProvider({ id: "github", priority: 100 }));
 		const config: ReviewConfig = {
-			repos: [{ match: "Shopify/world", providers: ["meteorite"] }],
+			repos: [{ match: "Harbour/world", providers: ["meteorite"] }],
 		};
 		const result = resolveReference("2000970", { config, probe: inWorld });
 		expect(!result.resolved && result.message).toMatch(/meteorite/);

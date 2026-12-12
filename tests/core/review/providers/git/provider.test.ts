@@ -31,7 +31,7 @@ describe("the git provider's identity", () => {
 	it("claims nothing without a checkout to stand in", () => {
 		const { git } = provider([]);
 		expect(
-			git.claimRepo({ remoteUrls: ["git@github.com:Shopify/world.git"] }),
+			git.claimRepo({ remoteUrls: ["git@github.com:Harbour/world.git"] }),
 		).toBeNull();
 	});
 

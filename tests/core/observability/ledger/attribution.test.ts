@@ -44,8 +44,8 @@ function turn(overrides: Partial<TurnRecord> = {}): TurnRecord {
 function session(overrides: Partial<SessionRecord> = {}): SessionRecord {
 	return {
 		sessionId: "s1",
-		cwd: "/Users/j/src/github.com/Shopify/world",
-		repo: "github.com/Shopify/world",
+		cwd: "/Users/j/src/github.com/Harbour/world",
+		repo: "github.com/Harbour/world",
 		quest: "QEST-1",
 		firstSeen: "2026-09-21T17:00:00.000Z",
 		lastSeen: "2026-09-21T18:00:00.000Z",
@@ -58,7 +58,7 @@ describe("TurnStore attribution", () => {
 		const store = await openTurnStore(":memory:");
 		await store.recordSession(session({ sessionId: "s1" }));
 		await store.recordSession(
-			session({ sessionId: "s2", repo: "world/system/gitstream" }),
+			session({ sessionId: "s2", repo: "world/system/longshore" }),
 		);
 		await store.recordTurns([
 			turn({ digest: "d1", sessionId: "s1" }),
@@ -67,9 +67,9 @@ describe("TurnStore attribution", () => {
 		]);
 
 		const slices = await store.costBy("repo");
-		expect(slices[0]?.key).toBe("github.com/Shopify/world");
+		expect(slices[0]?.key).toBe("github.com/Harbour/world");
 		expect(slices[0]?.cost).toBeCloseTo(2, 5);
-		expect(slices[1]?.key).toBe("world/system/gitstream");
+		expect(slices[1]?.key).toBe("world/system/longshore");
 		await store.close();
 	});
 

@@ -14,10 +14,10 @@ import {
 } from "../../../../lib/core/review/posting/posting.ts";
 
 const pull = (number: string) =>
-	`https://github.com/Shopify/world/pull/${number}`;
+	`https://github.com/Harbour/world/pull/${number}`;
 const world = (number: string, host?: string) => ({
 	...(host === undefined ? {} : { host }),
-	repo: "shopify/world",
+	repo: "harbour/world",
 	number,
 });
 const message = "https://chat.example/archives/C1/p1796742949475689";
@@ -35,10 +35,10 @@ describe("typed words that do nothing but point", () => {
 	});
 
 	it.each([
-		"see Shopify/world#12.",
-		"see Shopify/world#12!",
-		"see Shopify/world#12, please",
-		"See: Shopify/world#12",
+		"see Harbour/world#12.",
+		"see Harbour/world#12!",
+		"see Harbour/world#12, please",
+		"See: Harbour/world#12",
 	])("ask a review of a change they point at by its label: %j", (typed) => {
 		expect(reviewsAskedFor(typed)).toEqual([world("12")]);
 	});
@@ -46,7 +46,7 @@ describe("typed words that do nothing but point", () => {
 	it("ask a review of each change they point at", () => {
 		expect(
 			reviewsAskedFor(
-				"see Shopify/world#12, Shopify/world#13 and Shopify/world#14",
+				"see Harbour/world#12, Harbour/world#13 and Harbour/world#14",
 			),
 		).toEqual([world("12"), world("13"), world("14")]);
 		expect(reviewsAskedFor(`see ${pull("12")}\ncheck ${pull("13")}`)).toEqual([
@@ -72,7 +72,7 @@ describe("typed words that point and say more", () => {
 		`thanks for that\nsee ${pull("12")}`,
 		`see ${pull("12")}\nand tell me whether it broke the build`,
 		`> the build is red\nsee ${pull("12")}`,
-		`Shopify/world#5 broke the build\nsee ${message}`,
+		`Harbour/world#5 broke the build\nsee ${message}`,
 	])(
 		"ask a review of nothing, on whichever line the rest stands: %j",
 		(typed) => {
@@ -83,12 +83,12 @@ describe("typed words that point and say more", () => {
 
 	it("ask a review of nothing where another line points at a link and they name a change among other words", () => {
 		expect(
-			reviewsAskedFor(`Shopify/world#5 is the one to copy\nsee ${message}`),
+			reviewsAskedFor(`Harbour/world#5 is the one to copy\nsee ${message}`),
 		).toEqual([]);
 	});
 
 	// A question is no pointer, though a link takes the mark as its own.
-	it.each([`see ${pull("12")}?`, "see Shopify/world#12?", `check ${message}?`])(
+	it.each([`see ${pull("12")}?`, "see Harbour/world#12?", `check ${message}?`])(
 		"ask nothing as a question: %j",
 		(typed) => {
 			expect(reviewsAskedFor(typed)).toEqual([]);
@@ -129,18 +129,18 @@ describe("typed words that point and say more", () => {
 
 describe("typed words that say not to check a change", () => {
 	it.each([
-		"don't check Shopify/world#12 after all",
-		"no need to check Shopify/world#12",
-		"stop checking Shopify/world#12",
-		"don't check out Shopify/world#12 yet",
-		"no need to see Shopify/world#12",
+		"don't check Harbour/world#12 after all",
+		"no need to check Harbour/world#12",
+		"stop checking Harbour/world#12",
+		"don't check out Harbour/world#12 yet",
+		"no need to see Harbour/world#12",
 	])("take back a review of it: %j", (typed) => {
 		expect(reviewsTakenBack(typed)).toEqual([world("12")]);
 		expect(reviewsAskedFor(typed)).toEqual([]);
 	});
 
 	it("take a review back from the change they name, against a pointer before", () => {
-		const typed = "see Shopify/world#12\ndon't check Shopify/world#12";
+		const typed = "see Harbour/world#12\ndon't check Harbour/world#12";
 
 		expect(reviewsAskedFor(typed)).toEqual([]);
 	});

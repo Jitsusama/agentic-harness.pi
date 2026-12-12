@@ -42,7 +42,7 @@ describe("detectTitleViolations", () => {
 
 	it("flags a conventional-commit title with scope", () => {
 		const v = detectTitleViolations(
-			"chore(monitoring): define gitstream notification policies as code",
+			"chore(monitoring): define longshore notification policies as code",
 		);
 		expect(v).toContainEqual({
 			kind: "title",
@@ -71,7 +71,7 @@ describe("detectTitleViolations", () => {
 
 	it("leaves a descriptive title with a non-type colon prefix alone", () => {
 		expect(
-			detectTitleViolations("Gitstream: Bring Policies Under Code Review"),
+			detectTitleViolations("Longshore: Bring Policies Under Code Review"),
 		).toEqual([]);
 	});
 
@@ -116,14 +116,14 @@ describe("detectTitleViolations", () => {
 	it("spares a Title Case title carrying one lowercase proper noun", () => {
 		expect(
 			detectTitleViolations(
-				"Drive Non-Prod gitstream API and Secrets-Watch Off ExecStart Flags",
+				"Drive Non-Prod longshore API and Secrets-Watch Off ExecStart Flags",
 			),
 		).toEqual([]);
 	});
 
 	it("spares lowercase proper nouns that do not outnumber capitalized words", () => {
 		expect(
-			detectTitleViolations("Integrate gsperf with gitstream Benchmarks"),
+			detectTitleViolations("Integrate gsperf with longshore Benchmarks"),
 		).toEqual([]);
 	});
 });

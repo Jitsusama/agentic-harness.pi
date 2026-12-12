@@ -35,7 +35,7 @@ const change = (
 ): PostingFacts => ({
 	author,
 	signedIn: "joel",
-	repo: "delta:shop/world",
+	repo: "delta:quay/world",
 	paths: async () => [...paths],
 	...more,
 });
@@ -62,7 +62,7 @@ describe("posting in the person's name on a change", () => {
 		expect(await postingOn(change("robin"), listed)).toEqual({ may: true });
 		expect(
 			await postingOn(
-				change("robin", [], { repo: "github:Shopify/else" }),
+				change("robin", [], { repo: "github:Harbour/else" }),
 				listed,
 			),
 		).toEqual({ may: true });
@@ -70,7 +70,7 @@ describe("posting in the person's name on a change", () => {
 
 	it("may on a listed author's change only inside the paths its entry names", async () => {
 		const listed = [
-			{ author: "sasha", repos: ["shop/world"], paths: [`${PROJECT}/`] },
+			{ author: "sasha", repos: ["quay/world"], paths: [`${PROJECT}/`] },
 		];
 		const inside = change("sasha", [
 			`${PROJECT}/node/main.rs`,
@@ -129,26 +129,26 @@ describe("posting in the person's name on a change", () => {
 	});
 
 	it("may not on a listed author's change in a repository its entry doesn't name", async () => {
-		const listed = [{ author: "sasha", repos: ["shop/world"] }];
-		const elsewhere = change("sasha", [], { repo: "github:Shopify/else" });
+		const listed = [{ author: "sasha", repos: ["quay/world"] }];
+		const elsewhere = change("sasha", [], { repo: "github:Harbour/else" });
 
 		expect((await postingOn(elsewhere, listed)).may, "elsewhere").toBe(false);
 		expect((await postingOn(change("sasha"), listed)).may, "in it").toBe(true);
 	});
 
 	it("reads an entry's repository as the whole of one, in any case, never as part of another's name", async () => {
-		const short = [{ author: "sasha", repos: ["shop/world"] }];
-		const whole = [{ author: "sasha", repos: ["delta:shop/world"] }];
+		const short = [{ author: "sasha", repos: ["quay/world"] }];
+		const whole = [{ author: "sasha", repos: ["delta:quay/world"] }];
 		const inRepo = (repo: string, listed: typeof short) =>
 			postingOn(change("sasha", [], { repo }), listed).then(({ may }) =>
 				may ? "may" : "may not",
 			);
 
-		expect(await inRepo("DELTA:Shop/World", short)).toBe("may");
-		expect(await inRepo("delta:shop/world-tools", short)).toBe("may not");
-		expect(await inRepo("delta:workshop/world", short)).toBe("may not");
-		expect(await inRepo("delta:shop/world", whole)).toBe("may");
-		expect(await inRepo("github:shop/world", whole)).toBe("may not");
+		expect(await inRepo("DELTA:Quay/World", short)).toBe("may");
+		expect(await inRepo("delta:quay/world-tools", short)).toBe("may not");
+		expect(await inRepo("delta:workquay/world", short)).toBe("may not");
+		expect(await inRepo("delta:quay/world", whole)).toBe("may");
+		expect(await inRepo("github:quay/world", whole)).toBe("may not");
 	});
 
 	it("reads no paths for an entry that names none, or an author it doesn't name", async () => {
@@ -382,21 +382,21 @@ describe("whether a change may be acted on in the person's name, beyond its conv
 describe("reading which changes a typed line asks a review of", () => {
 	const world = (number: string, host = "github.com") => ({
 		host,
-		repo: "shopify/world",
+		repo: "harbour/world",
 		number,
 	});
 
 	it("takes a change by its link, whatever follows the number", () => {
 		expect(
 			reviewsAskedFor(
-				"leave a quality review on https://github.com/Shopify/world/pull/12/files#diff-1",
+				"leave a quality review on https://github.com/Harbour/world/pull/12/files#diff-1",
 			),
 		).toEqual([world("12")]);
 	});
 
 	it("takes a change as its host labels it, with no host to hold it to", () => {
-		expect(reviewsAskedFor("Review Shopify/world#12, please.")).toEqual([
-			{ repo: "shopify/world", number: "12" },
+		expect(reviewsAskedFor("Review Harbour/world#12, please.")).toEqual([
+			{ repo: "harbour/world", number: "12" },
 		]);
 	});
 
@@ -405,69 +405,69 @@ describe("reading which changes a typed line asks a review of", () => {
 			reviewsAskedFor(
 				[
 					"give me feedback on each:",
-					"https://github.com/Shopify/world/pull/12",
-					"https://delta.example/shop/world/pull/2634735",
-					"https://github.com/Shopify/world/pull/12",
+					"https://github.com/Harbour/world/pull/12",
+					"https://delta.example/quay/world/pull/2634735",
+					"https://github.com/Harbour/world/pull/12",
 				].join("\n"),
 			),
 		).toEqual([
 			world("12"),
-			{ host: "delta.example", repo: "shop/world", number: "2634735" },
+			{ host: "delta.example", repo: "quay/world", number: "2634735" },
 		]);
 	});
 
 	it.each([
-		["names a change and asks for no review", "compare Shopify/world#12"],
+		["names a change and asks for no review", "compare Harbour/world#12"],
 		["asks for a review and names no change", "review it"],
-		["asks and names only in a quoted line", "> review Shopify/world#12"],
-		["holds review only inside another word", "preview Shopify/world#12"],
+		["asks and names only in a quoted line", "> review Harbour/world#12"],
+		["holds review only inside another word", "preview Harbour/world#12"],
 		[
 			"names an issue, which is no change",
-			"review https://github.com/Shopify/world/issues/12",
+			"review https://github.com/Harbour/world/issues/12",
 		],
 		[
 			"holds the word only in a link's own letters",
-			"compare https://github.com/Shopify/review/pull/12",
+			"compare https://github.com/Harbour/review/pull/12",
 		],
 		[
 			"holds the word only in a label's own letters",
-			"compare Shopify/review#12",
+			"compare Harbour/review#12",
 		],
-		["says a review is done", "I reviewed Shopify/world#12 yesterday"],
-		["says not to review it", "don't review Shopify/world#12 after all"],
-		["says to stop", "stop reviewing Shopify/world#12"],
-		["says not to look at it", "don't look at Shopify/world#12 yet"],
+		["says a review is done", "I reviewed Harbour/world#12 yesterday"],
+		["says not to review it", "don't review Harbour/world#12 after all"],
+		["says to stop", "stop reviewing Harbour/world#12"],
+		["says not to look at it", "don't look at Harbour/world#12 yet"],
 		[
 			"says not to take a look at it",
-			"do not take a look at https://github.com/Shopify/world/pull/12",
+			"do not take a look at https://github.com/Harbour/world/pull/12",
 		],
-		["says to stop looking at it", "stop looking at Shopify/world#12"],
+		["says to stop looking at it", "stop looking at Harbour/world#12"],
 		[
 			"says there is no need to look",
-			"Shopify/world#12: no need to look at it",
+			"Harbour/world#12: no need to look at it",
 		],
 		[
 			"says not to post the review",
-			"Do not post a review on Shopify/world#12 yet",
+			"Do not post a review on Harbour/world#12 yet",
 		],
 	])("takes none from a line that %s", (_what, line) => {
 		expect(reviewsAskedFor(line)).toEqual([]);
 	});
 
 	it.each([
-		"take a look at https://github.com/Shopify/world/pull/12",
-		"have a look: https://github.com/Shopify/world/pull/12",
-		"look at https://github.com/Shopify/world/pull/12 when you can",
-		"look at https://github.com/Shopify/world/pull/12, and don't look at the generated files",
-		"don't just look at the tests in https://github.com/Shopify/world/pull/12",
+		"take a look at https://github.com/Harbour/world/pull/12",
+		"have a look: https://github.com/Harbour/world/pull/12",
+		"look at https://github.com/Harbour/world/pull/12 when you can",
+		"look at https://github.com/Harbour/world/pull/12, and don't look at the generated files",
+		"don't just look at the tests in https://github.com/Harbour/world/pull/12",
 	])("takes a change they say to look at: %s", (line) => {
 		expect(reviewsAskedFor(line)).toEqual([world("12")]);
 	});
 
 	it.each([
-		"that looks fine: Shopify/world#12",
-		"I looked at Shopify/world#12 already",
-		"overlook Shopify/world#12",
+		"that looks fine: Harbour/world#12",
+		"I looked at Harbour/world#12 already",
+		"overlook Harbour/world#12",
 	])("takes none from a line where look asks nothing: %s", (line) => {
 		expect(reviewsAskedFor(line)).toEqual([]);
 	});
@@ -475,33 +475,33 @@ describe("reading which changes a typed line asks a review of", () => {
 	// On 8 December the person typed "see" and a link, a review came of
 	// it, and its posting was held four and a half minutes for his yes.
 	it.each([
-		"see https://github.com/Shopify/world/pull/12",
-		"See: https://github.com/Shopify/world/pull/12.",
-		"please check https://github.com/Shopify/world/pull/12",
-		"check out https://github.com/Shopify/world/pull/12, please",
-		"see https://github.com/Shopify/world/pull/12 and https://github.com/Shopify/world/pull/12",
+		"see https://github.com/Harbour/world/pull/12",
+		"See: https://github.com/Harbour/world/pull/12.",
+		"please check https://github.com/Harbour/world/pull/12",
+		"check out https://github.com/Harbour/world/pull/12, please",
+		"see https://github.com/Harbour/world/pull/12 and https://github.com/Harbour/world/pull/12",
 	])("takes a change a line does nothing but point at: %s", (line) => {
 		expect(reviewsAskedFor(line)).toEqual([world("12")]);
 	});
 
 	it("takes a label a line does nothing but point at", () => {
-		expect(reviewsAskedFor("see Shopify/world#12")).toEqual([
-			{ repo: "shopify/world", number: "12" },
+		expect(reviewsAskedFor("see Harbour/world#12")).toEqual([
+			{ repo: "harbour/world", number: "12" },
 		]);
 	});
 
 	// Among other words the link is a reference, and a review posted on
 	// it would be in the person's name unasked.
 	it.each([
-		"fix it, see https://github.com/Shopify/world/pull/12 for context",
-		"see how https://github.com/Shopify/world/pull/12 did it",
-		"see https://github.com/Shopify/world/pull/12 for the reason",
-		"I see https://github.com/Shopify/world/pull/12",
-		"check that https://github.com/Shopify/world/pull/12 merged",
-		"don't check https://github.com/Shopify/world/pull/12 yet",
-		"seen https://github.com/Shopify/world/pull/12",
-		"https://github.com/Shopify/world/pull/12",
-		"> see https://github.com/Shopify/world/pull/12",
+		"fix it, see https://github.com/Harbour/world/pull/12 for context",
+		"see how https://github.com/Harbour/world/pull/12 did it",
+		"see https://github.com/Harbour/world/pull/12 for the reason",
+		"I see https://github.com/Harbour/world/pull/12",
+		"check that https://github.com/Harbour/world/pull/12 merged",
+		"don't check https://github.com/Harbour/world/pull/12 yet",
+		"seen https://github.com/Harbour/world/pull/12",
+		"https://github.com/Harbour/world/pull/12",
+		"> see https://github.com/Harbour/world/pull/12",
 	])(
 		"takes none from a line that points among other words, or says none: %s",
 		(line) => {
@@ -511,8 +511,8 @@ describe("reading which changes a typed line asks a review of", () => {
 
 	it("leaves a quoted line's change out of an ask made outside it", () => {
 		expect(
-			reviewsAskedFor("> Shopify/world#12\nreview Shopify/world#13"),
-		).toEqual([{ repo: "shopify/world", number: "13" }]);
+			reviewsAskedFor("> Harbour/world#12\nreview Harbour/world#13"),
+		).toEqual([{ repo: "harbour/world", number: "13" }]);
 	});
 });
 
@@ -523,7 +523,7 @@ describe("reading whether a typed line asks a review of what a link leads to", (
 		`take a look at ${message}`,
 		`review what ${message} asks for`,
 		`Feedback please:\n${message}`,
-		"review https://github.com/Shopify/world/issues/12",
+		"review https://github.com/Harbour/world/issues/12",
 		`look at ${message}, but don't look at its tests`,
 		// Which link leads to a change to review is not the program's to
 		// tell: what bounds this is the run the line starts.
@@ -566,7 +566,7 @@ describe("reading whether a typed line asks a review of what a link leads to", (
 		],
 		[
 			"names a change, which is asked for by its name",
-			`look at ${message} and https://github.com/Shopify/world/pull/12`,
+			`look at ${message} and https://github.com/Harbour/world/pull/12`,
 		],
 	])("is not so of a line that %s", (_what, line) => {
 		expect(asksOfALink(line), line).toBe(false);
@@ -574,41 +574,41 @@ describe("reading whether a typed line asks a review of what a link leads to", (
 });
 
 describe("reading which changes a typed line takes a review back from", () => {
-	const twelve = [{ repo: "shopify/world", number: "12" }];
+	const twelve = [{ repo: "harbour/world", number: "12" }];
 
 	it.each([
-		"don't review Shopify/world#12 after all",
-		"Stop the review of Shopify/world#12",
-		"cancel that review: Shopify/world#12",
-		"never mind the review of Shopify/world#12",
-		"no need for a review of Shopify/world#12",
-		"do not post a review on Shopify/world#12",
-		"hold off on that review of Shopify/world#12",
-		"Don't leave feedback on Shopify/world#12",
-		"no need to give feedback on Shopify/world#12",
-		"don\u2019t review Shopify/world#12",
-		"don't look at Shopify/world#12",
-		"no need to take another look at Shopify/world#12",
+		"don't review Harbour/world#12 after all",
+		"Stop the review of Harbour/world#12",
+		"cancel that review: Harbour/world#12",
+		"never mind the review of Harbour/world#12",
+		"no need for a review of Harbour/world#12",
+		"do not post a review on Harbour/world#12",
+		"hold off on that review of Harbour/world#12",
+		"Don't leave feedback on Harbour/world#12",
+		"no need to give feedback on Harbour/world#12",
+		"don\u2019t review Harbour/world#12",
+		"don't look at Harbour/world#12",
+		"no need to take another look at Harbour/world#12",
 	])("takes back each change named in: %s", (line) => {
 		expect(reviewsTakenBack(line)).toEqual(twelve);
 	});
 
 	it.each([
-		"review Shopify/world#12, and don't be lazy about it",
-		"review Shopify/world#12. Don't hold back",
-		"don't forget to review Shopify/world#12",
-		"don't forget to leave a quality review on Shopify/world#12",
-		"stop what you are doing and review Shopify/world#12",
-		"review Shopify/world#12\ndon't post a review of the vendored half",
-		"see Shopify/world#12",
-		"> don't review Shopify/world#12",
+		"review Harbour/world#12, and don't be lazy about it",
+		"review Harbour/world#12. Don't hold back",
+		"don't forget to review Harbour/world#12",
+		"don't forget to leave a quality review on Harbour/world#12",
+		"stop what you are doing and review Harbour/world#12",
+		"review Harbour/world#12\ndon't post a review of the vendored half",
+		"see Harbour/world#12",
+		"> don't review Harbour/world#12",
 	])("takes none back in: %s", (line) => {
 		expect(reviewsTakenBack(line)).toEqual([]);
 	});
 
 	it.each([
-		"review Shopify/world#12, and don't be lazy about it",
-		"don't forget to review Shopify/world#12",
+		"review Harbour/world#12, and don't be lazy about it",
+		"don't forget to review Harbour/world#12",
 	])(
 		"leaves an ask standing where the words turn no review down: %s",
 		(line) => {
@@ -618,43 +618,43 @@ describe("reading which changes a typed line takes a review back from", () => {
 });
 
 describe("reading a line that says not to review and holds a word that asks beside it", () => {
-	const one = { repo: "shopify/world", number: "1" };
-	const two = { repo: "shopify/world", number: "2" };
+	const one = { repo: "harbour/world", number: "1" };
+	const two = { repo: "harbour/world", number: "2" };
 
 	it.each([
-		["don't review Shopify/world#1 yet, I want feedback from Sam first", [one]],
-		["stop the review of Shopify/world#1, the feedback is in", [one]],
+		["don't review Harbour/world#1 yet, I want feedback from Sam first", [one]],
+		["stop the review of Harbour/world#1, the feedback is in", [one]],
 		[
-			"don't review Shopify/world#1, review Shopify/world#2 instead",
+			"don't review Harbour/world#1, review Harbour/world#2 instead",
 			[one, two],
 		],
-		["review Shopify/world#1 but don't review Shopify/world#2", [one, two]],
+		["review Harbour/world#1 but don't review Harbour/world#2", [one, two]],
 		[
-			"review Shopify/world#1, on second thought don't review the changes",
+			"review Harbour/world#1, on second thought don't review the changes",
 			[one],
 		],
 		[
-			"review Shopify/world#1 - actually don't review the diff yet, wait for my push",
+			"review Harbour/world#1 - actually don't review the diff yet, wait for my push",
 			[one],
 		],
-		["review Shopify/world#1, sorry, do not review the patch", [one]],
-		["review Shopify/world#1, stop the review of the work for now", [one]],
-		["review Shopify/world#1, cancel the review for the time being", [one]],
-		["review Shopify/world#1, never mind the review for the moment", [one]],
-		["review Shopify/world#1, but don't review the generated files", [one]],
-		["review Shopify/world#1, but don't post it yet", [one]],
+		["review Harbour/world#1, sorry, do not review the patch", [one]],
+		["review Harbour/world#1, stop the review of the work for now", [one]],
+		["review Harbour/world#1, cancel the review for the time being", [one]],
+		["review Harbour/world#1, never mind the review for the moment", [one]],
+		["review Harbour/world#1, but don't review the generated files", [one]],
+		["review Harbour/world#1, but don't post it yet", [one]],
 		[
-			"review Shopify/world#1 but do not post the review until I have read it",
+			"review Harbour/world#1 but do not post the review until I have read it",
 			[one],
 		],
-		["feedback on Shopify/world#1 please, I don't want you to post it", [one]],
+		["feedback on Harbour/world#1 please, I don't want you to post it", [one]],
 	])("asks for nothing it names and takes each back: %s", (line, back) => {
 		expect(reviewsAskedFor(line)).toEqual([]);
 		expect(reviewsTakenBack(line)).toEqual(back);
 	});
 
 	it("still asks where it says not to wait or forget to post it", () => {
-		const line = "review Shopify/world#1, and don't forget to post it";
+		const line = "review Harbour/world#1, and don't forget to post it";
 
 		expect(reviewsAskedFor(line)).toEqual([one]);
 	});
@@ -662,13 +662,13 @@ describe("reading a line that says not to review and holds a word that asks besi
 
 describe("reading words of several lines where one turns a review down", () => {
 	it.each([
-		"review Shopify/world#1\ndon't post it yet",
-		"review Shopify/world#1\nbut do not post anything until I say",
-		"review Shopify/world#1\nactually, don't review it after all",
-		"please review Shopify/world#1.\nOn reflection, stop the review.",
-		"review Shopify/world#1\ndon't review the generated files",
-		"see Shopify/world#1\nreview it, but don't post it yet",
-		"stop the review\nreview Shopify/world#1",
+		"review Harbour/world#1\ndon't post it yet",
+		"review Harbour/world#1\nbut do not post anything until I say",
+		"review Harbour/world#1\nactually, don't review it after all",
+		"please review Harbour/world#1.\nOn reflection, stop the review.",
+		"review Harbour/world#1\ndon't review the generated files",
+		"see Harbour/world#1\nreview it, but don't post it yet",
+		"stop the review\nreview Harbour/world#1",
 	])(
 		"asks for nothing where a line turns down and names no change: %j",
 		(words) => {
@@ -678,8 +678,8 @@ describe("reading words of several lines where one turns a review down", () => {
 	);
 
 	it.each([
-		"review Shopify/world#1\ndon't review Shopify/world#1",
-		"don't review Shopify/world#1\nok, review https://github.com/Shopify/world/pull/1",
+		"review Harbour/world#1\ndon't review Harbour/world#1",
+		"don't review Harbour/world#1\nok, review https://github.com/Harbour/world/pull/1",
 	])("asks for no change a line of them turns down by name: %j", (words) => {
 		expect(reviewsAskedFor(words)).toEqual([]);
 		expect(reviewsTakenBack(words)).toHaveLength(1);
@@ -688,7 +688,7 @@ describe("reading words of several lines where one turns a review down", () => {
 
 describe("reading words where the only word of a review turns one down", () => {
 	it("asks for no change another line only names", () => {
-		const words = "Shopify/world#1 is ready\ndon't review Shopify/world#2";
+		const words = "Harbour/world#1 is ready\ndon't review Harbour/world#2";
 
 		expect(reviewsAskedFor(words)).toEqual([]);
 	});
@@ -696,13 +696,13 @@ describe("reading words where the only word of a review turns one down", () => {
 
 describe("reading words that ask a review of one change and turn one down of another", () => {
 	it("asks of the one and takes back the other", () => {
-		const words = "review Shopify/world#13\ndon't review Shopify/world#12";
+		const words = "review Harbour/world#13\ndon't review Harbour/world#12";
 
 		expect(reviewsAskedFor(words)).toEqual([
-			{ repo: "shopify/world", number: "13" },
+			{ repo: "harbour/world", number: "13" },
 		]);
 		expect(reviewsTakenBack(words)).toEqual([
-			{ repo: "shopify/world", number: "12" },
+			{ repo: "harbour/world", number: "12" },
 		]);
 	});
 });
@@ -717,15 +717,15 @@ describe("telling whether a typed line takes back every review asked for", () =>
 		"do not send it until I say",
 		"don't review the generated files",
 		"review it, but don't review the lock file",
-		"don't review Shopify/world#12\nstop the review",
+		"don't review Harbour/world#12\nstop the review",
 	])("does where it turns a review down and names no change: %s", (line) => {
 		expect(takesEveryReviewBack(line), line).toBe(true);
 	});
 
 	it.each([
-		"don't review Shopify/world#12 after all",
+		"don't review Harbour/world#12 after all",
 		"review it, and don't be lazy",
-		"review Shopify/world#12, but don't review the generated files",
+		"review Harbour/world#12, but don't review the generated files",
 		"> stop the review",
 		"looks good",
 	])("does not in: %s", (line) => {
@@ -735,14 +735,14 @@ describe("telling whether a typed line takes back every review asked for", () =>
 
 describe("saying which change a label and a page are, however spelled", () => {
 	it("is one key for a link, a label and another case of either", () => {
-		const page = "https://github.com/Shopify/world/pull/12";
+		const page = "https://github.com/Harbour/world/pull/12";
 		const keys = [
-			changeKey({ label: "Shopify/world#12", url: page }),
-			changeKey({ label: "shopify/WORLD#12" }),
+			changeKey({ label: "Harbour/world#12", url: page }),
+			changeKey({ label: "harbour/WORLD#12" }),
 			changeKey({ label: "change 12", url: page }),
 		];
 
-		expect(new Set(keys)).toEqual(new Set(["shopify/world#12"]));
+		expect(new Set(keys)).toEqual(new Set(["harbour/world#12"]));
 	});
 
 	it("is none where neither the label nor a page says which", () => {
@@ -751,10 +751,10 @@ describe("saying which change a label and a page are, however spelled", () => {
 });
 
 describe("telling whether a change is the one a line named", () => {
-	const named = { host: "github.com", repo: "shopify/world", number: "12" };
+	const named = { host: "github.com", repo: "harbour/world", number: "12" };
 	const change = {
-		label: "Shopify/world#12",
-		url: "https://github.com/Shopify/world/pull/12",
+		label: "Harbour/world#12",
+		url: "https://github.com/Harbour/world/pull/12",
 	};
 
 	it("is, by its label in any case and its host", () => {
@@ -762,11 +762,11 @@ describe("telling whether a change is the one a line named", () => {
 	});
 
 	it.each([
-		["another number", { ...change, label: "Shopify/world#13" }],
-		["another repository", { ...change, label: "Shopify/else#12" }],
+		["another number", { ...change, label: "Harbour/world#13" }],
+		["another repository", { ...change, label: "Harbour/else#12" }],
 		[
 			"another host",
-			{ ...change, url: "https://example.test/Shopify/world/pull/12" },
+			{ ...change, url: "https://example.test/Harbour/world/pull/12" },
 		],
 	])("is not, with %s", (_what, other) => {
 		expect(isNamed(named, other), "another change").toBe(false);

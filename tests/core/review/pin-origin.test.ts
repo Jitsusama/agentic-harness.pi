@@ -14,8 +14,8 @@ import {
 } from "../../../lib/core/review/index.ts";
 import { stubProvider } from "../../support/stub-provider.ts";
 
-const DELTA = "https://delta.example.io/shop/world.git";
-const MIRROR = "https://github.com/shop/world.git";
+const DELTA = "https://delta.example.io/quay/world.git";
+const MIRROR = "https://github.com/quay/world.git";
 
 /** A provider claiming any remote on `host`, through that remote. */
 function byHost(id: string, priority: number, host: string) {
@@ -24,13 +24,13 @@ function byHost(id: string, priority: number, host: string) {
 		priority,
 		claimRepo: (probe) => {
 			const url = probe.remoteUrls?.find((one) => one.includes(host));
-			return url ? { key: `${id}:shop/world`, remoteUrl: url } : null;
+			return url ? { key: `${id}:quay/world`, remoteUrl: url } : null;
 		},
 	});
 }
 
 const pinnedToMirror: ReviewConfig = {
-	repos: [{ match: "shop/world", providers: ["meteorite", "github"] }],
+	repos: [{ match: "quay/world", providers: ["meteorite", "github"] }],
 };
 
 afterEach(() => {

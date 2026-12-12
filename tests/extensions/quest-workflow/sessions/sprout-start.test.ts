@@ -805,7 +805,7 @@ describe("a sprouted session's start", () => {
 	// The node's prose, which named the tree and zone a room cut, never
 	// reached the model once a seed's words replaced it (KP0L6A, take 9).
 	it("ends its words with what the node's start tells of where it works", async () => {
-		const told = "Within the tree you work in, work home/joel-gerber/dotfiles.";
+		const told = "Within the tree you work in, work home/dana-okafor/settings.";
 		const { words } = await start({
 			words: "tidy the rows",
 			id: "S1t",

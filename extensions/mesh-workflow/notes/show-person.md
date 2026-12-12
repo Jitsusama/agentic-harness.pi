@@ -224,6 +224,27 @@ never copied.
 The hash is the session's word: it ties the file to the look and
 proves nothing of who wrote the file.
 
+On a cloud room the session then asks its node to share the quest
+that keeps the file ([`shared-look.ts`](../tools/shared-look.ts)),
+by `mycelium share`, after the look is raised so a slow node holds
+no look back, and stopped with the call. The tool's answer says
+what the node said: that the machine that made the room takes the
+quest up, or the node's own words where they don't say so, with
+what asks again and who to ask where that answers the same. An ask
+that was refused, went unanswered or could not be run says the
+share is not known, never that the quest is unshared, since an
+earlier ask may have shared it. Off a room nothing is asked.
+
+A file said where it lies must be one its quest's carrier can
+read. The node that carries a record reads it as the quest
+folder's group, and a file written for its owner alone, as a
+screenshot is, stayed behind unsaid. So where that folder lets
+its group in and the group can't read the file, the file is
+copied as one outside a quest is, by every guard below, and is
+itself left as it was: pi changes no file's mode. A folder that
+lets no group in is carried as its owner, and its files are said
+where they lie.
+
 The copy is pi's own write, outside any fence, into a folder
 fenced commands read and the record carries elsewhere. So it is
 made only of a plain file, its path folded as the session's tools
@@ -246,9 +267,10 @@ session's window, until the person's machine holds the copy. A
 page, a change or a diff named by an address not `https` is said
 to open nowhere else.
 
-Known gaps. A quest born on a room is on no other machine until
-it is shared, and a room that holds a quest only to read sends
-nothing home, so their copies are opened nowhere yet. Nothing
+Known gaps. A room that holds a quest only to read sends
+nothing home, so its copies are opened nowhere yet, and a room
+whose node is from before a session could ask shares nothing; the
+answer says so. Nothing
 takes a copy away while its quest stands, and since a short
 file is copied too, there are more of them. A file written
 again after it is pointed at no longer has the hash said, and the

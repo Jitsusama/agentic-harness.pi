@@ -70,8 +70,8 @@ describe("the quests the desktop lists", () => {
 	it("are the open ones, parents first, with what it shows and where one starts", () => {
 		quest(
 			MISSION,
-			"status: active\norchestrator: true\nshort: Optimus",
-			"# Bootstrap optimus\n\n## 📜 Summary\n\nMake optimus the machine.\nIt is close.\n\nMore after.",
+			"status: active\norchestrator: true\nshort: Osprey",
+			"# Bootstrap osprey\n\n## 📜 Summary\n\nMake osprey the machine.\nIt is close.\n\nMore after.",
 		);
 		quest(
 			CHILD,
@@ -109,9 +109,9 @@ describe("the quests the desktop lists", () => {
 			{
 				id: MISSION,
 				address: "MISSON",
-				short: "Optimus",
-				title: "Bootstrap optimus",
-				summary: "Make optimus the machine.\nIt is close.",
+				short: "Osprey",
+				title: "Bootstrap osprey",
+				summary: "Make osprey the machine.\nIt is close.",
 				kind: "quest",
 				"quest.kind": "quest",
 				status: "active",
@@ -158,7 +158,7 @@ describe("the quests the desktop lists", () => {
 				`    cwd: ${cwd}`,
 				`    status: ${status}`,
 				"    process:",
-				"      hostId: optimus",
+				"      hostId: osprey",
 				"      pid: 4816",
 				"      startToken: Mon Dec 29 09:00:00 2025",
 			].join("\n");
@@ -180,7 +180,7 @@ describe("the quests the desktop lists", () => {
 				["status: active", "orchestrator: true", "sessions:", ...sessions].join(
 					"\n",
 				),
-				"# Bootstrap optimus",
+				"# Bootstrap osprey",
 			);
 			return questsIn(
 				discoverQuests(root).index,
@@ -343,7 +343,7 @@ describe("the quests the desktop lists", () => {
 			quest(
 				MISSION,
 				"status: active\norchestrator: true",
-				"# Bootstrap optimus",
+				"# Bootstrap osprey",
 			);
 			// Between them, a quest that orchestrates nothing. A session moved
 			// on to it from the ended one, and another came from it to the
@@ -543,7 +543,7 @@ describe("the quests the desktop lists", () => {
 			quest(
 				MISSION,
 				`status: active\norchestrator: true\n${stamps("2026-01-01T02:00:00Z", "2026-01-01T00:30:00Z", "2026-01-01T01:00:00Z")}`,
-				"# Bootstrap optimus",
+				"# Bootstrap osprey",
 			);
 			quest(
 				OLD,
@@ -596,7 +596,7 @@ describe("the quests the desktop lists", () => {
 
 			const read = (path: string) => JSON.parse(readFileSync(path, "utf8"));
 			expect(read(orchestratorsPath()).orchestrators).toEqual([
-				{ quest: MISSION, address: "MISSON", title: "Bootstrap optimus" },
+				{ quest: MISSION, address: "MISSON", title: "Bootstrap osprey" },
 			]);
 			expect(
 				read(questIndexPath()).quests.map((one: { id: string }) => one.id),

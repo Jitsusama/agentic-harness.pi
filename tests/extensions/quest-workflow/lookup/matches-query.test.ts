@@ -60,7 +60,7 @@ describe("matchesQuery", () => {
 		const e = entry({
 			title: "Reopening core",
 			id: "QEST-20260604-ZZZ999",
-			aliases: [{ type: "github-pr", value: "Shopify/world#42" }],
+			aliases: [{ type: "github-pr", value: "Harbour/world#42" }],
 		});
 		expect(
 			matchesQuery(e, "reopening ZZZ999 world"),

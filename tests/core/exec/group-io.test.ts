@@ -32,7 +32,7 @@ const STILL_FOR_MS = 10;
 
 /**
  * How many turns the spinning shell's loop counts, on its builtins alone:
- * about 14 s on optimus's bash, and a few seconds where `sh` is a faster
+ * about 14 s on one desktop's bash, and a few seconds where `sh` is a faster
  * dash, so the case has its readings long before the shell ends, while a
  * run interrupted before its `afterEach` leaves a shell that ends by
  * itself. A passing case kills it at once, so the count costs it nothing.

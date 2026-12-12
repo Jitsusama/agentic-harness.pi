@@ -605,7 +605,7 @@ describe("taking the worktrees a live session left clean and pushed", () => {
 
 	it("keeps one only a branch of another name holds, asking no other remote branch", async () => {
 		// Every remote branch asked, a tree at a time, read 17 GB from
-		// optimus's disk in 11 minutes on 3 December.
+		// one desktop's disk in 11 minutes on 3 December.
 		const setup = await setUp();
 		const tree = await setup.cut(
 			"renamed",

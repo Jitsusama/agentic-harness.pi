@@ -219,7 +219,7 @@ describe("a spawner watching for its session's first turn", () => {
 
 	describe("a session whose pi ended before it took its words", () => {
 		// 11-10 from 04:27: the launcher's holder ran pi without the PATH
-		// Shopify's wrapper fetches its key by, so each session it started
+		// the work wrapper fetches its key by, so each session it started
 		// exited at once ("Failed to get LLM token") and five never ran.
 		it("is opened again once from here, said without a turn, and watched afresh", async () => {
 			const opened = reopensThrough();

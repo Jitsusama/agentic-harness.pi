@@ -220,7 +220,7 @@ describe("a body the command names by path", () => {
 describe("insertGhBodyFooter", () => {
 	it("splices the footer into a heredoc body without touching cd, env or -R", () => {
 		const source = [
-			"cd /repo/src && GH_HOST=github.com gh pr create -R shop/world \\",
+			"cd /repo/src && GH_HOST=github.com gh pr create -R quay/world \\",
 			"  --title \"My PR\" --body-file - <<'EOF'",
 			"Initial body.",
 			"EOF",
@@ -232,19 +232,19 @@ describe("insertGhBodyFooter", () => {
 		if (result.kind !== "rewritten") return;
 		expect(result.command).toContain("cd /repo/src &&");
 		expect(result.command).toContain("GH_HOST=github.com");
-		expect(result.command).toContain("-R shop/world");
+		expect(result.command).toContain("-R quay/world");
 		expect(result.command).toContain("Initial body.\n\n---\nattributed\nEOF");
 	});
 
 	it("inserts into an inline double-quoted body before the closing quote", () => {
-		const source = 'gh pr create -R shop/world --body "Hello there"';
+		const source = 'gh pr create -R quay/world --body "Hello there"';
 
 		const result = insertGhBodyFooter(source, "pr", FOOTER, never);
 
 		expect(result.kind).toBe("rewritten");
 		if (result.kind !== "rewritten") return;
 		expect(result.command).toBe(
-			'gh pr create -R shop/world --body "Hello there\n\n---\nattributed"',
+			'gh pr create -R quay/world --body "Hello there\n\n---\nattributed"',
 		);
 	});
 

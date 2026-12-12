@@ -412,7 +412,7 @@ describe("a quest no folder or parent names a budget for", () => {
 			precedence: 0,
 			resolve: async () => ({ kind: "unknown" }),
 			budgetFor: async (folder) =>
-				folder === options.folder ? "aquifer" : undefined,
+				folder === options.folder ? "cistern" : undefined,
 			budgetForWork: async (work, classify) => {
 				handed.push(work);
 				options.during?.(work.title);
@@ -528,7 +528,7 @@ describe("a quest no folder or parent names a budget for", () => {
 	});
 
 	it("names nothing on an unsure judgement, and says its best guess and that it was unsure", async () => {
-		const { state, run } = judged("aquifer", 0.6);
+		const { state, run } = judged("cistern", 0.6);
 
 		const made = succeeded(
 			await run({ action: "create", title: "Something Vague" }),
@@ -537,10 +537,10 @@ describe("a quest no folder or parent names a budget for", () => {
 		const id = state.questId as string;
 		expect(budgetIn(state.questsRoot, id)).toBeUndefined();
 		expect(made.message.split("\n")[0]).toContain(
-			'drawing on no budget, since "judge" was unsure (best guess aquifer',
+			'drawing on no budget, since "judge" was unsure (best guess cistern',
 		);
 		expect(journeyOf(join(state.questsRoot, id))).toContain(
-			'Budget: unsure, so none named. "judge"\'s best guess from its work is aquifer',
+			'Budget: unsure, so none named. "judge"\'s best guess from its work is cistern',
 		);
 	});
 
@@ -564,9 +564,9 @@ describe("a quest no folder or parent names a budget for", () => {
 	it("takes its folder's budget without asking for a judgement", async () => {
 		const { state, run } = judged("delta", 0.99, { folder: tmpRoot });
 
-		succeeded(await run({ action: "create", title: "In Aquifer's Folder" }));
+		succeeded(await run({ action: "create", title: "In Cistern's Folder" }));
 
-		expect(budgetIn(state.questsRoot, state.questId as string)).toBe("aquifer");
+		expect(budgetIn(state.questsRoot, state.questId as string)).toBe("cistern");
 		expect(asked).toEqual([]);
 	});
 
@@ -596,7 +596,7 @@ describe("a quest no folder or parent names a budget for", () => {
 		const plain = judged("none", 0, { registry: false });
 		succeeded(await plain.run({ action: "create", title: "The Top" }));
 		const top = plain.state.questId as string;
-		const { state, run } = judged("aquifer", 0.99, {
+		const { state, run } = judged("cistern", 0.99, {
 			during: () => sayBudget(plain.state.questsRoot, top, "delta"),
 		});
 
@@ -612,7 +612,7 @@ describe("a quest no folder or parent names a budget for", () => {
 		const id = made.details?.id as string;
 		expect(handed, "it was judged").toHaveLength(1);
 		expect(budgetIn(state.questsRoot, id)).toBeUndefined();
-		expect(made.message.split("\n")[0]).not.toContain("aquifer");
+		expect(made.message.split("\n")[0]).not.toContain("cistern");
 		expect(journeyOf(join(state.questsRoot, id))).not.toContain("Budget:");
 	});
 
@@ -662,7 +662,7 @@ describe("a quest no folder or parent names a budget for", () => {
 				byTitle: {
 					"Walgit Packs": ["delta", 0.95],
 					"Laptop Fans": ["none", 0.9],
-					"Something Vague": ["aquifer", 0.5],
+					"Something Vague": ["cistern", 0.5],
 					"Old Delta Work": ["delta", 0.99],
 					"Delta Under Mine": ["delta", 0.99],
 				},
@@ -687,7 +687,7 @@ describe("a quest no folder or parent names a budget for", () => {
 				"Swept 3 live quests drawing on no budget: 1 named, 1 judged personal, 1 unsure, 0 unjudged.",
 			);
 			expect(swept.message).toContain(`- ${walgit}: delta, judged by "judge"`);
-			expect(swept.message).toContain(`- ${vague}: best guess aquifer`);
+			expect(swept.message).toContain(`- ${vague}: best guess cistern`);
 			expect(swept.message).toContain(`Judged personal: ${fans}.`);
 			expect(journeyOf(join(state.questsRoot, vague))).toContain(
 				"Budget: unsure, so none named.",
@@ -696,14 +696,14 @@ describe("a quest no folder or parent names a budget for", () => {
 
 		it("says its judging bills the budget the sweeping session draws on", async () => {
 			const { run } = await unnamed();
-			process.env.PI_BUDGET = "aquifer";
+			process.env.PI_BUDGET = "cistern";
 
 			const swept = succeeded(await run({ action: "budget-sweep" }));
 
 			expect(swept.message.split("\n")[1]).toBe(
-				"Its judging bills what this session draws on: budget aquifer.",
+				"Its judging bills what this session draws on: budget cistern.",
 			);
-			expect(swept.details?.judgingBills).toBe("aquifer");
+			expect(swept.details?.judgingBills).toBe("cistern");
 		});
 
 		it("says its judging bills the person's own key when the session draws on none", async () => {
@@ -790,7 +790,7 @@ describe("a quest no folder or parent names a budget for", () => {
 
 			succeeded(await run({ action: "budget-sweep" }));
 
-			expect(budgetIn(state.questsRoot, fans)).toBe("aquifer");
+			expect(budgetIn(state.questsRoot, fans)).toBe("cistern");
 			expect(asked, "nothing judged again").toEqual([]);
 		});
 
@@ -840,12 +840,12 @@ describe("a quest no folder or parent names a budget for", () => {
 			);
 			const id = plain.state.questId as string;
 			const { state, run } = judged("delta", 0.99, {
-				during: () => sayBudget(plain.state.questsRoot, id, "aquifer"),
+				during: () => sayBudget(plain.state.questsRoot, id, "cistern"),
 			});
 
 			const swept = succeeded(await run({ action: "budget-sweep" }));
 
-			expect(budgetIn(state.questsRoot, id)).toBe("aquifer");
+			expect(budgetIn(state.questsRoot, id)).toBe("cistern");
 			expect(swept.message).toContain(`- ${id}: it was named in between`);
 			expect(journeyOf(join(state.questsRoot, id))).not.toContain("Budget:");
 		});
@@ -925,7 +925,7 @@ describe("a quest no folder or parent names a budget for", () => {
 
 			succeeded(await run({ action: "budget-sweep" }));
 
-			expect(budgetIn(state.questsRoot, id)).toBe("aquifer");
+			expect(budgetIn(state.questsRoot, id)).toBe("cistern");
 		});
 	});
 
@@ -1455,7 +1455,7 @@ describe("the session's budget", () => {
 				},
 			);
 			provide(events, "plane", async (name) =>
-				name === "worldtree" || name === quest
+				name === "tidewater" || name === quest
 					? { kind: "drawn", env: { [KEY]: name }, label: name }
 					: { kind: "unknown" },
 			);
@@ -1474,33 +1474,33 @@ describe("the session's budget", () => {
 		}
 
 		it("moves the session onto the budget named for it, saying why in the log", async () => {
-			const { ask, seen, lines } = await capped("worldtree");
+			const { ask, seen, lines } = await capped("tidewater");
 
-			await expect(ask()).resolves.toBe("worldtree");
+			await expect(ask()).resolves.toBe("tidewater");
 
-			expect(process.env[KEY]).toBe("worldtree");
+			expect(process.env[KEY]).toBe("tidewater");
 			expect(recorded().at(-1)).toEqual({
 				v: 1,
-				name: "worldtree",
-				label: "worldtree",
+				name: "tidewater",
+				label: "tidewater",
 				provider: "plane",
 				because: `the person's own key is over its cap: ${JSON.stringify(REFUSED)}`,
 			});
 			expect(seen.notices).toEqual([
-				expect.stringContaining("draw on budget worldtree"),
+				expect.stringContaining("draw on budget tidewater"),
 			]);
 			expect(lines).toEqual([
-				expect.stringContaining("moves to budget worldtree"),
+				expect.stringContaining("moves to budget tidewater"),
 			]);
 		});
 
 		it("moves a session on a quest whose budget is none for the hour, then lays none again", async () => {
-			const { ask, keeper, clock, seen } = await capped("worldtree", "none");
+			const { ask, keeper, clock, seen } = await capped("tidewater", "none");
 			expect(process.env.PI_BUDGET_OPTED_OUT).toBe("1");
 
-			await expect(ask()).resolves.toBe("worldtree");
+			await expect(ask()).resolves.toBe("tidewater");
 			await keeper.keep(seen.ctx);
-			expect(process.env[KEY], "through its next turn").toBe("worldtree");
+			expect(process.env[KEY], "through its next turn").toBe("tidewater");
 
 			clock.at += CAPPED_HOLD_MS;
 			await keeper.keep(seen.ctx);
@@ -1509,7 +1509,7 @@ describe("the session's budget", () => {
 		});
 
 		it("moves it once, since a session on a budget isn't on the person's key", async () => {
-			const { ask, seen } = await capped("worldtree");
+			const { ask, seen } = await capped("tidewater");
 			await ask();
 
 			await expect(ask()).resolves.toBe(null);
@@ -1539,29 +1539,29 @@ describe("the session's budget", () => {
 		});
 
 		it("keeps it there through a quest whose budget can't be drawn on", async () => {
-			const { ask, keeper, seen, name } = await capped("worldtree");
+			const { ask, keeper, seen, name } = await capped("tidewater");
 			await ask();
 
 			await name("nowhere");
 			await keeper.keep(seen.ctx, { again: true });
 
 			expect(process.env[KEY], "the miss lifted the capped key's budget").toBe(
-				"worldtree",
+				"tidewater",
 			);
 		});
 
 		it("tells the session once, however often the cap moves it", async () => {
-			const { ask, keeper, clock, seen } = await capped("worldtree");
+			const { ask, keeper, clock, seen } = await capped("tidewater");
 			await ask();
 			clock.at += CAPPED_HOLD_MS;
 			await keeper.keep(seen.ctx);
 
-			await expect(ask()).resolves.toBe("worldtree");
+			await expect(ask()).resolves.toBe("tidewater");
 			expect(seen.notices).toHaveLength(1);
 		});
 
 		it("moves it nowhere when its quest's budget is drawn on", async () => {
-			const { ask } = await capped("worldtree", "delta");
+			const { ask } = await capped("tidewater", "delta");
 
 			await expect(ask()).resolves.toBe(null);
 			expect(process.env[KEY]).toBe("delta");
@@ -1578,17 +1578,17 @@ describe("the session's budget", () => {
 		});
 
 		it("keeps it there for the hour, through a quest that names none being asked again", async () => {
-			const { ask, keeper, clock, seen } = await capped("worldtree");
+			const { ask, keeper, clock, seen } = await capped("tidewater");
 			await ask();
 
 			clock.at += CAPPED_HOLD_MS - 1;
 			await keeper.keep(seen.ctx, { again: true });
 
-			expect(process.env[KEY]).toBe("worldtree");
+			expect(process.env[KEY]).toBe("tidewater");
 		});
 
 		it("counts the hour by the wall clock, so a suspend through it ends the move", async () => {
-			const { ask, keeper, clock, seen } = await capped("worldtree");
+			const { ask, keeper, clock, seen } = await capped("tidewater");
 			await ask();
 
 			clock.wall += CAPPED_HOLD_MS;
@@ -1598,7 +1598,7 @@ describe("the session's budget", () => {
 		});
 
 		it("says the move is over once the hour is out, though its quest's budget is still missed", async () => {
-			const { ask, keeper, clock, seen, name } = await capped("worldtree");
+			const { ask, keeper, clock, seen, name } = await capped("tidewater");
 			await ask();
 			await name("nowhere");
 			await keeper.keep(seen.ctx, { again: true });
@@ -1610,11 +1610,11 @@ describe("the session's budget", () => {
 			expect(
 				JSON.stringify(recorded().at(-1)),
 				"the log still says calls draw on the cap's budget",
-			).not.toContain("worldtree");
+			).not.toContain("tidewater");
 		});
 
 		it("puts it back on the person's key once the hour is out", async () => {
-			const { ask, keeper, clock, seen } = await capped("worldtree");
+			const { ask, keeper, clock, seen } = await capped("tidewater");
 			await ask();
 
 			clock.at += CAPPED_HOLD_MS;
@@ -1623,7 +1623,7 @@ describe("the session's budget", () => {
 			expect(process.env[KEY]).toBe("personal");
 			expect(recorded().at(-1)).toEqual({ v: 1, name: null });
 			await expect(ask(), "a cap still refusing moves it again").resolves.toBe(
-				"worldtree",
+				"tidewater",
 			);
 		});
 	});
@@ -1631,8 +1631,8 @@ describe("the session's budget", () => {
 
 describe("the budget of a session on no quest", () => {
 	/**
-	 * A keeper on no quest whose provider draws delta and aquifer, names
-	 * aquifer for `folder`, and judges a prompt at `confidence`, kept as
+	 * A keeper on no quest whose provider draws delta and cistern, names
+	 * cistern for `folder`, and judges a prompt at `confidence`, kept as
 	 * `options` say; and a session's ctx in tmpRoot whose registry serves
 	 * Jev.
 	 */
@@ -1654,10 +1654,10 @@ describe("the budget of a session on no quest", () => {
 			id: "judge",
 			precedence: 0,
 			resolve: async (name) =>
-				name === "delta" || name === "aquifer"
+				name === "delta" || name === "cistern"
 					? { kind: "drawn", env: { [KEY]: name }, label: name }
 					: { kind: "unknown" },
-			budgetFor: async (asked) => (asked === folder ? "aquifer" : undefined),
+			budgetFor: async (asked) => (asked === folder ? "cistern" : undefined),
 			budgetForWork: async (work, classify) => {
 				judged.push(work);
 				await classify({ state: {}, questions: {} });
@@ -1688,10 +1688,10 @@ describe("the budget of a session on no quest", () => {
 		await keeper.keep(ctx);
 		await keeper.keep(ctx, { prompt: "fix walgit" });
 
-		expect(process.env[KEY]).toBe("aquifer");
+		expect(process.env[KEY]).toBe("cistern");
 		expect(judged).toEqual([]);
 		expect(notices).toEqual([
-			`This session is on no quest, so it draws on budget aquifer, which "judge" says work in ${JSON.stringify(tmpRoot)} draws on.`,
+			`This session is on no quest, so it draws on budget cistern, which "judge" says work in ${JSON.stringify(tmpRoot)} draws on.`,
 		]);
 	});
 
@@ -1799,12 +1799,12 @@ describe("the budget of a session on no quest", () => {
 			resolve: async () => ({ kind: "unknown" }),
 			budgetForWork: async (work) => {
 				judged.push(work);
-				return { name: "aquifer", why: "late", sure: true };
+				return { name: "cistern", why: "late", sure: true };
 			},
 		});
 		await keeper.keep(ctx, { prompt: "and another thing" });
 
-		expect(process.env[KEY]).toBe("aquifer");
+		expect(process.env[KEY]).toBe("cistern");
 		expect(
 			judged.map((work) => (work as { prompt: string }).prompt),
 			"the first prompt each time",
@@ -1841,7 +1841,7 @@ describe("the budget of a session on no quest", () => {
 	it("judges a person's first words, not what the harness said before them", async () => {
 		const { keeper, ctx, judged } = loose(undefined, "delta");
 		alreadyAsked(
-			automatedText("a job finished", "Deploy aquifer's walgit"),
+			automatedText("a job finished", "Deploy cistern's walgit"),
 			"Speed up walgit",
 		);
 
@@ -1871,7 +1871,7 @@ describe("the budget of a session on no quest", () => {
 	it("passes over a quest spawn's words to the person's ask", async () => {
 		const { keeper, ctx, judged } = loose(undefined, "delta");
 		alreadyAsked(
-			spawnedWords("QEST-1", "Deploy aquifer's walgit"),
+			spawnedWords("QEST-1", "Deploy cistern's walgit"),
 			"Speed up walgit",
 		);
 
@@ -1927,7 +1927,7 @@ describe("the budget of a session on no quest", () => {
 	});
 
 	it("asks its folder afresh once reloaded, rather than keep a budget its folder named before", async () => {
-		// The folder no longer names aquifer, as a team took it off its list.
+		// The folder no longer names cistern, as a team took it off its list.
 		const { keeper, ctx } = loose(undefined, "delta", 0.5);
 		written.push(
 			{
@@ -1937,7 +1937,7 @@ describe("the budget of a session on no quest", () => {
 			{
 				type: "custom",
 				customType: BUDGET_ENTRY,
-				data: { v: 1, name: "aquifer", label: "aquifer", provider: "judge" },
+				data: { v: 1, name: "cistern", label: "cistern", provider: "judge" },
 			} as unknown as (typeof written)[number],
 		);
 
@@ -1955,16 +1955,16 @@ describe("the budget of a session on no quest", () => {
 			expect.objectContaining({ name: "delta", judged: true }),
 		);
 		const run = runFromElsewhere(first.state);
-		succeeded(await run({ action: "create", title: "Aquifer Work" }));
+		succeeded(await run({ action: "create", title: "Cistern Work" }));
 		const id = first.state.questId as string;
-		succeeded(await run({ action: "budget", id, ref: "aquifer" }));
+		succeeded(await run({ action: "budget", id, ref: "cistern" }));
 		written.push({
 			type: "custom",
 			customType: "quest-workflow",
 			data: { questId: id },
 		} as unknown as (typeof written)[number]);
 		await first.keeper.keep(first.ctx);
-		expect(process.env[KEY]).toBe("aquifer");
+		expect(process.env[KEY]).toBe("cistern");
 
 		// Reloaded, with the quest put down: unsure now, so a judgement
 		// asked again would take delta off.
@@ -1981,11 +1981,11 @@ describe("the budget of a session on no quest", () => {
 		alreadyAsked("Speed up walgit");
 		await first.keeper.keep(first.ctx, { prompt: "Speed up walgit" });
 		const run = runFromElsewhere(first.state);
-		succeeded(await run({ action: "create", title: "Aquifer Work" }));
+		succeeded(await run({ action: "create", title: "Cistern Work" }));
 		const id = first.state.questId as string;
-		succeeded(await run({ action: "budget", id, ref: "aquifer" }));
+		succeeded(await run({ action: "budget", id, ref: "cistern" }));
 		await first.keeper.keep(first.ctx);
-		expect(process.env[KEY]).toBe("aquifer");
+		expect(process.env[KEY]).toBe("cistern");
 
 		// Reloaded with the quest still loaded, then put down: unsure now,
 		// so a judgement asked again would take delta off.
@@ -1993,7 +1993,7 @@ describe("the budget of a session on no quest", () => {
 		const next = loose(undefined, "delta", 0.5);
 		next.state.questId = id;
 		await next.keeper.keep(next.ctx);
-		expect(process.env[KEY]).toBe("aquifer");
+		expect(process.env[KEY]).toBe("cistern");
 		next.state.questId = null;
 		await next.keeper.keep(next.ctx);
 
@@ -2060,7 +2060,7 @@ describe("the budget of a session on no quest", () => {
 		await keeper.keep(ctx, { prompt: "Review this Delta change" });
 
 		expect(judged).toEqual([]);
-		expect(process.env[KEY], "not its folder's aquifer").toBe("personal");
+		expect(process.env[KEY], "not its folder's cistern").toBe("personal");
 		expect(process.env.PI_BUDGET_OPTED_OUT, "kept for what it starts").toBe(
 			"1",
 		);
@@ -2082,14 +2082,14 @@ describe("the budget of a session on no quest", () => {
 		await next.keeper.keep(next.ctx, { prompt: "Review this" });
 
 		expect(process.env[KEY], "its folder's, not the quest's none").toBe(
-			"aquifer",
+			"cistern",
 		);
 		expect(process.env.PI_BUDGET_OPTED_OUT).toBeUndefined();
 	});
 
 	it("asks again for the budget a judgement named that it missed, as a quest's session does", async () => {
 		const clock = { at: 0 };
-		const { keeper, ctx, judged, events } = loose(undefined, "worldtree", 0.9, {
+		const { keeper, ctx, judged, events } = loose(undefined, "tidewater", 0.9, {
 			now: () => clock.at,
 		});
 		let answer: BudgetAnswer = {
@@ -2097,12 +2097,12 @@ describe("the budget of a session on no quest", () => {
 			reason: "It didn't answer within 5 s.",
 		};
 		provide(events, "plane", async (name) =>
-			name === "worldtree" ? answer : { kind: "unknown" },
+			name === "tidewater" ? answer : { kind: "unknown" },
 		);
-		await keeper.keep(ctx, { prompt: "Speed up worldtree" });
+		await keeper.keep(ctx, { prompt: "Speed up tidewater" });
 		expect(process.env[KEY], "missed").toBe("personal");
 
-		answer = { kind: "drawn", env: { [KEY]: "team" }, label: "Worldtree" };
+		answer = { kind: "drawn", env: { [KEY]: "team" }, label: "Tidewater" };
 		clock.at += BUDGET_ASKED_AGAIN_MS;
 		await keeper.keep(ctx);
 
@@ -2158,7 +2158,7 @@ describe("the budget of a session on no quest", () => {
 		await keeper.keep(headless, { prompt: "Review this" });
 
 		expect(judged).toEqual([]);
-		expect(process.env[KEY]).toBe("aquifer");
+		expect(process.env[KEY]).toBe("cistern");
 	});
 
 	it("keeps the budget it was started on over its folder's", async () => {
@@ -2168,7 +2168,7 @@ describe("the budget of a session on no quest", () => {
 		await keeper.keep(ctx, { prompt: "Review this" });
 
 		expect(judged).toEqual([]);
-		expect(process.env[KEY], "not its folder's aquifer").toBe("personal");
+		expect(process.env[KEY], "not its folder's cistern").toBe("personal");
 		expect(process.env.PI_BUDGET).toBe("delta");
 	});
 
@@ -2201,7 +2201,7 @@ describe("the budget of a session on no quest", () => {
 	});
 
 	it("isn't judged when it was started on a budget, as a subagent of a quest is", async () => {
-		process.env.PI_BUDGET = "aquifer";
+		process.env.PI_BUDGET = "cistern";
 		const { keeper, ctx, judged } = loose(undefined, "delta");
 
 		await keeper.keep(ctx, { prompt: "Review this Delta change" });
@@ -2239,18 +2239,18 @@ describe("the budget of a session on no quest", () => {
 		await keeper.keep(ctx, { prompt: "walgit" });
 		expect(process.env[KEY]).toBe("delta");
 		const run = runFromElsewhere(state);
-		succeeded(await run({ action: "create", title: "Aquifer Work" }));
+		succeeded(await run({ action: "create", title: "Cistern Work" }));
 		succeeded(
 			await run({
 				action: "budget",
 				id: state.questId as string,
-				ref: "aquifer",
+				ref: "cistern",
 			}),
 		);
 
 		await keeper.keep(ctx);
 
-		expect(process.env[KEY]).toBe("aquifer");
+		expect(process.env[KEY]).toBe("cistern");
 	});
 
 	it("lays nothing from a judgement that lands after a quest loaded", async () => {
@@ -2270,15 +2270,15 @@ describe("the budget of a session on no quest", () => {
 		await vi.waitFor(() => expect(judged).toHaveLength(1));
 
 		const run = runFromElsewhere(state);
-		succeeded(await run({ action: "create", title: "Aquifer Work" }));
+		succeeded(await run({ action: "create", title: "Cistern Work" }));
 		const id = state.questId as string;
-		succeeded(await run({ action: "budget", id, ref: "aquifer" }));
+		succeeded(await run({ action: "budget", id, ref: "cistern" }));
 		// The same context, as pi may hand every event.
 		await keeper.keep(held);
 		release({ answers: {} });
 		await keeping;
 
-		expect(process.env[KEY]).toBe("aquifer");
+		expect(process.env[KEY]).toBe("cistern");
 		expect(
 			notices.filter((notice) => notice.includes("on no quest")),
 			"not said to be on no quest",
@@ -2555,7 +2555,7 @@ describe("the budget in the session's log", () => {
 	it("names the budget the session was started on as what model calls use, when it misses the quest's", async () => {
 		const { state, run, top } = await quests();
 		await run({ action: "budget", id: top, ref: "delta" });
-		process.env.PI_BUDGET = "aquifer";
+		process.env.PI_BUDGET = "cistern";
 		const lines: string[] = [];
 		const notices: string[] = [];
 		const keeper = keepQuestBudget(fakePi(intoTheBranch), state, {
@@ -2569,11 +2569,11 @@ describe("the budget in the session's log", () => {
 		await run({ action: "load", id: top });
 		await keeper.keep(seen);
 
-		const started = "budget aquifer, which this session was started on";
+		const started = "budget cistern, which this session was started on";
 		expect(recorded()).toEqual([
 			{
 				v: 1,
-				name: "aquifer",
+				name: "cistern",
 				unresolved: {
 					budget: "delta",
 					missing: "no budget provider is installed",
@@ -2641,12 +2641,12 @@ describe("the budget in the session's log", () => {
 
 	it("says the budget a session was started on when it lays none of its own", async () => {
 		const { state } = await quests();
-		process.env.PI_BUDGET = "aquifer";
+		process.env.PI_BUDGET = "cistern";
 		const keeper = keepQuestBudget(fakePi(intoTheBranch), state, quiet);
 
 		await keeper.keep(ctx());
 
-		expect(recorded()).toEqual([{ v: 1, name: "aquifer" }]);
+		expect(recorded()).toEqual([{ v: 1, name: "cistern" }]);
 	});
 
 	it("draws a line in the session for a budget it missed, and nothing for one it drew", () => {

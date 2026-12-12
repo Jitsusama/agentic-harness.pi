@@ -84,8 +84,8 @@ describe("parseQuestWorkflowConfig", () => {
 
 	it("accepts the budget named for a capped key, trimmed", () => {
 		expect(
-			parseQuestWorkflowConfig({ budgetWhenCapped: " worldtree " }),
-		).toEqual({ ok: true, value: { budgetWhenCapped: "worldtree" } });
+			parseQuestWorkflowConfig({ budgetWhenCapped: " tidewater " }),
+		).toEqual({ ok: true, value: { budgetWhenCapped: "tidewater" } });
 	});
 
 	it("rejects a budget for a capped key that names none, or one no session could say it draws on", () => {

@@ -31,8 +31,8 @@ const STANDING_IN = {
 
 /** A checkout of something else entirely. */
 const SOMEWHERE_ELSE = {
-	key: "github:Shopify/world",
-	remoteUrl: "https://github.com/Shopify/world.git",
+	key: "github:Harbour/world",
+	remoteUrl: "https://github.com/Harbour/world.git",
 	localPath: "/Users/someone/world",
 };
 
