@@ -45,7 +45,11 @@ import { onWants } from "../../../lib/internal/session/wants.ts";
 import { onWaits } from "../../../lib/jobs/waits.ts";
 import { mentions } from "../../../lib/mesh/attention.ts";
 import { isCurrent } from "../../../lib/mesh/lease.ts";
-import { handLooksOn, rolledAt } from "../../../lib/mesh/looks/handed-on.ts";
+import {
+	type HandedOn,
+	handLooksOn,
+	rolledAt,
+} from "../../../lib/mesh/looks/handed-on.ts";
 import {
 	carryProposed,
 	keepProposed,
@@ -136,27 +140,29 @@ export function carryOwnChanges(
  * header, so it holds them as its own: to say, take back, replace and
  * bring along when it is carried. A fork of the fresh log is handed
  * none. A look that can't be read or written over stays the earlier
- * session's, as every look did before: answers how many did, for the
- * start to tell the session once it knows itself still standing, and
- * none where the folder can't be listed, which reads as one holding
- * no looks. It never rejects, so a start need not wait on it.
+ * session's, as every look did before: answers how many were handed
+ * on and how many stayed, for the start to tell the session once it
+ * knows itself still standing and to try those again, and nothing
+ * where the handing on failed whole, so that is tried again too. A
+ * mesh that keeps no looks has none to hand. It never rejects, so a
+ * start need not wait on it.
  */
 export async function carryLooks(
 	m: MeshState,
 	previous: string,
 	session: string,
 	log: { readonly branch: readonly unknown[]; readonly header: unknown },
-): Promise<number> {
-	if (!m.paths.looks) return 0;
+): Promise<HandedOn | undefined> {
+	if (!m.paths.looks) return { handed: 0, stayed: 0 };
 	try {
 		const rolled = rolledAt(log.branch, log.header);
 		const dir = m.paths.looks;
-		return (await handLooksOn(dir, previous, session, rolled)).stayed;
+		return await handLooksOn(dir, previous, session, rolled);
 	} catch {
-		// The handing on failed whole, as nothing of the folder is known
-		// to make it: the looks stay the earlier session's, and the
-		// start goes on, told of none.
-		return 0;
+		// The handing on failed whole, as it does where the folder is
+		// there and can't be listed: the looks stay the earlier
+		// session's, and the start goes on, knowing none was counted.
+		return undefined;
 	}
 }
 

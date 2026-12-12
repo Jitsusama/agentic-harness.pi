@@ -234,8 +234,10 @@ change written where Biome can't run (the work Mac's security software
 stops it while its wrapper exits 0) can't merge unformatted or unlinted;
 a fault already on main refuses nothing new. Next it holds the counts
 that only fall: long files and crowded folders that don't say why
-(`tests/package/code/every-long-file-says-why.test.ts`) and linter
-suppressions (`tests/package/code/linters-stay-on.test.ts`), each past a
+(`tests/package/code/every-long-file-says-why.test.ts`), linter
+suppressions (`tests/package/code/linters-stay-on.test.ts`) and lines
+that name what builds on the package, as core.nix refuses them
+(`tests/package/code/names-stay-out.test.ts`), each past a
 shrink-only list beside it. Main's copy of each rule runs over the whole
 tree a merge of the head with main would make, under a config the gate
 writes, and a merged list holding a line or a count main's doesn't is

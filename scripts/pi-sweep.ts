@@ -80,9 +80,12 @@
  * failed, stamp it couldn't write or reason it didn't sweep goes both
  * there and to the journal, and it exits 1 after any of those or a
  * sweep that failed or left trees unjudged, so its unit shows it.
- * At every run that swept it also says, in the journal alone, what
- * the host engine's folders hold and what each bounded pass last took
- * (extensions/work-integration/sweep-stores.ts), and removes neither.
+ * At every run that swept it also marks the host engine's folders
+ * no roster holds and, at a moment that may carry a pass, removes
+ * the ones long let go, a bounded pass at a time; and it says, in
+ * the journal alone, what that pass took or why it took none, what
+ * those folders hold and what each bounded pass last took
+ * (extensions/work-integration/sweep-stores.ts).
  *
  * Node runs it as it stands, stripping the types:
  *
@@ -123,7 +126,10 @@ import {
 	sweepCallWatch,
 	sweepMinutes,
 } from "../extensions/work-integration/sweep-call.ts";
-import { storeLines } from "../extensions/work-integration/sweep-stores.ts";
+import {
+	enginePassLine,
+	storeLines,
+} from "../extensions/work-integration/sweep-stores.ts";
 import type { TreeProvider } from "../lib/core/work/broker.ts";
 import {
 	isTreeProvider,
@@ -678,11 +684,31 @@ if (import.meta.main) {
 	registerHooks({ resolve: harnessFromHere(dirname(import.meta.dirname)) });
 	// Exits outright, so a handle a provider module left open can't keep
 	// the run going until its unit's clock stops it.
+	const began = Date.now();
 	const swept = await sweepOutside();
-	// At every run but one stood down for a quiet disk: it reads dates
+	// At every run but one stood down for a quiet disk. The pass over
+	// the engine's folders takes only at a moment that may carry one,
+	// and says what it took or why it took none; the rest reads dates
 	// and stamps, removes none, and stops at its half minute.
-	const until = Date.now() + 30_000;
-	if (swept.end !== "skipped")
+	if (swept.end !== "skipped") {
+		tell(
+			await enginePassLine({
+				began,
+				env: process.env,
+				onCall: async () => {
+					// One look, and nothing where it couldn't ask: the
+					// pass's line then says it took unable to see a call.
+					let unasked = false;
+					const watch = sweepCallWatch(() => {
+						unasked = true;
+					});
+					const on = await watch.look();
+					return unasked ? undefined : on;
+				},
+			}),
+		);
+		const until = Date.now() + 30_000;
 		for (const line of await storeLines(until)) tell(line);
+	}
 	process.exit(exitCodeOf(swept));
 }

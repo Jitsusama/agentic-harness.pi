@@ -357,38 +357,6 @@ export function tellLooksExpired(
 	);
 }
 
-/** The message a session is told with that looks from before its rollover stay behind. */
-const LOOKS_NOT_HANDED_ON = "mesh-looks-not-handed-on";
-
-/**
- * Tell the agent, with its next turn, that `stayed` of the looks it
- * pointed at before its log rolled over could not be made its own.
- * Nothing is said of none, and a runtime that can no longer be told is
- * not: its next start tries them and tells it then. They are tried at
- * a start on this log alone: the start on the log a later rollover
- * writes hands on the looks of this session, and not of the one
- * before it.
- */
-export function tellLooksStayed(
-	pi: Pick<ExtensionAPI, "sendMessage">,
-	stayed: number,
-): void {
-	if (stayed === 0) return;
-	try {
-		pi.sendMessage(
-			{
-				customType: LOOKS_NOT_HANDED_ON,
-				content: `${stayed} of the looks this session pointed at before its log rolled over could not be made its own, so it can't take them back, replace them or bring them along when it is carried. They are tried again when it next starts, and no more once its log rolls over again.`,
-				display: true,
-			},
-			{ triggerTurn: false },
-		);
-	} catch {
-		// It can't be told, as a stale runtime can't: the looks are tried
-		// at its next start all the same.
-	}
-}
-
 /**
  * One tick of the looks clock for `owner`, a session and its quest: the
  * looks of ended quests resolve, their hosts are asked about the

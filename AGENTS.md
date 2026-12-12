@@ -223,6 +223,13 @@ tested the same way, under `tests/extensions/`.
 [`docs/testing.md`](./docs/testing.md) has the lanes, timings and
 history.
 
+No new line names a real machine, an employer, a machine repository
+or the work's own projects: a test's machine is kestrel, osprey,
+skiff or tern, and code that behaves on such a name takes it from a
+setting. `tests/package/code/names-stay-out.test.ts` has the words
+and why, and the merge gate refuses a file that says one more often
+than `tests/package/code/names-waiting.txt` allows.
+
 ## Bindings
 
 How this repository holds the `repo-quality-standard` skill's

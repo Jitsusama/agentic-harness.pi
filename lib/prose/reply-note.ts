@@ -21,10 +21,30 @@
  *
  * It opens by saying it is no signal to stop. A note without that,
  * read at the end of a request mid-turn, ended the turn early at 6 of
- * 40 points where the model had gone on to call a tool. The words are
- * the ones measured and are kept as they were: "rides on every step"
+ * 40 points where the model had gone on to call a tool. The opening's
+ * words are the ones first measured and are kept as they were: "rides
+ * on every step"
  * was written for a note at the end of each request and still holds,
  * since the message stays in every request of its run.
+ *
+ * The words on asking were changed on 12 December. The first words
+ * asked for "what you need from them, put as a question", and replies
+ * took that as a call to ask: over 20 replies the person had simply
+ * acted on, the replayed reply opened on a question 14 times with the
+ * note and once with nothing, mostly leave for the next plain step.
+ * The words now say which choices are the session's and which are the
+ * reader's, and to ask before acting on the reader's.
+ *
+ * They were measured by one auditor, beside the same guidance in the
+ * system prompt, on the same replays. The two together opened on a
+ * question 5 times in the 20 and headed off 25 in 100 of the
+ * complaints, where the guidance alone headed off 23 and nothing 7:
+ * beside that guidance the note was not shown to add anything. Over
+ * 24 replies that had put to the person a choice that was his, the
+ * replayed reply still put it to him at 20 with both and at 21 with
+ * nothing. At 40 mid-turn points one model called a tool at 40 and a
+ * second at 39, where they did at 40 and 38 with no note. The figures
+ * in the second paragraph are for the first words.
  */
 
 /** What the note is kept as in a session's log. */
@@ -44,9 +64,18 @@ export function replyNote(reader: string): string {
 		"The first paragraph is the whole message and stands alone: what",
 		"this is about, named so they would recognise it cold; the answer",
 		"to what they asked or where the whole effort now stands; what that",
-		"means for them; and what you need from them, put as a question",
-		"they can answer on the spot, or that nothing needs them.",
-		"Keep it under 100 words, in plain connected sentences, with no id,",
+		"means for them; and whether anything needs them.",
+		"A choice of method, wording, order or look that the evidence and",
+		"what they themselves have told you can settle is yours: settle it",
+		"and say what you chose.",
+		"Where a choice changes an outcome they care about or cannot be",
+		"undone, or where they or your instructions say to ask, it is",
+		"theirs: ask before you act, saying what you would choose and then",
+		"putting it as one question they can answer on the spot.",
+		"Where nothing is theirs, say in that paragraph that nothing needs",
+		"them.",
+		"Keep that paragraph under 100 words, in plain connected sentences,",
+		"with no id,",
 		"path, code name or label of yours in it, and never point back at",
 		'something ("the review", "the two proposals", "the gap I flagged",',
 		'"item 1") without saying in a few words what it is.',
