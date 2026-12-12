@@ -21,6 +21,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { askAboutLooks } from "../../../extensions/mesh-workflow/peer/looks.ts";
 import { arrivalRecordOf } from "../../../lib/internal/carry/arrival-record.ts";
 import { thisMachine } from "../../../lib/internal/machine/machine.ts";
+import { sessionFolderOf } from "../../../lib/internal/quest/reopening/carried.ts";
+import { sessionRegistryDir } from "../../../lib/internal/quest/sessions/loaded.ts";
 import {
 	type Look,
 	looksIn,
@@ -227,10 +229,15 @@ describe("a look of a session a carry closed here", () => {
 	let workspaces: string;
 	/** When the carry left, two minutes ago, in epoch milliseconds. */
 	let left: number;
+	/** Where pi keeps its sessions' logs, for this turn of the clock. */
+	let sessions: string;
 	beforeEach(() => {
 		workspaces = join(dir, "workspaces");
+		sessions = join(dir, "sessions");
 		left = Date.now() - 120_000;
 		vi.stubEnv("PI_QUEST_WORKSPACES", workspaces);
+		vi.stubEnv("PI_CODING_AGENT_SESSION_DIR", sessions);
+		vi.stubEnv("XDG_STATE_HOME", join(dir, "state"));
 	});
 
 	/** A file of this machine's handover for the quest, named `name`. */
@@ -282,6 +289,37 @@ describe("a look of a session a carry closed here", () => {
 	/** The presence `session` left here as its pi closed, a minute ago. */
 	const closed = (session: string, over: Partial<Presence> = {}) =>
 		presence({ session, ended: stamped(left + 60_000), ...over });
+
+	/**
+	 * The log `session` has here, holding a message stamped at each of
+	 * `at`, in the folder pi keeps for the one its record here names.
+	 */
+	function logged(session: string, ...at: number[]): void {
+		const cwd = join(dir, "ran");
+		written(
+			join(sessionRegistryDir(), `${session}.json`),
+			{
+				sessionId: session,
+				instanceId: "I2",
+				cwd,
+				openedAt: stamped(left - 600_000),
+			},
+			left,
+		);
+		const log = join(
+			sessionFolderOf(sessions, cwd),
+			`2026-12-07T07-00-00-000Z_${session}.jsonl`,
+		);
+		const lines = at.map((one) =>
+			JSON.stringify({
+				type: "message",
+				timestamp: stamped(one),
+				message: { role: "user" },
+			}),
+		);
+		mkdirSync(dirname(log), { recursive: true });
+		writeFileSync(log, lines.map((line) => `${line}\n`).join(""));
+	}
 
 	// A carry closes its session here, which the census then finds
 	// gone: it went, and its look is for the machine it runs on to say.
@@ -435,6 +473,62 @@ describe("a look of a session a carry closed here", () => {
 		expect(states()).toEqual({
 			"Notes 1": "resolved, its session ended",
 		});
+	});
+
+	// The person's variable opens a carried session here over a carry
+	// that stands: its done file stays, and only its log says it ran
+	// here since.
+	it("leaves where its log says it ran here since the carry, and it ended", async () => {
+		pointed("S2");
+		carried("S2");
+		logged("S2", left - 30_000, left + 30_000);
+		const ended = closed("S2");
+
+		await turn([ended], [], [ended]);
+
+		expect(states()).toEqual({
+			"Notes 1": "resolved, its session ended",
+		});
+	});
+
+	// A start let in on the word that its carry failed may fail to set
+	// the done file aside: the session ran here all the same.
+	it("leaves where it ran here since a carry that failed, whose done file stands", async () => {
+		pointed("S2");
+		carried("S2");
+		failed("S2");
+		logged("S2", left + 30_000);
+		const ended = closed("S2");
+
+		await turn([ended], [], [ended]);
+
+		expect(states()).toEqual({
+			"Notes 1": "resolved, its session ended",
+		});
+	});
+
+	it("stays where its log here holds no message since the carry left", async () => {
+		pointed("S2");
+		carried("S2");
+		logged("S2", left - 30_000, left);
+		const ended = closed("S2");
+
+		await turn([ended], [], [ended]);
+
+		expect(states()).toEqual({ "Notes 1": "waiting" });
+	});
+
+	// An arrival that couldn't write its record starts pi all the same,
+	// on a log that holds what the session said where it went.
+	it("stays where its log holds a message later than it was heard to end", async () => {
+		pointed("S2");
+		carried("S2");
+		logged("S2", left + 90_000);
+		const stale = closed("S2");
+
+		await turn([stale], [], [stale]);
+
+		expect(states()).toEqual({ "Notes 1": "waiting" });
 	});
 
 	it("leaves where no quest has any scratch here, and its session ended", async () => {
