@@ -1,13 +1,17 @@
 /**
- * What the hourly sweeper says of the stores it doesn't sweep: what
- * the host engine's folders hold, and what each bounded pass last
- * took.
+ * What the hourly sweeper says of the stores its sweep doesn't
+ * judge: what the host engine's folders hold, what each bounded pass
+ * last took, and the one pass it carries itself, over the engine's
+ * folders.
  *
- * Neither is the sweeper's to remove. The engine's folders are only
- * counted, and the passes run in whichever pi starts next, which has
- * no journal of its own: what each took stood only in its stamp. The
- * sweeper has a journal and runs every hour, so both are said there,
- * read from the disk as it stands.
+ * Most passes run in whichever pi starts next, which has no journal
+ * of its own: what each took stood only in its stamp. The sweeper
+ * has a journal and runs every hour, so each is said there, read
+ * from the disk as it stands. The engine's folders are no session's
+ * to age, since a host that holds none of them never starts one, so
+ * their pass rides here: every run marks the folders it sees unheld,
+ * and a run at a moment that may carry a pass takes what may go
+ * (engine-pass.ts, engine-pass-when.ts).
  */
 
 import { agedResultsStamp } from "../../lib/core/result/aging.ts";
@@ -17,6 +21,20 @@ import {
 	countEngineFolders,
 	engineFoldersLine,
 } from "../../lib/core/session/engine-folders.ts";
+import {
+	type EnginePassOptions,
+	engineFoldersStamp,
+	type NoEnginePass,
+	sightEngineFolders,
+	takeEngineFolders,
+} from "../../lib/core/session/engine-pass.ts";
+import {
+	lastSwitched,
+	SWITCH_LINKS,
+	whyNoEnginePass,
+} from "../../lib/core/session/engine-pass-when.ts";
+import { armedAct } from "../../lib/core/work/sweep-armed.ts";
+import { readMachineWord } from "../../lib/internal/away/machine.ts";
 import { agedCompiledStamp } from "../../lib/internal/fence/compile-cache-aging.ts";
 import {
 	passesLine,
@@ -59,7 +77,115 @@ export function storePasses(): StampedPass[] {
 				["folders", "empty folders removed"],
 			],
 		},
+		{
+			what: "engine folders",
+			stamp: engineFoldersStamp(),
+			counts: [
+				["taken", "folders taken"],
+				["held", "held by a roster and left"],
+				["unknown", "rosters unread and left"],
+				["recent", "written within seven days and left"],
+				["undated", "not yet seen unheld seven days and left"],
+				["odd", "not a plain folder and left"],
+			],
+		},
 	];
+}
+
+/** How long a pass over the engine's folders may go on taking. */
+const ENGINE_PASS_MS = 60_000;
+
+/**
+ * The least time between two passes over the engine's folders: one
+ * an hourly run, less the minutes by which a run may begin sooner
+ * after the last than the hour, so that every second run isn't held
+ * off by the one before it.
+ */
+const ENGINE_PASS_EVERY_MS = 55 * 60_000;
+
+/** What a run's pass over the engine's folders is asked with. */
+export interface EnginePassAsking {
+	/** When the sweep this run made began. */
+	readonly began: number;
+	readonly env: NodeJS.ProcessEnv;
+	/**
+	 * Whether the person is on a call now, as the run can ask it;
+	 * nothing where it can't be asked.
+	 */
+	readonly onCall: () => Promise<boolean | undefined>;
+	/** Where the pass reads; this machine's unless a test says. */
+	readonly pass?: EnginePassOptions;
+	/** Whether the person's word says they are away; read here unless given. */
+	readonly away?: boolean;
+	/** The links a switch or an install moves; the machine's unless given. */
+	readonly links?: readonly string[];
+}
+
+/**
+ * Mark the engine's folders seen unheld, then take what may go where
+ * this moment may carry a pass, and give one line for the journal:
+ * the folders taken, the bytes freed on the disk and the seconds it
+ * took, or why none was taken. Never rejects.
+ */
+export async function enginePassLine(
+	asking: EnginePassAsking,
+): Promise<string> {
+	try {
+		return await enginePassSaid(asking);
+	} catch (error) {
+		// What asks about a call is the caller's, and may fail.
+		const why = error instanceof Error ? error.message : String(error);
+		return none(`the pass failed (${why})`);
+	}
+}
+
+/** Why a pass walked nothing, as a run's line says it. */
+const NO_PASS: Record<NoEnginePass, string> = {
+	"held-off": "a pass began within 55 minutes",
+	"no-folder": "no engine folder stands",
+	unread: "the engine's folder can't be read",
+};
+
+/** What a pass's line ends with where a call couldn't be asked about. */
+const CALL_UNASKED = "whether the person is on a call couldn't be asked";
+
+/** The line of a run that takes no engine folder, with why. */
+function none(why: string): string {
+	return `engine folders: none taken this run: ${why}`;
+}
+
+async function enginePassSaid(asking: EnginePassAsking): Promise<string> {
+	await sightEngineFolders(asking.pass);
+	const why = whyNoEnginePass({
+		began: asking.began,
+		now: Date.now(),
+		away: asking.away ?? readMachineWord()?.away !== undefined,
+		armed: armedAct(asking.env, Date.now()),
+		switched: lastSwitched(asking.links ?? SWITCH_LINKS),
+	});
+	if (why !== undefined) return none(why);
+	// Asked last, and only where a pass would otherwise run: it starts
+	// a program.
+	const onCall = await asking.onCall();
+	if (onCall) return none("the person is on a call");
+	const from = Date.now();
+	const took = await takeEngineFolders({
+		until: from + ENGINE_PASS_MS,
+		everyMs: ENGINE_PASS_EVERY_MS,
+		...asking.pass,
+	});
+	if (typeof took === "string") return none(NO_PASS[took]);
+	const seconds = ((Date.now() - from) / 1000).toFixed(1);
+	return [
+		`engine folders: took ${took.taken}, ${took.bytes} bytes freed on the disk, in ${seconds} s${took.full ? ", stopped full" : ""}`,
+		`left: held by a roster ${took.held}`,
+		`rosters unread ${took.unknown}`,
+		`written within seven days ${took.recent}`,
+		`not yet seen unheld seven days ${took.undated}`,
+		`not a plain folder ${took.odd}`,
+		// Said where it took through a call it had no way to see.
+		...(onCall === undefined ? [CALL_UNASKED] : []),
+	].join("; ");
 }
 
 /**
