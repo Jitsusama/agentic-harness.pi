@@ -139,7 +139,7 @@ describe("an ask's body from another machine", () => {
 		],
 		[
 			"one naming the machine it's from",
-			body({ from: "optimus" }),
+			body({ from: "osprey" }),
 			"the ask holds a field no ask has",
 		],
 	])("is no ask when it is %s", (_what, sent, why) => {
@@ -228,7 +228,7 @@ describe("filing an ask from another machine", () => {
 		[
 			"a machine not named as a host is",
 			body(),
-			{ machine: "room 8 · optimus" },
+			{ machine: "room 8 · osprey" },
 			"the machine it's from isn't named as a host is",
 		],
 		["a body that is no ask", "not json", {}, "the ask isn't JSON"],

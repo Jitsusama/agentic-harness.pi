@@ -8,7 +8,10 @@
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { sessionRegistryDir } from "../quest/sessions/loaded.ts";
-import { parseSessionRecord } from "../quest/sessions/session-registry.ts";
+import {
+	parseSessionRecord,
+	type SessionRecord,
+} from "../quest/sessions/session-registry.ts";
 
 /**
  * The folders the session `id` works in, each once: `cwd`, its log's;
@@ -26,19 +29,32 @@ export function sessionFolders(
 	return [...new Set([cwd, ...ranInOf(id, registry), scratch])];
 }
 
-/** The folder `id`'s pi runs in, where its own record names one. */
-function ranInOf(id: string, registry: string): string[] {
-	if (basename(id) !== id) return [];
+/**
+ * The record this machine keeps of the session `id` in `registry`:
+ * nothing where it is missing, won't read or is of another session,
+ * or where `id` is no file's name.
+ */
+export function recordHere(
+	id: string,
+	registry: string = sessionRegistryDir(),
+): SessionRecord | undefined {
+	if (basename(id) !== id) return undefined;
 	try {
 		const record = parseSessionRecord(
 			JSON.parse(readFileSync(join(registry, `${id}.json`), "utf8")),
 		);
-		return record?.sessionId === id && typeof record.ranIn === "string"
-			? [record.ranIn]
-			: [];
+		return record?.sessionId === id ? record : undefined;
 	} catch {
-		// No record, or one that won't read: its log's folder is all
-		// that is known of where it works.
-		return [];
+		// No record, or one that won't read: nothing is known of it here.
+		return undefined;
 	}
+}
+
+/**
+ * The folder `id`'s pi runs in, where its own record names one: with
+ * none, its log's folder is all that is known of where it works.
+ */
+function ranInOf(id: string, registry: string): string[] {
+	const ranIn = recordHere(id, registry)?.ranIn;
+	return typeof ranIn === "string" ? [ranIn] : [];
 }

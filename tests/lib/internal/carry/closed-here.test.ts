@@ -86,12 +86,12 @@ describe("a session no carry closed here", () => {
 });
 
 describe("a session that arrived here again since it left by a carry", () => {
-	it("arrived since an ending said before that arrival", () => {
+	it("is back, of an ending said before that arrival", () => {
 		done(workspaces, LEFT);
 		arrived(workspaces, LEFT + 60_000);
 
-		expect(endingHere(asked(workspaces), LEFT + 30_000)).toBe("arrived");
-		expect(endingHere(asked(workspaces), LEFT + 60_000)).toBe("arrived");
+		expect(endingHere(asked(workspaces), LEFT + 30_000)).toBe("back");
+		expect(endingHere(asked(workspaces), LEFT + 60_000)).toBe("back");
 	});
 
 	it("ended, of an ending said after it", () => {
@@ -105,7 +105,7 @@ describe("a session that arrived here again since it left by a carry", () => {
 		done(workspaces, LEFT);
 		arrived(workspaces, LEFT + 60_000, "QEST-20261107-OTHER1");
 
-		expect(endingHere(asked(workspaces), LEFT + 30_000)).toBe("arrived");
+		expect(endingHere(asked(workspaces), LEFT + 30_000)).toBe("back");
 	});
 
 	it("is never one a carry still closes, whenever the ending was said", () => {
