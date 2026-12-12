@@ -23,9 +23,9 @@ quests it doesn't name, or that comes over a minute after the last walk,
 waits on a whole signing off the thread. An edit made through pi's write
 and edit tools, or by another process, shows by the next signing.
 
-Where the login has a runtime folder, as on optimus, each quest write
-the workflow makes, and each quest file a session's write or edit tool
-changes, is noted in a journal beside the quest locks
+Where the login has a runtime folder, as on the Linux desktop, each
+quest write the workflow makes, and each quest file a session's write or
+edit tool changes, is noted in a journal beside the quest locks
 (`../write-journal.ts`), and each ask reads the journal's new lines and
 re-reads just the quests they name. Another process's writes then show
 at the next ask, so a host signs its tree whole only every five minutes,

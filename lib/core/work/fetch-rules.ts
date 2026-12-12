@@ -3,7 +3,7 @@
  * owner says how: from what a prefetch already brought, or behind a
  * command that takes the fetch's turn.
  *
- * World's store on optimus is fetched by one program, which writes
+ * World's store on the desktop is fetched by one program, which writes
  * every branch of origin under `refs/prefetch/remotes/origin/` and
  * fetches nothing during a call. The work tool fetched it as well: a
  * tree, a branch, a rebase or a sync fetched main, and a snapshot of

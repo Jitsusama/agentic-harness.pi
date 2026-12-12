@@ -2,7 +2,7 @@
  * The windows here joined to a session another machine holds, noted
  * while this boot runs so the next one can offer them back.
  *
- * A session held on the Mac keeps running through optimus's power-off,
+ * A session held on the Mac keeps running through the desktop's power-off,
  * since the Mac's holder keeps it, so restoring it is reopening a window
  * joined to it, not starting a pi. Only this machine can know such a
  * window was here: the join runs over ssh, which forwards no window, and

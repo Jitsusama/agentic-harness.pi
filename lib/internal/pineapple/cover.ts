@@ -181,7 +181,7 @@ async function branchHeld(
 }
 
 /**
- * A bare name ("on aquifer") holds a write whose repository, branch or
+ * A bare name ("on cistern") holds a write whose repository, branch or
  * folder carries it, or a session whose quest does, and a push whose
  * repository couldn't be told, as its folder needn't name where it goes.
  */

@@ -9,7 +9,7 @@
  * November one waited about 30 minutes behind ten others on a machine
  * with room for all of them, and on a starved one three minutes was no
  * guard at all. The rule then became memory alone, and on 26 November
- * optimus sat at CPU `some avg60` of 46 to 54 from 17:47 with 24
+ * the desktop sat at CPU `some avg60` of 46 to 54 from 17:47 with 24
  * councils' supervisors running at 18:33, since nothing read the CPU.
  * The rule now (A210E4CA, velocity, 26 November) is three readings
  * together: memory `full avg60` under 5, at least 16 GiB of
@@ -53,9 +53,9 @@
  * is judged on `MemAvailable` less that (85PKB2, 1 December).
  *
  * A roll reads the CPU alone (`cpuShort`): on 27 November an install
- * move at 02:53 rolled conversations together and optimus's CPU `some
- * avg60` went from 20.6 to 64.7 (A210E4CA), and a roll held on memory
- * too could keep a child on stale code for hours.
+ * move at 02:53 rolled conversations together and the desktop's CPU
+ * `some avg60` went from 20.6 to 64.7 (A210E4CA), and a roll held on
+ * memory too could keep a child on stale code for hours.
  */
 
 import { readFile } from "node:fs/promises";

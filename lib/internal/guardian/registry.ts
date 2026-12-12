@@ -10,7 +10,7 @@
  * Stored on `globalThis` via `Symbol.for` so a single
  * registry is shared across independently-loaded extension
  * packages: guardians registered from `agentic-harness.pi`
- * and from downstream packages (e.g. `joel.gerber.pi`'s
+ * and from downstream packages (e.g. a personal package's
  * World guardians) all show up in one panel.
  *
  * Hosted outcomes are kept in session slots, so one conversation never
@@ -51,7 +51,7 @@ export type GuardianOutcome =
 
 /** A single entry in the registry. */
 export interface GuardianStatus {
-	/** Stable display name (e.g. "commit", "pr", "shopify-world-submit"). */
+	/** Stable display name (e.g. "commit", "pr", "harbour-world-submit"). */
 	name: string;
 	/** Outcome of the most recent invocation, if any. */
 	lastOutcome?: GuardianOutcome;

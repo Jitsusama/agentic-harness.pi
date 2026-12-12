@@ -11,7 +11,7 @@
  *
  * Asking for a remote's branch is asking for that branch as the remote
  * holds it, so the one branch named is fetched first. Only that branch,
- * which keeps this cheap in a monorepo whose full fetch costs minutes. A
+ * which keeps this cheap in a repository whose full fetch costs minutes. A
  * fetch that fails leaves the start point as it was and says why, since
  * offline work is still work; and the answer names the commit the branch
  * starts at either way, so a stale base can be seen rather than inferred.
@@ -21,8 +21,8 @@
  * remote's branch: both fetch the one branch first, here.
  *
  * Starting new work is the exception, as a tree or a branch asks. In a
- * monorepo each fetch of main costs minutes of disk reads, since git's
- * check after it walks every tree of the snapshot, and on 10 November
+ * large repository each fetch of main costs minutes of disk reads, since
+ * git's check after it walks every tree of the snapshot, and on 10 November
  * seven fetches of World's main ran at once. A base a few minutes old
  * costs new work nothing, since it is rebased onto main before it lands,
  * so a start whose tracking ref a fetch moved within the last ten

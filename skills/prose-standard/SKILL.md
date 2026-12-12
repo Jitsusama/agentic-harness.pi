@@ -245,7 +245,7 @@ they did. It never stands for me and an agent.
 A message to other people is meant for humans: short enough to
 read in one go, and saying what they need from it first. Link a
 pull request or an issue as its repository and number
-(`Shopify/world#1234`), so the link says where it goes. Never
+(`Harbour/world#1234`), so the link says where it goes. Never
 mention or lean on my harness, my agents or how the work was
 done with them; in my words, "don't at all rely on or mention my
 harness, people steal ideas from it." Say what was done, as I

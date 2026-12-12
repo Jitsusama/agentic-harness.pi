@@ -3,7 +3,7 @@
  *
  * The resolver took a user ID or a handle, and resolved a handle by
  * searching for a message from it. A full name with a space in it
- * therefore became `from:Chao Duan *`, which matches nothing and failed
+ * therefore became `from:Ines Roux *`, which matches nothing and failed
  * with advice to use a user ID: the one form a person asking about a
  * colleague does not have.
  *
@@ -130,10 +130,10 @@ describe("resolving a person to a Slack id", () => {
 	});
 
 	it("refuses a full name by naming the forms that work", async () => {
-		// `from:Chao Duan *` cannot match, so searching is not worth the call.
+		// `from:Ines Roux *` cannot match, so searching is not worth the call.
 		const { client, called } = clientWith({});
 
-		await expect(resolveUser(client, "Chao Duan")).rejects.toThrow(
+		await expect(resolveUser(client, "Ines Roux")).rejects.toThrow(
 			/email address/i,
 		);
 		expect(called).toEqual([]);
@@ -142,10 +142,10 @@ describe("resolving a person to a Slack id", () => {
 	it("still resolves a plain handle through search", async () => {
 		const { client } = clientWith({
 			"search.messages": {
-				messages: { matches: [{ user: "U5555EEEE", username: "chao.duan" }] },
+				messages: { matches: [{ user: "U5555EEEE", username: "ines.roux" }] },
 			},
 		});
 
-		expect(await resolveUser(client, "@chao.duan")).toBe("U5555EEEE");
+		expect(await resolveUser(client, "@ines.roux")).toBe("U5555EEEE");
 	});
 });

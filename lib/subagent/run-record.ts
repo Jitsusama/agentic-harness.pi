@@ -84,8 +84,8 @@ export interface RunRecord {
 	/**
 	 * The kind again, under a name the node leaves alone: it serves every
 	 * record with `kind` set to its own, "run", so on 7 November the
-	 * launcher read all 47 of optimus's runs (36 fleets, 10 councils and
-	 * a judge on disk) as plain runs.
+	 * launcher read all 47 of the Linux desktop's runs (36 fleets, 10
+	 * councils and a judge on disk) as plain runs.
 	 */
 	readonly "run.kind": RunKind;
 	/** The session that started it, by id. */

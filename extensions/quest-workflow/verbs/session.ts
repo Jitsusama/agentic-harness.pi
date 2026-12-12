@@ -970,7 +970,7 @@ async function spawnNaming(
 			? `a new session, ${forLauncher.id}, which loads ${questIdForSpawn} as it starts`
 			: `session ${forLauncher.id}, which brings back its own quest`;
 		// The launcher's window can die where one opened from here lives:
-		// from 11-10 04:27 its holder ran pi without the PATH Shopify's
+		// from 11-10 04:27 its holder ran pi without the PATH the work's
 		// wrapper fetches its key by, and every session it started exited.
 		if (token) offerReopen(token, openHere);
 		const late =

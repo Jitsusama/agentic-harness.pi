@@ -60,7 +60,7 @@ function aliasesGiven(
 	for (const token of commaList(params.ref ?? params.url)) {
 		const alias = parseAliasInput(token);
 		if (!alias) {
-			return `Could not parse "${token}" as an alias. Use the \`type:value\` form (e.g. \`github-pr:shop/world#47281\`) or a recognised URL; separate several with commas.`;
+			return `Could not parse "${token}" as an alias. Use the \`type:value\` form (e.g. \`github-pr:quay/world#47281\`) or a recognised URL; separate several with commas.`;
 		}
 		aliases.push(alias);
 	}
@@ -112,7 +112,7 @@ export function aliasAdd(
 	if (typeof target === "string") return refuse(target);
 	const aliases = aliasesGiven(
 		params,
-		"Pass the alias in `ref` (e.g. `github-pr:shop/world#47281`) or in `url` (a recognised URL). Separate several with commas.",
+		"Pass the alias in `ref` (e.g. `github-pr:quay/world#47281`) or in `url` (a recognised URL). Separate several with commas.",
 	);
 	if (typeof aliases === "string") return refuse(aliases);
 	// Refuse a ref that already lives on another quest: routing the
@@ -168,7 +168,7 @@ export function aliasRemove(
 	if (typeof target === "string") return refuse(target);
 	const aliases = aliasesGiven(
 		params,
-		"Pass the alias in `ref` (e.g. `github-pr:shop/world#47281`) or in `url`. Separate several with commas.",
+		"Pass the alias in `ref` (e.g. `github-pr:quay/world#47281`) or in `url`. Separate several with commas.",
 	);
 	if (typeof aliases === "string") return refuse(aliases);
 	const result = removeAliasesFromQuest(target.dir, aliases);
