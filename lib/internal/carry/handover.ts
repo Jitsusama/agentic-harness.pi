@@ -19,7 +19,7 @@
 import { statSync } from "node:fs";
 import { basename, isAbsolute, join, relative, sep } from "node:path";
 import type { Needed } from "../../core/work/carry.ts";
-import { readPlain } from "../../core/work/plain-file.ts";
+import { readPlainSaying } from "../../core/work/plain-file.ts";
 import type { FenceKind } from "../../mesh/presence.ts";
 import { writeWhole } from "../write-whole.ts";
 import { isFenceKind } from "./fence.ts";
@@ -208,12 +208,19 @@ const DONE_LIMIT = SHARE_LARGEST_FILE;
  * The done file at `file`, or undefined when it isn't there or doesn't
  * hold up. A fenced command can write the handover, so a link, a pipe or
  * anything but a plain file there is no done file, read neither through
- * nor waited on.
+ * nor waited on. One that is there and can't be read, as with no file
+ * left to open, is none too, or a throw for an asker that is `sure`:
+ * it says nothing either way.
  */
-export function readHandover(file: string): Handover | undefined {
+export function readHandover(file: string, sure = false): Handover | undefined {
+	const reading = readPlainSaying(file, DONE_LIMIT);
+	if (reading.kind === "unread" && sure) {
+		throw new Error(`${file} can't be read: ${reading.code}`);
+	}
+	if (reading.kind !== "plain") return undefined;
 	let said: unknown;
 	try {
-		said = JSON.parse(readPlain(file, DONE_LIMIT) ?? "");
+		said = JSON.parse(reading.text);
 	} catch {
 		// Not there yet, or not a done file: either way nothing to take up.
 		return undefined;

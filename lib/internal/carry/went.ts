@@ -77,14 +77,7 @@
  * or one to a machine the node can't see, is known only as away.
  */
 
-import {
-	closeSync,
-	fstatSync,
-	lstatSync,
-	openSync,
-	readdirSync,
-	readSync,
-} from "node:fs";
+import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { join } from "node:path";
 import { readPlain } from "../../core/work/plain-file.ts";
 import type { NodeSession } from "../../mesh/node.ts";
@@ -110,6 +103,7 @@ import {
 import { followedFor } from "./crossing.ts";
 import { doneFileOf, HANDOVER, handoverOf, readHandover } from "./handover.ts";
 import { bornAt } from "./made-at.ts";
+import { namesIn, writtenAt } from "./record-reads.ts";
 import { TAKEN_FROM } from "./runs-outbox.ts";
 
 /** A session's id as a file may be named for it: no path, no flag. */
@@ -147,6 +141,12 @@ export interface AwayAsked {
 	 * folder can't be listed, never from one that then answers none.
 	 */
 	readonly listed?: readonly string[];
+	/**
+	 * Set by an asker for whom no carry means something lost: a done
+	 * file that is there and can't be looked at or read then fails the
+	 * asking, where it otherwise reads as no carry (record-reads.ts).
+	 */
+	readonly sure?: boolean;
 }
 
 /** A session's newest carry from this machine, not come back from. */
@@ -190,40 +190,22 @@ export interface Away {
 /** The doubt of a word that is an earlier carry's, by its own stamp. */
 const OF_ANOTHER_DONE: Doubt = "it answers another done file than this one";
 
-/** When the plain file at `path` was last written, or nothing where none is. */
-export function writtenAt(path: string): number | undefined {
-	try {
-		const stats = lstatSync(path);
-		return stats.isFile() ? stats.mtimeMs : undefined;
-	} catch {
-		// No such file.
-		return undefined;
-	}
-}
-
-/** The names in the folder at `path`, in order, or none where it can't be listed. */
-export function namesIn(path: string): string[] {
-	try {
-		return readdirSync(path).sort();
-	} catch {
-		return [];
-	}
-}
-
 /**
  * The done file at `path`, where it is believed: one that reads as a
  * handover of `session`, stamped no further ahead of `now` than clocks
  * differ. Answers when the file was written and the stamp it holds of
- * that, which only a harness that writes one left.
+ * that, which only a harness that writes one left. One that is there
+ * and can't be looked at or read throws for an asker that is `sure`.
  */
 export function handed(
 	path: string,
 	session: string,
 	now: number,
+	sure = false,
 ): { at: number; stamp: unknown } | undefined {
-	const at = writtenAt(path);
+	const at = writtenAt(path, sure);
 	if (at === undefined || at > now + CLOCKS_DIFFER_MS) return undefined;
-	const handover = readHandover(path);
+	const handover = readHandover(path, sure);
 	return handover?.session === session ? { at, stamp: handover.at } : undefined;
 }
 
@@ -442,7 +424,7 @@ function carriesOf(asked: AwayAsked, every: readonly string[]): Carry[] {
 		const scratch = join(workspaces, quest);
 		const carries: Carry[] = [];
 		const file = doneFileOf(handover, session);
-		const standing = handed(file, session, now);
+		const standing = handed(file, session, now, asked.sure);
 		if (standing !== undefined) {
 			const { at, stamp } = standing;
 			// The word says nothing started; a machine that said home since
@@ -474,7 +456,7 @@ function carriesOf(asked: AwayAsked, every: readonly string[]): Carry[] {
 			});
 		}
 		const dropped = join(handover, `${session}${DROPPED}`);
-		const aside = handed(dropped, session, now);
+		const aside = handed(dropped, session, now, asked.sure);
 		if (aside === undefined) return carries;
 		const { at, stamp } = aside;
 		// Only a carry with a word was ever set aside, so a pi started
