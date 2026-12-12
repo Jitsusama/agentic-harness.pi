@@ -13,7 +13,7 @@ describe("cutting a tree", () => {
 	it("refuses without a repo to cut from", async () => {
 		const answer = await work({ action: "tree", purpose: "x", branch: "x" });
 		expect(answer.text).toBe(
-			`${GLYPH.refused} Name the repo to cut from, as a repo key like github:Shopify/world.`,
+			`${GLYPH.refused} Name the repo to cut from, as a repo key like github:owner/repo.`,
 		);
 		expect(answer.details.ok).not.toBe(true);
 	});

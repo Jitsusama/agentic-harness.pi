@@ -267,7 +267,7 @@ describe("an arrival's record", () => {
 		const scratch = folder(made, "scratch");
 		const record: ArrivalRecord = {
 			at: "2026-11-23T21:30:00.000Z",
-			from: join(scratch, "handover", "optimus"),
+			from: join(scratch, "handover", "osprey"),
 			whole: false,
 			said: [
 				{
@@ -298,7 +298,7 @@ describe("an arrival's record", () => {
 		expect(() =>
 			recordArrival(scratch, SESSION, {
 				at: "2026-11-23T21:30:00.000Z",
-				from: "optimus",
+				from: "osprey",
 				whole: true,
 				said: [],
 			}),
@@ -312,7 +312,7 @@ describe("an arrival's record", () => {
 		const scratch = folder(made, "scratch");
 		const first: ArrivalRecord = {
 			at: "2026-11-23T21:30:00.000Z",
-			from: "optimus",
+			from: "osprey",
 			whole: false,
 			said: [],
 		};

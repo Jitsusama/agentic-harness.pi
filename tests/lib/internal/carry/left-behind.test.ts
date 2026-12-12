@@ -45,22 +45,22 @@ function running(runs: string, current: string): string {
 	return join(root, "versions", runs);
 }
 
-/** A carry of `s-1` from aquifer to penelope, its standard error a journal or not. */
+/** A carry of `s-1` from kestrel to skiff, its standard error a journal or not. */
 const leaving = (journal: boolean): LeavingBehind => ({
 	who: "carry",
 	session: "s-1",
-	to: "penelope",
-	here: "aquifer",
+	to: "skiff",
+	here: "kestrel",
 	journal,
 });
 
 /** What the session is told of a carry made by `ran` where `laid` is in place. */
 const noteOf = (ran: string, laid: string) =>
-	`[Automated message, no human input: a carry runs another harness than its machine's.] A carry of this session to penelope is made by harness ${ran}, which it runs on aquifer, where aquifer has ${laid} in its place. So it leaves by ${ran}'s code, and whatever ${laid} does there that ${ran} doesn't, the move lacks: that is the leaving side's code, aquifer's. What places it on penelope is penelope's own harness, which this says nothing of.`;
+	`[Automated message, no human input: a carry runs another harness than its machine's.] A carry of this session to skiff is made by harness ${ran}, which it runs on kestrel, where kestrel has ${laid} in its place. So it leaves by ${ran}'s code, and whatever ${laid} does there that ${ran} doesn't, the move lacks: that is the leaving side's code, kestrel's. What places it on skiff is skiff's own harness, which this says nothing of.`;
 
 /** What a journal is told of the same. */
 const lineOf = (ran: string, laid: string) =>
-	`carry: s-1: A carry to penelope is made by harness ${ran}, where aquifer has ${laid} in its place: whatever ${laid} does that ${ran} doesn't in how a session leaves, the move lacks.\n`;
+	`carry: s-1: A carry to skiff is made by harness ${ran}, where kestrel has ${laid} in its place: whatever ${laid} does that ${ran} doesn't in how a session leaves, the move lacks.\n`;
 
 const NOTE = noteOf(RAN, LAID);
 const LINE = lineOf(RAN, LAID);
@@ -184,8 +184,8 @@ describe("a carry from a session that ran another harness than is in its place",
 	// A machine's name, a session's and a folder's are words a file
 	// holds: none starts a line of its own in a journal.
 	it.each<[string, Partial<LeavingBehind>]>([
-		["the machine it goes to", { to: "penelope\ncarry: s-2: forged" }],
-		["the machine it leaves", { here: "aquifer\ncarry: s-2: forged" }],
+		["the machine it goes to", { to: "skiff\ncarry: s-2: forged" }],
+		["the machine it leaves", { here: "kestrel\ncarry: s-2: forged" }],
 		["the session", { session: "s-1\ncarry: s-2: forged" }],
 	])("holds %s on one line in the journal", async (_, forged) => {
 		const written = journal();

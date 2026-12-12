@@ -31,7 +31,7 @@ import "../../scripts/ssh-guard/bin/ssh";
 import "../../scripts/ssh-guard/guard.bash";
 import "./ssh-guard-stand-in.sh";
 
-const MACHINES = "optimus equilibrius";
+const MACHINES = "osprey kestrel";
 const STAND_IN = fileURLToPath(
 	new URL("./ssh-guard-stand-in.sh", import.meta.url),
 );
@@ -87,7 +87,7 @@ function run(
 			PATH: path.join(":"),
 			HOME: place,
 			PI_SSH_GUARD_MACHINES: machines,
-			PI_SSH_GUARD_HERE: "optimus",
+			PI_SSH_GUARD_HERE: "osprey",
 		},
 	});
 	return {
@@ -99,7 +99,7 @@ function run(
 }
 
 /** That `script` was refused for `machine`, naming the node's route. */
-function refused(script: string, machine = "equilibrius"): void {
+function refused(script: string, machine = "kestrel"): void {
 	const ran = run(script);
 	expect(ran.ranReal, `${script}: ${ran.err}`).toBe(false);
 	expect(ran.status, `${script}: ${ran.err}`).toBe(126);
@@ -121,9 +121,9 @@ describe("the ssh guard refuses a command run on a realm machine", () => {
 			tool,
 			[
 				"#!/usr/bin/env bash",
-				"eq_key=$HOME/.ssh/id_ecdsa.pub",
-				'set -- -o BatchMode=yes -o IdentitiesOnly=yes -o "IdentityFile=$eq_key"',
-				"ssh -n \"$@\" equilibrius 'bash -s -- 9099 786a'",
+				"kes_key=$HOME/.ssh/id_ecdsa.pub",
+				'set -- -o BatchMode=yes -o IdentitiesOnly=yes -o "IdentityFile=$kes_key"',
+				"ssh -n \"$@\" kestrel 'bash -s -- 9099 786a'",
 				"",
 			].join("\n"),
 		);
@@ -132,44 +132,44 @@ describe("the ssh guard refuses a command run on a realm machine", () => {
 	});
 
 	it("refuses the bare command that touched Joel's files", () => {
-		refused("ssh equilibrius 'cd /missing && find . -type f -exec touch {} +'");
+		refused("ssh kestrel 'cd /missing && find . -type f -exec touch {} +'");
 	});
 
 	it("knows a machine past a login, a domain, its case, joined options and a URI", () => {
-		refused("ssh joel@EQUILIBRIUS.local uname");
-		refused("ssh -p22 -oBatchMode=yes -nT equilibrius uname");
-		refused("ssh -i key -l joel optimus -- uname", "optimus");
-		refused("ssh ssh://joel@equilibrius:22 uname");
-		refused("ssh equilibrius -p 22 uname");
+		refused("ssh joel@KESTREL.local uname");
+		refused("ssh -p22 -oBatchMode=yes -nT kestrel uname");
+		refused("ssh -i key -l joel osprey -- uname", "osprey");
+		refused("ssh ssh://joel@kestrel:22 uname");
+		refused("ssh kestrel -p 22 uname");
 	});
 
 	it("knows a machine by what ssh's settings connect to", () => {
-		refused("ssh eq uname");
-		refused("ssh eqip uname");
+		refused("ssh kes uname");
+		refused("ssh kesip uname");
 		refused("ssh 192.168.4.49 uname");
-		refused("ssh -o HostName=equilibrius anything uname");
-		refused("ssh localhost uname", "optimus");
+		refused("ssh -o HostName=kestrel anything uname");
+		refused("ssh localhost uname", "osprey");
 	});
 
 	it("reads the call's own settings wherever they are written", () => {
-		refused("ssh other-host -o HostName=equilibrius uname");
-		refused("ssh -P work eq uname");
+		refused("ssh other-host -o HostName=kestrel uname");
+		refused("ssh -P work kes uname");
 		const settings = join(place, "settings");
-		writeFileSync(settings, "Host anything\n  HostName equilibrius\n");
+		writeFileSync(settings, "Host anything\n  HostName kestrel\n");
 		refused(`ssh -F ${settings} anything uname`);
 	});
 
 	it("knows this machine by each spelling of its loopback on ssh's port", () => {
-		refused("ssh 127.1 uname", "optimus");
-		refused("ssh -p 22 localhost uname", "optimus");
-		refused("scp '[::1]:/x' .", "optimus");
-		refused("scp ./a 'joel@[::1]:/x'", "optimus");
+		refused("ssh 127.1 uname", "osprey");
+		refused("ssh -p 22 localhost uname", "osprey");
+		refused("scp '[::1]:/x' .", "osprey");
+		refused("scp ./a 'joel@[::1]:/x'", "osprey");
 	});
 
 	it("knows a realm machine reached through a forward on the loopback", () => {
 		const settings = join(place, "forwarded");
-		writeFileSync(settings, "Host equilibrius\n  HostName localhost\n");
-		refused(`ssh -F ${settings} -p 2222 equilibrius uname`);
+		writeFileSync(settings, "Host kestrel\n  HostName localhost\n");
+		refused(`ssh -F ${settings} -p 2222 kestrel uname`);
 	});
 
 	it("keeps a realm machine tunnelled through the loopback from claiming every loopback port", () => {
@@ -184,42 +184,42 @@ describe("the ssh guard refuses a command run on a realm machine", () => {
 	});
 
 	it("reads ssh's destination whole, an IPv6 address too", () => {
-		refused("ssh -p 22 ::1 uname", "optimus");
+		refused("ssh -p 22 ::1 uname", "osprey");
 		refused("ssh 2001:db8:0:0:0:0:0:49 uname");
 	});
 
 	it("still refuses when a caller says it is the guard's own lookup", () => {
-		refused("PI_SSH_GUARD_LOOKUP=1 ssh equilibrius uname");
+		refused("PI_SSH_GUARD_LOOKUP=1 ssh kestrel uname");
 	});
 
 	it("refuses a script fed to a realm machine's login shell", () => {
-		refused("echo 'touch x' | ssh equilibrius");
+		refused("echo 'touch x' | ssh kestrel");
 	});
 
 	it("refuses copies to and from a realm machine, by scp, sftp and rsync", () => {
-		refused("scp -q -o BatchMode=yes ./probe equilibrius:/tmp/pi-probe");
-		refused("scp -P 22 optimus:/etc/hosts .", "optimus");
-		refused("scp ./a scp://joel@equilibrius:22/tmp/a");
-		refused("scp -o HostName=equilibrius ./a anything:/tmp/a");
-		refused("sftp -b batch equilibrius");
-		refused("sftp joel@equilibrius:/tmp");
-		refused("rsync -a ./src/ equilibrius:/tmp/src/");
-		refused("rsync -e 'ssh -p 22' -a joel@optimus:/x ./x", "optimus");
+		refused("scp -q -o BatchMode=yes ./probe kestrel:/tmp/pi-probe");
+		refused("scp -P 22 osprey:/etc/hosts .", "osprey");
+		refused("scp ./a scp://joel@kestrel:22/tmp/a");
+		refused("scp -o HostName=kestrel ./a anything:/tmp/a");
+		refused("sftp -b batch kestrel");
+		refused("sftp joel@kestrel:/tmp");
+		refused("rsync -a ./src/ kestrel:/tmp/src/");
+		refused("rsync -e 'ssh -p 22' -a joel@osprey:/x ./x", "osprey");
 	});
 });
 
 describe("the ssh guard passes everything else to the real program", () => {
 	it("passes another host, a local copy and ssh's own questions", () => {
-		passed("ssh aquifer-deploy-host-delta-5jjx uname");
-		passed("ssh optimus.example.com uname");
-		passed("ssh -N -L 8080:localhost:80 equilibrius");
-		passed("ssh equilibrius -N -L 8080:localhost:80");
-		passed("ssh -O check equilibrius");
-		passed("ssh -W localhost:22 equilibrius");
+		passed("ssh cistern-deploy-host-delta-5jjx uname");
+		passed("ssh osprey.example.com uname");
+		passed("ssh -N -L 8080:localhost:80 kestrel");
+		passed("ssh kestrel -N -L 8080:localhost:80");
+		passed("ssh -O check kestrel");
+		passed("ssh -W localhost:22 kestrel");
 		passed("scp ./a ./b");
 		passed("scp ./a other-host:/tmp/a");
 		passed("rsync -a ./src/ ./dst/");
-		passed("rsync -a ./src/ equilibrius::module/");
+		passed("rsync -a ./src/ kestrel::module/");
 		passed("sftp other-host");
 	});
 
@@ -230,7 +230,7 @@ describe("the ssh guard passes everything else to the real program", () => {
 		passed("ssh ssh://joel@localhost:2222 uname");
 		passed("rsync -a -e 'ssh -p 2222' ./a localhost:/x");
 		passed("rsync -a --rsh='ssh -p 2222' ./a localhost:/x");
-		refused("rsync -a -e 'ssh -p 22' ./a localhost:/x", "optimus");
+		refused("rsync -a -e 'ssh -p 22' ./a localhost:/x", "osprey");
 	});
 
 	it("reaches the same ssh from a ProxyCommand's ssh, which that ssh started", () => {
@@ -268,9 +268,9 @@ describe("the ssh guard passes everything else to the real program", () => {
 	});
 
 	it("answers ssh -G with the settings themselves", () => {
-		const ran = run("ssh -G eq");
+		const ran = run("ssh -G kes");
 		expect(ran.status, ran.err).toBe(0);
-		expect(ran.out).toContain("hostname equilibrius.lan");
+		expect(ran.out).toContain("hostname kestrel.lan");
 	});
 
 	it("passes every argument through as given", () => {
@@ -279,7 +279,7 @@ describe("the ssh guard passes everything else to the real program", () => {
 	});
 
 	it("refuses nothing when no realm machine is named", () => {
-		const ran = run("ssh equilibrius uname", "");
+		const ran = run("ssh kestrel uname", "");
 		expect(ran.ranReal, ran.err).toBe(true);
 	});
 

@@ -26,7 +26,7 @@ const QUEST = "QEST-20261209-SEAT01";
 
 describe("refusing an ordered carry", () => {
 	it("writes the session, why and when beside where its done file would go, and nothing else", () => {
-		const handover = join(folder(made, "scratch"), "handover", "optimus");
+		const handover = join(folder(made, "scratch"), "handover", "osprey");
 
 		const file = writeRefused(handover, {
 			session: SESSION,
@@ -48,7 +48,7 @@ describe("refusing an ordered carry", () => {
 	});
 
 	it("leaves a newer refusal where it is, so one landing late never hides a later carry's", () => {
-		const handover = join(folder(made, "scratch"), "handover", "optimus");
+		const handover = join(folder(made, "scratch"), "handover", "osprey");
 		const later = {
 			session: SESSION,
 			why: "a work job is out",
@@ -90,7 +90,7 @@ describe("refusing an ordered carry", () => {
 	// Its own stamp is the end of its steer's millisecond, so one written
 	// a moment ago may be just ahead of now, and must still stand.
 	it("leaves a newer refusal just ahead of now where it is, and replaces one further ahead", () => {
-		const handover = join(folder(made, "scratch"), "handover", "optimus");
+		const handover = join(folder(made, "scratch"), "handover", "osprey");
 		const now = Date.parse("2026-11-19T14:00:00.000Z");
 		const older = { session: SESSION, why: "its run didn't end in time" };
 		const file = writeRefused(
@@ -119,7 +119,7 @@ describe("refusing an ordered carry", () => {
 	// A clock stepped back, or a steer named ahead, could leave one dated
 	// ahead, which would otherwise stand over every refusal after it.
 	it("replaces a refusal dated ahead of now, so none stands over every later one", () => {
-		const handover = join(folder(made, "scratch"), "handover", "optimus");
+		const handover = join(folder(made, "scratch"), "handover", "osprey");
 		const now = Date.parse("2026-11-19T14:00:00.000Z");
 		writeRefused(
 			handover,
@@ -162,7 +162,7 @@ describe("telling an arriving session who carried it", () => {
 
 			tellCarried(root, {
 				session: SESSION,
-				from: "optimus",
+				from: "osprey",
 				by,
 				why: "its camera work needs the Mac",
 			});
@@ -175,7 +175,7 @@ describe("telling an arriving session who carried it", () => {
 			expect(steer).toMatchObject({ from: "machine", by: "pi-carry" });
 			expect(steer).not.toHaveProperty("act");
 			expect(steer?.text).toBe(
-				`This session was carried here from optimus by ${by}, for its camera work needs the Mac. The person didn't carry it: ${by}, the orchestrator above its quest, ordered it, and the mycelium node checked that it may. Carry on where you left off.`,
+				`This session was carried here from osprey by ${by}, for its camera work needs the Mac. The person didn't carry it: ${by}, the orchestrator above its quest, ordered it, and the mycelium node checked that it may. Carry on where you left off.`,
 			);
 		},
 	);
@@ -186,9 +186,9 @@ describe("telling an arriving session who carried it", () => {
 
 		tellCarried(root, {
 			session: SESSION,
-			from: "optimus",
-			by: "node@optimus",
-			why: "optimus has stalled for ten minutes and penelope has room",
+			from: "osprey",
+			by: "node@osprey",
+			why: "osprey has stalled for ten minutes and skiff has room",
 		});
 
 		const [steer] = takeSteers(
@@ -198,7 +198,7 @@ describe("telling an arriving session who carried it", () => {
 		expect(steer).toMatchObject({ from: "machine", by: "pi-carry" });
 		// The reason is the node's own, said once; nothing more is claimed.
 		expect(steer?.text).toBe(
-			"This session was carried here from optimus by node@optimus, for optimus has stalled for ten minutes and penelope has room. The person didn't carry it, and no orchestrator ordered it: the mycelium node on optimus chose to, on its own. Carry on where you left off.",
+			"This session was carried here from osprey by node@osprey, for osprey has stalled for ten minutes and skiff has room. The person didn't carry it, and no orchestrator ordered it: the mycelium node on osprey chose to, on its own. Carry on where you left off.",
 		);
 	});
 
@@ -213,7 +213,7 @@ describe("telling an arriving session who carried it", () => {
 
 			tellCarried(root, {
 				session: SESSION,
-				from: "optimus",
+				from: "osprey",
 				by,
 				why: "its build needs more cores",
 			});
@@ -224,7 +224,7 @@ describe("telling an arriving session who carried it", () => {
 			).steers;
 			expect(steer).toMatchObject({ from: "machine", by: "pi-carry" });
 			expect(steer?.text).toBe(
-				"This session was carried here from optimus at its own asking, for its build needs more cores. The person didn't carry it, and no orchestrator ordered it: this session asked to be carried itself, and the mycelium node checked that it was the one asking. Carry on where you left off.",
+				"This session was carried here from osprey at its own asking, for its build needs more cores. The person didn't carry it, and no orchestrator ordered it: this session asked to be carried itself, and the mycelium node checked that it was the one asking. Carry on where you left off.",
 			);
 		},
 	);
@@ -244,7 +244,7 @@ describe("telling an arriving session who carried it", () => {
 			tellCarried(root, {
 				session: SESSION,
 				quest: QUEST,
-				from: "optimus",
+				from: "osprey",
 				by,
 				why: "its build needs more cores",
 			});
@@ -255,7 +255,7 @@ describe("telling an arriving session who carried it", () => {
 			).steers;
 			expect(more).toEqual([]);
 			expect(steer?.text).toBe(
-				"This session was carried here from optimus at its own asking, for its build needs more cores. The person didn't carry it, and no orchestrator ordered it: this session asked to be carried itself, and the mycelium node checked that it was the one asking. Carry on where you left off.",
+				"This session was carried here from osprey at its own asking, for its build needs more cores. The person didn't carry it, and no orchestrator ordered it: this session asked to be carried itself, and the mycelium node checked that it was the one asking. Carry on where you left off.",
 			);
 		},
 	);
@@ -273,7 +273,7 @@ describe("telling an arriving session who carried it", () => {
 			tellCarried(root, {
 				session: SESSION,
 				...(quest === undefined ? {} : { quest }),
-				from: "optimus",
+				from: "osprey",
 				by,
 				why: "its camera work needs the Mac",
 			});
@@ -283,7 +283,7 @@ describe("telling an arriving session who carried it", () => {
 				"1",
 			).steers;
 			expect(steer?.text).toBe(
-				`This session was carried here from optimus by ${by}, for its camera work needs the Mac. The person didn't carry it: ${by}, the orchestrator above its quest, ordered it, and the mycelium node checked that it may. Carry on where you left off.`,
+				`This session was carried here from osprey by ${by}, for its camera work needs the Mac. The person didn't carry it: ${by}, the orchestrator above its quest, ordered it, and the mycelium node checked that it may. Carry on where you left off.`,
 			);
 		},
 	);
@@ -291,23 +291,23 @@ describe("telling an arriving session who carried it", () => {
 
 describe("who an arrival says carried it", () => {
 	it("an orchestrator's address in capitals, or the node of the machine it left as written", () => {
-		expect(carriedBy("wcjqsg", "optimus")).toBe("WCJQSG");
-		expect(carriedBy("node@optimus", "optimus")).toBe("node@optimus");
-		expect(carriedBy("node@Optimus-2", "Optimus-2")).toBe("node@Optimus-2");
+		expect(carriedBy("wcjqsg", "osprey")).toBe("WCJQSG");
+		expect(carriedBy("node@osprey", "osprey")).toBe("node@osprey");
+		expect(carriedBy("node@Osprey-2", "Osprey-2")).toBe("node@Osprey-2");
 	});
 
 	it("no other node, no other letters, and nothing that isn't an address", () => {
 		for (const [said, by] of [
-			["another machine's node", "node@penelope"],
-			["the node in other letters", "NODE@optimus"],
-			["its machine in other letters", "node@Optimus"],
+			["another machine's node", "node@skiff"],
+			["the node in other letters", "NODE@osprey"],
+			["its machine in other letters", "node@Osprey"],
 			["the person", "person"],
 			["the machine", "MACHINE"],
 			["a node of no machine", "node@"],
 			["no address", "../x"],
 			["too long an address", "WCJQSGWCJ"],
 		] as const) {
-			expect(carriedBy(by, "optimus"), said).toBeUndefined();
+			expect(carriedBy(by, "osprey"), said).toBeUndefined();
 		}
 	});
 });

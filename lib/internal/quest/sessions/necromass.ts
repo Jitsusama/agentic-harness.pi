@@ -57,7 +57,7 @@ export const DAYS_READ = 14;
 
 /**
  * The most of one day file read, far past any real day: the largest on
- * optimus on 30 November was 86 KB.
+ * the desktop on 30 November was 86 KB.
  */
 const DAY_AT_MOST = 16 * 1024 * 1024;
 
