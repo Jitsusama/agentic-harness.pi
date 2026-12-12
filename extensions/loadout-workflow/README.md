@@ -57,8 +57,8 @@ session must run under for them to be listed:
 {
   "sections": {
     "loadout": {
-      "skills": { "shopify-world-*": ["~/world"] },
-      "tools": { "mastery_*": ["~/src/joel.gerber.pi"] }
+      "skills": { "harbour-quay-*": ["~/quay"] },
+      "tools": { "mastery_*": ["~/src/dana.okafor.pi"] }
     }
   }
 }
@@ -68,8 +68,8 @@ session must run under for them to be listed:
 the mastery tools' line is about 545 characters a turn, and they serve
 only one checkout.
 
-The most specific key wins, so `shopify-vault-guide` can be listed
-everywhere beside `shopify-*` listed in one place. A key with no
+The most specific key wins, so `harbour-vault-guide` can be listed
+everywhere beside `harbour-*` listed in one place. A key with no
 folders lists its names nowhere, and a name no key names is listed
 everywhere. The config is read when a session starts.
 

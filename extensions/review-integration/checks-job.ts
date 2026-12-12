@@ -18,7 +18,7 @@
  * the watch asks it for word and looks at the forge when word comes,
  * not on a clock: the node's receptor already reads the change once for
  * every cell, and the half-minute looks were most of what the review
- * tool read of a change's state (438 reads on optimus on 4 December).
+ * tool read of a change's state (438 reads on the desktop on 4 December).
  * It still looks every ten minutes, as a fail-safe for word that never
  * came, and goes back to the half minute where the node refuses the
  * sense, keeps no tray or stops answering.
@@ -87,7 +87,7 @@ export interface ChecksWatch extends ChecksReading {
 	readonly session?: SessionRef;
 	/** What identifies the change, so a second watch on it is refused. */
 	readonly key: string;
-	/** How the change is named to the model, e.g. `Shopify/app#7`. */
+	/** How the change is named to the model, e.g. `Harbour/app#7`. */
 	readonly label: string;
 	/** What is watched, written down when a move carries the watch. */
 	readonly target?: ReviewTarget;

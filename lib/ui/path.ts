@@ -36,7 +36,7 @@ export function displayPath(path: string, home = homedir()): string {
 
 	// The separator is required, so a sibling directory whose name merely starts
 	// with the home directory's name keeps its own name. Without it,
-	// `/Users/joel.gerber.backup` reads as `~.backup`, which looks like a file
+	// `/Users/dana.okafor.backup` reads as `~.backup`, which looks like a file
 	// inside home and is a different place entirely.
 	return path.startsWith(bare + sep) ? `~${path.slice(bare.length)}` : path;
 }

@@ -36,15 +36,15 @@ is how it is recognised later and how a second caller avoids
 cutting a duplicate of one that already exists.
 
 ```
-work tree repo:github:Shopify/world branch:main purpose:"fix-410"
-work snapshot repo:github:Shopify/world commit:abc1234 purpose:"read-410"
+work tree repo:github:Harbour/world branch:main purpose:"fix-410"
+work snapshot repo:github:Harbour/world commit:abc1234 purpose:"read-410"
 work trees          # what this session holds
 work release tree:…  # give one back
 ```
 
 Never call `git worktree` yourself. A tree cut by hand is one
-nothing will clean up, and in the World monorepo the command is
-blocked outright.
+nothing will clean up, and in the large repository at work the
+command is blocked outright.
 
 ## Which Tool Cuts the Tree
 
@@ -458,7 +458,7 @@ is which backend you are on:
   push is refused and says what to do first.
 - **A caution.** The backend knows it ejects a queued change
   and cannot tell whether this one is queued. Meteorite is
-  exactly this: Merge Garden is a separate service and the pull
+  exactly this: the merge queue is a separate service and the pull
   route carries no posture. The push goes ahead and the caution
   is printed beside the result.
 

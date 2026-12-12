@@ -2,10 +2,10 @@
  * What reads as asking the person to end a machine's sessions: to log
  * out, reboot, restart or shut down a machine, or switch users on it.
  * Every pi session on that machine ends with it, so on 18 November one
- * ask for a log-out on equilibrius ended five.
+ * ask for a log-out on the Mac ended five.
  *
  * Prose asks only in the form of an ask: an imperative opening
- * ("Reboot optimus", after any lead-in closed by a comma or colon, as
+ * ("Reboot osprey", after any lead-in closed by a comma or colon, as
  * "To pair the card," or "Next step:"), a request with the act as the
  * verb it governs ("could you reboot", "you'll need to log out", "I'd
  * suggest rebooting", "could you do a reboot"), or a need ("needs a
@@ -325,7 +325,7 @@ const BOLD_LABEL =
 
 /**
  * A sentence without a bold label heading it, unless the label names a
- * machine, as "**Reboot optimus:**" does, so what follows is read.
+ * machine, as "**Reboot osprey:**" does, so what follows is read.
  */
 function withoutBoldLabel(sentence: string, words: string): string {
 	const label = BOLD_LABEL.exec(sentence);
@@ -539,7 +539,7 @@ function cellsOf(line: string): string[] {
 
 /**
  * A markdown heading, which names what follows and asks nothing,
- * unless it names a machine, as a step's "### 2. Reboot optimus" does.
+ * unless it names a machine, as a step's "### 2. Reboot osprey" does.
  */
 const HEADING = /^\s{0,3}#{1,6}\s/;
 
@@ -803,7 +803,7 @@ const NOT_IMPERATIVE =
 /**
  * The words before a colon a few words into a sentence: a label, as
  * "Restart:" or "Reboot hold:", unless they name a machine, as
- * "Reboot optimus: the kernel only loads at boot" does.
+ * "Reboot osprey: the kernel only loads at boot" does.
  */
 const LABEL_HEAD = /^([^\s:.,;!?]+(?:\s+[^\s:.,;!?]+)?):/;
 
@@ -859,8 +859,8 @@ const STATED_ACT =
 
 /**
  * Words that make the act the person's even said as a statement: the
- * person as its subject ("Joel reboots optimus"), or a verb that has it
- * done ("Get optimus rebooted", "Have equilibrius restarted").
+ * person as its subject ("Joel reboots osprey"), or a verb that has it
+ * done ("Get osprey rebooted", "Have kestrel restarted").
  */
 const PERSON_OR_HAVING =
 	"joel|you|your|i|we|me|us|the\\s+person|the\\s+user|person|user|someone|somebody|get|have|let|make|keep|need|want|go|please";
@@ -880,7 +880,7 @@ const STATED = new RegExp(
 /**
  * Whether a label only states its act as a fact: it opens as STATED
  * says, and no act follows the stated one ("Service restarted, now
- * reboot equilibrius" asks for the reboot).
+ * reboot kestrel" asks for the reboot).
  */
 function onlyStated(read: string): boolean {
 	const head = STATED.exec(read);
@@ -1005,10 +1005,9 @@ const RUN = "(?:run|type|paste|execute|enter)\\b";
 
 /**
  * An act put forward, which asks for it as plainly: "I recommend a
- * reboot". A need for one ("equilibrius needs a reboot for the
- * kernel") is a fact of the work, not an ask, and goes through: until
- * 6 December it was read as one, and every reply it withheld was a
- * false alarm.
+ * reboot". A need for one ("kestrel needs a reboot for the kernel") is
+ * a fact of the work, not an ask, and goes through: until 6 December
+ * it was read as one, and every reply it withheld was a false alarm.
  */
 const PUT_FORWARD = new RegExp(
 	`${NOT_BEFORE}\\b(?:recommend|suggest|propose|advise)\\s+(?:a|another|one\\s+more)\\s+(?:(?:quick|full)\\s+)?(?:${SOFT})?(?:re-?boot|restart|log[\\s-]*out|logout|shutdown)\\b`,

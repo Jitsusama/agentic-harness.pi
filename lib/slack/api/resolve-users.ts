@@ -5,7 +5,7 @@
  * replies), this module resolves all user IDs to display
  * names and updates the user cache. This means the renderers
  * and collapsed previews always show @handles instead of
- * raw IDs like U08ME9KASG7.
+ * raw IDs like U0HARBOUR01.
  *
  * Resolves both message authors (msg.user) and user mentions
  * in message text (<@U123> / <@W123> patterns).

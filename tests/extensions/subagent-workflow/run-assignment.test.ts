@@ -65,7 +65,7 @@ describe("buildAssignment", () => {
 	});
 
 	it("forwards per-job timeout overrides into the engine job", () => {
-		// Long-running personas (gsperf bench runs, gcloud
+		// Long-running personas (lsperf bench runs, gcloud
 		// deploys, soak tests) need to override the
 		// supervisor's idle and wall-clock defaults without
 		// bumping them globally. The tool boundary takes

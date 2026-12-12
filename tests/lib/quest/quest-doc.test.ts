@@ -34,7 +34,7 @@ const SAMPLE_README = [
 	"",
 	"## 📜 Summary",
 	"",
-	"Ahmad reported a 401 on LFS lock acquisition. We need to",
+	"Tomas reported a 401 on LFS lock acquisition. We need to",
 	"trace the auth path and find where the credential is",
 	"dropped.",
 	"",
@@ -48,13 +48,13 @@ const SAMPLE_README = [
 	"## 🎭 Cast",
 	"",
 	"- **owner**: Dana Okafor. Coordinates the investigation.",
-	"- **reviewer**: @xiao.li. Gates the auth changes.",
-	"- **originator**: @ahmad.shaffer. Reported the 401 in",
+	"- **reviewer**: @timo.ek. Gates the auth changes.",
+	"- **originator**: @tomas.lindahl. Reported the 401 in",
 	"  [Slack 2026-06-02](https://harbour.slack.com/archives/C0AJY0FLK8Q/p1778683833000200).",
 	"",
 	"## 🌄 Journey",
 	"",
-	"- **2026-06-03**: Created the sidequest from Ahmad's report.",
+	"- **2026-06-03**: Created the sidequest from Tomas's report.",
 	"- **2026-06-04**: Reproduced locally with a stale auth token.",
 	"",
 	"## 🎯 Milestones",
@@ -94,7 +94,7 @@ describe("section extraction", () => {
 	it("extractSectionParagraph returns the first paragraph", () => {
 		const doc = parseQuestDoc(SAMPLE_README);
 		expect(extractSectionParagraph(doc?.body ?? "", "summary")).toContain(
-			"Ahmad reported a 401",
+			"Tomas reported a 401",
 		);
 		// Second paragraph (More prose continues here) is
 		// not included.
@@ -123,8 +123,8 @@ describe("Cast extraction", () => {
 			"originator",
 		]);
 		expect(cast[0]?.subject).toBe("Dana Okafor");
-		expect(cast[1]?.subject).toBe("@xiao.li");
-		expect(cast[2]?.subject).toBe("@ahmad.shaffer");
+		expect(cast[1]?.subject).toBe("@timo.ek");
+		expect(cast[2]?.subject).toBe("@tomas.lindahl");
 	});
 
 	it("skips scaffold placeholder subjects", () => {
@@ -206,7 +206,7 @@ describe("shownReadme", () => {
 		expect(shown?.frontMatter.status).toBe("active");
 		expect(shown?.title).toBe("Investigate the LFS lock 401");
 		expect(shown?.worksOn).toBe(
-			"Investigate the LFS lock 401: Ahmad reported a 401 on LFS lock acquisition. We need to trace the auth path and find where the credential is dropped. More prose continues here.",
+			"Investigate the LFS lock 401: Tomas reported a 401 on LFS lock acquisition. We need to trace the auth path and find where the credential is dropped. More prose continues here.",
 		);
 	});
 

@@ -131,8 +131,8 @@ export interface TurnFacts {
 	 */
 	readonly runTurn: number | null;
 	/**
-	 * The backend Shopify's proxy last said served this branch, the
-	 * Anthropic account (`<org>/<workspace>`) and the Cloudflare edge, as
+	 * The backend the work proxy last said served this branch, the
+	 * Anthropic account (`<org>/<workspace>`) and the CDN edge, as
 	 * the session recorded them (lib/internal/session/served.ts). Each is
 	 * null where no response has said it yet, as in every log from before
 	 * 9 November.

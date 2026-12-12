@@ -9,11 +9,11 @@ describe("telling the model who it is on Slack", () => {
 	it("names the handle it wants used for from: queries", () => {
 		const text = identityText({
 			userHandle: "dana.okafor",
-			userId: "U08ME9KASG7",
+			userId: "U0HARBOUR01",
 		});
 
 		expect(text).toContain("@dana.okafor");
-		expect(text).toContain("U08ME9KASG7");
+		expect(text).toContain("U0HARBOUR01");
 		// The handle is only useful to the model if it is told what to
 		// do with it: a bare name invites a search by display name,
 		// which Slack answers differently.

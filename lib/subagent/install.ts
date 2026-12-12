@@ -31,7 +31,7 @@ export interface PiInstall {
 	 * package.json, README) through `getPackageDir()`, which
 	 * honours `PI_PACKAGE_DIR` before it self-locates from the
 	 * entry script. Launchers that manage versioned installs
-	 * (the Shopify nix wrapper, for one) point this at a
+	 * (a workplace's nix wrapper, for one) point this at a
 	 * `~/.pi/pkg/pi-<version>` symlink and delete the old
 	 * symlink on upgrade. A child that inherits the raw value
 	 * then reads its theme from a path the upgrade removed and

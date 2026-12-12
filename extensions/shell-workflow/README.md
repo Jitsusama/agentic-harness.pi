@@ -141,9 +141,9 @@ through landrun:
   there, not from a clone in a scratch folder. Every such git runs
   with `core.fsmonitor=false`, and refuses a git folder holding a
   `commondir`, which would have git read another folder's settings.
-  On a cloud room, whose checkouts and World trees no fence keeps
-  read-only, it also runs no hook of the repository's and no program
-  its own settings name: each is the machine's or git's own, and where
+  On a cloud room, whose checkouts and trees no fence keeps read-only,
+  it also runs no hook of the repository's and no program its own
+  settings name: each is the machine's or git's own, and where
   git has no way to put one aside (a filter, a diff or merge driver, a
   remote's pack program), git is refused there until it is unset
   (`lib/internal/sandbox/own-settings.ts`). A push from there is

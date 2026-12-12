@@ -15,7 +15,7 @@
  *
  * Which repositories are his own is told by program, never by a name
  * written here: one whose owner is the account signed in to its host,
- * as a personal repository is; or one the person lists under
+ * as a person's own repository is; or one the person lists under
  * `review.own` in the package config, as `owner/name` or as the key a
  * provider gives it, for a repository an organisation holds for them.
  *

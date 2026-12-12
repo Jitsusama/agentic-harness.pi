@@ -22,7 +22,7 @@ import type { UpstreamBase } from "./upstream-base.ts";
  * is the stable identity everything else is scoped by.
  */
 export interface RepoLocator {
-	/** Stable identity, e.g. `github:Shopify/world`. */
+	/** Stable identity, e.g. `github:Harbour/world`. */
 	key: string;
 	/** Remote URL, when the repo has one. */
 	remoteUrl?: string;
@@ -48,7 +48,7 @@ export interface ChangeRef {
 	id: string;
 	/**
 	 * Short human name for this change, in whatever form its
-	 * own system uses: `Shopify/world#123` for a GitHub pull
+	 * own system uses: `Harbour/world#123` for a GitHub pull
 	 * request, and whatever Meteorite or GitLab call theirs.
 	 *
 	 * Carried on the reference rather than asked of the

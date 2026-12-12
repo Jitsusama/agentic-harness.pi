@@ -2,7 +2,7 @@
  * Tree-operation verbs: tree-add, tree-list, tree-release,
  * tree-expand. Each delegates to the resolved tree
  * provider (built-in git-worktree, or a downstream
- * provider like dev-tree for the World monorepo).
+ * provider like dev-tree for the work's large repository).
  */
 
 import { existsSync, readFileSync } from "node:fs";
@@ -662,8 +662,9 @@ export async function treeExpand(
 		);
 	}
 	try {
-		// A provider may say what it left undone, as World's does on optimus,
-		// where no dev up runs. Anything else it returns is logged, not said.
+		// A provider may say what it left undone, as the work's does on the
+		// desktop, where no dev up runs. Anything else it returns is logged,
+		// not said.
 		const said = await expander.call(provider, { path: target.path, zone });
 		logHarnessEntry(state, `Expanded ${target.path} with zone ${zone}.`);
 		if (said !== undefined && typeof said !== "string") {
