@@ -388,7 +388,7 @@ export function heldBy(look: Look, pointer: Pointer): boolean {
 }
 
 /** Whether `look` still stands on the person's list. */
-export function stands(look: Look): boolean {
+function stands(look: Look): boolean {
 	return STANDING.includes(look.state);
 }
 

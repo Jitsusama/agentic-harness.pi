@@ -23,7 +23,6 @@ import {
 	type Pointer,
 	seeLook,
 	stampOpenedLooks,
-	stands,
 } from "../../lib/mesh/looks/looks.ts";
 import type { Peer } from "../../lib/mesh/peer.ts";
 
@@ -148,6 +147,16 @@ export function sayLookCopy(
 		// Unwritable now: the look stands, said without the place.
 	}
 	sayLooks(peer, dir, pointer);
+}
+
+/**
+ * Whether `look` still stands on the person's list, unopened or opened.
+ * Read here and not asked of looks.ts, whose own reading is not said
+ * outside it: that file is among those the host's own code is told by,
+ * and a word added there restarts every host for no change to it.
+ */
+function stands(look: Look): boolean {
+	return look.state === "waiting" || look.state === "opened";
 }
 
 /** Lowers the want a look at a thing raised, where one stands. */
