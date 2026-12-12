@@ -39,12 +39,12 @@ function lines(panel: GatePanel): string[] {
 describe("the payload of a write gate", () => {
 	it("starts on the margin the gate's own rows keep, not held off it", () => {
 		const drawn = lines({
-			destination: "shop/world#2000980 · meteorite",
+			destination: "quay/world#2000980 · meteorite",
 			payload: { body: "Fixed in 0671cb0." },
 		});
 
 		const body = drawn.find((line) => line.includes("Fixed in 0671cb0."));
-		const destination = drawn.find((line) => line.includes("shop/world"));
+		const destination = drawn.find((line) => line.includes("quay/world"));
 		expect(body).toBeDefined();
 		expect(body).toMatch(/^ Fixed/);
 		expect(destination).toMatch(/^ \u25b6/);
@@ -52,7 +52,7 @@ describe("the payload of a write gate", () => {
 
 	it("keeps quoted context inset, since quoting is the point there", () => {
 		const drawn = lines({
-			destination: "shop/world#2000980 · meteorite",
+			destination: "quay/world#2000980 · meteorite",
 			context: [{ who: "C4 binks", body: "Why not a plain mutex?" }],
 			payload: { body: "Fixed in 0671cb0." },
 		});

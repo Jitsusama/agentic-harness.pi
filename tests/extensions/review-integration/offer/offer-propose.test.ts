@@ -38,7 +38,7 @@ import {
 } from "../../support/review-extension.ts";
 
 /** The hosted repo the checkout maps onto, as a provider would claim it. */
-const world: RepoLocator = { key: "meteorite:shop/world" };
+const world: RepoLocator = { key: "meteorite:quay/world" };
 
 /** A body that satisfies the PR section conventions. */
 const BODY = composePrBody({
@@ -112,13 +112,13 @@ function recordingProvider(can: Partial<AuthoringCapabilities> = {}) {
 							provider: "meteorite",
 							repo: request.repo,
 							id: "1",
-							label: "shop/world#1",
+							label: "quay/world#1",
 						},
 						title: request.title,
 						body: request.body,
 						state: "open",
 						draft: request.draft,
-						author: { id: "joel.gerber" },
+						author: { id: "dana.okafor" },
 						base: request.base,
 						head: request.head,
 						url: "https://example.invalid/1",
@@ -259,7 +259,7 @@ describe("proposing through the tool", () => {
 		const { provider, asked } = recordingProvider();
 		registerReviewProvider(provider);
 
-		await offer({ ...proposal, assignees: ["joel.gerber@shopify.com"] });
+		await offer({ ...proposal, assignees: ["dana.okafor@example.test"] });
 
 		expect(asked).toHaveLength(1);
 	});
@@ -378,7 +378,7 @@ describe("proposing before our own council has read it", () => {
 		mkdirSync(dirname(packageConfigPath()), { recursive: true });
 		writeFileSync(
 			packageConfigPath(),
-			JSON.stringify({ sections: { review: { own: ["shop/world"] } } }),
+			JSON.stringify({ sections: { review: { own: ["quay/world"] } } }),
 		);
 		const { provider, asked } = recordingProvider();
 		registerReviewProvider(provider);
@@ -398,7 +398,7 @@ describe("proposing before our own council has read it", () => {
 	// and a proposal has no change yet, so the host was never asked.
 	it("opens it unread in a repository whose owner the host says is signed in", async () => {
 		const { provider, asked } = recordingProvider();
-		registerReviewProvider({ ...provider, conversation: signedInAs("Shop") });
+		registerReviewProvider({ ...provider, conversation: signedInAs("Quay") });
 
 		await offerJudged({ ...proposal, draft: false }, false);
 
@@ -421,7 +421,7 @@ describe("proposing before our own council has read it", () => {
 			packageConfigPath(),
 			JSON.stringify({
 				sections: {
-					review: { own: [{ repo: "shop/world", paths: ["home/corner"] }] },
+					review: { own: [{ repo: "quay/world", paths: ["home/corner"] }] },
 				},
 			}),
 		);
@@ -443,7 +443,7 @@ describe("proposing before our own council has read it", () => {
 		mkdirSync(dirname(packageConfigPath()), { recursive: true });
 		writeFileSync(
 			packageConfigPath(),
-			JSON.stringify({ sections: { review: { own: ["shop/world"] } } }),
+			JSON.stringify({ sections: { review: { own: ["quay/world"] } } }),
 		);
 		const { provider, asked } = recordingProvider({
 			reviewersAt: "creation",

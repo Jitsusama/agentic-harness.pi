@@ -116,7 +116,7 @@ describe("stopping a round", () => {
 	it("says a change holds no rounds, not that they settled, when none are held", async () => {
 		// What a reference resolved through another provider than the one
 		// that ran its rounds finds: on 30 October a World change named as
-		// shop/world#2337887 read an empty ledger and answered "Every round
+		// quay/world#2337887 read an empty ledger and answered "Every round
 		// settled on its own" while three sat open under delta.
 		const nowhere: ChangeRef = { ...change, id: "5", label: "o/stopped#5" };
 

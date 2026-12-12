@@ -48,7 +48,7 @@ function labelIndex(label: string): number {
 	return Number(label.slice(1)) - 1;
 }
 
-const CHANGE = { label: "shop/world#1", provider: "meteorite" } as never;
+const CHANGE = { label: "quay/world#1", provider: "meteorite" } as never;
 const BOUND = {
 	provider: { id: "meteorite" },
 	capabilities: { conversation: { reactions: [] } },

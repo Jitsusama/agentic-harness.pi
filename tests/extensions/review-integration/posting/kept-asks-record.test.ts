@@ -240,7 +240,7 @@ describe.skipIf(!keeps)("a record read back", () => {
 		],
 		[
 			"naming a change over two lines",
-			whole({ declined: ["octo/widgets#11\nShopify/world#1"] }),
+			whole({ declined: ["octo/widgets#11\nHarbour/world#1"] }),
 		],
 		[
 			"naming a change with an escape in it",

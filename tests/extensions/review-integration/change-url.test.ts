@@ -15,10 +15,10 @@ import type { Change } from "../../../lib/core/review/index.ts";
 function change(extra: Partial<Change>): Change {
 	return {
 		ref: {
-			label: "shop/world#2001696",
+			label: "quay/world#2001696",
 			id: "2001696",
 			provider: "meteorite",
-			repo: { key: "meteorite:shop/world" },
+			repo: { key: "meteorite:quay/world" },
 		},
 		title: "Something",
 		state: "open",
@@ -33,11 +33,11 @@ function change(extra: Partial<Change>): Change {
 describe("saying where a change is", () => {
 	it("prints the url the provider reported", () => {
 		const line = proposalLine(
-			change({ url: "https://gitstream.shopify.io/shop/world/pulls/2001696" }),
+			change({ url: "https://longshore.example/quay/world/pulls/2001696" }),
 		);
 
 		expect(line).toContain(
-			"https://gitstream.shopify.io/shop/world/pulls/2001696",
+			"https://longshore.example/quay/world/pulls/2001696",
 		);
 	});
 

@@ -22,7 +22,7 @@ import {
 } from "../../../../lib/core/review/index.ts";
 import { disposeRepo, freshRepo, git } from "../../../support/git-fixture.ts";
 
-const REPO = "delta:shop/world";
+const REPO = "delta:quay/world";
 
 /** A day and an hour, past how long a council on a change carries. */
 const PAST_A_DAY_MS = 25 * 60 * 60 * 1000;
@@ -44,7 +44,7 @@ function hostedChange(id: string): ChangeRef {
 		provider: "delta",
 		repo: { key: REPO },
 		id,
-		label: `shop/world#${id}`,
+		label: `quay/world#${id}`,
 	};
 }
 

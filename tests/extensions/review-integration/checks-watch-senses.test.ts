@@ -13,7 +13,7 @@ import { activate, HEADLESS, toolNamed } from "../support/review-extension.ts";
 
 /** A GitHub change whose checks still run. */
 const RUNNING = {
-	"Shopify/other/pulls/7": {
+	"Harbour/other/pulls/7": {
 		stdout: JSON.stringify({
 			number: 7,
 			title: "Something else entirely",
@@ -24,7 +24,7 @@ const RUNNING = {
 			user: { login: "someone" },
 			base: { ref: "main" },
 			head: { ref: "topic", sha: "abc1234" },
-			html_url: "https://github.com/Shopify/other/pull/7",
+			html_url: "https://github.com/Harbour/other/pull/7",
 			created_at: "2026-08-01T00:00:00Z",
 			updated_at: "2026-08-02T00:00:00Z",
 		}),
@@ -64,7 +64,7 @@ it("asks for word of the change by its provider's unit", async () => {
 
 	await toolNamed(stub, "review_see").execute(
 		"call-1",
-		{ action: "checks", change: "Shopify/other#7", watch: true },
+		{ action: "checks", change: "Harbour/other#7", watch: true },
 		undefined,
 		undefined,
 		HEADLESS,
@@ -72,6 +72,6 @@ it("asks for word of the change by its provider's unit", async () => {
 	for (const stop of stops) stop.abort();
 
 	expect(asked).toEqual([
-		"changes/github.com/Shopify/other/7 on=checks,state,queue",
+		"changes/github.com/Harbour/other/7 on=checks,state,queue",
 	]);
 });

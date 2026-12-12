@@ -48,7 +48,7 @@ const BODY = [
 const proposal = {
 	head: "topic",
 	base: "main",
-	repo: "meteorite:shop/world",
+	repo: "meteorite:quay/world",
 	title: "Draw the Propose Gate Like Its Neighbours",
 	body: BODY,
 	draft: true,
@@ -88,7 +88,7 @@ describe("the propose gate", () => {
 	it("names where the change is going, since the checkout cannot say", () => {
 		const shown = drawn(proposePanel(proposal));
 
-		expect(shown).toContain("meteorite:shop/world");
+		expect(shown).toContain("meteorite:quay/world");
 		expect(shown).toContain("topic");
 		expect(shown).toContain("main");
 	});
@@ -126,7 +126,7 @@ describe("the propose gate", () => {
 });
 
 describe("the edit gate", () => {
-	const label = "shop/world#2000980";
+	const label = "quay/world#2000980";
 
 	it("shows a new body whole, rather than the first 200 characters", () => {
 		// The payload is the thing a gate exists to show, so it is never
@@ -174,7 +174,7 @@ describe("the edit gate", () => {
 });
 
 describe("the close gate", () => {
-	const label = "shop/world#2000980";
+	const label = "quay/world#2000980";
 
 	it("renders the reason being left on the change", () => {
 		const shown = drawn(

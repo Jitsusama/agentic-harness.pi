@@ -1,10 +1,10 @@
 /**
  * A council another machine ran counts as our own review first.
  *
- * Equilibrius runs rounds while optimus's memory holds councils back,
+ * Kestrel runs rounds while osprey's memory holds councils back,
  * and its ledger is mirrored under runs-from/<node>. Before the gate
  * read the mirror, every such council was invisible here, so each
- * change waited for a last round on optimus (1JQPPC, 21 Nov).
+ * change waited for a last round on osprey (1JQPPC, 21 Nov).
  */
 
 import { execFile } from "node:child_process";
@@ -75,7 +75,7 @@ async function councilIn(
 describe("counting a council another machine ran", () => {
 	let repo: string;
 	let head: string;
-	const equilibrius = () => join(mirroredRunsDir(), "equilibrius");
+	const kestrel = () => join(mirroredRunsDir(), "kestrel");
 	const topic = () => ({
 		repo: REPO,
 		checkout: repo,
@@ -102,7 +102,7 @@ describe("counting a council another machine ran", () => {
 	});
 
 	it("lets a change through on a council mirrored from another machine", async () => {
-		await councilIn(equilibrius(), REPO, head);
+		await councilIn(kestrel(), REPO, head);
 
 		expect(
 			await councilFirst(exec, topic(), "proposed"),
@@ -115,7 +115,7 @@ describe("counting a council another machine ran", () => {
 	});
 
 	it("holds it back when the mirrored council was of another repo", async () => {
-		await councilIn(equilibrius(), "github:Jitsusama/other", head);
+		await councilIn(kestrel(), "github:Jitsusama/other", head);
 
 		expect(
 			await councilFirst(exec, topic(), "proposed"),
@@ -132,14 +132,14 @@ describe("counting a council another machine ran", () => {
 	});
 
 	it("leaves the mirrored ledger's bytes as they were", async () => {
-		await councilIn(equilibrius(), REPO, head);
-		const [file = ""] = readdirSync(equilibrius());
-		const before = readFileSync(join(equilibrius(), file), "utf8");
+		await councilIn(kestrel(), REPO, head);
+		const [file = ""] = readdirSync(kestrel());
+		const before = readFileSync(join(kestrel(), file), "utf8");
 
 		await councilFirst(exec, topic(), "proposed");
 
 		expect(
-			readFileSync(join(equilibrius(), file), "utf8"),
+			readFileSync(join(kestrel(), file), "utf8"),
 			"the mirror is only read",
 		).toBe(before);
 	});
@@ -148,7 +148,7 @@ describe("counting a council another machine ran", () => {
 		const elsewhere = join(repo, "..", `mirror-${Date.now()}`);
 		await councilIn(elsewhere, REPO, head);
 		mkdirSync(mirroredRunsDir(), { recursive: true });
-		symlinkSync(elsewhere, equilibrius());
+		symlinkSync(elsewhere, kestrel());
 
 		try {
 			expect(
@@ -165,7 +165,7 @@ describe("counting a council another machine ran", () => {
 		mkdirSync(torn, { recursive: true });
 		writeFileSync(join(torn, "half.json"), "{ not json");
 		writeFileSync(join(mirroredRunsDir(), "stray.json"), "{}");
-		await councilIn(equilibrius(), REPO, head);
+		await councilIn(kestrel(), REPO, head);
 
 		expect(
 			await councilFirst(exec, topic(), "proposed"),
@@ -176,7 +176,7 @@ describe("counting a council another machine ran", () => {
 	// WCJQSG, 2 December 19:42: merge at a green gate with the round
 	// beside it, so a round asked counts before it ends.
 	it("lets it through on a mirrored round still asking at its head", async () => {
-		await councilIn(equilibrius(), REPO, head, true);
+		await councilIn(kestrel(), REPO, head, true);
 
 		expect(
 			await councilFirst(exec, topic(), "proposed"),
@@ -185,12 +185,12 @@ describe("counting a council another machine ran", () => {
 	});
 
 	it("names the mirrors it asked when none read the change", async () => {
-		await councilIn(equilibrius(), "github:Jitsusama/other", head);
+		await councilIn(kestrel(), "github:Jitsusama/other", head);
 
 		expect(
 			await councilFirst(exec, topic(), "proposed"),
 			"the refusal says which machines' councils were asked",
-		).toContain("those mirrored from equilibrius.");
+		).toContain("those mirrored from kestrel.");
 	});
 
 	it("names every node folder in order, leaving out a stray file", async () => {
@@ -199,12 +199,12 @@ describe("counting a council another machine ran", () => {
 			"github:Jitsusama/other",
 			head,
 		);
-		await councilIn(equilibrius(), "github:Jitsusama/other", head);
+		await councilIn(kestrel(), "github:Jitsusama/other", head);
 		writeFileSync(join(mirroredRunsDir(), "stray.json"), "{}");
 
 		const said = await councilFirst(exec, topic(), "proposed");
 		expect(said, "both node folders are named, in name order").toContain(
-			"those mirrored from aardvark, equilibrius.",
+			"those mirrored from aardvark, kestrel.",
 		);
 		expect(said, "a file beside the node folders is no mirror").not.toContain(
 			"stray",
@@ -214,18 +214,18 @@ describe("counting a council another machine ran", () => {
 	it.skipIf(process.getuid?.() === 0)(
 		"says a node folder it can't read, rather than naming it as asked",
 		async () => {
-			await councilIn(equilibrius(), REPO, head);
-			chmodSync(equilibrius(), 0);
+			await councilIn(kestrel(), REPO, head);
+			chmodSync(kestrel(), 0);
 			try {
 				const said = await councilFirst(exec, topic(), "proposed");
 				expect(said, "the unreadable mirror is said").toMatch(
-					/The mirror from equilibrius couldn't be read \(.*EACCES.*\), so it wasn't asked\./,
+					/The mirror from kestrel couldn't be read \(.*EACCES.*\), so it wasn't asked\./,
 				);
 				expect(said, "an unread mirror is never named as asked").not.toContain(
-					"mirrored from equilibrius",
+					"mirrored from kestrel",
 				);
 			} finally {
-				chmodSync(equilibrius(), 0o755);
+				chmodSync(kestrel(), 0o755);
 			}
 		},
 	);
@@ -235,37 +235,37 @@ describe("counting a council another machine ran", () => {
 		async () => {
 			// Read but not search permission lists the names and opens none,
 			// which the store would pass over as an empty ledger.
-			await councilIn(equilibrius(), REPO, head);
-			chmodSync(equilibrius(), 0o444);
+			await councilIn(kestrel(), REPO, head);
+			chmodSync(kestrel(), 0o444);
 			try {
 				const said = await councilFirst(exec, topic(), "proposed");
 				expect(said, "the mirror whose ledger won't open is said").toMatch(
-					/The mirror from equilibrius couldn't be read \(its ledger .*\.json wouldn't open: .*EACCES.*\), so it wasn't asked\./,
+					/The mirror from kestrel couldn't be read \(its ledger .*\.json wouldn't open: .*EACCES.*\), so it wasn't asked\./,
 				);
 				expect(
 					said,
 					"a mirror whose ledgers can't be read is never named as asked",
-				).not.toContain("mirrored from equilibrius");
+				).not.toContain("mirrored from kestrel");
 			} finally {
-				chmodSync(equilibrius(), 0o755);
+				chmodSync(kestrel(), 0o755);
 			}
 		},
 	);
 
 	it("says a node link that leads nowhere", async () => {
 		mkdirSync(mirroredRunsDir(), { recursive: true });
-		symlinkSync(join(repo, "..", `gone-${Date.now()}`), equilibrius());
+		symlinkSync(join(repo, "..", `gone-${Date.now()}`), kestrel());
 
 		expect(
 			await councilFirst(exec, topic(), "proposed"),
 			"a dangling node link is said, not dropped without a word",
 		).toContain(
-			"The mirror from equilibrius couldn't be read (it is a link to nothing)",
+			"The mirror from kestrel couldn't be read (it is a link to nothing)",
 		);
 	});
 
 	it("says a mirror copied one folder too high", async () => {
-		await councilIn(join(equilibrius(), "runs"), REPO, head);
+		await councilIn(join(kestrel(), "runs"), REPO, head);
 
 		expect(
 			await councilFirst(exec, topic(), "proposed"),

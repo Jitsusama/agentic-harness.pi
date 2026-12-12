@@ -9,7 +9,7 @@
  * does not have it.
  *
  * Found by driving: with a Meteorite change attached and a public checkout in
- * front of me, `propose` would have offered the local branch to shop/world,
+ * front of me, `propose` would have offered the local branch to quay/world,
  * and the gate named a head and a base and never a repo.
  */
 
@@ -31,10 +31,10 @@ describe("refusing a proposal aimed at another repo", () => {
 		const refusal = await proposingElsewhere(
 			inCheckout("https://github.com/Jitsusama/agentic-harness.pi.git"),
 			"/anywhere",
-			{ repo: { key: "meteorite:shop/world" } },
+			{ repo: { key: "meteorite:quay/world" } },
 		);
 
-		expect(refusal).toContain("meteorite:shop/world");
+		expect(refusal).toContain("meteorite:quay/world");
 		expect(refusal).toContain("Jitsusama/agentic-harness.pi");
 	});
 
@@ -45,7 +45,7 @@ describe("refusing a proposal aimed at another repo", () => {
 		const refusal = await proposingElsewhere(
 			inCheckout("git@github.com:Jitsusama/agentic-harness.pi.git"),
 			"/anywhere",
-			{ repo: { key: "meteorite:shop/world" } },
+			{ repo: { key: "meteorite:quay/world" } },
 		);
 
 		expect(refusal).toMatch(/detach/i);

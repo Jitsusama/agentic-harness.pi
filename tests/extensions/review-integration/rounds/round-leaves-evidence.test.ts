@@ -42,13 +42,13 @@ import type { RunReviewerResult } from "../../../../lib/subagent/index.ts";
 
 /** The seven that were asked, named as that round named them. */
 const SEVEN = [
-	"gitstream-code",
-	"gitstream-test",
-	"gitstream-failure",
+	"longshore-code",
+	"longshore-test",
+	"longshore-failure",
 	"clean-design",
-	"gitstream-security",
-	"gitstream-intent",
-	"gitstream-performance",
+	"longshore-security",
+	"longshore-intent",
+	"longshore-performance",
 ];
 
 const roster: Roster = { reviewers: SEVEN.map((id) => ({ id })) };

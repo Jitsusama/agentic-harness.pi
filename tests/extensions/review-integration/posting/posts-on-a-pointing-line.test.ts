@@ -63,7 +63,7 @@ describe("a line that points the session at a change, whatever its verb", () => 
 		hears(`take a look at ${message}`);
 
 		expect(await reviews(261, "approve")).toContain(
-			`Posted an approval on Shopify/world#261 ${ASKED}: "take a look at ${message}".`,
+			`Posted an approval on Harbour/world#261 ${ASKED}: "take a look at ${message}".`,
 		);
 		expect(posts()).toBe(1);
 	});
@@ -125,7 +125,7 @@ describe("a line that points the session at a change, whatever its verb", () => 
 		hears(`see ${message}`);
 
 		expect(await reviews(270, "approve")).toContain(
-			`Posted an approval on Shopify/world#270 ${ASKED}: "see ${message}".`,
+			`Posted an approval on Harbour/world#270 ${ASKED}: "see ${message}".`,
 		);
 		expect(posts()).toBe(1);
 	});
@@ -142,7 +142,7 @@ describe("a line that points the session at a change, whatever its verb", () => 
 		await drafts(262);
 		const second = await publishes(262);
 		expect(second).toContain(
-			"Posted a review on Shopify/world#262 on the person's earlier word for a review of it",
+			"Posted a review on Harbour/world#262 on the person's earlier word for a review of it",
 		);
 		expect(posts()).toBe(3);
 	});
@@ -239,7 +239,7 @@ describe("a line that points the session at a change, whatever its verb", () => 
 
 	it("opens no read with how a review posts on a change whose host says no head", async () => {
 		const own = answered(974);
-		const record = own["Shopify/world/pulls/974"] as { stdout: string };
+		const record = own["Harbour/world/pulls/974"] as { stdout: string };
 		record.stdout = JSON.stringify({
 			...JSON.parse(record.stdout),
 			head: { ref: "topic" },
@@ -502,7 +502,7 @@ describe("a line that points the session at a change, whatever its verb", () => 
 
 	it("posts nothing on a change whose host says no head, and says no read would", async () => {
 		const own = answered(282);
-		const record = own["Shopify/world/pulls/282"] as { stdout: string };
+		const record = own["Harbour/world/pulls/282"] as { stdout: string };
 		record.stdout = JSON.stringify({
 			...JSON.parse(record.stdout),
 			head: { ref: "topic" },
