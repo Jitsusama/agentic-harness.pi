@@ -208,6 +208,29 @@ describe("an answer from away that names a look also said as a want", () => {
 		}
 	});
 
+	// A parked question folds into a terminal look's place and raises no
+	// want: the record's ending is then not the ending of the first look.
+	it("leaves the want of a look whose record ended as another showing", () => {
+		const looks = folder();
+		const look = pointAt(looks, asking, { session: SESSION });
+		const heard = raisedAsWant(look);
+		const one = sessionHolding(looks);
+		const again = pointAt(
+			looks,
+			{ ...asking, title: "Pointed at again" },
+			{ session: SESSION },
+		);
+		clearLook(looks, again.id);
+
+		answered(one, look, { value: "Keep It" }, 7);
+
+		expect(again.id, "one record, shown twice").toBe(look.id);
+		expect(again.raised, "another showing").not.toBe(look.raised);
+		expect(heard.at(-1), "the want of the first showing").toMatchObject({
+			said: "Look: The tie",
+		});
+	});
+
 	it("leaves the want of a look whose answer nothing took", () => {
 		const looks = folder();
 		const look = pointAt(looks, asking, { session: SESSION });

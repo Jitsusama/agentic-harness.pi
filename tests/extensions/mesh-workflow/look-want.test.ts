@@ -253,6 +253,35 @@ describe("a look said as a want", () => {
 		expect(told).toEqual([]);
 	});
 
+	// A record pointed at again by a road that raises no want (a parked
+	// question folds into a terminal look's place) is another showing.
+	it("stands where the showing that ended is not the one it was raised for", () => {
+		const { heard, wants, tell } = bound();
+		const look = lookAt("https://example.test/s", { raised: 3 });
+		raiseLook(look, tell, wants);
+
+		lowerLook(look.kind, look.target, wants, 4);
+		expect(heard.at(-1), "another showing's ending").toMatchObject({
+			said: "Look: The room's page",
+		});
+
+		lowerLook(look.kind, look.target, wants, 3);
+		expect(heard.at(-1), "its own showing's ending").toEqual({
+			kind: "approval",
+			said: null,
+		});
+	});
+
+	it("is lowered by an ending that names no showing, as a taking back", () => {
+		const { heard, wants, tell } = bound();
+		const look = lookAt("https://example.test/s2", { raised: 3 });
+		raiseLook(look, tell, wants);
+
+		lowerLook(look.kind, look.target, wants);
+
+		expect(heard.at(-1)).toEqual({ kind: "approval", said: null });
+	});
+
 	it("keeps one want standing when the same thing is pointed at again", () => {
 		const { heard, wants, told, tell } = bound();
 		const first = lookAt("https://example.test/e");

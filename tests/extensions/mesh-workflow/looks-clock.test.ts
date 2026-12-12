@@ -520,6 +520,26 @@ describe("the wants of looks that ended", () => {
 		expect(lowered).toEqual([["page", "https://a.test"]]);
 	});
 
+	it("are lowered by the showing that ended, which a want of another is not", () => {
+		const { peer } = saying();
+		const look = pointAt(dir, page, owner, t0);
+		const again = pointAt(dir, { ...page, title: "again" }, owner, t0);
+		clearLook(dir, again.id, t0);
+		const lowered: unknown[][] = [];
+
+		sayEndedLooks(
+			peer,
+			dir,
+			owner,
+			(kind, target, showing) => lowered.push([kind, target, showing]),
+			t0,
+		);
+
+		expect(again.id, "one record, shown twice").toBe(look.id);
+		expect(again.raised, "another showing").not.toBe(look.raised);
+		expect(lowered).toEqual([["page", "https://a.test", again.raised]]);
+	});
+
 	it("lose nothing to a lowering that throws", () => {
 		const { said, peer } = saying();
 		const look = pointAt(dir, page, owner, t0);

@@ -69,8 +69,8 @@ export function keepLooksClock(
 		// A look that also stands as a want ends with it, both ways
 		// (look-want.ts): a pick on the want ends the look through this
 		// start's peer, and a look a tick finds ended lowers its want.
-		const lower = (kind: string, target: string) =>
-			withSession(asking, () => lowerLook(kind, target));
+		const lower = (kind: string, target: string, showing?: number) =>
+			withSession(asking, () => lowerLook(kind, target, undefined, showing));
 		withSession(asking, () =>
 			endLooksThrough((look, given) =>
 				endPickedLook(peer, looksDir, holding(), look, given),

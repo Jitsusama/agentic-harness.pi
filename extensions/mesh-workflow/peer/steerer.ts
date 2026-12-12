@@ -220,8 +220,8 @@ export function createSteerer(m: MeshState) {
 		// clock's next tick, so no reader lists an answered look on.
 		// Whether the answer was taken or not: one that came for a look
 		// already gone finds its want as stale as one just answered.
-		sayEndedLooks(m.peer, m.paths.looks, answering, (kind, target) =>
-			withSession(own, () => lowerLook(kind, target)),
+		sayEndedLooks(m.peer, m.paths.looks, answering, (kind, target, showing) =>
+			withSession(own, () => lowerLook(kind, target, undefined, showing)),
 		);
 		return taken;
 	};

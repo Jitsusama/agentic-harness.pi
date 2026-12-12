@@ -136,6 +136,8 @@ interface Raised {
 	readonly kind: string;
 	readonly target: string;
 	readonly thread?: string;
+	/** The showing of the look the want was raised for, where it has one. */
+	readonly showing?: number;
 	readonly lower: () => void;
 }
 
@@ -592,11 +594,26 @@ function raised(
 	return { listed: wants.saidNow?.(lower) ?? true, carried };
 }
 
-/** Lower the want a look at this thing raised, if one stands. */
+/**
+ * Lower the want a look at this thing raised, if one stands. Where
+ * `showing` is given, only a want raised for that showing of the look:
+ * a record pointed at again by a road that raises no want (a parked
+ * question folds into a terminal look's place) is another showing, and
+ * its ending is not the ending of the look the want asks about.
+ */
 export function lowerLook(
 	kind: string,
 	target: string,
 	wants: Wants = sessionWants(),
+	showing?: number,
 ): void {
-	lowerWhere(wants, (one) => one.kind === kind && one.target === target);
+	lowerWhere(
+		wants,
+		(one) =>
+			one.kind === kind &&
+			one.target === target &&
+			(showing === undefined ||
+				one.showing === undefined ||
+				one.showing === showing),
+	);
 }

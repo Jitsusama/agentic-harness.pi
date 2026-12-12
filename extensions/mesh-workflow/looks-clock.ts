@@ -159,8 +159,11 @@ function stands(look: Look): boolean {
 	return look.state === "waiting" || look.state === "opened";
 }
 
-/** Lowers the want a look at a thing raised, where one stands. */
-type Lower = (kind: string, target: string) => void;
+/**
+ * Lowers the want a look at a thing raised, where one stands, told the
+ * showing of the look that ended.
+ */
+type Lower = (kind: string, target: string, showing?: number) => void;
 
 /**
  * Write on `look`'s record in `dir` what the person's pick on its want
