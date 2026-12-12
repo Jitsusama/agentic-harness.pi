@@ -25,6 +25,12 @@ export const FOOTER_PART_CHARS = 80;
 /** The most parts a side holds. */
 export const FOOTER_SIDE_PARTS = 12;
 
+/** The most parts of a side read at all. Not held to yet. */
+export const FOOTER_PARTS_READ = FOOTER_SIDE_PARTS * 4;
+
+/** The longest part read at all. Not held to yet. */
+export const FOOTER_READ_CHARS = FOOTER_PART_CHARS * 8;
+
 /** The greatest rank a part may say. */
 export const FOOTER_RANK_MOST = 255;
 

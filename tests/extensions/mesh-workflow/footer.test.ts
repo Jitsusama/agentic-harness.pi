@@ -73,4 +73,19 @@ describe("a session's footer on the mesh", () => {
 		expect(atStart).not.toHaveProperty("footer");
 		expect(ownPresence()?.footer).toEqual(footer);
 	});
+
+	// The status line says a footer once and not again while it stands,
+	// so one lost at the start would be missing until a field moved.
+	it("holds its own said before its peer was made, whoever else's was said after it", async () => {
+		const another = said(
+			{ ...footer, left: [{ text: "~/other", rank: 0 }] },
+			"x",
+		);
+		await startSession({}, {}, [], undefined, undefined, (early) => {
+			early(SESSION_FOOTER, said());
+			early(SESSION_FOOTER, another);
+		});
+
+		expect(ownPresence()?.footer).toEqual(footer);
+	});
 });

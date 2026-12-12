@@ -7,7 +7,9 @@
 import { describe, expect, it } from "vitest";
 import {
 	FOOTER_PART_CHARS,
+	FOOTER_PARTS_READ,
 	FOOTER_RANK_MOST,
+	FOOTER_READ_CHARS,
 	FOOTER_SIDE_PARTS,
 	footerSaid,
 	footerToSay,
@@ -151,6 +153,117 @@ describe("the footer a session's presence says", () => {
 		});
 
 		expect(left).toEqual(many(FOOTER_SIDE_PARTS, (at) => at));
+	});
+});
+
+describe("the bounds a reader of another program holds a footer to", () => {
+	// That reader drops a footer that strays from these, so they are
+	// said here as numbers, not read from the module they check.
+	it("are eighty characters a part, twelve parts a side, and a rank to 255", () => {
+		expect(FOOTER_PART_CHARS).toBe(80);
+		expect(FOOTER_SIDE_PARTS).toBe(12);
+		expect(FOOTER_RANK_MOST).toBe(255);
+	});
+
+	it("are kept by the longest part and the fullest side there can be", () => {
+		const said = footerToSay({
+			drawn: true,
+			left: many(40, () => 255).map((part) => ({
+				...part,
+				text: "é".repeat(200),
+			})),
+			right: [{ text: "over", rank: 256 }],
+		});
+
+		expect(said.left).toHaveLength(12);
+		expect(said.left.map((part) => [...part.text].length)).toEqual(
+			said.left.map(() => 80),
+		);
+		expect(said.right).toEqual([]);
+	});
+});
+
+describe("a part that holds half a character", () => {
+	// Written to a presence it is an escape that a reader holding
+	// text to whole characters refuses, and the presence with it.
+	it("is said without it, wherever in the part it stands", () => {
+		const said = footerToSay({
+			drawn: true,
+			left: [
+				{ text: "ab\ud83d", rank: 0 },
+				{ text: "\ude00cd", rank: 1 },
+				{ text: "e\ud83df", rank: 2 },
+				{ text: "whole \u{1f600}", rank: 3 },
+			],
+			right: [{ text: "\ud83d", rank: 0 }],
+		});
+
+		expect(said.left.map((part) => part.text)).toEqual([
+			"ab",
+			"cd",
+			"ef",
+			"whole \u{1f600}",
+		]);
+		expect(said.right).toEqual([]);
+		expect(JSON.stringify(said)).not.toMatch(/\\ud[89ab]/i);
+	});
+
+	it("is read from a presence's file without it", () => {
+		const read = footerSaid({
+			drawn: true,
+			left: [{ text: "ab\ud83d", rank: 0 }],
+			right: [],
+		});
+
+		expect(read.footer?.left).toEqual([{ text: "ab", rank: 0 }]);
+	});
+});
+
+describe("how much of a footer is read at all", () => {
+	// A presence crosses a link whole and any process can write one, so
+	// a reader weighs a bounded count of bounded parts.
+	it("is a side's first parts, however many it lists", () => {
+		const listed = [
+			...many(FOOTER_PARTS_READ, () => 200),
+			...many(FOOTER_SIDE_PARTS, () => 0),
+		];
+
+		const read = footerSaid({ drawn: true, left: listed, right: [] });
+
+		expect(FOOTER_PARTS_READ).toBe(FOOTER_SIDE_PARTS * 4);
+		expect(read.footer?.left).toEqual(many(FOOTER_SIDE_PARTS, () => 200));
+	});
+
+	it("is no part longer than any one line said here could be", () => {
+		const read = footerSaid({
+			drawn: true,
+			left: [
+				{ text: "x".repeat(FOOTER_READ_CHARS), rank: 0 },
+				{ text: "x".repeat(FOOTER_READ_CHARS + 1), rank: 1 },
+				{ text: "kept", rank: 2 },
+			],
+			right: [],
+		});
+
+		expect(FOOTER_READ_CHARS).toBe(FOOTER_PART_CHARS * 8);
+		expect(read.footer?.left).toEqual([
+			{ text: `${"x".repeat(FOOTER_PART_CHARS - 3)}...`, rank: 0 },
+			{ text: "kept", rank: 2 },
+		]);
+	});
+
+	it("is the same for what a session says of itself", () => {
+		const said = footerToSay({
+			drawn: true,
+			left: [{ text: "x".repeat(FOOTER_READ_CHARS + 1), rank: 0 }],
+			right: [
+				...many(FOOTER_PARTS_READ, () => 200),
+				...many(FOOTER_SIDE_PARTS, () => 0),
+			],
+		});
+
+		expect(said.left).toEqual([]);
+		expect(said.right).toEqual(many(FOOTER_SIDE_PARTS, () => 200));
 	});
 });
 

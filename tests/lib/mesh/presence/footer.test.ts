@@ -107,7 +107,27 @@ describe("a session's footer in its presence", () => {
 
 		peer.end();
 
-		expect(at.presences.of(session) ?? {}).not.toHaveProperty("footer");
+		const ended = at.presences.of(session);
+		expect(ended, "its presence is still read").toHaveProperty("ended");
+		expect(ended).not.toHaveProperty("footer");
+	});
+
+	// Its pi has gone until it is woken, so nothing draws the line, and
+	// a meter from before the park would read as now for days.
+	it("is not said for a parked session, and is said again if the park is taken back", () => {
+		const at = surroundingsAt(root);
+		const peer = localPeer(at);
+		peer.setFooter(footer);
+
+		peer.park();
+		const parked = at.presences.of(session);
+		peer.unpark();
+
+		expect(parked, "its presence is still read").toMatchObject({
+			state: "parked",
+		});
+		expect(parked).not.toHaveProperty("footer");
+		expect(at.presences.of(session)).toMatchObject({ footer });
 	});
 
 	it("is not carried by a peer made again, which is told it anew", () => {

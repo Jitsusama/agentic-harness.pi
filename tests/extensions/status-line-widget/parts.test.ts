@@ -6,7 +6,11 @@
 
 import { describe, expect, it } from "vitest";
 import type { GitState } from "../../../extensions/status-line-widget/git.ts";
-import type { Facts } from "../../../extensions/status-line-widget/layout.ts";
+import {
+	type Facts,
+	STEPS,
+	type Step,
+} from "../../../extensions/status-line-widget/layout.ts";
 import {
 	paced,
 	parts,
@@ -94,28 +98,41 @@ describe("the line's fields as parts", () => {
 		]);
 	});
 
-	it("gives way in the line's own order: words, the total, thinking, the model, marks, the panel, the branch", () => {
-		const first = [
-			RANK.words,
-			RANK.total,
-			RANK.thinking,
-			RANK.model,
-			RANK.mark,
-			RANK.panel,
-			RANK.branch,
-			RANK.operation,
-			RANK.meter,
-			RANK.place,
-		];
+	it("gives way in the order the line's own steps take a field away whole", () => {
+		// Each step of the line that takes a whole field, and the field.
+		const taken: Partial<Record<Step, keyof typeof RANK>> = {
+			words: "words",
+			total: "total",
+			thinking: "thinking",
+			model: "model",
+			marks: "mark",
+			panel: "panel",
+			branch: "branch",
+		};
+		const inLineOrder = STEPS.flatMap((step) => {
+			const field = taken[step];
+			return field === undefined ? [] : [field];
+		});
+		const ranks = inLineOrder.map((field) => RANK[field]);
+		const neverTaken = [RANK.operation, RANK.meter, RANK.place];
 
-		expect([...first].sort((a, b) => b - a)).toEqual(first);
-		expect(new Set(first).size).toBe(first.length);
-		for (const rank of first) {
-			expect(
-				Number.isInteger(rank) && rank >= 0 && rank <= 255,
-				`${rank}`,
-			).toBe(true);
-		}
+		expect(inLineOrder).toEqual([
+			"words",
+			"total",
+			"thinking",
+			"model",
+			"mark",
+			"panel",
+			"branch",
+		]);
+		expect([...ranks].sort((a, b) => b - a)).toEqual(ranks);
+		expect([...neverTaken].sort((a, b) => b - a)).toEqual(neverTaken);
+		expect(Math.max(...neverTaken)).toBeLessThan(Math.min(...ranks));
+		const all = Object.values(RANK);
+		expect(new Set(all).size).toBe(all.length);
+		expect(all.filter((rank) => !Number.isInteger(rank))).toEqual([]);
+		expect(Math.min(...all)).toBeGreaterThanOrEqual(0);
+		expect(Math.max(...all)).toBeLessThanOrEqual(255);
 	});
 
 	it("says only the fields that say something", () => {
@@ -176,7 +193,45 @@ describe("the line's fields as parts", () => {
 		const cut = parts(longest).left[0]?.text ?? "";
 		expect(cut).toMatch(/^~\/nx/);
 		expect(cut).toMatch(/xm$/);
-		expect([...cut].length).toBeLessThanOrEqual(48);
+		expect([...cut].length).toBeLessThanOrEqual(28);
+	});
+
+	// A reader that can't fit a part leaves it out, and the place gives
+	// way last: said wide, it would push the meter out of a narrow
+	// window, where pi's own line shortens the path to keep the rate.
+	it("says a place no wider than leaves room for the meter in a narrow window", () => {
+		const nested = facts({
+			place: {
+				lead: "",
+				parts: ["agentic-harness.pi", "extensions", "status-line-widget"],
+				first: "text",
+			},
+		});
+		const short = facts({
+			place: { lead: "", parts: ["core", "modules", "shell"], first: "text" },
+		});
+
+		expect(parts(nested).left[0]?.text).toBe("~/status-line-widget");
+		expect(parts(short).left[0]?.text).toBe("core/modules/shell");
+	});
+
+	// Cut first, a credential's two ends would pass the scrub a
+	// presence gives each part, which knows it only whole.
+	it("says a branch or a folder named with a credential without it, before either is cut", () => {
+		const token = `ghp_${"A1b2C3d4E5".repeat(4).slice(0, 36)}`;
+		const said = parts(
+			facts({
+				git: { ...CLEAN, branch: `feature/${token}/tail` },
+				place: { lead: "", parts: ["work", `${token}@host`], first: "text" },
+			}),
+		);
+		const all = [...said.left, ...said.right]
+			.map((part) => part.text)
+			.join(" ");
+
+		expect(all).not.toContain("ghp_");
+		expect(all).not.toContain(token.slice(-8));
+		expect(said.right.at(-1)?.text).toMatch(/^B feature\//);
 	});
 
 	it("says a long branch by its ends", () => {
@@ -333,6 +388,26 @@ describe("a value said as it changes, no oftener than it should", () => {
 
 		expect(said).toEqual(["a"]);
 		expect(clock.cancelled()).toBe(1);
+	});
+
+	it("says nothing offered after it was stopped, at once or later", () => {
+		const clock = time();
+		const said: string[] = [];
+		const footer = paced<string>(
+			(value) => said.push(value),
+			clock.now,
+			clock.later,
+		);
+		footer.offer("a");
+		footer.stop();
+
+		footer.offer("b");
+		clock.pass(SAY_EVERY_MS * 2);
+		footer.offer("c");
+		clock.pass(SAY_EVERY_MS * 2);
+
+		expect(said).toEqual(["a"]);
+		expect(clock.waits()).toBeUndefined();
 	});
 
 	it("says a value by what it holds, not by which object it is", () => {
