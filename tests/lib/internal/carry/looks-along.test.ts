@@ -157,7 +157,7 @@ describe("a carried session's standing looks, in its done file", () => {
 		writeFileSync(file, `{"type":"session","id":"${id}"}\n`);
 		return {
 			exec,
-			into: join(folder(made, "scratch"), QUEST, "handover", "aquifer"),
+			into: join(folder(made, "scratch"), QUEST, "handover", "kestrel"),
 			home,
 			quest: QUEST,
 			session: { id, cwd: tree, file },

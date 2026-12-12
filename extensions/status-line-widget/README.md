@@ -134,3 +134,56 @@ The rate is never given up: it is the one reading here that changes what
 to do next. When nothing else fits, the folder's name stands beside it,
 kept to the room by its middle; only where the two can't share the line
 is the name all that's left.
+
+## Said for a Window That Frames the Session
+
+A window that shows a session inside a frame of its own draws a line
+of its own under it, and Joel read two, one over the other: "i have
+a lot of details as part of pi and not part of the vi interface
+still" (12 December 2026). So each time the line is drawn its fields
+are also said on pi's bus (`lib/internal/session/footer.ts`), and
+the mesh keeps them in the session's presence as `footer`, for such
+a window to lay out itself (`parts.ts`).
+
+Each field is one part: its words at their widest, colours taken
+out, and a rank from 0 to 255. The part of the greatest rank gives
+way first, and of two ranked alike the later, a right side's after
+a left's. The ranks keep the order above for the steps that take a
+field away whole:
+
+| Field | Side | Rank |
+| --- | --- | --- |
+| An extension's status written as words | right | 250 |
+| The session total | right | 240 |
+| How hard the model thinks | left | 160 |
+| The model, by its short name | left | 110 |
+| An extension's mark | right | 100 |
+| The panel's height | right | 90 |
+| The branch, with git's notation | right | 80 |
+| What git is in the middle of | left | 60 |
+| Context and the rate | right | 10 |
+| Where pi works | left | 0 |
+
+The steps that only shorten a field have no rank, since a reader
+that can't fit a part leaves it out. So the two longest are said
+short: where pi works takes the more mark for its middle folders
+past 28 columns, then its name alone, and a branch keeps its
+start and end past 32 characters. Where pi works gives way last,
+so said wide it would push the meter out of a narrow window,
+where the line itself shortens the path to keep the rate. A
+branch or a folder named with a credential is said without it,
+scrubbed before it is cut.
+
+The parts are said when they change and no oftener than once in
+five seconds, a run of changes as its first and its last, since
+context moves with every message and each saying writes the
+session's presence.
+
+A status longer than 640 characters is left out of the parts, and
+a parked session's presence holds no footer, as an ended one's
+holds none: its pi has gone until it is woken.
+
+`drawn` says whether pi draws the line itself. It is always true
+for now: pi keeps its line, so no window is ever left with none.
+Standing pi's line down where every window on the session draws
+its own is the next step, and is not built.

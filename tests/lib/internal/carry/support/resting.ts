@@ -28,7 +28,7 @@ export async function restingHome(made: string[], ...names: string[]) {
 	for (const name of names) {
 		trees[name] = await cloneAt(origin, join(home, "src", name));
 	}
-	const into = join(folder(made, "scratch"), QUEST, "handover", "aquifer");
+	const into = join(folder(made, "scratch"), QUEST, "handover", "kestrel");
 	return { home, trees, into };
 }
 

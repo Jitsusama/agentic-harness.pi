@@ -27,8 +27,8 @@
 # host-gate.sh, which runs the whole of test:host for anything pi hosts
 # run. A refusal says what clears it.
 #
-# All of that runs on a cloud room. On any other machine, optimus and a
-# Mac among them, it judges nothing itself: gate-there.sh has a room run
+# All of that runs on a cloud room. On any other machine, the desktop and
+# a Mac among them, it judges nothing itself: gate-there.sh has a room run
 # main's copy of this gate on the commit and its answer is the gate's,
 # so no machine a person works at checks, builds or borrows a builder
 # for a merge.

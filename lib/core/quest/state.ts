@@ -17,6 +17,7 @@ import type {
 	DocumentKind,
 	QuestKind,
 	QuestPriority,
+	QuestSession,
 	QuestStatus,
 } from "../../quest/types.ts";
 import type { WorkspaceUsers } from "../internal/quest/workspace.ts";
@@ -54,6 +55,15 @@ export interface QuestState {
 	 * second on a machine running 2,000 processes, and the hosts' rosters.
 	 */
 	readonly inUse?: WorkspaceUsers;
+
+	/**
+	 * Why a session whose record says it left the quest still counts as
+	 * standing in a tree, or nothing where no pi here runs it or will,
+	 * so a tree isn't taken from under it. Only a suite sets this:
+	 * unset, the machine itself is asked, by the session's id and by
+	 * the process its record names.
+	 */
+	readonly sessionRuns?: (session: QuestSession) => string | undefined;
 
 	/** Absolute path to the loaded quest's directory. */
 	questDir: string | null;
@@ -162,10 +172,12 @@ export function createQuestState(opts: {
 	autoloadFromCwd?: boolean;
 	sessionRetentionDays?: number;
 	inUse?: WorkspaceUsers;
+	sessionRuns?: (session: QuestSession) => string | undefined;
 }): QuestState {
 	return {
 		questsRoot: opts.questsRoot,
 		...(opts.inUse ? { inUse: opts.inUse } : {}),
+		...(opts.sessionRuns ? { sessionRuns: opts.sessionRuns } : {}),
 		autoloadFromCwd: opts.autoloadFromCwd ?? true,
 		sessionRetentionDays:
 			opts.sessionRetentionDays ?? DEFAULT_SESSION_RETENTION_DAYS,

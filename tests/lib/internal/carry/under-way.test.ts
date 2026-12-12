@@ -40,68 +40,68 @@ describe("a carry under way", () => {
 	};
 
 	it("holds its session until it lets go", () => {
-		const carry = hold("penelope");
+		const carry = hold("skiff");
 
 		const during = carryUnderWay(session);
 		carry.release();
 
-		expect(during).toBe("penelope");
+		expect(during).toBe("skiff");
 		expect(carryUnderWay(session)).toBeUndefined();
 	});
 
 	// A second carry after a close that never landed writes the work twice.
 	it("says of one that lapsed what may now go, and of one that carried that a second carry writes its work again", () => {
-		const carry = hold("penelope");
+		const carry = hold("skiff");
 
 		expect(lapsedWords(carry, false)).toBe(
-			"a carry to penelope has held this session its whole time and lets it go, so it takes prompts again; a park, a restart or a second carry may now go beside it.",
+			"a carry to skiff has held this session its whole time and lets it go, so it takes prompts again; a park, a restart or a second carry may now go beside it.",
 		);
 		expect(lapsedWords(carry, true)).toBe(
-			"a carry to penelope carried, but this session's close never landed in its whole time, so it lets the session go; a park, a restart or a second carry may now go, and a second carry would write its work again.",
+			"a carry to skiff carried, but this session's close never landed in its whole time, so it lets the session go; a park, a restart or a second carry may now go, and a second carry would write its work again.",
 		);
 	});
 
 	it("holds only its own session", () => {
-		hold("penelope");
+		hold("skiff");
 
 		expect(carryUnderWay(other)).toBeUndefined();
 	});
 
 	it("keeps another carry's hold when the first lets go", () => {
-		const first = hold("penelope");
-		hold("equilibrius");
+		const first = hold("skiff");
+		hold("kestrel");
 
 		first.release();
 		first.release();
 
-		expect(carryUnderWay(session)).toBe("equilibrius");
+		expect(carryUnderWay(session)).toBe("kestrel");
 	});
 
 	it("sets aside the hold of the carry asking", () => {
-		const own = hold("penelope");
+		const own = hold("skiff");
 
 		expect(carryUnderWay(session, { except: own })).toBeUndefined();
 	});
 
 	it("answers the newest carry's machine when several hold", () => {
 		let now = 0;
-		hold("penelope", { now: () => now });
+		hold("skiff", { now: () => now });
 		now = 1;
-		hold("equilibrius", { now: () => now });
+		hold("kestrel", { now: () => now });
 
-		expect(carryUnderWay(session, { now })).toBe("equilibrius");
+		expect(carryUnderWay(session, { now })).toBe("kestrel");
 	});
 
 	it("lets go once it has held its whole time, on its own clock", () => {
 		let now = 1_000;
-		hold("penelope", { now: () => now });
+		hold("skiff", { now: () => now });
 
 		now += CARRY_HOLDS_MOST_MS - 1;
 		const early = carryUnderWay(session, { now });
 		now += 1;
 		const late = carryUnderWay(session, { now });
 
-		expect(early).toBe("penelope");
+		expect(early).toBe("skiff");
 		expect(late).toBeUndefined();
 	});
 
@@ -109,7 +109,7 @@ describe("a carry under way", () => {
 	// past its time stranded a hosted session until its host restarted.
 	it("takes a carry past its time as hung, for every reader alike", () => {
 		let now = 1_000;
-		hold("penelope", { now: () => now });
+		hold("skiff", { now: () => now });
 
 		now += CARRY_HOLDS_MOST_MS;
 
@@ -120,14 +120,14 @@ describe("a carry under way", () => {
 	// session's close landed, so a second could carry it again.
 	it("keeps a carried hold through its release, until its time", () => {
 		let now = 1_000;
-		const carry = hold("penelope", { now: () => now }, closing(1));
+		const carry = hold("skiff", { now: () => now }, closing(1));
 
 		carry.carried();
 		carry.release();
 		const during = carryUnderWay(closing(1), { now });
 		now += CARRY_HOLDS_MOST_MS;
 
-		expect(during).toBe("penelope");
+		expect(during).toBe("skiff");
 		expect(carryUnderWay(closing(1), { now })).toBeUndefined();
 	});
 
@@ -137,7 +137,7 @@ describe("a carry under way", () => {
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 		const told: [string, boolean][] = [];
 		const carry = hold(
-			"penelope",
+			"skiff",
 			{ lapsed: (one, carried) => told.push([one.to, carried]) },
 			closing(2),
 		);
@@ -145,7 +145,7 @@ describe("a carry under way", () => {
 		carry.carried();
 		vi.advanceTimersByTime(CARRY_HOLDS_MOST_MS);
 
-		expect(told).toEqual([["penelope", true]]);
+		expect(told).toEqual([["skiff", true]]);
 		// Read on a clock where its time is never up, so only a hold the
 		// timer let go is gone.
 		expect(carryUnderWay(closing(2), { now: 0 })).toBeUndefined();
@@ -155,7 +155,7 @@ describe("a carry under way", () => {
 	// the conversation, a carried hold turned the session away for the
 	// rest of its time if it opened there again.
 	it("lets a carried hold go once its session's close lands", () => {
-		const carry = hold("penelope", {}, closing(3));
+		const carry = hold("skiff", {}, closing(3));
 
 		carry.carried();
 		closeLanded(closing(3));
@@ -164,23 +164,23 @@ describe("a carry under way", () => {
 	});
 
 	it("keeps the hold of a carry still under way as its session's close lands", () => {
-		hold("penelope");
+		hold("skiff");
 
 		closeLanded(session);
 
-		expect(carryUnderWay(session)).toBe("penelope");
+		expect(carryUnderWay(session)).toBe("skiff");
 	});
 
 	// PV3TE0's round 9 (F1, F3): a person's Close mid-carry landed before
 	// the carry carried, and no later close came to let its hold go.
 	it("lets a carry whose session's close landed while it ran go as it carries", () => {
-		const carry = hold("penelope", {}, closing(5));
+		const carry = hold("skiff", {}, closing(5));
 
 		closeLanded(closing(5));
 		const during = carryUnderWay(closing(5));
 		carry.carried();
 
-		expect(during).toBe("penelope");
+		expect(during).toBe("skiff");
 		expect(carryUnderWay(closing(5))).toBeUndefined();
 	});
 
@@ -188,7 +188,7 @@ describe("a carry under way", () => {
 	// while the carry its close left running still runs; let go as that
 	// carry carried, the reopened one ran on with no door held.
 	it("holds a carry that carries after its session was closed and opened again, until that opening closes", () => {
-		const carry = hold("penelope", {}, closing(6));
+		const carry = hold("skiff", {}, closing(6));
 
 		closeLanded(closing(6));
 		sessionOpened(closing(6));
@@ -196,7 +196,7 @@ describe("a carry under way", () => {
 		const reopened = carryUnderWay(closing(6));
 		closeLanded(closing(6));
 
-		expect(reopened, "held while it runs again").toBe("penelope");
+		expect(reopened, "held while it runs again").toBe("skiff");
 		expect(carryUnderWay(closing(6)), "let go as it closes").toBeUndefined();
 	});
 
@@ -204,7 +204,7 @@ describe("a carry under way", () => {
 	// the registry for the life of its process.
 	it("lets a hold called carried once its time is up go at its release", () => {
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-		const carry = hold("penelope", {}, closing(4));
+		const carry = hold("skiff", {}, closing(4));
 
 		vi.advanceTimersByTime(CARRY_HOLDS_MOST_MS);
 		carry.carried();
@@ -216,7 +216,7 @@ describe("a carry under way", () => {
 	});
 
 	it("lets go of one released before it is called carried", () => {
-		const carry = hold("penelope");
+		const carry = hold("skiff");
 
 		carry.release();
 		carry.carried();
@@ -226,7 +226,7 @@ describe("a carry under way", () => {
 
 	it("lets a lapse that throws go by, so its bare timer never ends the process", () => {
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-		hold("penelope", {
+		hold("skiff", {
 			mostMs: 0,
 			lapsed: () => {
 				throw new Error("the context is stale");
@@ -239,7 +239,7 @@ describe("a carry under way", () => {
 	it("says once that a carry outlived its hold", () => {
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 		const told: string[] = [];
-		const carry = hold("penelope", {
+		const carry = hold("skiff", {
 			lapsed: (one) => told.push(one.to),
 		});
 
@@ -249,13 +249,13 @@ describe("a carry under way", () => {
 		carry.release();
 
 		expect(early).toEqual([]);
-		expect(told).toEqual(["penelope"]);
+		expect(told).toEqual(["skiff"]);
 	});
 
 	// What a carry marks its session with lasts as long as its own hold.
 	it("says for itself that it holds, until it lets go", () => {
-		const carry = hold("penelope");
-		hold("equilibrius");
+		const carry = hold("skiff");
+		hold("kestrel");
 
 		const during = carry.holds();
 		carry.release();
@@ -266,7 +266,7 @@ describe("a carry under way", () => {
 
 	it("says for itself that it no longer holds once its time is up", () => {
 		let now = 1_000;
-		const carry = hold("penelope", { now: () => now });
+		const carry = hold("skiff", { now: () => now });
 
 		now += CARRY_HOLDS_MOST_MS - 1;
 		const early = carry.holds();
@@ -277,7 +277,7 @@ describe("a carry under way", () => {
 	});
 
 	it("says a carried hold holds until its session's close lands", () => {
-		const carry = hold("penelope", {}, closing(3));
+		const carry = hold("skiff", {}, closing(3));
 
 		carry.carried();
 		carry.release();
@@ -292,14 +292,14 @@ describe("a carry under way", () => {
 	// no close is coming, and kept, the hold would refuse the node's
 	// next carry of the session for the rest of its quarter hour.
 	it("lets a carried hold go once its session is said never to have left", () => {
-		const carry = hold("penelope", {}, closing(7));
+		const carry = hold("skiff", {}, closing(7));
 		carry.carried();
 		carry.release();
 		const closingStill = carryUnderWay(closing(7));
 
 		carryNeverLeft(closing(7));
 
-		expect(closingStill, "while it waits on its close").toBe("penelope");
+		expect(closingStill, "while it waits on its close").toBe("skiff");
 		expect(carryUnderWay(closing(7))).toBeUndefined();
 		expect(carry.holds(), "as it says for itself").toBe(false);
 	});
@@ -308,7 +308,7 @@ describe("a carry under way", () => {
 	// before this word made has no way to be told so. Asked all the
 	// same, the look that lifts a session's mark threw at every prompt.
 	it("lets the holds it can go, past one a module before this one made", () => {
-		const carry = hold("penelope", {}, closing(9));
+		const carry = hold("skiff", {}, closing(9));
 		carry.carried();
 		carry.release();
 		const holds = Object.getOwnPropertySymbols(globalThis)
@@ -332,13 +332,13 @@ describe("a carry under way", () => {
 	});
 
 	it("keeps the hold of a carry still under way where an earlier one never left", () => {
-		const failed = hold("penelope", {}, closing(8));
+		const failed = hold("skiff", {}, closing(8));
 		failed.carried();
-		hold("equilibrius", {}, closing(8));
+		hold("kestrel", {}, closing(8));
 
 		carryNeverLeft(closing(8));
 
-		expect(carryUnderWay(closing(8))).toBe("equilibrius");
+		expect(carryUnderWay(closing(8))).toBe("kestrel");
 	});
 
 	// A carry that carried holds until a look at its session's mark
@@ -348,7 +348,7 @@ describe("a carry under way", () => {
 	describe("asked at a door that would wait on it", () => {
 		const carried = (n: string, never: () => boolean) => {
 			const of = `01a1ecbb-0000-7000-8000-0000000d00${n}`;
-			const carry = hold("penelope", {}, of);
+			const carry = hold("skiff", {}, of);
 			carry.carried();
 			carry.release();
 			let looks = 0;
@@ -384,9 +384,9 @@ describe("a carry under way", () => {
 		it("holds on where that look finds it left", () => {
 			const { of, looks } = carried("3", () => false);
 
-			expect(carryHoldsYet(of)).toBe("penelope");
+			expect(carryHoldsYet(of)).toBe("skiff");
 			expect(carryHoldsReload(of)).toBe(
-				"its work is being carried to penelope, and a reload would end the carry part-way",
+				"its work is being carried to skiff, and a reload would end the carry part-way",
 			);
 
 			expect(looks(), "looks at its mark").toBe(2);
@@ -413,7 +413,7 @@ describe("a carry under way", () => {
 	it("says nothing of a carry that let go in time", () => {
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 		const told: string[] = [];
-		const carry = hold("penelope", {
+		const carry = hold("skiff", {
 			lapsed: (one) => told.push(one.to),
 		});
 

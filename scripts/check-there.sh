@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Runs the whole `pnpm check` for a pushed branch on another machine, so a
 # full check leaves the machine its author works on alone. On 8 November
-# optimus's own checks took about 5,400 of its 8,800 job-minutes overnight
-# while a deploy's lanes waited, and P9R1KI sent every whole check
-# elsewhere; this is the one way every session sends it.
+# the desktop's own checks took about 5,400 of its 8,800 job-minutes
+# overnight while a deploy's lanes waited, and P9R1KI sent every whole
+# check elsewhere; this is the one way every session sends it.
 #
 #   pnpm check:there [branch] [host]
 #

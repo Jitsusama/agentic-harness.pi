@@ -184,7 +184,7 @@ describe("the work tool's git, when the queue takes it", () => {
 		}
 	});
 
-	// ISXEG8's run on optimus, 3 December: `work` record's add staged a
+	// ISXEG8's run on the desktop, 3 December: `work` record's add staged a
 	// repository a strict session had put in its tree.
 	it("takes a repository its add staged out of the index again, but none the guard refused the add over", async () => {
 		const template = await freshRepo("tree-git-staged");

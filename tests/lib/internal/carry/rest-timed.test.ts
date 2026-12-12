@@ -55,7 +55,7 @@ async function homeWithApp() {
 	const app = await cloneAt(await bareOrigin(made), join(home, "src", "app"));
 	await git(app, "checkout", "-q", "-b", "topic");
 	await commit(app, "work.txt", "unpushed\n");
-	const into = join(folder(made, "scratch"), QUEST, "handover", "aquifer");
+	const into = join(folder(made, "scratch"), QUEST, "handover", "kestrel");
 	return { home, app, into };
 }
 

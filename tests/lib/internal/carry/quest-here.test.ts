@@ -249,8 +249,8 @@ describe("what a quest has on this machine", () => {
 				sessions: [{ id: "s-readme" }],
 				trees: [
 					{ path: here, providerId: "git", host: hostname() },
-					// A host that can't be this one: named penelope, it was this
-					// machine when the check ran there (Y9XISP, 8 November).
+					// A host that can't be this one: the check host's own name was
+					// this machine's when the check ran there (Y9XISP, 8 November).
 					{
 						path: "/elsewhere/tree",
 						providerId: "git",

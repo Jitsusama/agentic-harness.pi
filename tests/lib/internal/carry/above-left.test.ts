@@ -193,20 +193,20 @@ describe("the quests left, read on the machine a carry leaves", () => {
 
 describe("what a session is told of the READMEs above its quest a carry leaves", () => {
 	it("says nothing where none is left", () => {
-		expect(saidOfAboveLeft([], "penelope")).toBeUndefined();
+		expect(saidOfAboveLeft([], "skiff")).toBeUndefined();
 	});
 
 	it("names the one quest left with why, and what that costs where it arrives", () => {
 		expect(
 			saidOfAboveLeft(
 				[{ quest: HUB, why: "it keeps its documents home" }],
-				"penelope",
+				"skiff",
 			),
 		).toBe(
 			[
-				"A carry to penelope takes the README of each quest above this one, since what a session is told of its place, its lead's standing rules and the groups above it is read from them. It takes none of 1 quest, and reads no further up from it:",
+				"A carry to skiff takes the README of each quest above this one, since what a session is told of its place, its lead's standing rules and the groups above it is read from them. It takes none of 1 quest, and reads no further up from it:",
 				`- ${HUB}: it keeps its documents home`,
-				"Where penelope holds a README of its own for it, that one is read there. Where it holds none, this session is told nothing there of that quest's standing rules or of any quest above it: ask its lead there for what it needs of them.",
+				"Where skiff holds a README of its own for it, that one is read there. Where it holds none, this session is told nothing there of that quest's standing rules or of any quest above it: ask its lead there for what it needs of them.",
 			].join("\n"),
 		);
 	});
@@ -218,14 +218,14 @@ describe("what a session is told of the READMEs above its quest a carry leaves",
 					{ quest: OUTSIDE, why: "this machine holds no README of it" },
 					{ quest: HUB, why: "it keeps its documents home" },
 				],
-				"penelope",
+				"skiff",
 			),
 		).toBe(
 			[
-				"A carry to penelope takes the README of each quest above this one, since what a session is told of its place, its lead's standing rules and the groups above it is read from them. It takes none of 2 quests, and reads no further up from them:",
+				"A carry to skiff takes the README of each quest above this one, since what a session is told of its place, its lead's standing rules and the groups above it is read from them. It takes none of 2 quests, and reads no further up from them:",
 				`- ${OUTSIDE}: this machine holds no README of it`,
 				`- ${HUB}: it keeps its documents home`,
-				"Where penelope holds a README of its own for one of them, that one is read there. Where it holds none, this session is told nothing there of that quest's standing rules or of any quest above it: ask its lead there for what it needs of them.",
+				"Where skiff holds a README of its own for one of them, that one is read there. Where it holds none, this session is told nothing there of that quest's standing rules or of any quest above it: ask its lead there for what it needs of them.",
 			].join("\n"),
 		);
 	});
@@ -234,7 +234,7 @@ describe("what a session is told of the READMEs above its quest a carry leaves",
 	it("writes a machine's name on one line", () => {
 		const said = saidOfAboveLeft(
 			[{ quest: HUB, why: "it keeps its documents home" }],
-			"pen\nelope",
+			"ski\nff",
 		);
 
 		expect(said?.split("\n")).toHaveLength(3);
@@ -245,7 +245,7 @@ describe("what a session is told of the READMEs above its quest a carry leaves",
 
 		await tellAboveLeft(
 			[{ quest: HUB, why: "it keeps its documents home" }],
-			"penelope",
+			"skiff",
 			(text) => {
 				noted.push(text);
 			},
@@ -253,14 +253,14 @@ describe("what a session is told of the READMEs above its quest a carry leaves",
 
 		expect(noted).toHaveLength(1);
 		expect(noted[0]).toMatch(
-			/^\[Automated message, no human input: a carry leaves these READMEs\.\] A carry to penelope takes /,
+			/^\[Automated message, no human input: a carry leaves these READMEs\.\] A carry to skiff takes /,
 		);
 	});
 
 	it("notes nothing where none is left", async () => {
 		const noted: string[] = [];
 
-		await tellAboveLeft([], "penelope", (text) => {
+		await tellAboveLeft([], "skiff", (text) => {
 			noted.push(text);
 		});
 
@@ -272,12 +272,12 @@ describe("what a session is told of the READMEs above its quest a carry leaves",
 		const left = [{ quest: HUB, why: "it keeps its documents home" }];
 
 		await expect(
-			tellAboveLeft(left, "penelope", () => {
+			tellAboveLeft(left, "skiff", () => {
 				throw new Error("the conversation is gone");
 			}),
 		).resolves.toBeUndefined();
 		await expect(
-			tellAboveLeft(left, "penelope", undefined),
+			tellAboveLeft(left, "skiff", undefined),
 		).resolves.toBeUndefined();
 	});
 });

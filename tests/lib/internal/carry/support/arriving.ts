@@ -129,7 +129,7 @@ export function arrivals(made: string[]) {
 			sessionFile,
 			`${JSON.stringify({ type: "session", id: SESSION, cwd })}\n${'{"type":"message"}\n'.repeat(500)}`,
 		);
-		const from = join(folder(made, "scratch"), QUEST, "handover", "aquifer");
+		const from = join(folder(made, "scratch"), QUEST, "handover", "kestrel");
 		await carryAway({
 			exec,
 			into: from,

@@ -173,7 +173,7 @@ model was sent and edits none of it.
 ## Why a Provider Registry
 
 The plain-git provider cuts a `git worktree` and is right for
-almost every repo. It is not right for a monorepo whose own
+almost every repo. It is not right for a repository whose own
 tooling knows how to cut a tree from it, and World is that case:
 `dev tree` understands sparse zones that a plain worktree of the
 whole thing would not.
@@ -318,7 +318,7 @@ The check runs at once, not in the machine's queue, and stops with
 the work call that runs it. It waited for a turn from #2575 until 1
 December, when the only check configured on any machine was a Mac's
 clippy, which lowers its own priority to 19 and so yields by itself;
-optimus names none, and the queue had never taken one.
+the desktop names none, and the queue had never taken one.
 
 ## A Push Goes by Its Checkout's Road
 
@@ -613,9 +613,20 @@ the system's own profile holds, which only the machine's owner lays;
 one found by the search path still keeps trees and frees none. Where
 the machine's folder of worker sockets lists any, every one listed
 is asked and no other, that folder its owner's alone to write; where
-it lists none, only this session's realm's node and home's are
-asked, and only on Linux, where the fence leaves a command nowhere
-to serve a socket in a node's place. Every node must answer whole.
+it lists none, only sockets in the folder of this session's
+realm's node's socket or of home's are asked, a machine in two
+realms having a node for each there; that folder must be its
+owner's alone to write and no link, each socket a socket and no
+link, and only on Linux, where the fence leaves a command nowhere
+to serve a socket in a node's place. Every node must answer whole,
+so a socket file a dead node left in that folder fails its read and
+nothing is spent until it is gone. A machine in two realms was
+never whole before its second node's socket counted as its own, so
+the first sweep there on the code that counts it is the first to
+put claimed trees' work aside and to tell their providers those
+sessions ended, whatever `nodeWordFrees` says: read that run's line
+before the next. A session started before keeps the old rule until
+it starts again.
 Otherwise nothing is spent that run, and the log line's
 `node.unfreed` says why. A node the system's own reader couldn't
 read, while it read another, may hold a session the others watched
@@ -1298,6 +1309,38 @@ nothing and no line says so. Where the file's name can't be looked
 at, the line says that and the fault in place of «held by», and
 none is taken either.
 
+Last the run counts quests' scratch folders and takes none
+(`lib/internal/quest/workspace/scratch-count.ts`). A quest's
+scratch goes only at its conclude or retire, so one made again
+after, or left by a quest that ended before that was so, stands
+until someone asks. The line reads «quests' scratch folders under
+ROOT, counted and not weighed: N of M; of a quest concluded or
+retired N (W top a week quiet, C a checkout within three
+folders)», then the same three counts «of a quest under way», «of
+no quest read» and «quests not read whole», and ends «not a
+quest's folder K; would not list K; not reached in time K». M is
+every quest's folder that stands, N those it looked at, so an
+hour its half minute cut short never reads as scratch gone. ROOT
+is the folder it looked in, so a sweeper reading another than the
+sessions write shows; where that folder is not there or won't
+list, the line says so and gives no count.
+
+Each count is a floor. Top a week quiet: neither the folder nor
+anything lying directly in it was written in seven days, which
+says nothing of a clone worked in deeper. A checkout within three
+folders: a git folder lies in it or up to three folders below,
+whose work may be on no remote; one deeper is not seen. A folder
+whose look stopped short, at two thousand folders listed, at the
+half minute or at a folder that won't list, is counted «not
+looked through», never as holding none. The statuses come from
+the quests the sweep read for its claims
+(`questStatusesAt` in the quest extension), and where those
+can't all be read every folder stands under «quests not read
+whole», since a quest left out would read as nobody's. An entry
+named with a dot is the machine's own, as where carries stage,
+and is counted nowhere. No folder is weighed: the spend tool's
+disk report does that on asking.
+
 A run reads the hold once, as it sights, and goes by that reading:
 a file removed a moment later ends the hold at the next run, not
 this one. A hold laid after that reading is read again by the pass
@@ -1353,7 +1396,7 @@ Entering a tree with direnv roots its flake's dev shell and every
 flake input under `.direnv`, and a `nix build` there leaves a
 `result` link; each keeps its store paths, and with `keep-outputs`
 what built them, from the collector for as long as the tree
-stands. On 10 November 1,364 of optimus's GC roots sat in work
+stands. On 10 November 1,364 of the desktop's GC roots sat in work
 trees. So each sweep, held or not, drops a recorded tree's roots
 once none was touched in three days and no process stands in it:
 nix-direnv's flake inputs and profiles with their `.rc` files, and
