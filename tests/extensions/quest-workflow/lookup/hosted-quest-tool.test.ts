@@ -238,7 +238,16 @@ it("tells no provider that a sealed quest's tree has ended where another process
 	).toEqual([]);
 
 	frontMatterElsewhere(beta.readme, tracked);
-	const state = createQuestState({ questsRoot });
+	// The machine says nobody else stands in the tree, so only the
+	// quests read afresh can withhold the word.
+	const askedOf: string[] = [];
+	const state = createQuestState({
+		questsRoot,
+		standsWithin: async (path) => {
+			askedOf.push(path);
+			return undefined;
+		},
+	});
 	state.questId = alpha.id;
 	state.questDir = dirname(alpha.readme);
 	const result = await withSession("a", () =>
@@ -247,6 +256,8 @@ it("tells no provider that a sealed quest's tree has ended where another process
 			cwd: tree,
 		}),
 	);
+
+	expect(askedOf, "the trees the machine was asked of").toEqual([]);
 
 	expect(result.ok ? "released" : result.guidance).toBe("released");
 	expect(asked.map((input) => [input.path, input.ended])).toEqual([

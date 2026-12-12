@@ -39,13 +39,16 @@ const envGuard = createEnvGuard();
 export const running = new Set<string>();
 
 /**
- * What the machine says of a tree: whether anything stands within it
- * beyond the quest's own sessions, or nothing where it can't say.
- * Nobody does unless a case says so, in place of asking the machine,
- * which a runner in a pid namespace of its own can't answer.
+ * What the machine says of a tree: why its provider isn't told its
+ * work has ended, for what else stands within it or couldn't be read,
+ * or nothing where nobody does. Nobody does unless a case says so, in
+ * place of asking the machine, which a runner in a pid namespace of
+ * its own can't answer.
  */
-export const machine: { stands: (path: string) => boolean | undefined } = {
-	stands: () => false,
+export const machine: {
+	stands: (path: string) => string | undefined | Promise<string | undefined>;
+} = {
+	stands: () => undefined,
 };
 
 /** A session's own state over the cases' quests. */
@@ -72,7 +75,7 @@ afterEach(() => {
 	clearUrlFetchers();
 	clearTreeProviders();
 	running.clear();
-	machine.stands = () => false;
+	machine.stands = () => undefined;
 	vi.unstubAllEnvs();
 	envGuard.leave();
 });

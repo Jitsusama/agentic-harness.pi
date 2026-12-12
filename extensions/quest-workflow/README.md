@@ -205,14 +205,23 @@ shipped and tested.
   and on one that says nothing. The word goes
   only to the provider the tree's record names, of a tree no other
   live quest tracks, with the quest's sessions read whole, and only
-  once the machine says nothing else stands within the tree: no
-  process that works in it, runs from it or holds a file of it
-  open, and no live session whose folder lies in it, whoever's
-  quest it is (`lib/core/work/busy-among.ts`, as the sweep asks
-  before it takes a tree). So a cell sprouted into a tree another
-  quest cut keeps the work it holds there in place. Where something
-  does, or the machine can't say, as on a room or in a fence, the
-  word is withheld and a release that then fails says which. A live
+  once the machine says nothing else stands within the tree,
+  whoever's quest it is (`verbs/tree-stood-in.ts`): no session, of
+  any realm, whose record names a folder in it and that a pi here
+  runs, a holder keeps parked, a host keeps on its roster, was lost
+  or parked within the day, or can't be told of; none on the mesh
+  with its folder there; and no process of this account that works
+  in it, runs a program kept in it or holds a file of it open, read
+  as the sweep reads them before it takes a tree
+  (`lib/core/work/busy-among.ts`). So a cell sprouted into a tree
+  another quest cut keeps the work it holds there in place. Where
+  something does, the word is withheld and a release that then
+  fails names it, so it can be ended and the tree released again;
+  where a read fails, or the processes can't be read at all, as
+  from a room's pi or a fenced command, which count theirs in a
+  namespace of their own, the word is withheld too and the failed
+  release says which read. The asking walks every process, so the
+  quest's own record is read again once it has answered. A live
   quest's `tree-release` says neither, and the built-in provider
   reads neither. `tree-adopt`'s
   answer says that adopting wrote no tree record,

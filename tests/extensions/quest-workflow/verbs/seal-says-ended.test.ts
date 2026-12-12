@@ -2,6 +2,7 @@ import { existsSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+	askedWhoElse,
 	atItsEnd,
 	type Within,
 } from "../../../../extensions/quest-workflow/verbs/tree-ended.ts";
@@ -377,19 +378,22 @@ describe("what a release is told of a tree whose work has ended", () => {
 		const askedOf: string[] = [];
 		machine.stands = (path) => {
 			askedOf.push(path);
-			return false;
+			return undefined;
 		};
 
-		const { told, withheld } = await atItsEnd(
+		const asked = await askedWhoElse(state, tree, provider, within);
+		const { told, withheld } = atItsEnd(
 			state,
 			tree,
 			provider,
 			within,
 			[],
+			asked,
 		);
 
 		expect(told).toEqual({});
 		expect(withheld).toBe(why);
+		expect(asked, "what the machine was asked").toBeUndefined();
 		expect(askedOf, "the trees the machine was asked of").toEqual([]);
 	});
 
@@ -401,15 +405,70 @@ describe("what a release is told of a tree whose work has ended", () => {
 			origin: "scaffolded" as const,
 		};
 
-		const { told, withheld } = await atItsEnd(
+		const asked = await askedWhoElse(state, tree, provider, NOBODY);
+		const { told, withheld } = atItsEnd(
 			state,
 			tree,
 			provider,
 			NOBODY,
 			[],
+			asked,
 		);
 
+		expect(asked).toEqual({ stoodIn: undefined });
 		expect(told).toMatchObject({ ended: true });
 		expect(withheld).toBeUndefined();
+	});
+
+	it.each([
+		[
+			"what the machine said stands within it",
+			{ stoodIn: "session sess-cell stands within it" },
+			"session sess-cell stands within it",
+		],
+		[
+			"that the machine wasn't asked, where the quest's record withheld the word as it would have been",
+			undefined,
+			"the quest's own record withheld the word a moment before, so the machine wasn't asked who else stands within it",
+		],
+	])(
+		"says nothing of a tree nobody of the quest stands in, for %s",
+		async (_, asked, why) => {
+			const { state, provider } = await questWithTrees();
+			const tree = {
+				path: "/trees/a",
+				providerId: "recording",
+				origin: "scaffolded" as const,
+			};
+
+			const { told, withheld } = atItsEnd(
+				state,
+				tree,
+				provider,
+				NOBODY,
+				[],
+				asked,
+			);
+
+			expect(told).toEqual({});
+			expect(withheld).toBe(why);
+		},
+	);
+
+	it("says the machine couldn't say, where asking it fails", async () => {
+		const { state, provider } = await questWithTrees();
+		const tree = {
+			path: "/trees/a",
+			providerId: "recording",
+			origin: "scaffolded" as const,
+		};
+		machine.stands = () => {
+			throw new Error("EMFILE: too many open files");
+		};
+
+		expect(await askedWhoElse(state, tree, provider, NOBODY)).toEqual({
+			stoodIn:
+				"this machine couldn't say who else stands within it: EMFILE: too many open files",
+		});
 	});
 });

@@ -66,14 +66,14 @@ export interface QuestState {
 	readonly sessionRuns?: (session: QuestSession) => string | undefined;
 
 	/**
-	 * Whether anything on this machine stands within the tree at `path`
-	 * beyond the quest's own sessions, whoever's quest it is, or nothing
-	 * where the machine can't say, asked before a tree's provider is
-	 * told the tree's work has ended. Only a suite sets this: unset, the
-	 * machine itself is asked, by its processes and its live sessions'
-	 * folders.
+	 * Why the provider of the tree at `path` isn't told the tree's work
+	 * has ended, for what else on this machine stands within it beyond
+	 * the quest's own sessions, or for what of the machine couldn't be
+	 * read; nothing where nobody does. Only a suite sets this: unset,
+	 * the machine itself is asked, by its sessions' records, its hosts'
+	 * rosters, the mesh and its processes.
 	 */
-	readonly standsWithin?: (path: string) => Promise<boolean | undefined>;
+	readonly standsWithin?: (path: string) => Promise<string | undefined>;
 
 	/** Absolute path to the loaded quest's directory. */
 	questDir: string | null;
@@ -183,7 +183,7 @@ export function createQuestState(opts: {
 	sessionRetentionDays?: number;
 	inUse?: WorkspaceUsers;
 	sessionRuns?: (session: QuestSession) => string | undefined;
-	standsWithin?: (path: string) => Promise<boolean | undefined>;
+	standsWithin?: (path: string) => Promise<string | undefined>;
 }): QuestState {
 	return {
 		questsRoot: opts.questsRoot,
