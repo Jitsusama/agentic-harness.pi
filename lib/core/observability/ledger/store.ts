@@ -138,6 +138,9 @@ function carrier(via: string): InnerCallVia {
 	);
 }
 
+/** The table older code made and nothing reads (schema.sql). */
+const UNREAD_TABLE = "sightings";
+
 const RECORD_SESSION = sqlFile(
 	new URL("./record-session.sql", import.meta.url),
 );
@@ -590,11 +593,41 @@ class SqliteTurnStore implements TurnStore {
 	}
 
 	async unreadTop(): Promise<number | undefined> {
-		return undefined;
+		if (!(await this.holdsUnread())) return undefined;
+		const rows = await this.db.all<{ top: number | null }>(
+			`SELECT max(rowid) AS top FROM ${UNREAD_TABLE}`,
+		);
+		return rows[0]?.top ?? 0;
 	}
 
 	async dropUnread(): Promise<number | undefined> {
-		return undefined;
+		if (!(await this.holdsUnread())) return undefined;
+		const free = async (): Promise<number> =>
+			(
+				await this.db.all<{ freelist_count: number }>("PRAGMA freelist_count")
+			)[0]?.freelist_count ?? 0;
+		const before = await free();
+		// A build that wipes what it frees writes every page of the
+		// table once more: off for this one statement, then as it was.
+		const wipes = (
+			await this.db.all<{ secure_delete: number }>("PRAGMA secure_delete")
+		)[0]?.secure_delete;
+		await this.db.exec("PRAGMA secure_delete = OFF");
+		try {
+			await this.db.exec(`DROP TABLE ${UNREAD_TABLE}`);
+		} finally {
+			await this.db.exec(`PRAGMA secure_delete = ${wipes ?? 1}`);
+		}
+		return (await free()) - before;
+	}
+
+	/** Whether the ledger holds the table older code made. */
+	private async holdsUnread(): Promise<boolean> {
+		const rows = await this.db.all<{ name: string }>(
+			"SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+			[UNREAD_TABLE],
+		);
+		return rows.length > 0;
 	}
 
 	async close(): Promise<void> {

@@ -222,6 +222,23 @@ eight hours old as if they were current. So a pi also keeps it:
   failed pass too, and 0 for a file that can't be read. A failed pass
   says none of its counts, though the logs it finished are in the
   ledger.
+- The rows nothing read stood in a table of their own, `sightings`,
+  which a ledger opened by code before 11 December 2026 still holds;
+  at home it was gigabytes. The keeper's pass takes it away
+  ([`unread.ts`](unread.ts)), and no other pass does, since only the
+  keeper's always writes under the lease. A session still on the
+  older code writes to the table until it ends, so the keeper notes
+  the table's top row in `ledger-unread.json` beside the ledger, as
+  `top` and `since`, and drops the table only once that row has stood
+  still a day. The drop frees the table's pages as they are, without
+  writing over them first, and the ledger's file stays its size: the
+  pages are used again as it grows. The line then reads `dropped`,
+  when, and `pagesFreed`; a drop that failed says `failed` with why
+  and is tried at the next pass. A session on the older code that had
+  the ledger open and wrote nothing for that day fails its next pass
+  with `no such table: sightings` until it is reloaded; one that
+  opens the ledger afterwards makes the table again, empty, and the
+  keeper watches and drops that one the same way.
 - The stamp holds the last pass alone, so each pass is also kept as a
   line of `ledger-passes.jsonl` beside it, newest last, held to
   256 KiB by dropping the oldest lines, by which a day of passes and
