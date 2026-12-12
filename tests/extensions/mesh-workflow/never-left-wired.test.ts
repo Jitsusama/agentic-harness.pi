@@ -45,17 +45,17 @@ import { fixture, session, startSession } from "./support/mesh.ts";
 
 const QUEST = "QEST-20261208-WIRED0";
 
-/** An order to carry the session to penelope, as its node steers one in. */
+/** An order to carry the session to skiff, as its node steers one in. */
 const ORDER = {
 	act: "ordered-carry",
-	to: "penelope",
+	to: "skiff",
 	why: "its build needs more cores",
 	by: "Z9Y8X7",
 	from: "Z9Y8X7",
 };
 
-/** A person's Carry of the session to penelope, from outside its window. */
-const CARRY = { act: "carry", to: "penelope", from: FROM_PERSON };
+/** A person's Carry of the session to skiff, from outside its window. */
+const CARRY = { act: "carry", to: "skiff", from: FROM_PERSON };
 
 const loaded = () => join(sessionRegistryDir(), `${session}.json`);
 
@@ -133,7 +133,7 @@ async function carriedSession(isIdle: () => boolean = () => true) {
 	};
 	/** How many carries the session said it carried. */
 	const carries = () =>
-		told.filter((text) => /^Carried to penelope[;,].*closing\.$/.test(text))
+		told.filter((text) => /^Carried to skiff[;,].*closing\.$/.test(text))
 			.length;
 	/** Steers `body` in and waits until the session has carried `count` times. */
 	const carriedBy = async (body: Record<string, string>, count: number) => {
@@ -160,7 +160,7 @@ function nodeSaysFailed(): void {
 		JSON.stringify({
 			session,
 			carry: "c-1",
-			to: "penelope",
+			to: "skiff",
 			step: "push",
 			done: at,
 			at: new Date().toISOString(),
@@ -224,7 +224,7 @@ describe("a session its own mesh carried, whose close failed and whose node then
 
 		// Each latch that holds it as carried stops the run.
 		expect(one.aborts(), "times the run was stopped").toBeGreaterThan(0);
-		expect(turnedAway(session)).toContain("was carried to penelope");
+		expect(turnedAway(session)).toContain("was carried to skiff");
 		expect(
 			one.told.slice(told).filter((text) => text.includes("never left")),
 			"said of the carry that failed",
@@ -244,7 +244,7 @@ describe("a session its own mesh carried, whose close failed and whose node then
 		await one.fire("agent_start");
 
 		expect(one.aborts(), "times the run was stopped").toBeGreaterThan(0);
-		expect(turnedAway(session)).toContain("was carried to penelope");
+		expect(turnedAway(session)).toContain("was carried to skiff");
 	}, 30_000);
 });
 

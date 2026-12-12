@@ -15,7 +15,7 @@ import { isAutomatedText } from "../../../lib/internal/automated.ts";
 const labelled = (...labels: string[]) => labels.map((label) => ({ label }));
 
 const ORDER = {
-	to: "penelope",
+	to: "skiff",
 	why: "its camera work needs the Mac",
 	by: "WCJQSG",
 };
@@ -59,14 +59,14 @@ describe("the waits an ordered carry's close stops", () => {
 
 		await one.ordering.order(ORDER);
 
-		expect(one.did.slice(0, 2)).toEqual(["note", "carry to penelope"]);
+		expect(one.did.slice(0, 2)).toEqual(["note", "carry to skiff"]);
 		const [note] = one.noted;
 		expect(
 			note !== undefined && isAutomatedText(note),
 			`the note is automated text: ${note}`,
 		).toBe(true);
 		expect(note).toContain(
-			"stopped 2 background commands that only waited, as the session closed here:\n- while ! grep -q rc= log; do sleep 10; done\n- sleep 600\nThe session now runs on penelope: start again there any you still need, minding that one watching this machine's files or units finds them only here.",
+			"stopped 2 background commands that only waited, as the session closed here:\n- while ! grep -q rc= log; do sleep 10; done\n- sleep 600\nThe session now runs on skiff: start again there any you still need, minding that one watching this machine's files or units finds them only here.",
 		);
 	});
 
@@ -151,8 +151,8 @@ describe("the waits an ordered carry's close stops", () => {
 
 		expect(one.noted).toEqual([]);
 		expect(one.did).toEqual([
-			"carry to penelope",
-			"close: an ordered carry to penelope by WCJQSG, for its camera work needs the Mac",
+			"carry to skiff",
+			"close: an ordered carry to skiff by WCJQSG, for its camera work needs the Mac",
 		]);
 	});
 });
@@ -218,14 +218,14 @@ describe("an ordered carry a step of fails", () => {
 		await one.ordering.order(ORDER);
 
 		expect(one.refused).toEqual([]);
-		expect(one.did).toEqual(["carry to penelope"]);
+		expect(one.did).toEqual(["carry to skiff"]);
 		expect(told.at(-1)).toContain(
 			"but it couldn't close here: the session is stale. Each run here is stopped, so the two never both work.",
 		);
 
 		await one.ordering.order(ORDER);
 
-		expect(one.did).toEqual(["carry to penelope"]);
+		expect(one.did).toEqual(["carry to skiff"]);
 		expect(told.at(-1)).toContain("came once this session was carried");
 	});
 
@@ -241,9 +241,9 @@ describe("an ordered carry a step of fails", () => {
 
 		one.ordering.started();
 
-		expect(one.did).toEqual(["carry to penelope", "abort"]);
+		expect(one.did).toEqual(["carry to skiff", "abort"]);
 		expect(told.at(-1)).toBe(
-			"This run is stopped: the session was carried to penelope and runs there.",
+			"This run is stopped: the session was carried to skiff and runs there.",
 		);
 	});
 
@@ -266,11 +266,11 @@ describe("an ordered carry a step of fails", () => {
 		one.ordering.turnEnded();
 
 		expect(told).toContain(
-			"Carried to penelope, as WCJQSG ordered for its camera work needs the Mac, but it couldn't close here: the engine is gone. Each run here is stopped, so the two never both work.",
+			"Carried to skiff, as WCJQSG ordered for its camera work needs the Mac, but it couldn't close here: the engine is gone. Each run here is stopped, so the two never both work.",
 		);
 		expect(one.did.at(-1)).toBe("abort");
 		expect(told.at(-1), "a turn's end says why too").toBe(
-			"This run is stopped: the session was carried to penelope and runs there.",
+			"This run is stopped: the session was carried to skiff and runs there.",
 		);
 	});
 
@@ -302,7 +302,7 @@ describe("an ordered carry a step of fails", () => {
 
 		expect(one.refused).toEqual([]);
 		expect(one.did).toEqual([
-			"carry to penelope",
+			"carry to skiff",
 			expect.stringMatching(/^close: /),
 		]);
 	});
@@ -363,16 +363,16 @@ describe("an ordered carry a step of fails", () => {
 			"its work couldn't be carried: no quest is loaded",
 		]);
 		expect(one.did).toEqual([
-			"close: an ordered carry to penelope by WCJQSG, for its camera work needs the Mac",
+			"close: an ordered carry to skiff by WCJQSG, for its camera work needs the Mac",
 		]);
 	});
 });
 
 describe("an ordered carry's close", () => {
 	const UNCLOSED =
-		"Carried to penelope, as WCJQSG ordered for its camera work needs the Mac, but it couldn't close here:";
+		"Carried to skiff, as WCJQSG ordered for its camera work needs the Mac, but it couldn't close here:";
 	const STOPPED =
-		"This run is stopped: the session was carried to penelope and runs there.";
+		"This run is stopped: the session was carried to skiff and runs there.";
 
 	it("counts as failed once it hangs past its deadline, saying so once, and says why each later run is stopped", async () => {
 		const told: string[] = [];
@@ -546,7 +546,7 @@ describe("an ordered carry's close", () => {
 			told.at(-1),
 			"nor keeps a later run from being stopped and told why",
 		).toBe(
-			"This run is stopped: the session was carried to penelope and runs there.",
+			"This run is stopped: the session was carried to skiff and runs there.",
 		);
 	});
 
@@ -574,7 +574,7 @@ describe("an ordered carry's close", () => {
 		land?.();
 
 		const after =
-			"Carried to penelope, as WCJQSG ordered for its camera work needs the Mac, and it closed here after all.";
+			"Carried to skiff, as WCJQSG ordered for its camera work needs the Mac, and it closed here after all.";
 		expect(
 			told.filter((line) => line === after),
 			"once",
@@ -596,7 +596,7 @@ describe("an ordered carry's close", () => {
 		await one.ordering.order(ORDER);
 
 		const after =
-			"Carried to penelope, as WCJQSG ordered for its camera work needs the Mac, and it closed here after all.";
+			"Carried to skiff, as WCJQSG ordered for its camera work needs the Mac, and it closed here after all.";
 		expect(told.filter((line) => line.startsWith(UNCLOSED))).toEqual([
 			`${UNCLOSED} the engine stalled. Each run here is stopped, so the two never both work.`,
 		]);

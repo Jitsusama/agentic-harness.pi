@@ -49,9 +49,9 @@ const IDS = [
 	"s-reopened",
 ];
 
-/** What a session is turned away with while its carry to penelope is under way. */
+/** What a session is turned away with while its carry to skiff is under way. */
 const LEAVING =
-	"This session is being carried to penelope, so it takes nothing here until that ends, a quarter hour at most: what it took now would stay in a log it is leaving.";
+	"This session is being carried to skiff, so it takes nothing here until that ends, a quarter hour at most: what it took now would stay in a log it is leaving.";
 
 /** What a session was turned away with at one look, and whether as staying open. */
 interface Seen {
@@ -131,7 +131,7 @@ function loaded(id: string): void {
 // before the carry its close left running has ended.
 describe("a session opened again part-way through its carry", () => {
 	it("is marked anew as being carried, for as long as a carry holds it", () => {
-		const hold = holdForCarry("s-reopened", "penelope");
+		const hold = holdForCarry("s-reopened", "skiff");
 		held.push(hold);
 
 		markCarriedStill("s-reopened");
@@ -151,7 +151,7 @@ describe("a session opened again part-way through its carry", () => {
 	});
 
 	it("keeps what it is marked with already", () => {
-		held.push(holdForCarry("s-reopened", "penelope"));
+		held.push(holdForCarry("s-reopened", "skiff"));
 		turnAway("s-reopened", "It runs on laptop.");
 
 		markCarriedStill("s-reopened");
@@ -166,7 +166,7 @@ describe("a session being carried", () => {
 		const { ctx, home } = session("s-leaving", 2, seen);
 		loaded("s-leaving");
 
-		await carryThisSession(ctx, "penelope", { home });
+		await carryThisSession(ctx, "skiff", { home });
 
 		expect(seen.length, "looks while its run wound down").toBeGreaterThan(0);
 		for (const { line, open } of seen) {
@@ -174,7 +174,7 @@ describe("a session being carried", () => {
 			expect(open, "whoever prompted it meanwhile was told").toBe(true);
 		}
 		expect(turnedAway("s-leaving")).toBe(
-			"This session was carried to penelope and is closing here, so it takes nothing here: what it took now would stay in a log it has left. `mycelium sessions` says where each session runs.",
+			"This session was carried to skiff and is closing here, so it takes nothing here: what it took now would stay in a log it has left. `mycelium sessions` says where each session runs.",
 		);
 		expect(staysOpen("s-leaving"), "whoever prompts it is told").toBe(true);
 	});
@@ -185,7 +185,7 @@ describe("a session being carried", () => {
 		loaded("s-stuck");
 
 		await expect(
-			carryThisSession(ctx, "penelope", { home, windDownMs: 1 }),
+			carryThisSession(ctx, "skiff", { home, windDownMs: 1 }),
 		).rejects.toThrow();
 
 		expect(seen[0]?.line, "it took nothing while it waited").toBe(LEAVING);
@@ -196,7 +196,7 @@ describe("a session being carried", () => {
 		const seen: Seen[] = [];
 		const { ctx, home } = session("s-questless", 0, seen);
 
-		await expect(carryThisSession(ctx, "penelope", { home })).rejects.toThrow(
+		await expect(carryThisSession(ctx, "skiff", { home })).rejects.toThrow(
 			/no quest is loaded/,
 		);
 
@@ -208,11 +208,11 @@ describe("a session being carried", () => {
 	// does until it has told the session to carry on.
 	it("takes prompts again as soon as its carry fails, though its hold is kept", async () => {
 		const { ctx, home } = session("s-questless", 0, []);
-		const hold = holdForCarry("s-questless", "penelope");
+		const hold = holdForCarry("s-questless", "skiff");
 		held.push(hold);
 
 		await expect(
-			carryThisSession(ctx, "penelope", { home, hold }),
+			carryThisSession(ctx, "skiff", { home, hold }),
 		).rejects.toThrow(/no quest is loaded/);
 
 		expect(hold.holds(), "its hold is kept by whoever took it").toBe(true);
@@ -234,7 +234,7 @@ describe("a session being carried", () => {
 			},
 		};
 
-		await carryThisSession(looking, "penelope", { home });
+		await carryThisSession(looking, "skiff", { home });
 
 		expect(before, "before its carry").toBe(true);
 		expect(during, "at each look while its run wound down").toEqual([
@@ -248,7 +248,7 @@ describe("a session being carried", () => {
 	// that hasn't left; what it marked lapses with it.
 	it("takes prompts again once its carry outlasts its hold, until it has carried", async () => {
 		let now = 0;
-		const hold = holdForCarry("s-hung", "penelope", { now: () => now });
+		const hold = holdForCarry("s-hung", "skiff", { now: () => now });
 		held.push(hold);
 		const seen: Seen[] = [];
 		const { ctx, home } = session("s-hung", 2, seen);
@@ -262,7 +262,7 @@ describe("a session being carried", () => {
 			},
 		};
 
-		await carryThisSession(hanging, "penelope", { home, hold });
+		await carryThisSession(hanging, "skiff", { home, hold });
 
 		expect(seen.map((one) => one.line)).toEqual([
 			LEAVING,
@@ -270,7 +270,7 @@ describe("a session being carried", () => {
 			undefined,
 		]);
 		expect(turnedAway("s-hung"), "once it has carried").toMatch(
-			/was carried to penelope/,
+			/was carried to skiff/,
 		);
 	});
 
@@ -303,7 +303,7 @@ describe("a session being carried", () => {
 			carryOn: () => toldAs.push(turnedAway("s-ordered")),
 		});
 
-		await ordering.order({ to: "penelope", why: "a test", by: "WCJQSG" });
+		await ordering.order({ to: "skiff", why: "a test", by: "WCJQSG" });
 
 		expect(toldAs, "what a prompt met as it was told to carry on").toEqual([
 			undefined,
@@ -339,13 +339,13 @@ describe("a session being carried", () => {
 	it("still takes nothing once a second carry of it is refused", async () => {
 		const { ctx, home } = session("s-twice", 0, []);
 		loaded("s-twice");
-		await carryThisSession(ctx, "penelope", { home });
+		await carryThisSession(ctx, "skiff", { home });
 
 		await expect(carryThisSession(ctx, "laptop", { home })).rejects.toThrow(
 			/already under way/,
 		);
 
-		expect(turnedAway("s-twice")).toMatch(/was carried to penelope/);
+		expect(turnedAway("s-twice")).toMatch(/was carried to skiff/);
 	});
 
 	// Its close never landed and its hold lapsed, so a second carry may
@@ -353,14 +353,14 @@ describe("a session being carried", () => {
 	it("still takes nothing once a later carry of it fails", async () => {
 		const { ctx, home } = session("s-again", 0, []);
 		loaded("s-again");
-		await carryThisSession(ctx, "penelope", { home, timing: { mostMs: 0 } });
+		await carryThisSession(ctx, "skiff", { home, timing: { mostMs: 0 } });
 		rmSync(join(sessionRegistryDir(), "s-again.json"));
 
 		await expect(carryThisSession(ctx, "laptop", { home })).rejects.toThrow(
 			/no quest is loaded/,
 		);
 
-		expect(turnedAway("s-again")).toMatch(/was carried to penelope/);
+		expect(turnedAway("s-again")).toMatch(/was carried to skiff/);
 		expect(staysOpen("s-again"), "whoever prompts it is told").toBe(true);
 	});
 });

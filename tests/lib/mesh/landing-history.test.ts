@@ -33,7 +33,7 @@ function merge(number: number, ms = 60_000, session = "S1"): KeptLanding {
 			what: `change ${number}`,
 			url: `https://github.com/Jitsusama/agentic-harness.pi/pull/${number}`,
 		},
-		{ session, address: "85PKB2", quest: "QEST-1", machine: "optimus" },
+		{ session, address: "85PKB2", quest: "QEST-1", machine: "osprey" },
 	);
 }
 
@@ -68,7 +68,7 @@ describe("the landings kept a month", () => {
 			address: "85PKB2",
 			quest: "QEST-1",
 			repo: "Jitsusama/agentic-harness.pi",
-			machine: "optimus",
+			machine: "osprey",
 		});
 	});
 
@@ -117,7 +117,7 @@ describe("the landings kept a month", () => {
 
 	it("is written by the keeper a peer is handed, with this machine's name", async () => {
 		const keeper = landingKeeper(dir, {
-			machine: "optimus",
+			machine: "osprey",
 			now: () => NOW,
 		});
 		const landing: Landing = {
@@ -135,7 +135,7 @@ describe("the landings kept a month", () => {
 		expect(
 			file.landings.find((one) => one.ref.startsWith("PLAN")),
 		).toMatchObject({
-			machine: "optimus",
+			machine: "osprey",
 			repo: "agentic-harness.pi",
 		});
 	});

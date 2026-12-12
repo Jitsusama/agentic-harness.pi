@@ -112,7 +112,7 @@ describe("questions still unanswered", () => {
 	it("waits on nobody for a question the machine's node signed, which starts a turn and owes no answer", () => {
 		// J181AW, 6 December: a desk cell's turn is started by such a
 		// question, and it was listed as stuck on the cell for two hours.
-		const nodes = message({ from: "mycelium@optimus", to: ["@5FWIUS"] });
+		const nodes = message({ from: "mycelium@osprey", to: ["@5FWIUS"] });
 		expect(unanswered([nodes], aliases, now)).toEqual([]);
 	});
 
@@ -468,7 +468,7 @@ describe("a question a later message names by its short id", () => {
 	});
 });
 
-// On optimus at 09:45Z on 5 December about half the questions still
+// On the desktop at 09:45Z on 5 December about half the questions still
 // open had the peer asked writing to the asker since, in a line of its
 // own: no answer a rule can tell, and no stuck session either.
 describe("a peer that has written to the asker since, though not in answer", () => {

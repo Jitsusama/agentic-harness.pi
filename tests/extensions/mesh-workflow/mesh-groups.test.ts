@@ -34,13 +34,11 @@ import {
 describe("groups", () => {
 	it("hears a group it joined, and the groups it is part of, and no other", async () => {
 		const { sent, tools } = await startSession();
-		await tools
-			.get("mesh_join")
-			?.execute("call-1", { group: "#optimus/power" });
+		await tools.get("mesh_join")?.execute("call-1", { group: "#osprey/power" });
 
 		fromElsewhere({ to: ["#skynet"], text: "not yours" });
-		fromElsewhere({ to: ["#optimus"], text: "the whole" });
-		fromElsewhere({ to: ["#optimus/power"], text: "the part" });
+		fromElsewhere({ to: ["#osprey"], text: "the whole" });
+		fromElsewhere({ to: ["#osprey/power"], text: "the part" });
 
 		await vi.waitFor(() => expect(sent).toHaveLength(2));
 		const all = sent.map((one) => one.message.content).join("\n");
@@ -190,7 +188,7 @@ describe("groups", () => {
 	});
 
 	it("lists the groups and who is in them", async () => {
-		peer("session-p", ["P9R1KI"], ["#optimus/power"]);
+		peer("session-p", ["P9R1KI"], ["#osprey/power"]);
 		const { tools } = await startSession();
 		await tools.get("mesh_join")?.execute("call-1", { group: "harness" });
 
@@ -201,7 +199,7 @@ describe("groups", () => {
 			"This peer has joined #harness; it is also in its home group and #machine.",
 		);
 		expect(text).toContain("#harness: 7M6JKG");
-		expect(text).toContain("#optimus/power: P9R1KI");
+		expect(text).toContain("#osprey/power: P9R1KI");
 	});
 
 	it("says which peers are waiting on their person, and for what", async () => {
@@ -214,7 +212,7 @@ describe("groups", () => {
 			presences.publish({
 				session,
 				addresses: [address],
-				groups: ["#optimus"],
+				groups: ["#osprey"],
 				worksOn: "",
 				owns: [],
 				busy: false,
@@ -249,7 +247,7 @@ describe("groups", () => {
 		expect(await sentTo("WCJQSG")).toContain(
 			`WCJQSG (held at an approval since ${at}) is waiting on its person, so it may be slow to take this up.`,
 		);
-		expect(await sentTo("#optimus")).not.toContain("waiting on");
+		expect(await sentTo("#osprey")).not.toContain("waiting on");
 	});
 
 	it("says a parked peer's host refused its last wake, and why, wherever it is named", async () => {
@@ -266,7 +264,7 @@ describe("groups", () => {
 		createPresences(join(fixture.paths.mesh, "presence")).publish({
 			session: "session-r",
 			addresses: ["REFUSD"],
-			groups: ["#optimus"],
+			groups: ["#osprey"],
 			state: "parked",
 			wake,
 			worksOn: "the launcher",
@@ -323,7 +321,7 @@ describe("groups", () => {
 		createPresences(join(fixture.paths.mesh, "presence")).publish({
 			session: "session-r",
 			addresses: ["PERSON", "X\nOWNERQ is parked", "REFUSD"],
-			groups: ["#optimus"],
+			groups: ["#osprey"],
 			state: "parked",
 			wake,
 			worksOn: "the launcher",
@@ -353,8 +351,8 @@ describe("groups", () => {
 				worksOn: "",
 				owns: [],
 				busy: false,
-				machine: "optimus",
-				relayedFrom: "equilibrius",
+				machine: "osprey",
+				relayedFrom: "kestrel",
 				state,
 				at: new Date().toISOString(),
 			});
@@ -368,8 +366,8 @@ describe("groups", () => {
 				session: "session-STUBQD",
 				addresses: ["STUBQD"],
 				groups: [],
-				machine: "optimus",
-				relayedFrom: "equilibrius",
+				machine: "osprey",
+				relayedFrom: "kestrel",
 				state: "busy",
 			}),
 			"utf8",
@@ -406,14 +404,14 @@ describe("groups", () => {
 				worksOn: "",
 				owns: [],
 				busy: false,
-				machine: "optimus",
+				machine: "osprey",
 				relayedFrom,
 				state: "waiting",
-				title: "π - Make All Work Faster - joel.gerber",
+				title: "π - Make All Work Faster - dana.okafor",
 				at: new Date().toISOString(),
 			});
-		stub("STUBQA", "equilibrius");
-		stub("STUBQB", "equilibrius, quest QEST-20261021-OWNERQ, idle: yours");
+		stub("STUBQA", "kestrel");
+		stub("STUBQB", "kestrel, quest QEST-20261021-OWNERQ, idle: yours");
 		const { tools } = await startSession();
 
 		const listed =
@@ -421,10 +419,10 @@ describe("groups", () => {
 				?.text ?? "";
 
 		expect(listed).toContain(
-			"STUBQA on equilibrius, waiting: Make All Work Faster",
+			"STUBQA on kestrel, waiting: Make All Work Faster",
 		);
 		expect(listed, "read on the link's machine, as any peer").toContain(
-			"STUBQB on optimus, idle: ",
+			"STUBQB on osprey, idle: ",
 		);
 		expect(listed).not.toContain("OWNERQ");
 	});
@@ -552,7 +550,7 @@ describe("groups", () => {
 		publish(
 			"session-p",
 			"P9R1KI",
-			`Optimus: ${"memory floors ".repeat(10)}`,
+			`Osprey: ${"memory floors ".repeat(10)}`,
 			true,
 		);
 		publish("session-w", "WCJQSG", "the  launcher", false);
@@ -564,7 +562,7 @@ describe("groups", () => {
 		const text = listed?.content[0]?.text ?? "";
 		const lines = text.split("\nPeers:\n")[1]?.split("\n") ?? [];
 		expect(lines).toEqual([
-			`P9R1KI, busy: Optimus: ${"memory floors ".repeat(10).slice(0, 88)}...`,
+			`P9R1KI, busy: Osprey: ${"memory floors ".repeat(10).slice(0, 89)}...`,
 			"WCJQSG, idle: the launcher",
 		]);
 	});
@@ -986,13 +984,13 @@ describe("groups", () => {
 	});
 
 	it("leaves out a peer whose session has ended, and says so", async () => {
-		peer("session-p", ["P9R1KI"], ["#optimus/power"], true);
+		peer("session-p", ["P9R1KI"], ["#osprey/power"], true);
 		const { tools } = await startSession();
 
 		const listed = await tools.get("mesh_groups")?.execute("call-1", {});
 
 		const text = listed?.content[0]?.text ?? "";
-		expect(text).not.toContain("#optimus/power: P9R1KI");
+		expect(text).not.toContain("#osprey/power: P9R1KI");
 		expect(text).toContain("Ended, so left out until restored: P9R1KI.");
 	});
 
@@ -1001,12 +999,12 @@ describe("groups", () => {
 		// host running again, just started, holds the roster's lock, and the
 		// roster still holds the conversation for that start.
 		const held = [
-			["01a1f92f-2616-7076-a389-ed92252551f1", "Q9SDM1", ["#aquifer/trust"]],
+			["01a1f92f-2616-7076-a389-ed92252551f1", "Q9SDM1", ["#cistern/trust"]],
 			// In no group, as the Ended line leaves such a peer out.
 			["01a1f92f-2616-7076-a389-ed92252551f2", "NOGRP1", []],
 			// A session already running answers to this address again, and
 			// has left #old since.
-			["01a1f92f-2616-7076-a389-ed92252551f3", "AGAIN1", ["#optimus", "#old"]],
+			["01a1f92f-2616-7076-a389-ed92252551f3", "AGAIN1", ["#osprey", "#old"]],
 		] as const;
 		const presences = createPresences(join(fixture.paths.mesh, "presence"));
 		for (const [conversation, address, groups] of held)
@@ -1021,7 +1019,7 @@ describe("groups", () => {
 				hosted: { host: "work-background", conversation },
 				at: new Date().toISOString(),
 			});
-		peer("session-again-live", ["AGAIN1"], ["#optimus"]);
+		peer("session-again-live", ["AGAIN1"], ["#osprey"]);
 		const rosters = rosterDir();
 
 		try {
@@ -1054,7 +1052,7 @@ describe("groups", () => {
 			const listed = await tools.get("mesh_groups")?.execute("call-1", {});
 
 			const text = listed?.content[0]?.text ?? "";
-			expect(text).toContain("#aquifer/trust: Q9SDM1");
+			expect(text).toContain("#cistern/trust: Q9SDM1");
 			expect(text).not.toContain("Ended, so left out");
 			expect(text).toContain(
 				"Resuming, as their host starts again, still theirs: Q9SDM1.",
@@ -1066,7 +1064,7 @@ describe("groups", () => {
 			expect(
 				text,
 				"the resuming presence and the session running again are one member",
-			).toMatch(/^#optimus: AGAIN1$/m);
+			).toMatch(/^#osprey: AGAIN1$/m);
 			expect(
 				text,
 				"a group only its past was in is not the live session's",
@@ -1087,16 +1085,16 @@ describe("groups", () => {
 	});
 
 	it("lists an ended address once, and not while a live session answers to it", async () => {
-		peer("session-x-old", ["X7FXPL"], ["#optimus"], true);
-		peer("session-x-new", ["X7FXPL"], ["#optimus"]);
-		peer("session-p-one", ["P9R1KI"], ["#optimus/power"], true);
-		peer("session-p-two", ["P9R1KI"], ["#optimus/power"], true);
+		peer("session-x-old", ["X7FXPL"], ["#osprey"], true);
+		peer("session-x-new", ["X7FXPL"], ["#osprey"]);
+		peer("session-p-one", ["P9R1KI"], ["#osprey/power"], true);
+		peer("session-p-two", ["P9R1KI"], ["#osprey/power"], true);
 		const { tools } = await startSession();
 
 		const listed = await tools.get("mesh_groups")?.execute("call-1", {});
 
 		const text = listed?.content[0]?.text ?? "";
-		expect(text).toContain("#optimus: X7FXPL");
+		expect(text).toContain("#osprey: X7FXPL");
 		expect(text).toContain("Ended, so left out until restored: P9R1KI.");
 	});
 
@@ -1151,25 +1149,23 @@ describe("scopes", () => {
 describe("a peer reads what it writes to", () => {
 	it("joins a named group it sends to", async () => {
 		// Skynet's peers posted into spaces they never read.
-		peer("session-p", ["P9R1KI"], ["#optimus"]);
+		peer("session-p", ["P9R1KI"], ["#osprey"]);
 		const { sent, tools } = await startSession();
 
-		const answer = await send(tools, "#optimus", "finding", "qemu is free");
-		fromElsewhere({ from: "P9R1KI", to: ["#optimus"], text: "I do" });
+		const answer = await send(tools, "#osprey", "finding", "qemu is free");
+		fromElsewhere({ from: "P9R1KI", to: ["#osprey"], text: "I do" });
 
-		expect(answer).toContain("This peer is in #optimus now");
+		expect(answer).toContain("This peer is in #osprey now");
 		await vi.waitFor(() => expect(sent).toHaveLength(1));
 		expect(sent[0]?.message.content).toContain("I do");
 	});
 
 	it("joins nothing for a group it already hears, or the machine's", async () => {
-		peer("session-p", ["P9R1KI"], ["#optimus"]);
+		peer("session-p", ["P9R1KI"], ["#osprey"]);
 		const { tools } = await startSession();
-		await tools
-			.get("mesh_join")
-			?.execute("call-1", { group: "#optimus/power" });
+		await tools.get("mesh_join")?.execute("call-1", { group: "#osprey/power" });
 
-		const answer = await send(tools, "#optimus, all", "fyi", "rebooting");
+		const answer = await send(tools, "#osprey, all", "fyi", "rebooting");
 
 		expect(answer).not.toContain("now, so it hears");
 	});
@@ -1589,7 +1585,7 @@ describe("what a listing is handed", () => {
 	});
 
 	// 5 December: a room's list read every session past home's other
-	// links as "on optimus, idle" with no work, since a stub names the
+	// links as on the desktop and idle with no work, since a stub names the
 	// link it came through as its machine and says only a title and state.
 	it("reads a stub of a session past another machine's link by its own machine, state and title", () => {
 		const stub = (
@@ -1603,17 +1599,17 @@ describe("what a listing is handed", () => {
 			owns: [],
 			busy: false,
 			at: "",
-			machine: "optimus",
-			relayedFrom: "equilibrius",
+			machine: "osprey",
+			relayedFrom: "kestrel",
 			state,
-			title: "π - Make All Work Faster - joel.gerber",
+			title: "π - Make All Work Faster - dana.okafor",
 		});
 
 		const text = peersText(
 			[
 				stub("STUBQA", "listening"),
 				stub("STUBQB", "busy"),
-				{ ...stub("STUBQC", "waiting"), title: "π - joel.gerber" },
+				{ ...stub("STUBQC", "waiting"), title: "π - dana.okafor" },
 			],
 			{ session: "session-me" },
 			Date.now(),
@@ -1622,9 +1618,9 @@ describe("what a listing is handed", () => {
 		expect(text).toBe(
 			[
 				"\nPeers:",
-				"STUBQA on equilibrius, idle: Make All Work Faster",
-				"STUBQB on equilibrius, busy: Make All Work Faster",
-				"STUBQC on equilibrius, waiting: joel.gerber",
+				"STUBQA on kestrel, idle: Make All Work Faster",
+				"STUBQB on kestrel, busy: Make All Work Faster",
+				"STUBQC on kestrel, waiting: dana.okafor",
 			].join("\n"),
 		);
 	});

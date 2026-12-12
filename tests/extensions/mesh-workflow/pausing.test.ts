@@ -14,11 +14,11 @@ describe("carrying a session from code its install has left", () => {
 			"it runs harness 03c16f4cfe6b, which its install left 16 minutes ago";
 		const one = session(false, async () => {}, { behind: () => behind });
 
-		await one.pausing.carry("penelope", "launcher");
+		await one.pausing.carry("skiff", "launcher");
 
 		expect(one.did, "neither its run nor the carry is touched").toEqual([]);
 		expect(one.told.join("\n")).toContain(
-			`This session's work couldn't be carried to penelope, so it stays open: ${behind}`,
+			`This session's work couldn't be carried to skiff, so it stays open: ${behind}`,
 		);
 	});
 });
@@ -93,7 +93,7 @@ describe("carrying a session to a machine that wouldn't take what it holds", () 
 		);
 
 		const first = one.pausing.carry(ROOM, "launcher");
-		await one.pausing.carry("penelope", "launcher");
+		await one.pausing.carry("skiff", "launcher");
 		const meanwhile = [...one.did];
 		looked?.();
 		await vi.waitFor(() => expect(carried).toBeDefined());
@@ -561,19 +561,19 @@ describe("closing a session", () => {
 describe("carrying a session to another machine", () => {
 	it("ends the run in progress, carries its work, then closes it", async () => {
 		const busy = session(false);
-		await busy.pausing.carry("penelope");
-		expect(busy.did).toEqual(["abort", "carry to penelope", "close"]);
+		await busy.pausing.carry("skiff");
+		expect(busy.did).toEqual(["abort", "carry to skiff", "close"]);
 
 		const idle = session(true);
-		await idle.pausing.carry("penelope");
-		expect(idle.did).toEqual(["carry to penelope", "close"]);
+		await idle.pausing.carry("skiff");
+		expect(idle.did).toEqual(["carry to skiff", "close"]);
 	});
 
 	it("says the carry and who steered it as it closes, for its host's journal", async () => {
 		const one = session(true);
-		await one.pausing.carry("penelope", "joel");
+		await one.pausing.carry("skiff", "joel");
 		expect(one.closedBy).toEqual([
-			"a carry to penelope from outside its window, steered by joel",
+			"a carry to skiff from outside its window, steered by joel",
 		]);
 	});
 
@@ -587,12 +587,12 @@ describe("carrying a session to another machine", () => {
 				}),
 		);
 
-		const carrying = one.pausing.carry("penelope");
+		const carrying = one.pausing.carry("skiff");
 		one.pausing.started();
 		carried();
 		await carrying;
 
-		expect(one.did).toEqual(["carry to penelope", "abort", "close"]);
+		expect(one.did).toEqual(["carry to skiff", "abort", "close"]);
 		one.pausing.started();
 		expect(one.did.at(-1), "and while pi winds down to close").toBe("abort");
 	});
@@ -602,9 +602,9 @@ describe("carrying a session to another machine", () => {
 			throw new Error("the scratch folder can't be written");
 		});
 
-		await one.pausing.carry("penelope");
+		await one.pausing.carry("skiff");
 
-		expect(one.did).toEqual(["carry to penelope"]);
+		expect(one.did).toEqual(["carry to skiff"]);
 		expect(one.told.at(-1)).toContain("the scratch folder can't be written");
 		one.pausing.started();
 		expect(one.did, "and goes on working as it was").toHaveLength(1);
@@ -622,11 +622,11 @@ describe("carrying a session to another machine", () => {
 				}),
 		);
 
-		const first = one.pausing.carry("penelope");
-		await one.pausing.carry("equilibrius", "launcher");
+		const first = one.pausing.carry("skiff");
+		await one.pausing.carry("kestrel", "launcher");
 		const left =
-			"A Carry to equilibrius from outside its window, steered by launcher, was left to the carry to penelope already under way, which closes this session if it carries; if that one is refused, Carry again.";
-		expect(one.did, "carries once").toEqual(["carry to penelope"]);
+			"A Carry to kestrel from outside its window, steered by launcher, was left to the carry to skiff already under way, which closes this session if it carries; if that one is refused, Carry again.";
+		expect(one.did, "carries once").toEqual(["carry to skiff"]);
 		expect(one.told.at(-1)).toBe(left);
 		expect(one.journal, "kept for a window nobody watches").toEqual([left]);
 		one.pausing.started();
@@ -634,15 +634,15 @@ describe("carrying a session to another machine", () => {
 
 		carried();
 		await first;
-		expect(one.did).toEqual(["carry to penelope", "abort", "close"]);
+		expect(one.did).toEqual(["carry to skiff", "abort", "close"]);
 	});
 });
 
 describe("the person's Carry from outside the window, once carried", () => {
 	const UNCLOSED =
-		"Carried to penelope, but it couldn't close here: the engine is gone. Each run here is stopped, so the two never both work.";
+		"Carried to skiff, but it couldn't close here: the engine is gone. Each run here is stopped, so the two never both work.";
 	const STOPPED =
-		"This run is stopped: the session was carried to penelope and runs there.";
+		"This run is stopped: the session was carried to skiff and runs there.";
 
 	it("says once, in its journal too, where its close fails late, and why each run after it is stopped", async () => {
 		let failClose: ((error: unknown) => void) | undefined;
@@ -651,7 +651,7 @@ describe("the person's Carry from outside the window, once carried", () => {
 				failClose = failed;
 			},
 		});
-		await one.pausing.carry("penelope");
+		await one.pausing.carry("skiff");
 
 		failClose?.(new Error("the engine is gone"));
 		failClose?.(new Error("the engine is gone"));
@@ -677,9 +677,9 @@ describe("the person's Carry from outside the window, once carried", () => {
 				quiet: () => handed.push("quiet"),
 			}),
 		});
-		await one.pausing.carry("penelope");
+		await one.pausing.carry("skiff");
 
-		expect(handed).toEqual(["tell penelope", "quiet"]);
+		expect(handed).toEqual(["tell skiff", "quiet"]);
 		expect(one.did.at(-1), "and then it closes").toBe("close");
 	});
 
@@ -691,10 +691,10 @@ describe("the person's Carry from outside the window, once carried", () => {
 				quiet: () => undefined,
 			}),
 		});
-		await one.pausing.carry("penelope");
+		await one.pausing.carry("skiff");
 
 		const line =
-			"This window closes rather than joining the session on penelope, since its holder couldn't be told the join: no wake folder. Reach it there with mycelium's attach.";
+			"This window closes rather than joining the session on skiff, since its holder couldn't be told the join: no wake folder. Reach it there with mycelium's attach.";
 		expect(one.told).toContain(line);
 		expect(one.journal, "a window nobody watches is told too").toContain(line);
 		expect(one.did.at(-1), "and then it closes").toBe("close");
@@ -705,11 +705,11 @@ describe("the person's Carry from outside the window, once carried", () => {
 			afterwards: () => undefined,
 			closeMs: 20,
 		});
-		await one.pausing.carry("penelope");
+		await one.pausing.carry("skiff");
 
 		await vi.waitFor(() =>
 			expect(one.told).toContain(
-				"Carried to penelope, but it couldn't close here: it hadn't closed after 0.02 s. Each run here is stopped, so the two never both work.",
+				"Carried to skiff, but it couldn't close here: it hadn't closed after 0.02 s. Each run here is stopped, so the two never both work.",
 			),
 		);
 	});
@@ -722,7 +722,7 @@ describe("the person's Carry from outside the window, once carried", () => {
 			},
 			closeMs: 20,
 		});
-		await one.pausing.carry("penelope");
+		await one.pausing.carry("skiff");
 		await vi.waitFor(() =>
 			expect(
 				one.journal.some((line) => line.includes("hadn't closed")),
@@ -733,7 +733,7 @@ describe("the person's Carry from outside the window, once carried", () => {
 		land?.();
 		land?.();
 
-		const after = "Carried to penelope, and it closed here after all.";
+		const after = "Carried to skiff, and it closed here after all.";
 		expect(one.told.filter((line) => line === after)).toHaveLength(1);
 		expect(one.journal.at(-1)).toBe(after);
 	});
@@ -755,7 +755,7 @@ describe("the person's Carry from outside the window, once carried", () => {
 				quiet: () => handed.push("quiet"),
 			}),
 		});
-		await one.pausing.carry("penelope");
+		await one.pausing.carry("skiff");
 		await vi.waitFor(() => expect(handed).toContain("untell"));
 
 		land?.();
@@ -771,7 +771,7 @@ describe("the person's Carry from outside the window, once carried", () => {
 
 	it("never counts a close that landed as failed, once its deadline has passed", async () => {
 		const one = session(true, async () => {}, { closeMs: 20 });
-		await one.pausing.carry("penelope");
+		await one.pausing.carry("skiff");
 
 		// Past its deadline, as the clock it was given reads it.
 		await new Promise((done) => setTimeout(done, 60));
@@ -782,17 +782,17 @@ describe("the person's Carry from outside the window, once carried", () => {
 			[],
 		);
 		expect(one.told.at(-1), "nor says a run stopped for it").toBe(
-			"Carried to penelope; closing.",
+			"Carried to skiff; closing.",
 		);
 	});
 
 	it("says nothing more where its close lands", async () => {
 		const one = session(true);
-		await one.pausing.carry("penelope");
+		await one.pausing.carry("skiff");
 
 		one.pausing.started();
 
-		expect(one.told.at(-1)).toBe("Carried to penelope; closing.");
+		expect(one.told.at(-1)).toBe("Carried to skiff; closing.");
 		expect(one.did.at(-1), "a run is still ended while it closes").toBe(
 			"abort",
 		);

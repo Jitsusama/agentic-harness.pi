@@ -275,9 +275,9 @@ describe("an answer", () => {
 
 describe("the groups a question may not go to", () => {
 	it("are every named group, a peer beside them or none", () => {
-		expect(askedWhole("question", ["#harness", "#optimus"], [])).toEqual([
+		expect(askedWhole("question", ["#harness", "#osprey"], [])).toEqual([
 			"#harness",
-			"#optimus",
+			"#osprey",
 		]);
 		expect(askedWhole("question", ["#harness", "@P9R1KI"], [])).toEqual([
 			"#harness",
@@ -299,8 +299,8 @@ describe("the groups a question may not go to", () => {
 	it("leave out where a hold or the question put right went, and no other", () => {
 		expect(askedWhole("question", ["#harness"], ["#harness"])).toEqual([]);
 		expect(
-			askedWhole("question", ["#harness", "#optimus"], ["#harness"]),
-		).toEqual(["#optimus"]);
+			askedWhole("question", ["#harness", "#osprey"], ["#harness"]),
+		).toEqual(["#osprey"]);
 	});
 });
 

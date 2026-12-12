@@ -73,7 +73,7 @@ describe("a carry from a harness its install has left, inside the bar", () => {
 
 		const done = await carryThisSession(
 			session("s-older", tree, file),
-			"penelope",
+			"skiff",
 			{
 				home,
 				notes: async () => [],
@@ -91,7 +91,7 @@ describe("a carry from a harness its install has left, inside the bar", () => {
 		expect(done, "the carry went").toBe(doneOf("s-older"));
 		expect(noted).toEqual([
 			{
-				text: `[Automated message, no human input: a carry runs another harness than its machine's.] A carry of this session to penelope is made by harness ${ran}, which it runs on ${here}, where ${here} has ${laid} in its place. So it leaves by ${ran}'s code, and whatever ${laid} does there that ${ran} doesn't, the move lacks: that is the leaving side's code, ${here}'s. What places it on penelope is penelope's own harness, which this says nothing of.`,
+				text: `[Automated message, no human input: a carry runs another harness than its machine's.] A carry of this session to skiff is made by harness ${ran}, which it runs on ${here}, where ${here} has ${laid} in its place. So it leaves by ${ran}'s code, and whatever ${laid} does there that ${ran} doesn't, the move lacks: that is the leaving side's code, ${here}'s. What places it on skiff is skiff's own harness, which this says nothing of.`,
 				done: false,
 			},
 		]);
@@ -111,7 +111,7 @@ describe("a carry from a harness its install has left, inside the bar", () => {
 		const uninstall = installHost({ kind: "pi-durable" } as unknown as Host);
 
 		try {
-			await carryThisSession(session("s-in-a-host", tree, file), "penelope", {
+			await carryThisSession(session("s-in-a-host", tree, file), "skiff", {
 				home,
 				notes: async () => [],
 				loose: async () => 0,
@@ -126,7 +126,7 @@ describe("a carry from a harness its install has left, inside the bar", () => {
 		const ran = OLD.slice(0, 12);
 		const laid = LATEST.slice(0, 12);
 		expect(written).toEqual([
-			`carry: s-in-a-host: A carry to penelope is made by harness ${ran}, where ${here} has ${laid} in its place: whatever ${laid} does that ${ran} doesn't in how a session leaves, the move lacks.\n`,
+			`carry: s-in-a-host: A carry to skiff is made by harness ${ran}, where ${here} has ${laid} in its place: whatever ${laid} does that ${ran} doesn't in how a session leaves, the move lacks.\n`,
 		]);
 	});
 
@@ -137,7 +137,7 @@ describe("a carry from a harness its install has left, inside the bar", () => {
 
 		const done = await carryThisSession(
 			session("s-current", tree, file),
-			"penelope",
+			"skiff",
 			{
 				home,
 				notes: async () => [],

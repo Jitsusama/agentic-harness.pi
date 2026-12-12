@@ -266,7 +266,7 @@ describe("waking a parked peer", () => {
 			...parked,
 			session: "s-elsewhere",
 			addresses: ["WWWWWW"],
-			machine: "equilibrius",
+			machine: "tern",
 		};
 		const looked: string[] = [];
 
@@ -355,13 +355,13 @@ function steer(root: string, address: string, body: object): void {
 describe("waking a parked peer for a steer", () => {
 	it("wakes it for a carry, a close, a move or a fill, which it can only do by running", async () => {
 		for (const act of [
-			{ act: "carry", to: "penelope" },
+			{ act: "carry", to: "skiff" },
 			{ act: "close" },
 			{ act: "move", to: "background" },
 			{ act: "fill", text: "Ready for this, if it still holds." },
 			{
 				act: "ordered-carry",
-				to: "penelope",
+				to: "skiff",
 				why: "the Mac",
 				by: "WCJQSG",
 				from: "WCJQSG",
@@ -389,12 +389,12 @@ describe("waking a parked peer for a steer", () => {
 	it("wakes it for a node's carry its look turned down, which its take reads again", () => {
 		const raw = JSON.stringify({
 			act: "ordered-carry",
-			to: "penelope",
-			why: "optimus has stalled",
-			by: "node@optimus",
-			from: "node@optimus",
+			to: "skiff",
+			why: "osprey has stalled",
+			by: "node@osprey",
+			from: "node@osprey",
 		});
-		const steer = steerFrom(raw, "1-a.json", "optimus");
+		const steer = steerFrom(raw, "1-a.json", "osprey");
 		if (steer?.ordered === undefined) throw new Error(`no carry: ${raw}`);
 
 		expect(steerWakes(steer), "its own node's carry").toBe(true);
@@ -477,7 +477,7 @@ describe("waking a parked peer for a steer", () => {
 
 	it("asks only for peers parked now, whose marker stands", async () => {
 		const root = mkdtempSync(join(tmpdir(), "steer-wake-"));
-		steer(root, "85PKB2", { act: "carry", to: "penelope" });
+		steer(root, "85PKB2", { act: "carry", to: "skiff" });
 		const listening: Presence = {
 			...parked,
 			session: "s-on",
@@ -531,7 +531,7 @@ describe("waking a parked peer for a steer", () => {
 			{
 				session: "s-parked",
 				sessionFile: "/sessions/s-parked.jsonl",
-				cwd: "/home/aquifer",
+				cwd: "/home/cistern",
 				addresses: parked.addresses,
 				parkedAt: "2026-11-07T20:00:00.000Z",
 				pid: 4242,
@@ -539,7 +539,7 @@ describe("waking a parked peer for a steer", () => {
 			},
 			park,
 		);
-		steer(root, "85PKB2", { act: "carry", to: "penelope" });
+		steer(root, "85PKB2", { act: "carry", to: "skiff" });
 		const booted = () => undefined;
 
 		await wakeSteered(
@@ -606,7 +606,7 @@ describe("watching a parked peer's steer inboxes", () => {
 		const carry = giveSteer(root, "A1B2C3", {
 			text: "",
 			act: "carry",
-			to: "penelope",
+			to: "skiff",
 			from: "joel",
 		});
 		const talk = giveSteer(root, "A1B2C3", { text: "and this", from: "joel" });
@@ -654,13 +654,13 @@ describe("telling a holder in another language which steers wake", () => {
 			{ act: "pause" },
 			{ act: "stop" },
 			{ act: "close" },
-			{ act: "carry", to: "penelope" },
+			{ act: "carry", to: "skiff" },
 			{ act: "move", to: "background" },
 			{ act: "fill", text: "Ready for this." },
 			{ act: "answer", look: "look-1", value: "Keep it" },
 			{
 				act: "ordered-carry",
-				to: "penelope",
+				to: "skiff",
 				why: "the Mac",
 				by: "WCJQSG",
 				from: "WCJQSG",

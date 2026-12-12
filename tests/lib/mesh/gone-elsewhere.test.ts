@@ -40,7 +40,7 @@ describe("goneElsewhere", () => {
 				at: 200,
 				presence: {
 					addresses: ["OISYM9"],
-					machine: "equilibrius",
+					machine: "kestrel",
 					relayedFrom: "room-b",
 				},
 			},

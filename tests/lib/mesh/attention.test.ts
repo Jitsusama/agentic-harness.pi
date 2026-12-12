@@ -247,7 +247,7 @@ describe("attention", () => {
 	it("gives a member a turn for a question that asks each, busy or not, whatever it is judged", () => {
 		const group = message({
 			intent: "question",
-			to: ["#optimus/done"],
+			to: ["#osprey/done"],
 			text: "each of you: what's left in your part?",
 		});
 		const each = { ...standing, askedEach: true, concern: "other" as const };

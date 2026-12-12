@@ -26,7 +26,7 @@ function question(over: Partial<Message> = {}): Message {
 		at: new Date(asked).toISOString(),
 		from: "20KSI7",
 		to: ["@P9R1KI"],
-		text: "is equilibrius ready again?",
+		text: "is kestrel ready again?",
 		intent: "question",
 		pid: 1,
 		...over,
@@ -48,7 +48,7 @@ describe("whether a message owes its sender an answer", () => {
 		);
 	});
 
-	it.each(["mycelium@optimus", "MYCELIUM@room_7", "machine"])(
+	it.each(["mycelium@osprey", "MYCELIUM@room_7", "machine"])(
 		"doesn't as one its machine's node signed as %s, which no cell goes by",
 		(from) => {
 			expect(owesAnswer(question({ from })), from).toBe(false);
@@ -58,8 +58,8 @@ describe("whether a message owes its sender an answer", () => {
 	it.each([
 		"MACHIN",
 		"machines",
-		"xmycelium@optimus",
-		"mycelium@optimus and more",
+		"xmycelium@osprey",
+		"mycelium@osprey and more",
 		"mycelium@",
 	])(
 		"does as one signed %s, a name that only holds or looks like the node's",
@@ -68,8 +68,8 @@ describe("whether a message owes its sender an answer", () => {
 		},
 	);
 
-	it("does as one signed node@optimus, which signs a carry the node chose and no question of its own", () => {
-		expect(owesAnswer(question({ from: "node@optimus" })), "node@").toBe(true);
+	it("does as one signed node@osprey, which signs a carry the node chose and no question of its own", () => {
+		expect(owesAnswer(question({ from: "node@osprey" })), "node@").toBe(true);
 	});
 });
 

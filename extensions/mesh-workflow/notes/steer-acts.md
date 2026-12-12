@@ -43,7 +43,7 @@ In place of words ([Steer](steer.md)), a steer may carry an
   items stay, and for 24 hours `quest reopen-sessions` can
   still reopen it by id.
 - `carry`, with `to` naming a machine (`{"act": "carry", "to":
-  "penelope"}`), takes the session's work to that machine, as
+  "skiff"}`), takes the session's work to that machine, as
   `mycelium carry <quest> --to <machine>` asks of each of a
   quest's sessions: any run in progress is ended and waited
   out, every tree the work broker holds for it, its own file, the

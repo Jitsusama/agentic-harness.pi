@@ -165,7 +165,7 @@ export function checkoutOf(cwd: string): string | undefined {
  * the config again only once it moves). With no such remote, the main
  * checkout's folder,
  * so every worktree of a local repository shares one group rather than
- * each making its own (71 `#repo/worktree-local-acceluary-*` on 15
+ * each making its own (71 `#repo/worktree-local-NAME-*` on 15
  * November).
  */
 export function repositoryName(checkout: string): string {

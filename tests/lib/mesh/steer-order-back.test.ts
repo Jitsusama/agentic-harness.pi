@@ -21,7 +21,7 @@ import {
 } from "../../../lib/mesh/steer-who.ts";
 
 const ORDERED: OrderedCarry = {
-	to: "penelope",
+	to: "osprey",
 	why: "its camera work needs the Mac",
 	by: "WCJQSG",
 };
@@ -68,7 +68,7 @@ describe("an ordered carry put back where it was taken from", () => {
 
 		expect(orderedAsWritten(taken)).toEqual({
 			act: "ordered-carry",
-			to: "penelope",
+			to: "osprey",
 			why: "its camera work needs the Mac",
 			by: "WCJQSG",
 			from: "WCJQSG",

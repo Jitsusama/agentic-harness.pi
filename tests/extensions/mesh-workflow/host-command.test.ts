@@ -61,8 +61,8 @@ function asked(
 		},
 		pid: 4242,
 		args: [],
-		machine: "optimus",
-		agents: async () => new Map([["optimus", "pi"]]),
+		machine: "osprey",
+		agents: async () => new Map([["osprey", "pi"]]),
 		probe: async (socket) => {
 			probed.push(socket);
 			if (failProbe !== undefined)
@@ -98,7 +98,7 @@ describe("/host", () => {
 	it("moves a session whose realm names pi by its path, as plain pi", async () => {
 		const one = asked({
 			agents: async () =>
-				new Map([["optimus", "/nix/store/vngi61n4-pi-windowed-1.6.1/bin/pi"]]),
+				new Map([["osprey", "/nix/store/vngi61n4-pi-windowed-1.6.1/bin/pi"]]),
 		});
 		expect(await moveIntoHost("", one.facts)).toBeUndefined();
 		expect(one.moved).toEqual(["background"]);
@@ -172,7 +172,7 @@ describe("/host", () => {
 
 	it("refuses a personal realm, whose sessions no host runs", async () => {
 		const one = asked({
-			agents: async () => new Map([["optimus", "pi-claude"]]),
+			agents: async () => new Map([["osprey", "pi-claude"]]),
 		});
 		expect(await moveIntoHost("", one.facts)).toMatch(
 			/starts pi-claude for its sessions, which no host runs/,

@@ -55,12 +55,12 @@ function put(quest: string, text: string): void {
 	writeFileSync(join(questsDir(), quest, "README.md"), text);
 }
 
-/** What the session is told of `lines`, each a quest left, by a carry to penelope. */
+/** What the session is told of `lines`, each a quest left, by a carry to skiff. */
 const told = (lines: readonly string[]) =>
 	[
-		`[Automated message, no human input: a carry leaves these READMEs.] A carry to penelope takes the README of each quest above this one, since what a session is told of its place, its lead's standing rules and the groups above it is read from them. It takes none of 1 quest, and reads no further up from it:`,
+		`[Automated message, no human input: a carry leaves these READMEs.] A carry to skiff takes the README of each quest above this one, since what a session is told of its place, its lead's standing rules and the groups above it is read from them. It takes none of 1 quest, and reads no further up from it:`,
 		...lines,
-		"Where penelope holds a README of its own for it, that one is read there. Where it holds none, this session is told nothing there of that quest's standing rules or of any quest above it: ask its lead there for what it needs of them.",
+		"Where skiff holds a README of its own for it, that one is read there. Where it holds none, this session is told nothing there of that quest's standing rules or of any quest above it: ask its lead there for what it needs of them.",
 	].join("\n");
 
 describe("what a carry says in its conversation of the READMEs above it leaves", () => {
@@ -71,7 +71,7 @@ describe("what a carry says in its conversation of the READMEs above it leaves",
 
 		const done = await carryThisSession(
 			session("a-left", tree, file),
-			"penelope",
+			"skiff",
 			{
 				home,
 				notes: async () => [],
@@ -100,7 +100,7 @@ describe("what a carry says in its conversation of the READMEs above it leaves",
 		const { tree, file } = await holdingTree(made, QUEST, "a-none", home);
 		const noted: string[] = [];
 
-		await carryThisSession(session("a-none", tree, file), "penelope", {
+		await carryThisSession(session("a-none", tree, file), "skiff", {
 			home,
 			notes: async () => [],
 			loose: async () => 0,
@@ -125,7 +125,7 @@ describe("what a carry says in its conversation of the READMEs above it leaves",
 
 		const done = await carryThisSession(
 			session("a-here", tree, file),
-			"penelope",
+			"skiff",
 			{
 				home,
 				notes: async () => [],
@@ -149,7 +149,7 @@ describe("what a carry says in its conversation of the READMEs above it leaves",
 
 		const done = await carryThisSession(
 			session("a-thrown", tree, file),
-			"penelope",
+			"skiff",
 			{
 				home,
 				notes: async () => [],

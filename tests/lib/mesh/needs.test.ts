@@ -31,7 +31,7 @@ describe("the cells needing the person", () => {
 				title: "Earlier",
 				asks: "a login",
 				since: "2026-11-24T13:00:00Z",
-				machine: "optimus",
+				machine: "osprey",
 				quest: "QEST-1",
 				window: "kitty:7",
 			}),
@@ -43,7 +43,7 @@ describe("the cells needing the person", () => {
 				title: "Earlier",
 				asks: "a login",
 				since: "2026-11-24T13:00:00Z",
-				machine: "optimus",
+				machine: "osprey",
 				quest: "QEST-1",
 			},
 			{

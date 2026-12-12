@@ -22,7 +22,7 @@ import { talkEvents } from "../../../lib/mesh/talk.ts";
 
 const ADDRESS = "A1B2C3";
 const SESSION = "s-steered-away";
-const LINE = "This session is being carried to penelope.";
+const LINE = "This session is being carried to skiff.";
 
 let roots: string[] = [];
 afterEach(() => {
@@ -175,7 +175,7 @@ async function steeredWith(
 
 const ORDERED = {
 	act: "ordered-carry",
-	to: "penelope",
+	to: "skiff",
 	why: "its build needs more cores",
 	by: "Z9Y8X7",
 	from: "Z9Y8X7",
@@ -228,7 +228,7 @@ describe("a carry steered in to a session whose last carry never left", () => {
 			},
 			carry: () => undefined,
 		});
-		await first.ordering.order({ to: "penelope", why: "x", by: "Z9Y8X7" });
+		await first.ordering.order({ to: "skiff", why: "x", by: "Z9Y8X7" });
 		let looks = 0;
 		turnAway(SESSION, LINE, {
 			until: () => {
@@ -242,7 +242,7 @@ describe("a carry steered in to a session whose last carry never left", () => {
 		await taken;
 
 		expect(
-			first.did.filter((done) => done === "carry to penelope"),
+			first.did.filter((done) => done === "carry to skiff"),
 			`carried again; it was told ${JSON.stringify(first.told)}`,
 		).toHaveLength(2);
 		// Asked here, the mark would lift whether the steer looked or not.
@@ -259,15 +259,15 @@ describe("a carry steered in to a session whose last carry never left", () => {
 			},
 			carry: () => undefined,
 		});
-		await first.ordering.order({ to: "penelope", why: "x", by: "Z9Y8X7" });
+		await first.ordering.order({ to: "skiff", why: "x", by: "Z9Y8X7" });
 		turnAway(SESSION, LINE, { until: () => false });
 
 		await steeredWith(one, ORDERED);
 		await taken;
 
-		expect(
-			first.did.filter((done) => done === "carry to penelope"),
-		).toHaveLength(1);
+		expect(first.did.filter((done) => done === "carry to skiff")).toHaveLength(
+			1,
+		);
 		expect(first.told.at(-1)).toContain("came once this session was carried");
 	});
 
@@ -284,9 +284,9 @@ describe("a carry steered in to a session whose last carry never left", () => {
 			},
 		});
 
-		await steeredWith(one, { act: "carry", to: "penelope", from: "joel" });
+		await steeredWith(one, { act: "carry", to: "skiff", from: "joel" });
 
-		expect(order).toEqual(["looked", "carry to penelope"]);
+		expect(order).toEqual(["looked", "carry to skiff"]);
 	});
 });
 
@@ -308,7 +308,7 @@ describe("a carry steered in through the inbox of the address it names", () => {
 		await steeredWith(one, { ...ORDERED, by: ADDRESS, from: ADDRESS });
 
 		expect(taken).toEqual([
-			expect.objectContaining({ to: "penelope", by: ADDRESS, itself: true }),
+			expect.objectContaining({ to: "skiff", by: ADDRESS, itself: true }),
 		]);
 	});
 
@@ -318,7 +318,7 @@ describe("a carry steered in through the inbox of the address it names", () => {
 		await steeredWith(one, ORDERED);
 
 		expect(taken).toEqual([
-			expect.objectContaining({ to: "penelope", by: "Z9Y8X7" }),
+			expect.objectContaining({ to: "skiff", by: "Z9Y8X7" }),
 		]);
 		expect(taken[0]).not.toHaveProperty("itself");
 	});

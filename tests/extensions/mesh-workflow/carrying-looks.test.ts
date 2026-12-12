@@ -50,7 +50,7 @@ async function carriedFrom(id: string, dir: string): Promise<string> {
 		wantsFrom: folder(made, "wants"),
 		looksFrom: dir,
 	};
-	return carryThisSession(session(id, tree, file), "penelope", places);
+	return carryThisSession(session(id, tree, file), "skiff", places);
 }
 
 describe("the looks a session's carry says it has standing", () => {

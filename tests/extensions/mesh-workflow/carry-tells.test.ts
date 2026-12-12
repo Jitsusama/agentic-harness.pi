@@ -38,7 +38,7 @@ function seat() {
 	return { pi, m, sent, noted, seen };
 }
 
-const ordered = { by: "ORCH01", to: "penelope", why: "to ease this machine" };
+const ordered = { by: "ORCH01", to: "skiff", why: "to ease this machine" };
 
 describe("what an ordered carry's tellings reach", () => {
 	it("writes its note into the session's conversation, starting no turn", () => {

@@ -45,7 +45,7 @@ describe("a steer a cell signs", () => {
 			});
 		}
 		expect(
-			read({ act: "carry", to: "penelope", from: "85PKB2" }),
+			read({ act: "carry", to: "skiff", from: "85PKB2" }),
 			"a carry",
 		).toBeUndefined();
 		expect(
@@ -55,7 +55,7 @@ describe("a steer a cell signs", () => {
 	});
 
 	it("holds nothing where what signed it is no cell's address", () => {
-		for (const from of ["machine", "node@optimus", "a cell", "X".repeat(9)]) {
+		for (const from of ["machine", "node@osprey", "a cell", "X".repeat(9)]) {
 			expect(read({ act: "pause", from }), from).toBeUndefined();
 		}
 	});

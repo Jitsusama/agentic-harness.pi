@@ -103,7 +103,7 @@ describe("the orchestrator in `to`", () => {
 describe("a group's name", () => {
 	it("is made canonical however it is typed", () => {
 		expect(groupNamed("#Harness")).toBe("#harness");
-		expect(groupNamed(" #optimus/power ")).toBe("#optimus/power");
+		expect(groupNamed(" #osprey/power ")).toBe("#osprey/power");
 		expect(groupNamed("p9r1ki")).toBe("@P9R1KI");
 		expect(groupNamed("@P9R1KI")).toBe("@P9R1KI");
 	});
@@ -118,7 +118,7 @@ describe("a group's name", () => {
 
 	it("is nothing for what cannot be one", () => {
 		expect(groupNamed("#two words")).toBeUndefined();
-		expect(groupNamed("#optimus//power")).toBeUndefined();
+		expect(groupNamed("#osprey//power")).toBeUndefined();
 		expect(groupNamed("#")).toBeUndefined();
 		expect(groupNamed("two words")).toBeUndefined();
 	});
@@ -136,21 +136,21 @@ describe("a group's name", () => {
 describe("who hears a group", () => {
 	it("is whoever is in it or in one of its parts", () => {
 		expect(
-			hears(["#optimus/power"], "#optimus"),
-			"a member of #optimus/power hears #optimus",
+			hears(["#osprey/power"], "#osprey"),
+			"a member of #osprey/power hears #osprey",
 		).toBe(true);
 		expect(
-			hears(["#optimus/power"], "#optimus/power"),
-			"a member of #optimus/power hears it",
+			hears(["#osprey/power"], "#osprey/power"),
+			"a member of #osprey/power hears it",
 		).toBe(true);
 		expect(
-			hears(["#optimus"], "#optimus/power"),
-			"a member of #optimus does not hear #optimus/power",
+			hears(["#osprey"], "#osprey/power"),
+			"a member of #osprey does not hear #osprey/power",
 		).toBe(false);
 		// A prefix that is not a parent is not one.
 		expect(
-			hears(["#optimusprime"], "#optimus"),
-			"a member of #optimusprime does not hear #optimus",
+			hears(["#ospreyprime"], "#osprey"),
+			"a member of #ospreyprime does not hear #osprey",
 		).toBe(false);
 	});
 

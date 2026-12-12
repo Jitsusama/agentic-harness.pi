@@ -15,7 +15,7 @@ const placement = (said: object) => JSON.stringify({ Ok: { Placement: said } });
 describe("a need in the node's words", () => {
 	it("reads kind=value for each kind the node places by", () => {
 		for (const word of [
-			"machine=equilibrius",
+			"machine=kestrel",
 			"system=macos",
 			"arch=aarch64",
 			"reach=home",
@@ -25,9 +25,9 @@ describe("a need in the node's words", () => {
 			const read = needFrom(word);
 			expect(read.ok && needWords(read.need), word).toBe(word);
 		}
-		const reach = needFrom("reach=shopify-services");
+		const reach = needFrom("reach=harbour-services");
 		expect(reach.ok && needOnTheWire(reach.need)).toEqual({
-			reach: "shopify-services",
+			reach: "harbour-services",
 		});
 		const tool = needFrom("tool=gcloud");
 		expect(tool.ok && needOnTheWire(tool.need)).toEqual({ tool: "gcloud" });
@@ -63,12 +63,12 @@ describe("the node's placement read", () => {
 			placedFrom(
 				placement({
 					placed: {
-						machine: "optimus",
-						passed: [{ machine: "penelope", because: ["ranked"] }],
+						machine: "osprey",
+						passed: [{ machine: "skiff", because: ["ranked"] }],
 					},
 				}),
 			),
-		).toEqual({ ok: true, machine: "optimus" });
+		).toEqual({ ok: true, machine: "osprey" });
 	});
 
 	it("says each machine's reasons when none takes it", () => {
@@ -76,9 +76,9 @@ describe("the node's placement read", () => {
 			placement({
 				refused: {
 					misses: [
-						{ machine: "optimus", because: [{ lacks: { reach: "home" } }] },
+						{ machine: "osprey", because: [{ lacks: { reach: "home" } }] },
 						{
-							machine: "equilibrius",
+							machine: "kestrel",
 							because: [
 								{ unknown: { reach: "home" } },
 								{
@@ -97,7 +97,7 @@ describe("the node's placement read", () => {
 		expect(refused).toEqual({
 			ok: false,
 			reason:
-				"no machine takes it: optimus lacks reach=home; equilibrius hasn't said whether it has reach=home and refuses it (no fleets here)",
+				"no machine takes it: osprey lacks reach=home; kestrel hasn't said whether it has reach=home and refuses it (no fleets here)",
 		});
 	});
 
@@ -122,7 +122,7 @@ describe("the node's placement read", () => {
 			placement({
 				refused: {
 					misses: [
-						{ machine: "optimus", because: [{ lacks: "cloud" }] },
+						{ machine: "osprey", because: [{ lacks: "cloud" }] },
 						{
 							machine: "vm",
 							because: [{ leaves_first: "2026-11-26T19:06:03Z" }],
@@ -136,7 +136,7 @@ describe("the node's placement read", () => {
 			}),
 		);
 		expect(!refused.ok && refused.reason).toBe(
-			"no machine takes it: optimus isn't a cloud machine; vm leaves at 2026-11-26T19:06:03Z, before the work ends; made would live only PT1H, ending before the work; mac hasn't said its room lately; new hasn't said whether it has a cloud machine; person holds the 6 sessions it holds at most",
+			"no machine takes it: osprey isn't a cloud machine; vm leaves at 2026-11-26T19:06:03Z, before the work ends; made would live only PT1H, ending before the work; mac hasn't said its room lately; new hasn't said whether it has a cloud machine; person holds the 6 sessions it holds at most",
 		);
 	});
 
@@ -164,14 +164,14 @@ describe("the node's placement read", () => {
 			placedFrom(
 				placement({
 					pending: {
-						misses: [{ machine: "equilibrius", because: ["unreachable"] }],
+						misses: [{ machine: "kestrel", because: ["unreachable"] }],
 					},
 				}),
 			),
 		).toEqual({
 			ok: false,
 			reason:
-				"only a machine out of reach would take it: equilibrius is out of reach",
+				"only a machine out of reach would take it: kestrel is out of reach",
 		});
 	});
 

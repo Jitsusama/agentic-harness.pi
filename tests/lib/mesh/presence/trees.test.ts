@@ -113,7 +113,7 @@ describe("a peer's trees", () => {
 			"harness",
 			"https://github.com/Jitsusama/agentic-harness.pi.git",
 		);
-		const local = mainCheckout("acceluary");
+		const local = mainCheckout("tidewater");
 		record(worktree(harness, "w-feature", "ref: refs/heads/jitsusama/x"), [
 			session,
 		]);
@@ -121,7 +121,7 @@ describe("a peer's trees", () => {
 		const { presences, peer } = await peerHavingRead();
 
 		expect(presences.of(session)?.trees, "both trees, by key").toEqual([
-			{ key: "s-pinned", repo: "local:acceluary", commit: SHA },
+			{ key: "s-pinned", repo: "local:tidewater", commit: SHA },
 			{
 				key: "w-feature",
 				repo: "github:Jitsusama/agentic-harness.pi",
@@ -255,10 +255,10 @@ describe("a peer's trees", () => {
 
 describe("a repository with no origin", () => {
 	it("is named by its main checkout, whichever worktree is asked", () => {
-		const local = mainCheckout("acceluary");
-		const tree = worktree(local, "worktree-local-acceluary-x", SHA);
+		const local = mainCheckout("tidewater");
+		const tree = worktree(local, "worktree-local-tidewater-x", SHA);
 
-		expect(repositoryName(tree)).toBe("acceluary");
-		expect(repositoryName(local)).toBe("acceluary");
+		expect(repositoryName(tree)).toBe("tidewater");
+		expect(repositoryName(local)).toBe("tidewater");
 	});
 });

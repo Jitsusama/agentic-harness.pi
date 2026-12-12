@@ -60,7 +60,7 @@ import {
 
 describe("a rollover", () => {
 	it("carries the peer on into the fresh session, the same peer", async () => {
-		peer("session-w", ["WCJQSG"], ["#optimus"]);
+		peer("session-w", ["WCJQSG"], ["#osprey"]);
 		const first = await startSession();
 		await first.tools.get("mesh_join")?.execute("call-1", { group: "#skynet" });
 		await first.tools.get("mesh_stop")?.execute("call-2", { peer: "WCJQSG" });
@@ -220,7 +220,7 @@ describe("parking", () => {
 
 		/** A hold an ordered carry would take, let go after the test. */
 		const ordered = (): CarryHold => {
-			const hold = holdForCarry(session, "penelope");
+			const hold = holdForCarry(session, "skiff");
 			left.push(async () => hold.release());
 			return hold;
 		};
@@ -249,7 +249,7 @@ describe("parking", () => {
 				hasUI: false,
 				ui: {} as CarriedContext["ui"],
 			};
-			const carried = carryThisSession(ctx, "penelope", {
+			const carried = carryThisSession(ctx, "skiff", {
 				windDownMs: 60_000,
 				...places,
 			});
@@ -278,7 +278,7 @@ describe("parking", () => {
 			await carry.ended();
 			const after = parkAsked(emit);
 
-			expect(during).toEqual(["its work is being carried to penelope"]);
+			expect(during).toEqual(["its work is being carried to skiff"]);
 			expect(after).toEqual([]);
 		});
 
@@ -289,13 +289,13 @@ describe("parking", () => {
 			const refusals = parkAsked(emit, true);
 			await carry.ended();
 
-			expect(refusals).toEqual(["its work is being carried to penelope"]);
+			expect(refusals).toEqual(["its work is being carried to skiff"]);
 		});
 
 		it("lets the park go once a carry's hold has had its time", async () => {
 			const { emit } = await startSession();
 			await caughtUp(emit);
-			const hold = holdForCarry(session, "penelope", { mostMs: 0 });
+			const hold = holdForCarry(session, "skiff", { mostMs: 0 });
 			left.push(async () => hold.release());
 
 			expect(parkAsked(emit)).toEqual([]);
@@ -310,12 +310,12 @@ describe("parking", () => {
 			const second = carrying();
 
 			await expect(second.carried).rejects.toThrow(
-				"a carry to penelope is already under way.",
+				"a carry to skiff is already under way.",
 			);
 			const refusals = parkAsked(emit);
 			await first.ended();
 
-			expect(refusals).toEqual(["its work is being carried to penelope"]);
+			expect(refusals).toEqual(["its work is being carried to skiff"]);
 		});
 
 		// PV3TE0's round 7 (F2, F7, F11): a hung carry's hold that never
@@ -325,7 +325,7 @@ describe("parking", () => {
 		// the park while it runs, as any carry does.
 		it("takes a carry whose hold has had its time as hung, letting a second carry go", async () => {
 			await startSession();
-			const hung = holdForCarry(session, "penelope", { mostMs: 0 });
+			const hung = holdForCarry(session, "skiff", { mostMs: 0 });
 			left.push(async () => hung.release());
 			const second = carrying();
 
@@ -417,7 +417,7 @@ describe("parking", () => {
 			const { emit, run, told, steered, toldOf } = await steeredSession();
 			steered({
 				act: "ordered-carry",
-				to: "penelope",
+				to: "skiff",
 				why: "its camera work needs the Mac",
 				by: "WCJQSG",
 				from: "WCJQSG",
@@ -436,14 +436,14 @@ describe("parking", () => {
 			const after = parkAsked(emit);
 
 			expect(waiting, "the park is held from the order").toEqual([
-				"its work is being carried to penelope",
+				"its work is being carried to skiff",
 			]);
 			// It reached the carry, which refuses here only for want of a quest.
 			expect(
 				told.filter((text) => text.startsWith("This session refused")),
 			).toEqual([
 				expect.stringContaining(
-					"an ordered carry to penelope by WCJQSG: its work couldn't be carried: no quest is loaded",
+					"an ordered carry to skiff by WCJQSG: its work couldn't be carried: no quest is loaded",
 				),
 			]);
 			expect(after, "the park goes once the order lets go").toEqual([]);
@@ -457,14 +457,14 @@ describe("parking", () => {
 			ordered();
 			const { told, steered, toldOf } = await steeredSession();
 			// Only the person's own Carry is read as one, the launcher's.
-			steered({ act: "carry", to: "equilibrius", from: FROM_PERSON });
+			steered({ act: "carry", to: "kestrel", from: FROM_PERSON });
 
 			await toldOf("the Carry is left to the one under way", (text) =>
-				text.startsWith("A Carry to equilibrius"),
+				text.startsWith("A Carry to kestrel"),
 			);
 
 			expect(told.filter((text) => text.startsWith("A Carry"))).toEqual([
-				`A Carry to equilibrius from outside its window, steered by ${FROM_PERSON}, was left to the carry to penelope already under way, which closes this session if it carries; if that one is refused, Carry again.`,
+				`A Carry to kestrel from outside its window, steered by ${FROM_PERSON}, was left to the carry to skiff already under way, which closes this session if it carries; if that one is refused, Carry again.`,
 			]);
 		});
 
@@ -528,7 +528,7 @@ describe("parking", () => {
 		// PV3TE0's round 8 (F3, F4, F6, F9, F12): only state.ts hands the
 		// registry an ordered carry's carried, and only the session's
 		// shutdown says its close landed; drop either and nothing else fails.
-		/** A session an ordered carry to penelope carried, with a quest loaded. */
+		/** A session an ordered carry to skiff carried, with a quest loaded. */
 		const carriedAway = async () => {
 			const loaded = join(sessionRegistryDir(), `${session}.json`);
 			mkdirSync(sessionRegistryDir(), { recursive: true });
@@ -555,13 +555,13 @@ describe("parking", () => {
 			run.idle = true;
 			steered({
 				act: "ordered-carry",
-				to: "penelope",
+				to: "skiff",
 				why: "its camera work needs the Mac",
 				by: "WCJQSG",
 				from: "WCJQSG",
 			});
 			await toldOf("the ordered carry carries", (text) =>
-				text.startsWith("Carried to penelope"),
+				text.startsWith("Carried to skiff"),
 			);
 			return { fire, told, steered, toldOf };
 		};
@@ -569,17 +569,17 @@ describe("parking", () => {
 		it("keeps an ordered carry that carried holding the session until its close lands", async () => {
 			const { fire, told, steered, toldOf } = await carriedAway();
 
-			steered({ act: "carry", to: "equilibrius", from: FROM_PERSON });
+			steered({ act: "carry", to: "kestrel", from: FROM_PERSON });
 			await toldOf("the Carry is left to the one that carried", (text) =>
-				text.startsWith("A Carry to equilibrius"),
+				text.startsWith("A Carry to kestrel"),
 			);
 			const closing = carryUnderWay(session);
 			await fire("session_shutdown");
 
 			expect(told.filter((text) => text.startsWith("A Carry"))).toEqual([
-				expect.stringContaining("was left to the carry to penelope"),
+				expect.stringContaining("was left to the carry to skiff"),
 			]);
-			expect(closing, "held while it closes").toBe("penelope");
+			expect(closing, "held while it closes").toBe("skiff");
 			expect(carryUnderWay(session), "let go once it closed").toBeUndefined();
 		});
 
@@ -596,7 +596,7 @@ describe("parking", () => {
 			const held = carryUnderWay(session);
 			await reopened.fire("session_shutdown");
 
-			expect(held, "held while it runs again").toBe("penelope");
+			expect(held, "held while it runs again").toBe("skiff");
 			expect(carryUnderWay(session), "let go as it closes").toBeUndefined();
 		});
 
@@ -607,7 +607,7 @@ describe("parking", () => {
 
 			await fire("session_shutdown", { reason: "reload" });
 
-			expect(carryUnderWay(session)).toBe("penelope");
+			expect(carryUnderWay(session)).toBe("skiff");
 		});
 
 		// PV3TE0's round 5 (F13, F18) and 6 (F6): read bare, the id threw
@@ -615,7 +615,7 @@ describe("parking", () => {
 		it("says a person's Carry it couldn't take, though the session's id can no longer be read", async () => {
 			const { run, told, steered, toldOf } = await steeredSession();
 			run.stale = true;
-			steered({ act: "carry", to: "equilibrius", from: FROM_PERSON });
+			steered({ act: "carry", to: "kestrel", from: FROM_PERSON });
 
 			await toldOf("the Carry says it stays open", (text) =>
 				text.includes("stays open"),
@@ -637,8 +637,8 @@ describe("parking", () => {
 			hold.release();
 			const after = parkAsked(emit);
 
-			expect(before).toEqual(["its work is being carried to penelope"]);
-			expect(carried).toEqual(["its work is being carried to penelope"]);
+			expect(before).toEqual(["its work is being carried to skiff"]);
+			expect(carried).toEqual(["its work is being carried to skiff"]);
 			expect(after).toEqual([]);
 		});
 	});

@@ -54,7 +54,7 @@ describe("a carry an orchestrator ordered or a node chose", () => {
 	it("reads an orchestrator's ordered carry apart from the person's carry", () => {
 		const ordered = {
 			act: "ordered-carry",
-			to: "penelope",
+			to: "tern",
 			why: "its camera work needs the Mac",
 			by: "WCJQSG",
 			from: "WCJQSG",
@@ -66,7 +66,7 @@ describe("a carry an orchestrator ordered or a node chose", () => {
 		expect(read).toEqual({
 			text: "",
 			ordered: {
-				to: "penelope",
+				to: "tern",
 				why: "its camera work needs the Mac",
 				by: "WCJQSG",
 			},
@@ -86,7 +86,7 @@ describe("a carry an orchestrator ordered or a node chose", () => {
 	it("keeps the word of the room it goes to, where its node wrote one", () => {
 		const ordered = {
 			act: "ordered-carry",
-			to: "penelope",
+			to: "tern",
 			why: "its camera work needs the Mac",
 			by: "WCJQSG",
 			from: "WCJQSG",
@@ -95,7 +95,7 @@ describe("a carry an orchestrator ordered or a node chose", () => {
 			steerFrom(JSON.stringify({ ...ordered, takes }), "f")?.ordered;
 
 		expect(taking('{"takes":1,"roomTrees":true}')).toEqual({
-			to: "penelope",
+			to: "tern",
 			why: "its camera work needs the Mac",
 			by: "WCJQSG",
 			takes: '{"takes":1,"roomTrees":true}',
@@ -123,7 +123,7 @@ describe("a carry an orchestrator ordered or a node chose", () => {
 	it("keeps that word beside the time its file was put and the mark of its own asking", () => {
 		const raw = JSON.stringify({
 			act: "ordered-carry",
-			to: "penelope",
+			to: "tern",
 			why: "its camera work needs the Mac",
 			by: "WCJQSG",
 			from: "WCJQSG",
@@ -145,7 +145,7 @@ describe("a carry an orchestrator ordered or a node chose", () => {
 	it("takes no ordered carry that claims the person or misses its words", () => {
 		const ordered = {
 			act: "ordered-carry",
-			to: "penelope",
+			to: "tern",
 			why: "the Mac",
 			by: "WCJQSG",
 			from: "WCJQSG",
@@ -390,7 +390,7 @@ describe("a carry an orchestrator ordered or a node chose", () => {
 				"4-a.json",
 				JSON.stringify({
 					act: "ordered-carry",
-					to: "penelope",
+					to: "tern",
 					why: "its camera work needs the Mac",
 					by: "WCJQSG",
 					from: "WCJQSG",
@@ -593,7 +593,7 @@ describe("an ordered carry taken from an inbox", () => {
 		const read = steerFrom(
 			JSON.stringify({
 				act: "ordered-carry",
-				to: "penelope",
+				to: "tern",
 				why: "its build needs more cores",
 				by,
 				from: by,
@@ -612,7 +612,7 @@ describe("an ordered carry taken from an inbox", () => {
 		"is the session's own asking where it names the address of that inbox: %s",
 		(_how, by) => {
 			expect(takenFrom(carried(by), inboxOf(root, "seat01"))).toEqual({
-				to: "penelope",
+				to: "tern",
 				why: "its build needs more cores",
 				by: "SEAT01",
 				itself: true,

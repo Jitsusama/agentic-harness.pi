@@ -306,26 +306,26 @@ describe("the steer inbox", () => {
 	});
 
 	it("reads a carry with the machine it goes to, and no carry that names none", () => {
-		expect(steerFrom('{"act":"carry","to":"penelope"}', "f")).toEqual({
+		expect(steerFrom('{"act":"carry","to":"skiff"}', "f")).toEqual({
 			text: "",
 			act: "carry",
-			to: "penelope",
+			to: "skiff",
 			file: "f",
 		});
 		expect(steerFrom('{"act":"carry"}', "f")).toBeUndefined();
 		expect(steerFrom('{"act":"carry","to":"../x"}', "f")).toBeUndefined();
-		expect(steerFrom('{"act":"close","to":"penelope"}', "f")).toEqual({
+		expect(steerFrom('{"act":"close","to":"skiff"}', "f")).toEqual({
 			text: "",
 			act: "close",
 			file: "f",
 		});
 		expect(
-			steerFrom('{"from":"machine","act":"carry","to":"penelope"}', "f"),
+			steerFrom('{"from":"machine","act":"carry","to":"skiff"}', "f"),
 		).toBeUndefined();
 		// mycelium carry steers on the person's word, saying so.
 		expect(
-			steerFrom('{"from":"person","act":"carry","to":"penelope"}', "f"),
-		).toMatchObject({ act: "carry", to: "penelope" });
+			steerFrom('{"from":"person","act":"carry","to":"skiff"}', "f"),
+		).toMatchObject({ act: "carry", to: "skiff" });
 	});
 
 	it("reads a move with where it goes, and no move that names nowhere a session goes", () => {
@@ -338,7 +338,7 @@ describe("the steer inbox", () => {
 			});
 		}
 		expect(steerFrom('{"act":"move"}', "f")).toBeUndefined();
-		expect(steerFrom('{"act":"move","to":"penelope"}', "f")).toBeUndefined();
+		expect(steerFrom('{"act":"move","to":"skiff"}', "f")).toBeUndefined();
 		// A carry's machine is no move's host, nor a host a carry's machine.
 		expect(steerFrom('{"act":"carry","to":"pi"}', "f")).toMatchObject({
 			act: "carry",
@@ -509,7 +509,7 @@ describe("the steer inbox", () => {
 	it("reads what waits without taking it, letting the thread turn", async () => {
 		const inbox = inboxOf(root, "P9R1KI");
 		takeSteers(inbox, "1");
-		put(inbox, "1-a.json", JSON.stringify({ act: "carry", to: "penelope" }));
+		put(inbox, "1-a.json", JSON.stringify({ act: "carry", to: "skiff" }));
 		put(inbox, "2-b.json", "not json");
 		let turned = false;
 		setImmediate(() => {

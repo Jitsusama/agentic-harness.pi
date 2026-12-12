@@ -26,8 +26,8 @@ function sent() {
 
 /** A session beside two peers who share a group. */
 async function besideTwo() {
-	peer("session-p", ["P9R1KI"], ["#optimus/work"]);
-	peer("session-w", ["WCJQSG"], ["#optimus/work"]);
+	peer("session-p", ["P9R1KI"], ["#osprey/work"]);
+	peer("session-w", ["WCJQSG"], ["#osprey/work"]);
 	return startSession();
 }
 
@@ -39,13 +39,13 @@ describe("a question put to a group", () => {
 
 		const answer = await send(
 			tools,
-			"#optimus/work",
+			"#osprey/work",
 			"question",
 			"who holds the queue?",
 		);
 
 		expect(answer).toContain(
-			"Not sent: a question starts a turn in every peer it reaches, and #optimus/work is a group, so each member would spend one to learn whether it was theirs to answer.",
+			"Not sent: a question starts a turn in every peer it reaches, and #osprey/work is a group, so each member would spend one to learn whether it was theirs to answer.",
 		);
 		expect(answer).toContain(
 			"Put it to the peer that must answer, by its address, or to `need` with `about` saying what it is about, which finds the one live cell that works on it.",
@@ -79,16 +79,16 @@ describe("a question put to a group", () => {
 
 		const answer = await send(
 			tools,
-			"P9R1KI, #optimus/work",
+			"P9R1KI, #osprey/work",
 			"question",
 			"who holds the queue?",
 		);
 
 		expect(answer).toContain(
-			"Not sent: a question starts a turn in every peer it reaches, and #optimus/work is a group",
+			"Not sent: a question starts a turn in every peer it reaches, and #osprey/work is a group",
 		);
 		expect(answer).toContain(
-			"Leave #optimus/work out and it asks P9R1KI alone.",
+			"Leave #osprey/work out and it asks P9R1KI alone.",
 		);
 		expect(sent()).toEqual([]);
 	});
@@ -106,7 +106,7 @@ describe("a question put to a group", () => {
 
 		const answer = await send(
 			tools,
-			"#optimus/work",
+			"#osprey/work",
 			"question",
 			"P9R1KI: may I write the queue?",
 		);
@@ -133,7 +133,7 @@ describe("a question put to a group", () => {
 describe("a question that replaces what went to a group", () => {
 	it("is refused where what it replaces asked nobody", async () => {
 		const { tools } = await besideTwo();
-		await send(tools, "#optimus/work", "fyi", "the queue is back");
+		await send(tools, "#osprey/work", "fyi", "the queue is back");
 		const [told] = sent();
 
 		const answer = await tools.get("mesh_send")?.execute("call-2", {
@@ -150,10 +150,10 @@ describe("a question that replaces what went to a group", () => {
 
 	it("goes where the question it puts right went", async () => {
 		const { tools } = await besideTwo();
-		await send(tools, "#optimus/work", "hold", "park for a reboot");
+		await send(tools, "#osprey/work", "hold", "park for a reboot");
 		const [hold] = sent();
 		await tools.get("mesh_send")?.execute("call-2", {
-			to: "#optimus/work",
+			to: "#osprey/work",
 			intent: "question",
 			text: "is everyone parked?",
 			re: hold ? shortId(hold) : "",
@@ -171,7 +171,7 @@ describe("a question that replaces what went to a group", () => {
 			sent()
 				.filter((one) => one?.intent === "question")
 				.map((one) => one?.to),
-		).toEqual([["#optimus/work"], ["#optimus/work"]]);
+		).toEqual([["#osprey/work"], ["#osprey/work"]]);
 	});
 });
 
@@ -179,19 +179,14 @@ describe("what a group still takes", () => {
 	it("is a hold, a finding and an fyi, each as before", async () => {
 		const { tools } = await besideTwo();
 
-		const hold = await send(
-			tools,
-			"#optimus/work",
-			"hold",
-			"park for a reboot",
-		);
+		const hold = await send(tools, "#osprey/work", "hold", "park for a reboot");
 		const finding = await send(
 			tools,
-			"#optimus/work",
+			"#osprey/work",
 			"finding",
 			"the queue stalls",
 		);
-		const fyi = await send(tools, "#optimus/work", "fyi", "the queue is back");
+		const fyi = await send(tools, "#osprey/work", "fyi", "the queue is back");
 
 		expect([hold, finding, fyi].map((one) => one.includes("Sent as"))).toEqual([
 			true,
@@ -199,9 +194,9 @@ describe("what a group still takes", () => {
 			true,
 		]);
 		expect(sent().map((one) => one?.to)).toEqual([
-			["#optimus/work"],
-			["#optimus/work"],
-			["#optimus/work"],
+			["#osprey/work"],
+			["#osprey/work"],
+			["#osprey/work"],
 		]);
 	});
 
@@ -209,13 +204,13 @@ describe("what a group still takes", () => {
 		const { tools } = await besideTwo();
 		const hold = fromElsewhere({
 			from: "P9R1KI",
-			to: ["#optimus/work"],
+			to: ["#osprey/work"],
 			intent: "hold",
 			text: "park for a reboot",
 		});
 
 		const answer = await tools.get("mesh_send")?.execute("call-2", {
-			to: "#optimus/work",
+			to: "#osprey/work",
 			intent: "question",
 			text: "parked; may I carry on at ten?",
 			re: shortId(hold),
@@ -226,7 +221,7 @@ describe("what a group still takes", () => {
 			sent()
 				.filter((one) => one?.intent === "question")
 				.map((one) => one?.to),
-		).toEqual([["#optimus/work"]]);
+		).toEqual([["#osprey/work"]]);
 	});
 
 	it("is no question under a hold put to a group the hold never went to", async () => {
@@ -234,7 +229,7 @@ describe("what a group still takes", () => {
 		peer("session-s", ["2HN63P"], ["#stick"]);
 		const hold = fromElsewhere({
 			from: "P9R1KI",
-			to: ["#optimus/work"],
+			to: ["#osprey/work"],
 			intent: "hold",
 			text: "park for a reboot",
 		});

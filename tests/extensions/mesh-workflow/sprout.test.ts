@@ -565,7 +565,7 @@ describe("mesh_sprout", () => {
 
 	it("asks again as plain work where no cloud machine takes it, and says the node's line whole", async () => {
 		const nowhere =
-			"nowhere: optimus isn't a cloud machine; and no provider offers a machine";
+			"nowhere: osprey isn't a cloud machine; and no provider offers a machine";
 		const answers: Ran[] = [
 			{ code: 1, stdout: `${JSON.stringify({ Err: nowhere })}\n`, stderr: "" },
 			{ code: 0, stdout: STARTED, stderr: "" },
@@ -630,7 +630,7 @@ describe("mesh_sprout", () => {
 
 	it("says both reasons where neither ask starts it", async () => {
 		const nowhere = "nowhere: no provider offers a machine";
-		const full = "nowhere: no seat is free on optimus";
+		const full = "nowhere: no seat is free on osprey";
 		const refusing = (why: string): Ran => ({
 			code: 1,
 			stdout: `${JSON.stringify({ Err: why })}\n`,

@@ -55,29 +55,26 @@ describe("what can be a peer's address", () => {
 
 describe("the node's word that a session elsewhere holds an address", () => {
 	const said =
-		"Your words 1796286610003-5UTLKM-1-93f450e9 were signed as 5UTLKM, which a session on another machine answers to, so optimus took them no further than v2s-gcp-provider. You are still heard as DC1DC38C.";
+		"Your words 1796286610003-5UTLKM-1-93f450e9 were signed as 5UTLKM, which a session on another machine answers to, so osprey took them no further than lane-room-1. You are still heard as DC1DC38C.";
 
 	const own = "DC1DC38C";
 	const to = ["@DC1DC38C"];
 
 	it("names the address, from the node, in any of its names", () => {
 		expect(
-			heldElsewhereIn({ from: "mycelium@optimus", to, text: said }, own),
+			heldElsewhereIn({ from: "mycelium@osprey", to, text: said }, own),
 		).toBe("5UTLKM");
 		expect(heldElsewhereIn({ from: "machine", to, text: said }, own)).toBe(
 			"5UTLKM",
 		);
 		expect(
-			heldElsewhereIn(
-				{ from: "mycelium@v2s_gcp_provider", to, text: said },
-				own,
-			),
+			heldElsewhereIn({ from: "mycelium@lane_room_1", to, text: said }, own),
 			"a room's name, its dashes written as underscores",
 		).toBe("5UTLKM");
 		expect(
 			heldElsewhereIn(
 				{
-					from: "Mycelium@optimus",
+					from: "Mycelium@osprey",
 					to: ["@dc1dc38c"],
 					text: said.replace("5UTLKM,", "5utlkm,"),
 				},
@@ -93,13 +90,13 @@ describe("the node's word that a session elsewhere holds an address", () => {
 			"a peer",
 		).toBe(undefined);
 		expect(
-			heldElsewhereIn({ from: "github@optimus", to, text: said }, own),
+			heldElsewhereIn({ from: "github@osprey", to, text: said }, own),
 			"a receptor",
 		).toBe(undefined);
 		expect(
 			heldElsewhereIn(
 				{
-					from: "mycelium@optimus",
+					from: "mycelium@osprey",
 					to,
 					text: "signed as 5UTLKM, which a session here answers to",
 				},
@@ -110,7 +107,7 @@ describe("the node's word that a session elsewhere holds an address", () => {
 		expect(
 			heldElsewhereIn(
 				{
-					from: "mycelium@optimus",
+					from: "mycelium@osprey",
 					to,
 					text: "signed as person, which a session on another machine answers to",
 				},
@@ -123,7 +120,7 @@ describe("the node's word that a session elsewhere holds an address", () => {
 	// Said to the quest's address, its real holder would hear it too, give
 	// the address up, and leave nobody answering to the quest.
 	it("is nothing unless said to this session's own address alone", () => {
-		const node = "mycelium@optimus";
+		const node = "mycelium@osprey";
 		expect(
 			heldElsewhereIn({ from: node, to: ["@5UTLKM"], text: said }, own),
 			"to the quest's address",
@@ -196,7 +193,7 @@ describe("a quest's address, when two sessions have it loaded", () => {
 	});
 
 	it("is kept by the one that has signed with it longer, whatever its id", () => {
-		// On 25 November a session that resumed as optimus restarted saw
+		// On 25 November a session that resumed as the desktop restarted saw
 		// nobody sign with its quest's address, since the holder on another
 		// machine wasn't heard yet, took it, and then kept it over that
 		// holder for having the lower id: its orchestrator's asks went to it.

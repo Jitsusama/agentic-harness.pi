@@ -5,7 +5,7 @@
  * A watch of a change's checks read its forge every half minute for as
  * long as two hours, and the look at a change sent to a merge queue
  * read it every five minutes for as long as a week. On 4 December
- * optimus made 2,917 reads of a change's state, 438 of them the review
+ * the desktop made 2,917 reads of a change's state, 438 of them the review
  * tool's own, while the node's receptors already read each change once
  * for every cell (J181AW's count). Nothing said a sense unless a
  * session called mesh_sense by hand, so no watch went by one.

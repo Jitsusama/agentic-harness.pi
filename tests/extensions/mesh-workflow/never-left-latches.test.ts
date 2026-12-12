@@ -51,7 +51,7 @@ afterEach(() => vi.useRealTimers());
 describe("a session a person's Carry carried, whose close failed", () => {
 	it("has each run that starts stopped, until its carry says it never left", async () => {
 		const one = session(true, async () => {}, { afterwards: unclosed });
-		await one.pausing.carry("penelope");
+		await one.pausing.carry("skiff");
 		one.pausing.started();
 		const stopped = aborts(one.did);
 		const told = one.told.length;
@@ -68,7 +68,7 @@ describe("a session a person's Carry carried, whose close failed", () => {
 	// the session is held as gone: it never went, so nothing says it did.
 	it("has a run a later pause stops said as no carry's", async () => {
 		const one = session(true, async () => {}, { afterwards: unclosed });
-		await one.pausing.carry("penelope");
+		await one.pausing.carry("skiff");
 
 		one.pausing.neverLeft();
 		one.pausing.act("pause");
@@ -76,7 +76,7 @@ describe("a session a person's Carry carried, whose close failed", () => {
 		one.pausing.started();
 
 		expect(aborts(one.did), "the paused run is stopped").toBe(1);
-		expect(one.told.slice(told).join(" ")).not.toContain("carried to penelope");
+		expect(one.told.slice(told).join(" ")).not.toContain("carried to skiff");
 	});
 
 	// A Carry asked while the one before it is found never to have left
@@ -90,7 +90,7 @@ describe("a session a person's Carry carried, whose close failed", () => {
 			},
 			{ afterwards: unclosed },
 		);
-		await one.pausing.carry("penelope");
+		await one.pausing.carry("skiff");
 
 		one.pausing.started();
 
@@ -104,9 +104,9 @@ describe("a session a person's Carry carried, whose close failed", () => {
 		deadlineInHand();
 		const closing = { afterwards: hangs, closeMs: CLOSE_MS };
 		const left = session(true, async () => {}, closing);
-		await left.pausing.carry("penelope");
+		await left.pausing.carry("skiff");
 		const one = session(true, async () => {}, closing);
-		await one.pausing.carry("penelope");
+		await one.pausing.carry("skiff");
 		const said = [one.told.length, one.journal.length];
 
 		one.pausing.neverLeft();
@@ -128,13 +128,13 @@ describe("a session a person's Carry carried, whose close failed", () => {
 			closeMs: CLOSE_MS,
 			carriedHandOver: handOver(did),
 		});
-		await one.pausing.carry("penelope");
+		await one.pausing.carry("skiff");
 		const failed: string[] = [];
 		const other = session(true, async () => {}, {
 			afterwards: unclosed,
 			carriedHandOver: handOver(failed),
 		});
-		await other.pausing.carry("penelope");
+		await other.pausing.carry("skiff");
 
 		one.pausing.neverLeft();
 		other.pausing.neverLeft();
@@ -194,7 +194,7 @@ function ordered({
 }
 
 const ORDER = {
-	to: "penelope",
+	to: "skiff",
 	why: "its build needs more cores",
 	by: "A727363D",
 };
@@ -257,7 +257,7 @@ describe("a session an ordered carry carried, whose close failed", () => {
 
 		expect(aborts(one.did), "the run is stopped").toBe(1);
 		expect(one.told.slice(told).join(" ")).not.toContain(
-			"was carried to penelope and runs there",
+			"was carried to skiff and runs there",
 		);
 	});
 

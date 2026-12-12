@@ -253,8 +253,8 @@ describe("routing a need", () => {
 				M: ["checks", "delta"],
 				K: ["core", "nix"],
 				L: ["core", "nix"],
-				Z: ["gate", "aquifer"],
-				Y: ["gate", "aquifer"],
+				Z: ["gate", "cistern"],
+				Y: ["gate", "cistern"],
 			}),
 			ties: ties(["A", "M", 9], ["A", "Z", 9], ["A", "K", 1]),
 			hubs: [],
@@ -280,11 +280,11 @@ describe("routing a need", () => {
 	});
 
 	it("goes by the rarest word among fits working on as much of it", () => {
-		const found = routeNeed(asked("A", "aquifer", "mint"), {
+		const found = routeNeed(asked("A", "cistern", "mint"), {
 			foragers: cells({
 				A: [],
-				B: ["aquifer"],
-				C: ["aquifer"],
+				B: ["cistern"],
+				C: ["cistern"],
 				D: ["mint"],
 			}),
 			ties: ties(["A", "B", 9], ["A", "D", 1]),

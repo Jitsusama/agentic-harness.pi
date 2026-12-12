@@ -115,7 +115,7 @@ async function viewedAndSeated() {
 			`${name}.tmp`,
 			JSON.stringify({
 				act: "ordered-carry",
-				to: "penelope",
+				to: "skiff",
 				why: "this machine has stalled",
 				by,
 				from: by,

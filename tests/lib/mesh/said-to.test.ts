@@ -5,7 +5,7 @@ const SINCE = Date.parse("2026-11-24T00:00:00Z");
 
 /** One thing said, as `mycelium said` writes it. */
 function line(said: Record<string, unknown>): string {
-	return JSON.stringify({ kind: "said", machine: "optimus", ...said });
+	return JSON.stringify({ kind: "said", machine: "osprey", ...said });
 }
 
 describe("what the person said to sessions", () => {
@@ -216,6 +216,6 @@ describe("what the person said to sessions", () => {
 
 		expect(said.map((one) => one.address)).toEqual(["A"]);
 		expect(said[0]?.text).not.toContain("\n");
-		expect(said[0]?.machine).toBe("optimus");
+		expect(said[0]?.machine).toBe("osprey");
 	});
 });

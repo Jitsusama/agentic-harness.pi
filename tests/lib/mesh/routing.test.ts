@@ -42,9 +42,9 @@ const stick = presence(
 	["2HN63P"],
 	["#stick", "#repo/core-nix", "#repo/world"],
 );
-const power = presence("s-power", ["P9R1KI"], ["#optimus/power"]);
-const optimus = presence("s-optimus", ["WCJQSG"], ["#optimus"]);
-const everyone = [me, stick, power, optimus];
+const power = presence("s-power", ["P9R1KI"], ["#osprey/power"]);
+const osprey = presence("s-osprey", ["WCJQSG"], ["#osprey"]);
+const everyone = [me, stick, power, osprey];
 
 describe("candidatesOf", () => {
 	it("lists the named groups others are in, narrowest first", () => {
@@ -53,8 +53,8 @@ describe("candidatesOf", () => {
 			candidatesOf([...everyone, harness], sender).map(({ group }) => group),
 		).toEqual([
 			"#harness",
-			"#optimus",
-			"#optimus/power",
+			"#osprey",
+			"#osprey/power",
 			"#repo/core-nix",
 			"#repo/world",
 			"#stick",
@@ -74,8 +74,8 @@ describe("routeByReferences", () => {
 
 	it("leaves out a group a broader one it names already reaches", () => {
 		expect(
-			routeByReferences("optimus power throttles jobs", sender, everyone)?.to,
-		).toEqual(["#optimus"]);
+			routeByReferences("osprey power throttles jobs", sender, everyone)?.to,
+		).toEqual(["#osprey"]);
 	});
 
 	it("goes to the home of a peer it names that no named group reaches", () => {
@@ -134,7 +134,7 @@ describe("routeFrom", () => {
 
 	it("takes the classifier's group only when it is sure", () => {
 		expect(routeFrom(picked("g1", ROUTE_AT_LEAST), keys)?.to).toEqual([
-			"#optimus",
+			"#osprey",
 		]);
 		expect(routeFrom(picked("all", ALL_AT_LEAST), keys)?.to).toEqual([ALL]);
 		expect(routeFrom(picked("g1", ROUTE_AT_LEAST - 0.01), keys)).toBe(
@@ -251,7 +251,7 @@ describe("routeOf", () => {
 	it("asks the classifier when the words point nowhere", async () => {
 		expect(
 			(await routeOf({ intent: "fyi", text: "x" }, sender, everyone, sure)).to,
-		).toEqual(["#optimus"]);
+		).toEqual(["#osprey"]);
 	});
 
 	it("goes by rule when the classifier fails", async () => {

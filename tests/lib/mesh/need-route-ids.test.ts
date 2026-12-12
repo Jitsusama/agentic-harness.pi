@@ -65,7 +65,7 @@ describe("the ids a need or a cell's work is matched by", () => {
 	});
 
 	it("gives a declared subject's narrowest part its id", () => {
-		expect(subjectWords("aquifer:I-5"), "a property subject").toEqual(["i-5"]);
+		expect(subjectWords("cistern:I-5"), "a property subject").toEqual(["i-5"]);
 		expect(subjectWords("platform/cert-request"), "a zone subject").toEqual([
 			"cert",
 			"request",
@@ -106,8 +106,8 @@ describe("a need for the id a cell holds", () => {
 		const line = JSON.stringify({
 			id: 2,
 			records: [
-				{ key: "cell:PPPPP5", title: "Article I", subjects: ["aquifer:I-5"] },
-				{ key: "cell:QQQQQ9", title: "Article I", subjects: ["aquifer:I-6"] },
+				{ key: "cell:PPPPP5", title: "Article I", subjects: ["cistern:I-5"] },
+				{ key: "cell:QQQQQ9", title: "Article I", subjects: ["cistern:I-6"] },
 			],
 		});
 		const need = asked("A", ...wordsOf("I-5 fails at the candidate"));
@@ -459,9 +459,9 @@ describe("a hub whose subject names an id", () => {
 		}),
 		ties: ties(),
 		hubs: [
-			{ subject: "aquifer:leg-26", hub: "H26", fits: ["H26"] },
-			{ subject: "aquifer:leg-27", hub: "H27", fits: ["H27"] },
-			{ subject: "aquifer:leg-100", hub: "H100", fits: ["H100"] },
+			{ subject: "cistern:leg-26", hub: "H26", fits: ["H26"] },
+			{ subject: "cistern:leg-27", hub: "H27", fits: ["H27"] },
+			{ subject: "cistern:leg-100", hub: "H100", fits: ["H100"] },
 		],
 	};
 
@@ -514,7 +514,7 @@ describe("a hub whose subject names an id", () => {
 			{
 				...legHubs,
 				foragers: cells({ A: [], H26: wordsOf("leg-26") }),
-				hubs: [{ subject: "aquifer:leg-26", hub: "H26", fits: ["H26"] }],
+				hubs: [{ subject: "cistern:leg-26", hub: "H26", fits: ["H26"] }],
 			},
 		);
 
@@ -560,8 +560,8 @@ describe("a hub whose subject names an id", () => {
 			foragers: cells({ A: [], H26: wordsOf("leg-26"), L: wordsOf("leg") }),
 			ties: ties(),
 			hubs: [
-				{ subject: "aquifer:leg-26", hub: "H26", fits: ["H26"] },
-				{ subject: "aquifer:leg", hub: "L", fits: ["L"] },
+				{ subject: "cistern:leg-26", hub: "H26", fits: ["H26"] },
+				{ subject: "cistern:leg", hub: "L", fits: ["L"] },
 			],
 		};
 		const fits = numbered("A", ...wordsOf("the leg-26-follow-up is red")).map(

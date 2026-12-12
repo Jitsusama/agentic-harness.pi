@@ -39,17 +39,17 @@ describe("this session's peer", () => {
 
 	it("keeps its groups across a reload", () => {
 		const first = localPeer(surroundings());
-		first.join("#optimus/power");
+		first.join("#osprey/power");
 
 		const again = localPeer(surroundings());
 
-		expect(again.groups).toEqual(["#optimus/power"]);
+		expect(again.groups).toEqual(["#osprey/power"]);
 		expect(
-			again.leave("#optimus/power"),
+			again.leave("#osprey/power"),
 			"leaving a group kept across the reload says it left",
 		).toBe(true);
 		expect(
-			again.leave("#optimus/power"),
+			again.leave("#osprey/power"),
 			"leaving it a second time says it was not in it",
 		).toBe(false);
 	});

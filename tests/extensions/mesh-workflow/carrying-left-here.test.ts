@@ -91,12 +91,12 @@ describe("what a carry says of a tree it left here", () => {
 					},
 				} as unknown as CarriedContext["ui"],
 			},
-			"penelope",
+			"skiff",
 			{ home },
 		);
 
 		expect(written()).toEqual([
-			`carry: s-thrown: Carried to penelope, but this tree stays here: ${pinned}: ${snapshotLeft(home)}\n`,
+			`carry: s-thrown: Carried to skiff, but this tree stays here: ${pinned}: ${snapshotLeft(home)}\n`,
 		]);
 	});
 
@@ -124,7 +124,7 @@ describe("what a carry says of a tree it left here", () => {
 						notify: (text: string) => shown.push(text),
 					} as unknown as CarriedContext["ui"],
 				},
-				"penelope",
+				"skiff",
 				{ home },
 			);
 		} finally {
@@ -132,10 +132,10 @@ describe("what a carry says of a tree it left here", () => {
 		}
 
 		expect(shown, "what its screen was told").toEqual([
-			`Carried to penelope, but these trees stay here:\n${pinned}: ${snapshotLeft(home)}`,
+			`Carried to skiff, but these trees stay here:\n${pinned}: ${snapshotLeft(home)}`,
 		]);
 		expect(written()).toEqual([
-			`carry: s-hosted: Carried to penelope, but this tree stays here: ${pinned}: ${snapshotLeft(home)}\n`,
+			`carry: s-hosted: Carried to skiff, but this tree stays here: ${pinned}: ${snapshotLeft(home)}\n`,
 		]);
 	});
 
@@ -170,7 +170,7 @@ describe("what a carry says of a tree it left here", () => {
 
 		await carryThisSession(
 			session("s-lines", home, join(home, "none.jsonl")),
-			"penelope",
+			"skiff",
 			{ home },
 		);
 
@@ -183,8 +183,8 @@ describe("what a carry says of a tree it left here", () => {
 			lines.map((line) => line.slice(0, line.indexOf(": It is on "))),
 		).toEqual(
 			expect.arrayContaining([
-				`carry: s-lines: Carried to penelope, but this tree stays here: ${join(home, "src", "odd\\x0acarry: s-other: forged")}`,
-				`carry: s-lines: Carried to penelope, but this tree stays here: ${plain}`,
+				`carry: s-lines: Carried to skiff, but this tree stays here: ${join(home, "src", "odd\\x0acarry: s-other: forged")}`,
+				`carry: s-lines: Carried to skiff, but this tree stays here: ${plain}`,
 			]),
 		);
 	});

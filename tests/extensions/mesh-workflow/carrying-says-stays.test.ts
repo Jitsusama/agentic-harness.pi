@@ -59,26 +59,22 @@ describe("what a carry says in its conversation of what stays unsaid", () => {
 		writeFileSync(join(tree, "node_modules", "one", "index.js"), "1\n");
 		const noted: { text: string; done: boolean }[] = [];
 
-		const done = await carryThisSession(
-			session("s-env", tree, file),
-			"penelope",
-			{
-				home,
-				notes: async () => [],
-				loose: async () => 0,
-				note: (text) => {
-					noted.push({ text, done: existsSync(doneOf("s-env")) });
-				},
+		const done = await carryThisSession(session("s-env", tree, file), "skiff", {
+			home,
+			notes: async () => [],
+			loose: async () => 0,
+			note: (text) => {
+				noted.push({ text, done: existsSync(doneOf("s-env")) });
 			},
-		);
+		});
 
 		expect(done, "the carry went").toBe(doneOf("s-env"));
 		expect(noted).toEqual([
 			{
 				text: [
-					`[Automated message, no human input: a carry takes none of these.] A carry to penelope takes what git tracks or would add in each tree, and the quest's facts. These stay on ${thisMachine()}, named in nothing that goes:`,
+					`[Automated message, no human input: a carry takes none of these.] A carry to skiff takes what git tracks or would add in each tree, and the quest's facts. These stay on ${thisMachine()}, named in nothing that goes:`,
 					`- ${tree}: 2 paths git ignores: .env, node_modules/`,
-					`Make again on penelope whatever of these is needed, or have it copied from ${thisMachine()} while that machine stands.`,
+					`Make again on skiff whatever of these is needed, or have it copied from ${thisMachine()} while that machine stands.`,
 				].join("\n"),
 				done: false,
 			},
@@ -91,7 +87,7 @@ describe("what a carry says in its conversation of what stays unsaid", () => {
 		await ignoring(tree);
 		const noted: string[] = [];
 
-		await carryThisSession(session("s-bare", tree, file), "penelope", {
+		await carryThisSession(session("s-bare", tree, file), "skiff", {
 			home,
 			notes: async () => [],
 			loose: async () => 0,
@@ -111,7 +107,7 @@ describe("what a carry says in its conversation of what stays unsaid", () => {
 		const noted: string[] = [];
 		const asked: string[] = [];
 
-		await carryThisSession(session("s-loose", tree, file), "penelope", {
+		await carryThisSession(session("s-loose", tree, file), "skiff", {
 			home,
 			notes: async () => [],
 			loose: async (where) => {
@@ -139,7 +135,7 @@ describe("what a carry says in its conversation of what stays unsaid", () => {
 
 		const done = await carryThisSession(
 			session("s-thrown", tree, file),
-			"penelope",
+			"skiff",
 			{
 				home,
 				notes: async () => [],
@@ -176,7 +172,7 @@ describe("what a carry says in its conversation of what stays unsaid", () => {
 		vi.spyOn(process.stderr, "write").mockImplementation(() => true);
 		const noted: string[] = [];
 
-		await carryThisSession(session("s-detached", tree, file), "penelope", {
+		await carryThisSession(session("s-detached", tree, file), "skiff", {
 			home,
 			notes: async () => [],
 			loose: async () => 0,

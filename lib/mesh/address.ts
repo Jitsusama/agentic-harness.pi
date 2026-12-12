@@ -129,7 +129,7 @@ export function isAddress(by: string): boolean {
 
 /**
  * How the node names itself when it says what it refused a lane on a
- * room, as `mycelium@optimus` (a dash in the machine's name written as
+ * room, as `mycelium@osprey` (a dash in the machine's name written as
  * an underscore), or as `machine` (FROM_MACHINE).
  */
 const NODE_SPEAKS = /^(?:mycelium@[A-Za-z0-9._-]+|machine)$/i;
@@ -152,7 +152,7 @@ const HELD_ELSEWHERE =
  * that it refused words signed with it; else nothing. A room links only
  * to some machines, so a second lane of a quest may not see the session
  * already holding the quest's address, and signs with it: on 3 December
- * optimus's node refused DC1DC38C's words as 5UTLKM's from 04:00.
+ * the desktop's node refused DC1DC38C's words as 5UTLKM's from 04:00.
  *
  * Taken only from the node's names and only when sent to `own` alone,
  * so a word to the quest's address never makes its real holder give it

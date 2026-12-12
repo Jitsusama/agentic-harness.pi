@@ -69,13 +69,13 @@ const IDS = [
 	"s-both",
 ];
 
-/** What a session that carried to penelope is turned away with. */
+/** What a session that carried to skiff is turned away with. */
 const LEFT =
-	"This session was carried to penelope and is closing here, so it takes nothing here: what it took now would stay in a log it has left. `mycelium sessions` says where each session runs.";
+	"This session was carried to skiff and is closing here, so it takes nothing here: what it took now would stay in a log it has left. `mycelium sessions` says where each session runs.";
 
-/** What a session says once its carry to penelope is said to have failed at its push. */
+/** What a session says once its carry to skiff is said to have failed at its push. */
 const STAYED =
-	"This session's carry to penelope failed at its push, as its node said, before anything started there, so it never left: it takes prompts here again.";
+	"This session's carry to skiff failed at its push, as its node said, before anything started there, so it never left: it takes prompts here again.";
 
 const made: string[] = [];
 afterEach(() => {
@@ -153,7 +153,7 @@ function carriedEarlier(id: string): number {
 
 /** What a look that threw `threw` says, once for each thing thrown. */
 const threwSaid = (threw: string) =>
-	`couldn't look whether its carry to penelope ever left (${threw}), so it stays as carried here and each look asks again; this is said again only where what a look threw changes.`;
+	`couldn't look whether its carry to skiff ever left (${threw}), so it stays as carried here and each look asks again; this is said again only where what a look threw changes.`;
 
 /**
  * The word a node leaves beside the done file `done` that the carry
@@ -167,7 +167,7 @@ function nodeSaysFailed(id: string, done: string, step = "push"): void {
 		JSON.stringify({
 			session: id,
 			carry: "c-1",
-			to: "penelope",
+			to: "skiff",
 			step,
 			done: at,
 			at: new Date().toISOString(),
@@ -210,7 +210,7 @@ describe("a session that carried and stayed open here", () => {
 	it("takes prompts again once its node said that carry failed before it left", async () => {
 		const { ctx, home } = session("s-failed");
 		let told = 0;
-		const done = await carryThisSession(ctx, "penelope", {
+		const done = await carryThisSession(ctx, "skiff", {
 			home,
 			neverLeft: () => told++,
 		});
@@ -224,7 +224,7 @@ describe("a session that carried and stayed open here", () => {
 		});
 
 		expect(before, "until its node said so").toBe(LEFT);
-		expect(heldBefore, "its doors held for its close").toBe("penelope");
+		expect(heldBefore, "its doors held for its close").toBe("skiff");
 		expect(after, "once its node said so").toBeUndefined();
 		expect(takesPrompt(ctx), "a typed prompt is taken").toBe(true);
 		expect(told, "whoever latched it as carried is told once").toBe(1);
@@ -245,7 +245,7 @@ describe("a session that carried and stayed open here", () => {
 	it("says so once, and nothing at the looks after", async () => {
 		const { ctx, home } = session("s-failed");
 		let told = 0;
-		const done = await carryThisSession(ctx, "penelope", {
+		const done = await carryThisSession(ctx, "skiff", {
 			home,
 			neverLeft: () => told++,
 		});
@@ -267,7 +267,7 @@ describe("a session that carried and stayed open here", () => {
 	it("takes prompts again though standard error is closed as it would say so", async () => {
 		const { ctx, home } = session("s-closed");
 		let told = 0;
-		const done = await carryThisSession(ctx, "penelope", {
+		const done = await carryThisSession(ctx, "skiff", {
 			home,
 			neverLeft: () => told++,
 		});
@@ -298,7 +298,7 @@ describe("a session that carried and stayed open here", () => {
 		const { ctx, home } = session("s-order");
 		const written: string[] = [];
 		const saidBy: number[] = [];
-		const done = await carryThisSession(ctx, "penelope", {
+		const done = await carryThisSession(ctx, "skiff", {
 			home,
 			neverLeft: () => saidBy.push(written.length),
 		});
@@ -324,7 +324,7 @@ describe("a session that carried and stayed open here", () => {
 	// there, it took nothing and nothing was left to lift its mark.
 	it("takes prompts again, and says so, though whoever latched it couldn't be told", async () => {
 		const { ctx, home } = session("s-latch");
-		const done = await carryThisSession(ctx, "penelope", {
+		const done = await carryThisSession(ctx, "skiff", {
 			home,
 			neverLeft: () => {
 				throw new Error("its latch is gone");
@@ -348,7 +348,7 @@ describe("a session that carried and stayed open here", () => {
 	it("stays as carried at a look that throws, and takes prompts at the next that doesn't", async () => {
 		const { ctx, home } = session("s-threw");
 		let broken = false;
-		const done = await carryThisSession(ctx, "penelope", {
+		const done = await carryThisSession(ctx, "skiff", {
 			home,
 			now: () => {
 				if (broken) throw new Error("no clock");
@@ -378,7 +378,7 @@ describe("a session that carried and stayed open here", () => {
 	// host's journal.
 	it("says what a look threw once, however many looks throw the same after", async () => {
 		const { ctx, home } = session("s-threw");
-		const done = await carryThisSession(ctx, "penelope", {
+		const done = await carryThisSession(ctx, "skiff", {
 			home,
 			now: () => {
 				throw new Error("no clock\nat all");
@@ -405,7 +405,7 @@ describe("a session that carried and stayed open here", () => {
 		const { ctx, home } = session("s-threw");
 		let looks = 0;
 		const threw = ["no clock", "no clock", "no disk", "no clock"];
-		const done = await carryThisSession(ctx, "penelope", {
+		const done = await carryThisSession(ctx, "skiff", {
 			home,
 			now: () => {
 				looks += 1;
@@ -431,7 +431,7 @@ describe("a session that carried and stayed open here", () => {
 	// standard error alone is drawn over by the screen and never seen.
 	it("says what a look threw on its screen where it has one, and not on standard error", async () => {
 		const { ctx, home, said } = session("s-threw", true);
-		const done = await carryThisSession(ctx, "penelope", {
+		const done = await carryThisSession(ctx, "skiff", {
 			home,
 			now: () => {
 				throw new Error("no clock");
@@ -449,7 +449,7 @@ describe("a session that carried and stayed open here", () => {
 	// asking for good: a write that throws must not become the look's.
 	it("stays as carried, and throws nothing, where standard error is closed as a look throws", async () => {
 		const { ctx, home } = session("s-threw");
-		const done = await carryThisSession(ctx, "penelope", {
+		const done = await carryThisSession(ctx, "skiff", {
 			home,
 			now: () => {
 				throw new Error("no clock");
@@ -474,13 +474,13 @@ describe("a session that carried and stayed open here", () => {
 	// read as "its start", the line would say something started.
 	it("says a start that was never sent as one, where that is the step its node names", async () => {
 		const { ctx, home } = session("s-unsent");
-		const done = await carryThisSession(ctx, "penelope", { home });
+		const done = await carryThisSession(ctx, "skiff", { home });
 		nodeSaysFailed("s-unsent", done, "start-unsent");
 
 		const written = stderrOf(() => turnedAway("s-unsent"));
 
 		expect(written).toEqual([
-			"carry: s-unsent: This session's carry to penelope failed at its start, which was never sent, as its node said, before anything started there, so it never left: it takes prompts here again.\n",
+			"carry: s-unsent: This session's carry to skiff failed at its start, which was never sent, as its node said, before anything started there, so it never left: it takes prompts here again.\n",
 		]);
 		expect(turnedAway("s-unsent")).toBeUndefined();
 	});
@@ -504,7 +504,7 @@ describe("a session that carried and stayed open here", () => {
 			},
 		}) as CarriedContext;
 
-		const done = await carryThisSession(gone, "penelope", { home });
+		const done = await carryThisSession(gone, "skiff", { home });
 		const before = turnedAway("s-gone");
 		nodeSaysFailed("s-gone", done);
 		let after: string | undefined = "unasked";
@@ -525,7 +525,7 @@ describe("a session that carried and stayed open here", () => {
 	// session that had gone on elsewhere since.
 	it("stays as carried where the carry its node says failed is a later one, made by another pi", async () => {
 		const { ctx, home } = session("s-other");
-		const done = await carryThisSession(ctx, "penelope", { home });
+		const done = await carryThisSession(ctx, "skiff", { home });
 		const held = JSON.parse(readFileSync(done, "utf8")) as { at: string };
 		const later = new Date(Date.parse(held.at) + 1_000).toISOString();
 		writeFileSync(done, JSON.stringify({ ...held, at: later }));
@@ -541,7 +541,7 @@ describe("a session that carried and stayed open here", () => {
 
 	it("says so on its screen where it has one, and not on standard error", async () => {
 		const { ctx, home, said } = session("s-screen", true);
-		const done = await carryThisSession(ctx, "penelope", { home });
+		const done = await carryThisSession(ctx, "skiff", { home });
 		nodeSaysFailed("s-screen", done);
 
 		const written = stderrOf(() => turnedAway("s-screen"));
@@ -558,7 +558,7 @@ describe("a session that carried and stayed open here", () => {
 
 		let written: string[] = [];
 		try {
-			const done = await carryThisSession(ctx, "penelope", { home });
+			const done = await carryThisSession(ctx, "skiff", { home });
 			nodeSaysFailed("s-hosted", done);
 			written = stderrOf(() => turnedAway("s-hosted"));
 		} finally {
@@ -578,7 +578,7 @@ describe("a session that carried and stayed open here", () => {
 	it("says its next carry is under way, and not that it takes prompts, where one holds it as the word is found", async () => {
 		const { ctx, home } = session("s-again");
 		let told = 0;
-		const done = await carryThisSession(ctx, "penelope", {
+		const done = await carryThisSession(ctx, "skiff", {
 			home,
 			neverLeft: () => told++,
 		});
@@ -599,7 +599,7 @@ describe("a session that carried and stayed open here", () => {
 		}
 
 		expect(written.filter((line) => line.includes("never left"))).toEqual([
-			"carry: s-again: This session's carry to penelope failed at its push, as its node said, before anything started there, so it never left; its carry to kestrel is under way, so it takes nothing here until that ends.\n",
+			"carry: s-again: This session's carry to skiff failed at its push, as its node said, before anything started there, so it never left; its carry to kestrel is under way, so it takes nothing here until that ends.\n",
 		]);
 		expect(told, "whoever latched it as carried is told").toBe(1);
 		expect(turnedAway("s-again"), "once that carry carried").toContain(
@@ -611,7 +611,7 @@ describe("a session that carried and stayed open here", () => {
 	// as it is, so the one line that says it never left says that too.
 	it("says which done file couldn't be set aside, and takes prompts all the same", async () => {
 		const { ctx, home } = session("s-linked");
-		const done = await carryThisSession(ctx, "penelope", { home });
+		const done = await carryThisSession(ctx, "skiff", { home });
 		nodeSaysFailed("s-linked", done);
 		const handover = dirname(done);
 		const real = `${handover}.real`;
@@ -636,7 +636,7 @@ describe("a session that carried and stayed open here", () => {
 	// said of the file that stands, so it says what to do then.
 	it("asks nothing of a hand while its next carry goes, of a done file that couldn't be set aside, and says what to do should that carry be refused", async () => {
 		const { ctx, home } = session("s-both");
-		const done = await carryThisSession(ctx, "penelope", { home });
+		const done = await carryThisSession(ctx, "skiff", { home });
 		nodeSaysFailed("s-both", done);
 		closeLanded("s-both");
 		const handover = dirname(done);
@@ -659,7 +659,7 @@ describe("a session that carried and stayed open here", () => {
 		}
 
 		expect(written.filter((line) => line.includes("never left"))).toEqual([
-			`carry: s-both: This session's carry to penelope failed at its push, as its node said, before anything started there, so it never left; its carry to kestrel is under way, so it takes nothing here until that ends. Its done file, ${done}, couldn't be set aside, and the carry under way writes its own under that name, so leave it as it is while that carry goes; should that carry be refused before it writes one, a later carry of its quest would push this one again: look at what stands there by hand. What moving it said: ${handover} is a link or no folder, so the carry isn't placed through it.\n`,
+			`carry: s-both: This session's carry to skiff failed at its push, as its node said, before anything started there, so it never left; its carry to kestrel is under way, so it takes nothing here until that ends. Its done file, ${done}, couldn't be set aside, and the carry under way writes its own under that name, so leave it as it is while that carry goes; should that carry be refused before it writes one, a later carry of its quest would push this one again: look at what stands there by hand. What moving it said: ${handover} is a link or no folder, so the carry isn't placed through it.\n`,
 		]);
 	});
 
@@ -673,7 +673,7 @@ describe("a session that carried and stayed open here", () => {
 		let word = "";
 		// The clock is read once for each look at its carries: the word
 		// goes after the first, whenever the second comes.
-		const done = await carryThisSession(ctx, "penelope", {
+		const done = await carryThisSession(ctx, "skiff", {
 			home,
 			neverLeft: () => told++,
 			now: () => {
@@ -700,7 +700,7 @@ describe("a session that carried and stayed open here", () => {
 	it("takes nothing still where no word says its carry failed", async () => {
 		const { ctx, home } = session("s-went");
 		let told = 0;
-		const done = await carryThisSession(ctx, "penelope", {
+		const done = await carryThisSession(ctx, "skiff", {
 			home,
 			neverLeft: () => told++,
 		});
@@ -711,7 +711,7 @@ describe("a session that carried and stayed open here", () => {
 		expect(takesPrompt(ctx), "a typed prompt is taken").toBe(false);
 		expect(told).toBe(0);
 		expect(written).toEqual([]);
-		expect(carryUnderWay("s-went"), "its doors stay held").toBe("penelope");
+		expect(carryUnderWay("s-went"), "its doors stay held").toBe("skiff");
 		expect(existsSync(done), "its done file stands").toBe(true);
 	});
 
@@ -721,7 +721,7 @@ describe("a session that carried and stayed open here", () => {
 		const { ctx, home } = session("s-earlier");
 		carriedEarlier("s-earlier");
 		let told = 0;
-		const done = await carryThisSession(ctx, "penelope", {
+		const done = await carryThisSession(ctx, "skiff", {
 			home,
 			neverLeft: () => told++,
 		});
@@ -741,7 +741,7 @@ describe("a session that carried and stayed open here", () => {
 			file,
 			`${JSON.stringify({ type: "message", timestamp: new Date(earlier + 60_000).toISOString() })}\n`,
 		);
-		const done = await carryThisSession(ctx, "penelope", { home });
+		const done = await carryThisSession(ctx, "skiff", { home });
 		nodeSaysFailed("s-ran", done);
 
 		let after: string | undefined = "unasked";
@@ -763,7 +763,7 @@ describe("a session that carried and stayed open here", () => {
 				return false;
 			},
 		}) as CarriedContext;
-		const done = await carryThisSession(reloaded, "penelope", { home });
+		const done = await carryThisSession(reloaded, "skiff", { home });
 		nodeSaysFailed("s-stale", done);
 		stale = true;
 

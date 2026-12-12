@@ -54,7 +54,7 @@ export type AskNode = () => Promise<NodeSessions | undefined>;
 
 /**
  * How long a node has to answer: it answers from what it holds, as
- * optimus's did in 74 ms under load, so a second is only ever spent on
+ * the desktop's did in 74 ms under load, so a second is only ever spent on
  * one that hangs.
  */
 export const NODE_PATIENCE_MS = 1000;
@@ -629,7 +629,7 @@ function isNamed(value: unknown): value is string {
 
 /**
  * Whether a declared agent command starts pi itself, by its bare name or
- * by a path to it, as optimus names its windowed pi so its node never
+ * by a path to it, as the desktop names its windowed pi so its node never
  * resolves a bare `pi` to tec's (4 December), and not another agent in
  * pi's place, such as pi-claude. Only its program is read, so a word
  * after it, as `pi-claude --home /srv/pi`, is never taken for pi.

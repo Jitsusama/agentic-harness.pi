@@ -46,7 +46,7 @@ async function carriedFrom(id: string, dir: string): Promise<string> {
 		loose: async () => 0,
 		wantsFrom: dir,
 	};
-	return carryThisSession(session(id, tree, file), "penelope", places);
+	return carryThisSession(session(id, tree, file), "skiff", places);
 }
 
 describe("what a session's carry says it waits on its person for", () => {
