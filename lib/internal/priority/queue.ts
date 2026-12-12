@@ -421,15 +421,15 @@ export function heavyStepsAt(
 	// Read only for a step that runs a wrapper or a suite, as kindOf
 	// reads it: the wrapper's path is found by backtracking, which takes
 	// seconds over a command of one long word.
-	let inAcceluary: boolean | undefined;
-	const acceluary = () => {
-		inAcceluary ??= runsInAcceluary(runs, where);
-		return inAcceluary;
+	let inTimedProject: boolean | undefined;
+	const timedProject = () => {
+		inTimedProject ??= runsInTimedProject(runs, where);
+		return inTimedProject;
 	};
 	const evaluatesSystem = SYSTEM_EVALUATION.test(command);
 	const walking = new Set(worldWalkSteps(read, where).map(({ at }) => at));
 	return read.flatMap(({ step }, place) =>
-		((TIMED_RUN.test(step) || NPM_TEST.test(step)) && acceluary()) ||
+		((TIMED_RUN.test(step) || NPM_TEST.test(step)) && timedProject()) ||
 		STAMP_SUITE.test(step) ||
 		(EVALUATES.test(step) && evaluatesSystem) ||
 		KINDS.some(([pattern]) => pattern.test(step)) ||
@@ -468,50 +468,51 @@ function testsOneFile(step: string): boolean {
 	return files.length === 1 && /\.test\.[cm]?tsx?$/.test(files[0] ?? "");
 }
 
-/** The suite each of two work projects' deploys runs as its stamp. */
+/** The suite a deploy of the timed project, or of the work project beside it, runs as its stamp. */
 const STAMP_SUITE =
 	/(?<![\w.-])node\s+(?:\S*\/)?(?:deploy|estero)\/suite\.mjs(?![\w.-])/;
 
-/** npm's test, which in a work project's checkout runs the deploy's suite. */
+/** npm's test, which in the timed project's checkout runs the deploy's suite. */
 const NPM_TEST = /(?<![\w.-])npm\s+(?:run\s+)?test(?![\w:-])/;
 
-/** A folder of Acceluary's: its checkout, or a tree or snapshot of it. */
-const ACCELUARY = /(?:^|\/)[^/\s]*acceluary[^/\s]*(?:\/|$)/;
+/**
+ * A folder of the timed project, the one work project whose runs go
+ * through a timing wrapper: its checkout, or a tree or snapshot of it.
+ */
+const TIMED_PROJECT = /(?:^|\/)[^/\s]*acceluary[^/\s]*(?:\/|$)/;
 
 /**
  * Whether a command runs a deploy's stamp: the suite by its file, or
- * `npm test` from a work project's own folder, named by where the command
+ * `npm test` from the timed project's own folder, named by where the command
  * runs or the `cd` it makes. Elsewhere `npm test` is somebody's tests.
  */
 function stamps(runs: string, where: Where): boolean {
 	if (STAMP_SUITE.test(runs)) return true;
-	return NPM_TEST.test(runs) && runsInAcceluary(runs, where);
+	return NPM_TEST.test(runs) && runsInTimedProject(runs, where);
 }
 
-/** A work project's wrapper every timed run goes through, by its file. */
+/** The timed project's wrapper every timed run goes through, by its file. */
 const TIMED_RUN = /(?<![\w.-])node\s+(?:\S*\/)?tools\/timed\.mjs(?![\w.-])/;
 
 /**
- * Whether a command runs one of a work project's timed runs: its wrapper,
+ * Whether a command runs one of the timed project's timed runs: its wrapper,
  * from that project's own folder. Elsewhere a `tools/timed.mjs` is
  * somebody else's.
  */
 function timesARun(runs: string, where: Where): boolean {
-	return TIMED_RUN.test(runs) && runsInAcceluary(runs, where);
+	return TIMED_RUN.test(runs) && runsInTimedProject(runs, where);
 }
 
 /**
- * Whether a command runs in Acceluary's folder, named by where it runs,
- * the `cd` it makes, or the path it gives its wrapper.
+ * Whether a command runs in the timed project's folder, named by where it
+ * runs, the `cd` it makes, or the path it gives its wrapper.
  */
-function runsInAcceluary(runs: string, where: Where): boolean {
-	const inAcceluary = (path: string | undefined) =>
-		path !== undefined && ACCELUARY.test(path);
+function runsInTimedProject(runs: string, where: Where): boolean {
+	const inIt = (path: string | undefined) =>
+		path !== undefined && TIMED_PROJECT.test(path);
 	const cds = [...runs.matchAll(/(?:^|\n)\s*cd\s+(\S+)/g)].map((m) => m[1]);
 	const wrapper = runs.match(/(\S*)\/tools\/timed\.mjs/)?.[1];
-	return (
-		inAcceluary(where.cwd) || cds.some(inAcceluary) || inAcceluary(wrapper)
-	);
+	return inIt(where.cwd) || cds.some(inIt) || inIt(wrapper);
 }
 
 /** Each kind as a sentence names one, so every surface says it alike. */

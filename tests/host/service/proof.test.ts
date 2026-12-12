@@ -256,7 +256,7 @@ describe("what a run proves", () => {
 			// A report carries no exit, so the reporter's refusal of this
 			// is lost on host-prove's bare --report path.
 			[{ onlyOn: "darwin", skippedOn: "darwin" }, "its own run's platform"],
-			// Optimus gates merges on Linux, so there every case must run.
+			// Merges are gated on Linux, so there every case must run.
 			[{ onlyOn: "darwin", skippedOn: "linux" }, "a Mac's case on Linux"],
 			[{ onlyOn: "win32", skippedOn: "linux" }, "Windows's case on Linux"],
 			[{ onlyOn: "never", skippedOn: "linux" }, "a made-up one on Linux"],

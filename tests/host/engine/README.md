@@ -54,7 +54,7 @@ a rolling host's park, which says the roll in the log, and once more
 that the host wakes it where the park carries a bash call, ordinary
 pi reading the file, and an extension whose link moves onto another
 copy once its first is deleted, as a switch and a store collection
-leave Shopify's proxy. One step loads this package as a conversation's
+leave the work proxy. One step loads this package as a conversation's
 settings would: its tool list, deferred tools and pi's built-ins
 included, and what its screen is handed to show at startup must equal a
 plain pi's on the same folder. Two read /proc, so run only on Linux:

@@ -41,7 +41,8 @@ export function pinSubagentInstall(install: PiInstall): void {
 
 /**
  * Hand every conversation's subagents the host's current gateway key,
- * under each of `names`, the variables the work provider reads it from.
+ * under each of `names`, the variables the host was told the key goes
+ * under (budget-keys.ts).
  * A terminal pi's children inherit the key its launcher exported; the
  * host's own environment holds none, so without this a subagent refuses
  * with "No API key found" before it answers. Each start asks the key
@@ -57,7 +58,7 @@ export function pinSubagentKey(
 ): void {
 	pinChildEnvironment(async () => {
 		const current =
-			budgetKey(env()) ??
+			budgetKey(env(), names) ??
 			(await key.current().catch((error: unknown) => {
 				throw new Error(
 					`The host couldn't resolve its gateway key for a subagent: ${error instanceof Error ? error.message : String(error)}`,

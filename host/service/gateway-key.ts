@@ -15,6 +15,10 @@ import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import {
+	AUTH_HEADER_VARIABLE,
+	OWN_KEY_VARIABLE,
+} from "../engine/budget-keys.ts";
 
 /** How long before the stamped expiry a key is resolved afresh. */
 const RENEW_LEAD_MS = 10 * 60 * 1000;
@@ -39,6 +43,12 @@ export interface GatewayKey {
 export interface GatewayKeyOptions {
 	/** The host's environment, checked in the launcher's order. */
 	env: NodeJS.ProcessEnv;
+	/**
+	 * The variables a launcher's provider reads its key from, as the
+	 * host's settings name them; read last, in their order. None reads
+	 * only the harness's own.
+	 */
+	keyVariables?: readonly string[];
 	/** Resolves the cached personal key; defaults to the dev tool. */
 	resolve?: ResolveKey;
 	/** The cache's plaintext expiry stamp. */
@@ -54,7 +64,7 @@ export interface GatewayKeyOptions {
  * cache stamp says.
  */
 export function gatewayKey(options: GatewayKeyOptions): GatewayKey {
-	const fixed = inheritedKey(options.env);
+	const fixed = inheritedKey(options.env, options.keyVariables ?? []);
 	if (fixed !== undefined) {
 		return {
 			inherited: true,
@@ -133,16 +143,27 @@ async function readStamp(file: string): Promise<string | undefined> {
 	}
 }
 
-/** The launcher's inherited key, in its order: legacy, bearer, canonical. */
-function inheritedKey(env: NodeJS.ProcessEnv): string | undefined {
-	const legacy = usable(env.PI_PROXY_API_KEY);
-	if (legacy) return legacy;
-	const header = env.PI_PROXY_AUTH_HEADER?.trim();
+/**
+ * The launcher's inherited key, in its order: the harness's own
+ * variable, the bearer in its header variable, then the launcher's own
+ * variables, as the host was told them.
+ */
+function inheritedKey(
+	env: NodeJS.ProcessEnv,
+	keyVariables: readonly string[],
+): string | undefined {
+	const own = usable(env[OWN_KEY_VARIABLE]);
+	if (own) return own;
+	const header = env[AUTH_HEADER_VARIABLE]?.trim();
 	if (header?.startsWith("Bearer ")) {
 		const bearer = usable(header.slice("Bearer ".length));
 		if (bearer) return bearer;
 	}
-	return usable(env.SHOPIFY_PROXY_KEY);
+	for (const name of keyVariables) {
+		const told = usable(env[name]);
+		if (told) return told;
+	}
+	return undefined;
 }
 
 function usable(value: string | undefined): string | undefined {

@@ -228,7 +228,7 @@ export async function treeStandingFor(
 	// The whole commit, because this is a command and not a
 	// description of one. Abbreviating it read better and did not
 	// run: a tree that has to fetch an unmerged head is answered by
-	// gitstream with `couldn't find remote ref d99232b14cb8`, which
+	// the work's git host with `couldn't find remote ref d99232b14cb8`, which
 	// reads as a commit that does not exist rather than one named too
 	// short. Anything printed to be pasted has to survive being
 	// pasted.

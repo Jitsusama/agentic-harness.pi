@@ -65,7 +65,7 @@ host adds, and records that drift from plain pi's.
   writes under `--profile`, by area and by function, in all or within a
   stretch of wall time.
 - `week.json` and `week.ts`: a real week's turns, the prompts typed in
-  each of 594 session logs of 7 to 14 November on optimus, and how they
+  each of 594 session logs of 7 to 14 November on the desktop, and how they
   are cut into seven days of 20 conversations, each conversation one of
   the day's busiest sessions with quiet ones after it.
 - `day.ts` and `day.mts`: a day's run, its turns from `week.ts` and what
@@ -146,7 +146,7 @@ through those percentiles, its words streamed in a piece every 50 ms,
 `--rounds P50,P90` has each turn work through that many rounds before
 it answers, a tool call in each, two bash to every read. No drawn time
 passes 45 s and no turn passes 60 rounds, and each wait for a turn
-widens to fit. The week of Nov 6 to 13 on optimus gave the pace, from
+widens to fit. The week of Nov 6 to 13 on the desktop gave the pace, from
 680,045 answers, 425,376 bash runs and their turns in 604 session logs:
 
 ```sh

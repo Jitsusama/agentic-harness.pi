@@ -9,11 +9,11 @@ export type {
 } from "./contract.ts";
 export { createEngine } from "./engine.ts";
 export {
-	HARNESS_SETTINGS_VARIABLE,
 	type HarnessEngine,
 	type HarnessRequest,
 	type HarnessTraits,
 	harnessSettings,
+	launchSettings,
 } from "./harness-settings.ts";
 export {
 	HOST_SEAMS,
@@ -26,7 +26,6 @@ export {
 	lackingSeams,
 	loadHostPi,
 } from "./host-pi.ts";
-export { KEY_VARIABLES } from "./kept-requests.ts";
 export { type StartupDiagnostic, warmSessions } from "./pi-session.ts";
 export { HOST_READS } from "./process-env.ts";
 export { collectedPss } from "./quiet-collection.ts";

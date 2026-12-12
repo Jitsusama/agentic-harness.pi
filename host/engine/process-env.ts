@@ -2,7 +2,7 @@
  * process.env as the conversation that is running sees it.
  *
  * Code the harness does not own reads and writes process.env directly:
- * Shopify's proxy extension builds each request's context from it, and
+ * a launcher's proxy extension builds each request's context from it, and
  * its worktrail observer writes a run's variables into it for the
  * commands that run start. In a host that would hand one conversation's
  * attribution to another. So the host puts a view in process.env's
@@ -41,19 +41,7 @@ import {
 	type Host,
 	type SessionEnvironment,
 } from "../../lib/core/session/index.ts";
-import { budgetKey, KEY_VARIABLES, laidKeys } from "./budget-keys.ts";
-
-/** Whether `name` is one of the variables the gateway key goes under. */
-function isKeyVariable(name: string): boolean {
-	return KEY_VARIABLES.some((each) => each === name);
-}
-
-/** Keys the engine owns, which no conversation's env serves. */
-const CREDENTIALS: ReadonlySet<string> = new Set([
-	"SHOPIFY_PROXY_KEY",
-	"PI_PROXY_API_KEY",
-	"PI_PROXY_AUTH_HEADER",
-]);
+import { AUTH_HEADER_VARIABLE, budgetKey, laidKeys } from "./budget-keys.ts";
 
 /**
  * What only the host's own process is, which code in the host reads
@@ -69,9 +57,21 @@ export const HOST_READS: readonly string[] = [
 	"PI_HYPERLINKS",
 ];
 
-/** Install the view, returning what puts the host's own env back. */
-export function installConversationEnv(host: Host): () => void {
+/**
+ * Install the view, returning what puts the host's own env back.
+ * `keyVariables` are the variables the gateway key goes under, as the
+ * host was told them (budget-keys.ts).
+ */
+export function installConversationEnv(
+	host: Host,
+	keyVariables: readonly string[],
+): () => void {
 	const own = process.env;
+	/** Keys the engine owns, which no conversation's env serves. */
+	const credentials: ReadonlySet<string> = new Set([
+		...keyVariables,
+		AUTH_HEADER_VARIABLE,
+	]);
 	const current = (): SessionEnvironment | undefined => {
 		const id = ambientSession();
 		return id !== undefined && host.holds(id) !== undefined
@@ -89,23 +89,23 @@ export function installConversationEnv(host: Host): () => void {
 			[BUDGET_VARIABLE]: env.get(BUDGET_VARIABLE),
 			[BUDGET_KEYS_VARIABLE]: env.get(BUDGET_KEYS_VARIABLE),
 		};
-		if (!isKeyVariable(name))
+		if (!keyVariables.includes(name))
 			return laidKeys({ ...budget, [name]: env.get(name) })[name];
-		for (const each of KEY_VARIABLES) budget[each] = env.get(each);
-		return budgetKey(budget);
+		for (const each of keyVariables) budget[each] = env.get(each);
+		return budgetKey(budget, keyVariables);
 	};
 	const read = (name: string): string | undefined => {
 		const env = current();
 		if (!env) return own[name];
-		if (CREDENTIALS.has(name)) return laid(env, name) ?? own[name];
+		if (credentials.has(name)) return laid(env, name) ?? own[name];
 		const value = env.get(name);
 		return value === undefined && HOST_READS.includes(name) ? own[name] : value;
 	};
 	const keys = (env: SessionEnvironment): string[] => [
 		...(env.names?.() ?? Object.keys(env.snapshot())).filter(
-			(name) => !CREDENTIALS.has(name),
+			(name) => !credentials.has(name),
 		),
-		...[...CREDENTIALS].filter(
+		...[...credentials].filter(
 			(name) => laid(env, name) !== undefined || name in own,
 		),
 	];

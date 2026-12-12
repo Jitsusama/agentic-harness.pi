@@ -73,10 +73,10 @@ export interface OnlyOnPair {
 
 /**
  * The one skip a host run lets by: a case only Linux runs, as one reading
- * Linux's /proc, skipped on a Mac. Optimus, a Linux machine, is the only
- * platform whose run clears a merge, so every case must run there; were
+ * Linux's /proc, skipped on a Mac. Only a Linux run clears a merge, so
+ * every case must run on Linux; were
  * any other pair let by, a case marked as only a Mac's, or its meta
- * written so by hand, would skip on optimus and pass its gate unseen.
+ * written so by hand, would skip on Linux and pass the gate unseen.
  * `pnpm test:host`'s reporter (every-case-ran.mts), provenBy and
  * proofRefusal all judge by this pair alone.
  */
