@@ -578,7 +578,7 @@ describe("counting the host engine's folders", () => {
 		});
 
 		expect(line).toBe(
-			"host engine folders, counted and none removed: 15 (15 MiB); " +
+			"host engine folders, counted: 15 (15 MiB); " +
 				"held by a roster 1 (1 MiB); rosters unread 2 (2 MiB); " +
 				"unheld and written within a day 3 (3 MiB); " +
 				"unheld, a day quiet, log gone 4 (4 MiB); " +
@@ -596,7 +596,7 @@ describe("counting the host engine's folders", () => {
 		const line = engineFoldersLine(await countEngineFolders(from));
 
 		expect(line).toBe(
-			"host engine folders, counted and none removed: 2 (5 MiB); " +
+			"host engine folders, counted: 2 (5 MiB); " +
 				"held by a roster 1 (3 MiB); rosters unread 0 (0 MiB); " +
 				"unheld and written within a day 0 (0 MiB); " +
 				"unheld, a day quiet, log gone 1 (2 MiB); " +

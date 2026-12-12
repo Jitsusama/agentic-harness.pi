@@ -269,7 +269,7 @@ it("waits its turn behind another sweep rather than standing down", async () => 
 }, 60_000);
 
 it(
-	"says what the host engine's folders hold, and removes none",
+	"says what the host engine's folders hold, and marks one it first sees unheld, removing none",
 	async () => {
 		const { home } = freshHome();
 		const state = join(home, "state", "pi", "agentic-harness.pi");
@@ -297,7 +297,7 @@ it(
 		expect(await sweepIn(home), "the code it exited with").toBe(0);
 
 		expect(journal).toContain(
-			"pi-sweep: host engine folders, counted and none removed: 1 (2 MiB); " +
+			"pi-sweep: host engine folders, counted: 1 (2 MiB); " +
 				"held by a roster 0 (0 MiB); rosters unread 0 (0 MiB); " +
 				"unheld and written within a day 0 (0 MiB); " +
 				"unheld, a day quiet, log gone 1 (2 MiB); " +
@@ -305,7 +305,22 @@ it(
 				"of the unheld and a day quiet, 1 (2 MiB) are over seven days " +
 				"quiet and 1 (2 MiB) of those over thirty; unread 0",
 		);
+		// Whatever the hour it runs at: a folder goes only once it was
+		// seen unheld seven days, and this is its first sighting.
+		expect(journal).toContain("pi-sweep: engine folders: ");
 		expect(existsSync(folder), `${folder} still stands`).toBe(true);
+		expect(
+			existsSync(
+				join(
+					state,
+					"host-engine",
+					"work-attended",
+					".unheld",
+					"a0000000-0000-4000-8000-000000000001",
+				),
+			),
+			"its mark",
+		).toBe(true);
 	},
 	CASE_MS,
 );
@@ -333,7 +348,8 @@ it(
 			"pi-sweep: last bounded passes, as their stamps say: " +
 				"review rounds: began 2026-12-10T13:48:40Z, ended 13 s on, " +
 				"rounds removed 17, 3.0 MiB, stopped full; fleet runs: no stamp; " +
-				"tool results: no stamp; compiled code: no stamp",
+				"tool results: no stamp; compiled code: no stamp; " +
+				"engine folders: no stamp",
 		);
 		expect(
 			readFileSync(join(rounds, ".runs-swept.json"), "utf8"),
@@ -357,7 +373,7 @@ it(
 
 		expect(code, "the code it exited with").toBe(0);
 		expect(journal).toContain("stood down for an armed switch");
-		expect(journal).not.toContain("host engine folders");
+		expect(journal).not.toContain("engine folders");
 		expect(journal).not.toContain("last bounded passes");
 	},
 	CASE_MS,

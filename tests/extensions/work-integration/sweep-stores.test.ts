@@ -5,10 +5,12 @@
  */
 
 import {
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	symlinkSync,
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
@@ -16,6 +18,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	type EnginePassAsking,
+	enginePassLine,
 	storeLines,
 	storePasses,
 } from "../../../extensions/work-integration/sweep-stores.ts";
@@ -23,6 +27,12 @@ import {
 	agedResultsStamp,
 	ageStoredResults,
 } from "../../../lib/core/result/aging.ts";
+import {
+	engineFoldersStamp,
+	sightEngineFolders,
+	takeEngineFolders,
+} from "../../../lib/core/session/engine-pass.ts";
+import { rosterPath } from "../../../lib/core/session/roster.ts";
 import {
 	ageCompiledInState,
 	agedCompiledStamp,
@@ -81,7 +91,7 @@ function countsSaidFor(what: string): string[] {
 	return (pass?.counts ?? []).map(([key]) => key).sort();
 }
 
-it("names the four stores a bounded pass ages, each by its own stamp", () => {
+it("names the five stores a bounded pass ages, each by its own stamp", () => {
 	expect(storePasses().map(({ what, stamp }) => ({ what, stamp }))).toEqual([
 		{
 			what: "review rounds",
@@ -98,6 +108,10 @@ it("names the four stores a bounded pass ages, each by its own stamp", () => {
 		{
 			what: "compiled code",
 			stamp: join(stateDir("node-compile-cache"), ".aged.json"),
+		},
+		{
+			what: "engine folders",
+			stamp: join(stateDir("host-engine"), ".passed.json"),
 		},
 	]);
 });
@@ -175,13 +189,239 @@ describe("what a real pass stamps, as the sweeper says it", () => {
 	});
 });
 
+const KEY = "work-attended";
+const A = "a0000000-0000-4000-8000-000000000001";
+
+/** Where the engine's folders and the rosters lie under the root. */
+function engineUnder(): { engine: string; rosters: string } {
+	return {
+		engine: join(root, "host-engine"),
+		rosters: join(root, "host-rosters"),
+	};
+}
+
+/**
+ * A conversation's folder no roster holds, last written `days` ago,
+ * beside a roster that holds nothing; marked as first seen unheld
+ * `marked` days ago where that is given.
+ */
+function unheld(days: number, marked?: number): string {
+	const { engine, rosters } = engineUnder();
+	mkdirSync(rosters, { recursive: true });
+	writeFileSync(
+		rosterPath(KEY, rosters),
+		JSON.stringify({ v: 1, key: KEY, sessions: [] }),
+	);
+	const folder = join(engine, KEY, A);
+	mkdirSync(folder, { recursive: true });
+	writeFileSync(join(folder, "durable.sqlite"), "x".repeat(5000));
+	const then = new Date(Date.now() - days * DAY);
+	utimesSync(join(folder, "durable.sqlite"), then, then);
+	utimesSync(folder, then, then);
+	if (marked !== undefined) {
+		mkdirSync(join(engine, KEY, ".unheld"), { recursive: true });
+		const mark = join(engine, KEY, ".unheld", A);
+		writeFileSync(mark, "");
+		const since = new Date(Date.now() - marked * DAY);
+		utimesSync(mark, since, since);
+	}
+	return folder;
+}
+
+describe("what a real pass stamps, for the engine's folders", () => {
+	it("says the folders a pass took and each kind it left", async () => {
+		unheld(8, 8);
+
+		await takeEngineFolders(engineUnder());
+
+		const stamp = engineFoldersStamp(engineUnder().engine);
+		expect(await tookAsSaid("engine folders", stamp)).toEqual([
+			"folders taken 1",
+			"held by a roster and left 0",
+			"rosters unread and left 0",
+			"written within seven days and left 0",
+			"not yet seen unheld seven days and left 0",
+			"not a plain folder and left 0",
+			expect.stringMatching(/^0\.0 MiB$/),
+		]);
+		expect(countsIn(stamp), "every count the pass wrote is one said").toEqual(
+			countsSaidFor("engine folders"),
+		);
+	});
+});
+
+describe("enginePassLine", () => {
+	/** A run begun at 07:00Z with nothing against a pass, reading under the root. */
+	function asking(more: Partial<EnginePassAsking> = {}): EnginePassAsking {
+		return {
+			began: Date.UTC(2026, 11, 12, 7),
+			env: {},
+			onCall: async () => false,
+			pass: engineUnder(),
+			away: false,
+			links: [],
+			...more,
+		};
+	}
+
+	const LEFT_NONE =
+		"left: held by a roster 0; rosters unread 0; written within seven days 0; " +
+		"not yet seen unheld seven days 0; not a plain folder 0";
+
+	it("takes what may go, and says the folders, the bytes freed and the seconds", async () => {
+		const folder = unheld(8, 8);
+
+		const line = await enginePassLine(asking());
+
+		expect(line).toMatch(
+			/^engine folders: took 1, [1-9][0-9]* bytes freed on the disk, in [0-9]+\.[0-9] s; left: /,
+		);
+		expect(line.endsWith(LEFT_NONE), line).toBe(true);
+		expect(existsSync(folder), "the folder").toBe(false);
+	});
+
+	it("marks a folder it sees unheld for the first time, and takes none that run", async () => {
+		const folder = unheld(90);
+
+		const line = await enginePassLine(asking());
+
+		expect(line).toMatch(
+			/^engine folders: took 0, 0 bytes freed on the disk, in [0-9.]+ s; /,
+		);
+		expect(line).toContain("not yet seen unheld seven days 1");
+		expect(existsSync(folder), "the folder").toBe(true);
+		expect(
+			existsSync(join(engineUnder().engine, KEY, ".unheld", A)),
+			"its mark",
+		).toBe(true);
+	});
+
+	it("takes none in a sweep begun outside the hours with the person here, and still marks", async () => {
+		const folder = unheld(8);
+		let asked = 0;
+
+		const line = await enginePassLine(
+			asking({
+				began: Date.UTC(2026, 11, 12, 15),
+				onCall: async () => {
+					asked += 1;
+					return false;
+				},
+			}),
+		);
+
+		expect(line).toBe(
+			"engine folders: none taken this run: this sweep began at 15:00Z, " +
+				"outside 06:00Z to 10:00Z, and the person is not away",
+		);
+		expect(asked, "asks about a call").toBe(0);
+		expect(existsSync(folder), "the folder").toBe(true);
+		expect(
+			existsSync(join(engineUnder().engine, KEY, ".unheld", A)),
+			"its mark",
+		).toBe(true);
+	});
+
+	it("takes at any hour while the person is away", async () => {
+		const folder = unheld(8, 8);
+
+		const line = await enginePassLine(
+			asking({ began: Date.UTC(2026, 11, 12, 15), away: true }),
+		);
+
+		expect(line).toContain("engine folders: took 1, ");
+		expect(existsSync(folder), "the folder").toBe(false);
+	});
+
+	it("takes none under a call", async () => {
+		const folder = unheld(8, 8);
+
+		const line = await enginePassLine(asking({ onCall: async () => true }));
+
+		expect(line).toBe(
+			"engine folders: none taken this run: the person is on a call",
+		);
+		expect(existsSync(folder), "the folder").toBe(true);
+	});
+
+	it("takes none, saying why, where a call can't be asked about at all", async () => {
+		const folder = unheld(8, 8);
+
+		const line = await enginePassLine(
+			asking({
+				onCall: async () => {
+					throw new Error("no program to ask");
+				},
+			}),
+		);
+
+		expect(line).toBe(
+			"engine folders: none taken this run: the pass failed (no program to ask)",
+		);
+		expect(existsSync(folder), "the folder").toBe(true);
+	});
+
+	it("takes none beside an armed act", async () => {
+		const folder = unheld(8, 8);
+		const armed = join(root, "armed");
+		writeFileSync(armed, "switch 1 a case\n");
+
+		const line = await enginePassLine(
+			asking({ env: { PI_SWEEP_ARMED: armed } }),
+		);
+
+		expect(line).toBe(
+			"engine folders: none taken this run: the machine has an armed switch (a case)",
+		);
+		expect(existsSync(folder), "the folder").toBe(true);
+	});
+
+	it("takes none within three minutes of a switch or an install", async () => {
+		const folder = unheld(8, 8);
+		symlinkSync("/nowhere/at/all", join(root, "system"));
+
+		const line = await enginePassLine(
+			asking({ links: [join(root, "system")] }),
+		);
+
+		expect(line).toBe(
+			"engine folders: none taken this run: the machine switched or took an install within three minutes",
+		);
+		expect(existsSync(folder), "the folder").toBe(true);
+	});
+
+	it("takes none where a pass began within the hour", async () => {
+		unheld(8, 8);
+		await enginePassLine(asking());
+		const folder = unheld(8, 8);
+
+		const line = await enginePassLine(asking());
+
+		expect(line).toBe(
+			"engine folders: none taken this run: a pass began within the hour, or no engine folder stands",
+		);
+		expect(existsSync(folder), "the folder").toBe(true);
+	});
+
+	it("marks nothing and takes none where no engine folder stands", async () => {
+		await sightEngineFolders(engineUnder());
+
+		const line = await enginePassLine(asking());
+
+		expect(line).toBe(
+			"engine folders: none taken this run: a pass began within the hour, or no engine folder stands",
+		);
+		expect(existsSync(engineUnder().engine), "an engine folder").toBe(false);
+	});
+});
+
 describe("storeLines", () => {
 	it("gives the engine folders' count and then the passes' stamps, weighing nothing past its moment", async () => {
 		const lines = await storeLines(0);
 
 		expect(lines.length, "the lines it gives").toBe(2);
 		expect(
-			lines[0]?.startsWith("host engine folders, counted and none removed: "),
+			lines[0]?.startsWith("host engine folders, counted: "),
 			`the first line, ${lines[0]}`,
 		).toBe(true);
 		expect(
