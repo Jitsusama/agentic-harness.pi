@@ -245,8 +245,9 @@ the fence, so it reaches a lent builder or nothing, never an evaluator
 of yours or this machine, and nix-offload sends its committed objects
 alone. It runs the store's own binary, started by its path
 with the call's own words and an environment of its own (home, runtime
-folder, account, the system's `PATH`), and a test fails from 28
-November while the exemption is still here. A nix-offload that has
+folder, account, the system's `PATH`), and a test fails from the
+day the exemption is due out (`OFFLOAD_EXEMPTION_ENDS`) while it is
+still here. A nix-offload that has
 `outside` (core #4914) builds that environment itself, with
 `NIX_CONFIG=accept-flake-config = false` so a commit's own settings
 add nothing, and is given only the home, account and runtime folder,
