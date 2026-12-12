@@ -32,18 +32,26 @@ export function targetRefusal(
  */
 export const CALL_AGAIN = "Call show_person again with";
 
-/** What a look's target is said as in that call, by the look's kind. */
+/**
+ * What a look's target is said as in that call, by the look's kind. A
+ * terminal's says both names show_person takes: any session's id, and
+ * for the session's own terminal the mesh address it signs with, the
+ * one name of itself a session is told.
+ */
 const TARGET_SAID: Readonly<Record<string, string>> = {
 	pr: "the pull request's URL, beginning https://",
 	page: "the page's URL, beginning https://",
 	file: "the file's absolute path, beginning with a slash",
 	diff: "the diff's URL, beginning https://, or its file's absolute path, beginning with a slash",
-	terminal: "the session's id",
+	terminal:
+		"the session's id, or this session's own mesh address for its own terminal",
 };
 
 /** The call that takes a look of `kind` refused for what it opens. */
 export function targetCall(kind: string): string {
-	return `${CALL_AGAIN} target set to ${TARGET_SAID[kind] ?? "what it opens"}.`;
+	// A kind's own entry alone: a word every object carries is no kind.
+	const said = Object.hasOwn(TARGET_SAID, kind) ? TARGET_SAID[kind] : undefined;
+	return `${CALL_AGAIN} target set to ${said ?? "what it opens"}.`;
 }
 
 /** The session saying a look: its id, and the address it signs with. */
