@@ -232,6 +232,33 @@ describe("takeEngineFolders, where a store still holds work", () => {
 		expect(took).toMatchObject({ taken: 2, storeless: 1 });
 	});
 
+	it("counts no folder with no store that it put back for a roster", async () => {
+		const bare = await ready(A);
+		const heldSince = {
+			sessionId: A,
+			file: `/sessions/${A}.jsonl`,
+			cwd: "/work",
+			attended: true,
+			since: "2026-11-09T15:00:00.000Z",
+		};
+
+		const took = walked(
+			await takeEngineFolders({
+				...from,
+				holds: async () => {
+					await writeFile(
+						rosterPath(KEY, from.rosters),
+						JSON.stringify({ v: 1, key: KEY, sessions: [heldSince] }),
+					);
+					return { kind: "nothing", storeless: true };
+				},
+			}),
+		);
+
+		expect(existsSync(bare), "the folder").toBe(true);
+		expect(took).toMatchObject({ taken: 0, held: 1, storeless: 0 });
+	});
+
 	it("counts nothing for a folder gone as its store was read", async () => {
 		const folder = await ready(A);
 

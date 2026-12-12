@@ -3,7 +3,15 @@
  * that nothing is written and no file made beside it.
  */
 import { lstatSync, readdirSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import {
+	copyFile,
+	mkdir,
+	mkdtemp,
+	rm,
+	symlink,
+	truncate,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -121,6 +129,20 @@ describe("storeHolds", () => {
 
 	it("says nothing is held where the folder is gone", async () => {
 		expect(await storeHolds(join(root, "gone"))).toEqual({ kind: "nothing" });
+	});
+
+	it("can't tell where the folder is there and can't be listed", async () => {
+		const folder = join(root, "looped");
+		await symlink(folder, folder);
+
+		expect((await storeHolds(folder)).kind).toBe("untold");
+	});
+
+	it("reads a store of no bytes through the log beside it, as no store never written", async () => {
+		const folder = await cutOff("emptied", { tasks: ["running"] });
+		await truncate(join(folder, STORE), 0);
+
+		expect(await storeHolds(folder)).not.toMatchObject({ storeless: true });
 	});
 
 	it("says nothing is held where every input is done or went unanswered", async () => {
@@ -300,6 +322,37 @@ describe("storeHolds", () => {
 			why: "its store gave no answer in 20 ms",
 		});
 		expect(closes).toEqual([join(folder, STORE)]);
+	});
+
+	it("can't tell where a store never opens in the time it is given", async () => {
+		const never: typeof openDb = () => new Promise(() => {});
+		const folder = await closed("unopened", { tasks: ["running"] });
+
+		expect(await storeHolds(folder, never, 20)).toEqual({
+			kind: "untold",
+			why: "its store gave no answer in 20 ms",
+		});
+	});
+
+	it("answers what it read though its store never closes", async () => {
+		const unclosing: typeof openDb = async (path, options) => {
+			const db = await openDb(path, options);
+			return {
+				...db,
+				all: (sql, params) => db.all(sql, params),
+				close: async () => {
+					await db.close();
+					return new Promise(() => {});
+				},
+			};
+		};
+		const folder = await closed("unclosing", { tasks: ["running"] });
+
+		expect(await storeHolds(folder, unclosing, 20)).toEqual({
+			kind: "holding",
+			tasks: 1,
+			queued: 0,
+		});
 	});
 
 	it("closes the store it opened, read or not", async () => {
