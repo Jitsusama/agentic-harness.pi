@@ -10,6 +10,7 @@ import { refused, succeeded } from "../_helpers.ts";
 import {
 	fixture,
 	KEPT,
+	machine,
 	noting,
 	questWithTrees,
 	times,
@@ -373,10 +374,23 @@ describe("what a release is told of a tree whose work has ended", () => {
 			...over,
 		};
 
-		const { told, withheld } = atItsEnd(state, tree, provider, within, []);
+		const askedOf: string[] = [];
+		machine.stands = (path) => {
+			askedOf.push(path);
+			return false;
+		};
+
+		const { told, withheld } = await atItsEnd(
+			state,
+			tree,
+			provider,
+			within,
+			[],
+		);
 
 		expect(told).toEqual({});
 		expect(withheld).toBe(why);
+		expect(askedOf, "the trees the machine was asked of").toEqual([]);
 	});
 
 	it("says a tree its quest cut has ended, to the provider that cut it, where nobody is attached within", async () => {
@@ -387,7 +401,13 @@ describe("what a release is told of a tree whose work has ended", () => {
 			origin: "scaffolded" as const,
 		};
 
-		const { told, withheld } = atItsEnd(state, tree, provider, NOBODY, []);
+		const { told, withheld } = await atItsEnd(
+			state,
+			tree,
+			provider,
+			NOBODY,
+			[],
+		);
 
 		expect(told).toMatchObject({ ended: true });
 		expect(withheld).toBeUndefined();

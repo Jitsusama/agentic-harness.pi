@@ -38,10 +38,21 @@ const envGuard = createEnvGuard();
  */
 export const running = new Set<string>();
 
+/**
+ * What the machine says of a tree: whether anything stands within it
+ * beyond the quest's own sessions, or nothing where it can't say.
+ * Nobody does unless a case says so, in place of asking the machine,
+ * which a runner in a pid namespace of its own can't answer.
+ */
+export const machine: { stands: (path: string) => boolean | undefined } = {
+	stands: () => false,
+};
+
 /** A session's own state over the cases' quests. */
 export const sessionState = () =>
 	createQuestState({
 		questsRoot: join(fixture.root, "quests"),
+		standsWithin: async (path) => machine.stands(path),
 		sessionRuns: (session) =>
 			running.has(session.id) ? "a pi here runs it" : undefined,
 	});
@@ -61,6 +72,7 @@ afterEach(() => {
 	clearUrlFetchers();
 	clearTreeProviders();
 	running.clear();
+	machine.stands = () => false;
 	vi.unstubAllEnvs();
 	envGuard.leave();
 });
