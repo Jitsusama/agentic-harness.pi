@@ -69,6 +69,11 @@ source "$here/gate-objects.sh"
 # shellcheck source=gate-here.sh
 source "$here/gate-here.sh"
 gate_objects lent-check-gate "$sha"
+# The commit as it was named, for a command a refusal prints, and as a
+# line says it: with the folder's own commit after it where the gate
+# reads the package from a folder.
+asked=$sha
+sha+=$(gate_as)
 listed=$(mktemp "$gate_home/listed.XXXXXX")
 trap 'gate_here_clear; rm -f "$listed"' EXIT
 # exec replaces this shell, so its EXIT trap would never run: the list
@@ -76,7 +81,7 @@ trap 'gate_here_clear; rm -f "$listed"' EXIT
 hand_on() {
   rm -f "$listed"
   trap - EXIT
-  exec bash "$here/host-gate.sh" "$head_id"
+  exec bash "$here/host-gate.sh" "$asked_id"
 }
 base=$(stored -c core.commitGraph=false merge-base "$main_id" "$head_id")
 stored -c core.commitGraph=false diff -z --name-only --no-renames "$base" "$head_id" > "$listed"
@@ -86,23 +91,39 @@ if [[ ${#changed[@]} == 0 ]]; then
   hand_on
 fi
 
+# A keeper keeps a run by the commit asked, made at the repository's
+# top. Where the gate reads the package from a folder no such run is the
+# folder's: only a room's own run here counts, and off a room there is
+# none to make.
+if [[ -n $GATE_FOLDER ]] && ! gate_on_room; then
+  echo "lent-check-gate: off a cloud room only a check a keeper kept could pass $asked, and one would be of the repository's top, not of $GATE_FOLDER, where the package is, so none is taken as passed." >&2
+  echo "Ask through the whole gate, which has a cloud room judge it: bash $whole $asked_id" >&2
+  exit 1
+fi
+
 # shellcheck source=lent-check-words.sh
 source "$here/lent-check-words.sh"
 lent_check_words "$base"
 wanted=$(lent_check_ran)
 
 why=""
-clear="No lent builder runs that check any more. Ask from a harness checkout through the whole gate, which has a cloud room judge it: bash $whole $sha"
+clear="No lent builder runs that check any more. Ask from a harness checkout through the whole gate, which has a cloud room judge it: bash $whole $asked"
 # Who mends nix-offload's keeper and lenders when they are out.
 mends="An outage of nix-offload's keeper or its lenders holds every harness merge until 80ECO2 mends it"
-set +e
-ran=$(nix-offload passed ran "$head_id")
-kept=$?
-set -e
+# With a folder named no keeper is asked, whatever this room's
+# nix-offload would answer, and the check runs here.
+ran=""
+kept=$NO_KEEPER
+if [[ -z $GATE_FOLDER ]]; then
+  set +e
+  ran=$(nix-offload passed ran "$asked_id")
+  kept=$?
+  set -e
+fi
 if [[ $kept == "$NO_KEEPER" ]] && gate_on_room; then
   # The run finds its tools here, so it takes none of its own.
   gate_tools_here
-  said=$gate_said/$head_id.lent-check.log
+  said=$gate_said/$asked_id.lent-check.log
   echo "lent-check-gate: this room runs no keeper, so the check runs here at $sha against $base"
   set +e
   gate_here "$said" ${gate_tools[@]+"${gate_tools[@]}"} \

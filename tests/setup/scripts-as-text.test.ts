@@ -14,6 +14,7 @@ import {
 // Imported only to be named, so `--changed` runs this file when a script
 // it reads changes alone; it reads them from their paths below.
 import "../../scripts/gate-here.sh";
+import "../../scripts/gate-objects.sh";
 import "../../scripts/gate-room.sh";
 import "../../scripts/gate-there.sh";
 import "../../scripts/gate-there-run.sh";
@@ -411,6 +412,8 @@ describe("scriptsAsText", () => {
 			["host-gate.sh", "gate-here.sh"],
 			["lent-check-gate.sh", "lent-check-words.sh"],
 			["lent-check.sh", "merge-gate.sh"],
+			["lent-check.sh", "gate-objects.sh"],
+			["gate-there.sh", "gate-objects.sh"],
 			["merge-gate.sh", "gate-room.sh"],
 			["merge-gate.sh", "gate-there.sh"],
 			["gate-there.sh", "gate-there-run.sh"],
