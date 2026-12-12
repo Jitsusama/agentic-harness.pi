@@ -1,4 +1,13 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 // The step the rewrite runs, so a change to it picks this file.
@@ -448,6 +457,25 @@ describe("a destructive git command under the shipped policy", () => {
 		const back = await run(bringsBack(ran.out));
 		expect(back.code, back.out).toBe(0);
 		expect(read("README.md")).toBe("unsaved\n");
+	});
+
+	it("leaves no copy of the index behind where it kept the work as a commit, and says no word of its own workings", async () => {
+		const scratch = mkdtempSync(join(tmpdir(), "aside-scratch-"));
+		await git(repo, "update-index", "--assume-unchanged", "README.md");
+		write("README.md", "unsaved\n");
+
+		try {
+			const ran = await run(
+				`export TMPDIR='${scratch}'; ${await rewritten("git reset --hard")}`,
+			);
+
+			expect(ran.code, ran.out).toBe(0);
+			expect(await kept()).toHaveLength(1);
+			expect(ran.out).not.toContain("unbound variable");
+			expect(readdirSync(scratch)).toEqual([]);
+		} finally {
+			rmSync(scratch, { recursive: true, force: true });
+		}
 	});
 
 	it("leases a push and keeps a copy in the one chain", async () => {
