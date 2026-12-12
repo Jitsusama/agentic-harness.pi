@@ -63,9 +63,11 @@ flagged() {
 # The tracked files as they stand, as a commit on what is checked out,
 # for where no stash can be made or a stash would miss a flagged file.
 # Says nothing where they hold no change. It is run in a substitution,
-# whose own shell the trap ends with.
+# whose own shell the trap ends with: by then this function has
+# returned, so the copy's name is that shell's own and not a local,
+# which the trap would find unset and leave the copy behind.
 standing() {
-	local index scratch tree head
+	local index tree head
 	index=$(git rev-parse --git-path index) || return 1
 	scratch=$(mktemp "${TMPDIR:-/tmp}/kept-aside.XXXXXX") || return 1
 	trap 'rm -f "$scratch"' EXIT
