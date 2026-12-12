@@ -81,19 +81,30 @@
  * closing heard here, as a clock ahead of this one may, reads as
  * ended while the session starts here.
  *
- * What it costs to ask: the scratch root looked at and listed once
- * for a session never carried from here, which is most; for one ever
- * carried from here, listed twice, with its done file read whole
- * each time; a third time, with a record looked for in each quest,
- * for one that came back; and for one a carry closes still that was
- * heard to end, its log asked for once and, where one is found, the
- * root listed a third time, each quest's handover listed for
- * another machine's done file, and the log's end read once for each
- * thing asked of it; and where that log alone says it is back, the
- * root and each quest's handover listed once more, with each such
- * done file read. A root that is there and can't be looked at
- * fails the asking, since it says nothing either way; a quest's own
- * folder that can't be read still reads as holding no carry.
+ * What it costs to ask: the scratch root looked at and listed once,
+ * whatever the records then say. A session's carries from here are
+ * walked once: its done file is looked for in each quest's and,
+ * where one stands, read whole, with that quest's scratch listed
+ * for what a machine said home of it. Where no word says that carry
+ * failed, an arrival's record is looked for in each quest; again
+ * for one that came back, and again for one a carry closes still
+ * whose log is found. For one a carry closes still that was heard
+ * to end, its log is asked for once and the log's end read once for
+ * each thing asked of it. Where that log holds no message since the
+ * carry left, each quest's handover is listed and each other
+ * machine's done file of the session read whole. And where the log
+ * alone says it is back, each quest's handover is listed, again
+ * where it was just before, and every done file of the session
+ * read whole: this machine's a second time, and another machine's
+ * a second time too where it was read just before. A done file may
+ * be as large as a share takes.
+ *
+ * A root that is there and can't be looked at or listed fails the
+ * asking, since it says nothing either way, and an empty listing
+ * would read a session its carry closes as ended here. Below the
+ * root nothing fails it: a quest's own folder that can't be read,
+ * and a done file that can't be looked at or opened for a moment,
+ * still read as no carry there, so that session's ending counts.
  */
 
 import { accessSync, constants, readdirSync } from "node:fs";
@@ -112,6 +123,9 @@ import {
 	writtenAt,
 } from "./went.ts";
 
+/** What is asked, with the scratch root's names as listed once. */
+type Listed = AwayAsked & { readonly listed: readonly string[] };
+
 /** What a carry's records say of a session heard to end here. */
 export type Ending =
 	/** A carry closed it here, and it is neither back nor started here since. */
@@ -127,20 +141,22 @@ export type Ending =
  * all. Where `asked` holds no log, `logHere` is asked for the
  * session's log here, once, and only of a session heard to end that
  * the records say a carry closes still. Throws where the scratch
- * root is there and can't be looked at.
+ * root is there and can't be looked at or listed.
  */
 export function endingHere(
 	asked: AwayAsked,
 	said?: number,
 	logHere?: () => string | undefined,
 ): Ending {
-	if (!lies(asked.workspaces)) return "ended";
-	const carries = carriesHere(asked);
+	const listed = namesOf(asked.workspaces);
+	if (listed === undefined) return "ended";
+	const { log: given, ...rest } = asked;
+	const bare: Listed = { ...rest, listed };
+	const carries = carriesHere(bare);
 	if (carries.length === 0) return "ended";
-	const { log: given, ...bare } = asked;
 	if (!closes(carries, bare, undefined)) {
 		if (said === undefined) return "ended";
-		return arrivedSince(asked, said) ? "back" : "ended";
+		return arrivedSince(bare, said) ? "back" : "ended";
 	}
 	if (said === undefined) return "carried";
 	const log = given ?? logHere?.();
@@ -158,10 +174,10 @@ export function endingHere(
  * here was written, a carry's from this machine or from another;
  * before any time where none lies here.
  */
-function newestDone(asked: AwayAsked): number {
+function newestDone(asked: Listed): number {
 	const { workspaces, session, now } = asked;
 	return Math.max(
-		...readdirSync(workspaces).flatMap((quest) =>
+		...asked.listed.flatMap((quest) =>
 			namesIn(join(workspaces, quest, HANDOVER))
 				.map((machine) => handoverOf(workspaces, quest, machine))
 				.map((dir) => handed(doneFileOf(dir, session), session, now)?.at)
@@ -172,11 +188,13 @@ function newestDone(asked: AwayAsked): number {
 
 /**
  * Whether a carry of `carries` closes the session `bare` asks of
- * still, read with its log at `log`, or with none.
+ * still, read with its log at `log`, or with none. The carries are
+ * walked once, by the asker: nothing here reads their done files
+ * again.
  */
 function closes(
 	carries: readonly Carry[],
-	bare: AwayAsked,
+	bare: Listed,
 	log: string | undefined,
 ): boolean {
 	const ran = (since: number) => log !== undefined && ranSince(log, since);
@@ -184,16 +202,22 @@ function closes(
 		(carry) => carry.failed !== undefined && !carry.aside && !ran(carry.at),
 	);
 	if (failed) return true;
-	return carriedAway(log === undefined ? bare : { ...bare, log }) !== undefined;
+	const asked = log === undefined ? bare : { ...bare, log };
+	return carriedAway(asked, carries) !== undefined;
 }
 
-/** Whether the folder at `path` is there; throws where it can't be looked at. */
-function lies(path: string): boolean {
+/**
+ * The names in the scratch root at `path`, or nothing where no root
+ * is there. Throws where it is there and can't be looked at or
+ * listed. It is looked at first, since a root that lists and can't
+ * be searched would read every quest in it as holding no carry.
+ */
+function namesOf(path: string): string[] | undefined {
 	try {
 		accessSync(path, constants.R_OK | constants.X_OK);
-		return true;
+		return readdirSync(path).sort();
 	} catch (error) {
-		if (isMissing(error)) return false;
+		if (isMissing(error)) return undefined;
 		throw error;
 	}
 }
@@ -204,9 +228,9 @@ function lies(path: string): boolean {
  * `carriedAway`'s to read: one that didn't leaves its carry standing,
  * and this is not asked.
  */
-function arrivedSince(asked: AwayAsked, since: number): boolean {
+function arrivedSince(asked: Listed, since: number): boolean {
 	const { workspaces, session } = asked;
-	return readdirSync(workspaces).some((quest) => {
+	return asked.listed.some((quest) => {
 		const at = writtenAt(arrivalRecordOf(join(workspaces, quest), session));
 		return at !== undefined && at >= since;
 	});
