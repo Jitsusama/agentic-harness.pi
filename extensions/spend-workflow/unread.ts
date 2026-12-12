@@ -46,7 +46,11 @@ export const UNREAD_LOOK_MOST_MS = 60 * 60_000;
 export type UnreadSettled =
 	| { readonly kind: "none" }
 	| { readonly kind: "watched"; readonly top: number; readonly since: string }
-	| { readonly kind: "dropped"; readonly pagesFreed?: number }
+	| {
+			readonly kind: "dropped";
+			readonly pagesFreed?: number;
+			readonly dropMs?: number;
+	  }
 	| { readonly kind: "failed"; readonly why: string };
 
 /** What the line beside the ledger holds. */
@@ -60,12 +64,14 @@ interface UnreadLine {
 	readonly stillMs?: number;
 	/**
 	 * When the table was first dropped, or first found gone where the
-	 * drop's own line was never written; and the pages that freed,
-	 * where the drop lived to count them. The first drop's stay: it
-	 * is the one that freed what older code had gathered.
+	 * drop's own line was never written; the pages that freed and
+	 * the milliseconds the drop took, where it lived to count them.
+	 * The first drop's stay: it is the one that freed what older
+	 * code had gathered, and so the one that says what a drop costs.
 	 */
 	readonly dropped?: string;
 	readonly pagesFreed?: number;
+	readonly dropMs?: number;
 	/** When a table older code made again was last dropped after that. */
 	readonly droppedAgain?: string;
 	/** Why the last look or the last drop tried came to nothing. */
@@ -105,13 +111,14 @@ function lineIn(dir: string): Partial<UnreadLine> {
 /** What earlier drops said, which a later line keeps. */
 function droppedOf(
 	line: Partial<UnreadLine>,
-): Pick<UnreadLine, "dropped" | "pagesFreed" | "droppedAgain"> {
+): Pick<UnreadLine, "dropped" | "pagesFreed" | "dropMs" | "droppedAgain"> {
 	if (typeof line.dropped !== "string") return {};
 	return {
 		dropped: line.dropped,
 		...(typeof line.pagesFreed === "number"
 			? { pagesFreed: line.pagesFreed }
 			: {}),
+		...(typeof line.dropMs === "number" ? { dropMs: line.dropMs } : {}),
 		...(typeof line.droppedAgain === "string"
 			? { droppedAgain: line.droppedAgain }
 			: {}),
@@ -122,6 +129,14 @@ function say(dir: string, line: UnreadLine): void {
 	writeWhole(join(dir, UNREAD_NAME), `${JSON.stringify(line)}\n`);
 }
 
+/**
+ * The time since this process began, which no change of the day's
+ * clock moves: what a drop is timed by.
+ */
+function sinceStart(): number {
+	return performance.now();
+}
+
 function describe(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
@@ -129,16 +144,18 @@ function describe(error: unknown): string {
 /**
  * Look at the table nothing reads in `store`, whose ledger lies in
  * `dir`: note its top row and how long it was watched standing
- * there, and drop it once that is a day. Never throws.
+ * there, and drop it once that is a day, timing the drop by
+ * `clock`. Never throws.
  */
 export async function settleUnread(
 	dir: string,
 	store: Pick<TurnStore, "unreadTop" | "dropUnread">,
 	now: number,
+	clock: () => number = sinceStart,
 ): Promise<UnreadSettled> {
 	const line = lineIn(dir);
 	try {
-		return await settled(dir, store, now, line);
+		return await settled(dir, store, now, line, clock);
 	} catch (error) {
 		const why = describe(error);
 		try {
@@ -150,31 +167,32 @@ export async function settleUnread(
 	}
 }
 
+/** What a drop that lived to count says of itself. */
+interface Counted {
+	readonly pagesFreed: number;
+	readonly dropMs: number;
+}
+
 /**
- * Say the table dropped at `now`, with the pages that freed where
- * they were counted, keeping what the first drop said of itself.
+ * Say the table dropped at `now`, with the pages that freed and the
+ * time it took where they were `counted`, keeping what the first
+ * drop said of itself.
  */
 function sayDropped(
 	dir: string,
 	line: Partial<UnreadLine>,
 	now: number,
-	pagesFreed?: number,
+	counted?: Counted,
 ): UnreadSettled {
 	const first = droppedOf(line);
 	const at = new Date(now).toISOString();
 	say(
 		dir,
 		first.dropped === undefined
-			? {
-					table: "sightings",
-					dropped: at,
-					...(pagesFreed === undefined ? {} : { pagesFreed }),
-				}
+			? { table: "sightings", dropped: at, ...counted }
 			: { table: "sightings", ...first, droppedAgain: at },
 	);
-	return pagesFreed === undefined
-		? { kind: "dropped" }
-		: { kind: "dropped", pagesFreed };
+	return { kind: "dropped", ...counted };
 }
 
 async function settled(
@@ -182,6 +200,7 @@ async function settled(
 	store: Pick<TurnStore, "unreadTop" | "dropUnread">,
 	now: number,
 	line: Partial<UnreadLine>,
+	clock: () => number,
 ): Promise<UnreadSettled> {
 	const top = await store.unreadTop();
 	if (top === undefined) {
@@ -218,6 +237,10 @@ async function settled(
 		say(dir, watched);
 		return { kind: "watched", top, since: watch.since };
 	}
+	// The drop holds the ledger's write lock while it walks the
+	// table, so its time is said, its wait for that lock included:
+	// the first is the measure.
+	const began = clock();
 	let pagesFreed: number | undefined;
 	try {
 		pagesFreed = await store.dropUnread();
@@ -241,7 +264,8 @@ async function settled(
 			return { kind: "dropped" };
 		return sayDropped(dir, latest, now);
 	}
-	return sayDropped(dir, line, now, pagesFreed);
+	const dropMs = Math.max(Math.round(clock() - began), 0);
+	return sayDropped(dir, line, now, { pagesFreed, dropMs });
 }
 
 /** The keeper's pass with the table's settling after it. */
