@@ -424,6 +424,30 @@ describe("a look of a session a carry closed here", () => {
 		expect(states()).toEqual({ "Notes 1": "waiting" });
 	});
 
+	it("leaves where its session ended here after it arrived again", async () => {
+		pointed("S2");
+		carried("S2");
+		arrived("S2", left + 30_000);
+		const ended = closed("S2");
+
+		await turn([ended], [], [ended]);
+
+		expect(states()).toEqual({
+			"Notes 1": "resolved, its session ended",
+		});
+	});
+
+	it("leaves where no quest has any scratch here, and its session ended", async () => {
+		pointed("S2");
+		const ended = closed("S2");
+
+		await turn([ended], [], [ended]);
+
+		expect(states()).toEqual({
+			"Notes 1": "resolved, its session ended",
+		});
+	});
+
 	// Records that can't be read say nothing either way, so the look
 	// waits for a turn that can read them. A link to itself can't be
 	// followed, by any user.

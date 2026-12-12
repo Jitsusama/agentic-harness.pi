@@ -45,8 +45,10 @@
  * clock, extensions/mesh-workflow/peer/looks.ts), so the carry itself
  * takes none off his list, whether or not it goes on to fail. Nor
  * does that clock's older rule, of a session it finds ended: one a
- * carry closed there is not ended (closed-here.ts), until a start or
- * an arrival there says it runs on that machine again.
+ * carry closed there is not ended (closed-here.ts), until a start
+ * there sets its failed carry's done file aside or an arrival there
+ * leaves its record, which is all that file reads of the session
+ * running on that machine again.
  */
 
 import { basename, join } from "node:path";
