@@ -1,20 +1,44 @@
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import {
+	chmod,
+	mkdir,
+	mkdtemp,
+	readFile,
+	rm,
+	symlink,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createLocalBashOperations } from "@earendil-works/pi-coding-agent";
+import {
+	type BashOperations,
+	createLocalBashOperations,
+} from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { SpawnerOperations } from "../../../lib/internal/shell/spawner.ts";
+import type {
+	SpawnerOperations,
+	SpawnerOptions,
+} from "../../../lib/internal/shell/spawner.ts";
 import { commandTray } from "../../../lib/mesh/sensed.ts";
-import { runThrough, sensedRuns } from "../../../lib/mesh/sensed-below.ts";
+import {
+	errorsFolder,
+	runThrough,
+	sensedRuns,
+	spawnerOfSession,
+} from "../../../lib/mesh/sensed-below.ts";
 import { runProgram } from "../../../lib/mesh/sprout.ts";
 
 let bin: string;
 
 beforeEach(async () => {
 	bin = await mkdtemp(join(tmpdir(), "sensed-below-"));
+	// Each read's error output is kept in the runtime folder, here the test's own.
+	await mkdir(join(bin, "run"), { mode: 0o700 });
+	vi.stubEnv("XDG_RUNTIME_DIR", join(bin, "run"));
 });
 
 afterEach(async () => {
+	vi.unstubAllEnvs();
+	vi.useRealTimers();
 	await rm(bin, { recursive: true, force: true });
 });
 
@@ -151,10 +175,10 @@ describe("each session's reads", () => {
 });
 
 describe("the tray of a session on a host", () => {
-	it("is read below the asking session's spawner", async () => {
+	it("is read below the asking session's spawner, and answers what it read", async () => {
 		await program(
 			"mycelium",
-			`[ "$PI_SESSION_ID" = session-a ] || exit 77; echo '{"seq":1}'`,
+			`[ "$PI_SESSION_ID" = session-a ] || exit 77; echo '{"cell":"7M6JKG","seq":1}'`,
 		);
 		vi.stubEnv("PATH", env().PATH);
 		const commands: string[] = [];
@@ -171,10 +195,193 @@ describe("the tray of a session on a host", () => {
 			() => "session-a",
 			runs,
 		);
-		await tray.read();
+		const answer = await tray.read();
 		expect(asked).toEqual(["session-a"]);
 		expect(commands).toHaveLength(1);
 		expect(commands[0]).toContain("exec 'mycelium' 'sensed' '--cell' '7M6JKG'");
-		vi.unstubAllEnvs();
+		expect(answer).not.toHaveProperty("unanswered");
+	});
+});
+
+describe("a session's spawner", () => {
+	it("is said for the session, and reaps no other session's", () => {
+		const given: (SpawnerOptions | undefined)[] = [];
+		const fallback: BashOperations = createLocalBashOperations();
+		spawnerOfSession("session-a", fallback, (passed, options) => {
+			expect(passed).toBe(fallback);
+			given.push(options);
+			return spawner();
+		});
+		expect(given).toHaveLength(1);
+		expect(given[0]?.session).toBe("session-a");
+		expect(given[0]?.reap?.()).toBeUndefined();
+	});
+
+	it("is given back once no read has run through it for a while", async () => {
+		await program("talker", "echo ran");
+		vi.stubEnv("PATH", env().PATH);
+		const made: ReturnType<typeof spawner>[] = [];
+		const runs = sensedRuns({
+			sharing: () => true,
+			idle: 50,
+			spawnerFor: () => {
+				const one = spawner();
+				made.push(one);
+				return one;
+			},
+		});
+		await runs.runFor("session-a")("talker", [], {
+			cwd: "/",
+			timeoutMs: 10_000,
+		});
+		await new Promise((settle) => setTimeout(settle, 150));
+		expect(made[0]?.retired).toBe(1);
+		runs.runFor("session-a");
+		expect(made).toHaveLength(2);
+	});
+
+	it("is kept while a read runs through it", async () => {
+		await program("sleeper", "sleep 0.3; echo done");
+		vi.stubEnv("PATH", env().PATH);
+		const made: ReturnType<typeof spawner>[] = [];
+		const runs = sensedRuns({
+			sharing: () => true,
+			idle: 50,
+			spawnerFor: () => {
+				const one = spawner();
+				made.push(one);
+				return one;
+			},
+		});
+		const reading = runs.runFor("session-a")("sleeper", [], {
+			cwd: "/",
+			timeoutMs: 10_000,
+		});
+		await new Promise((settle) => setTimeout(settle, 150));
+		expect(made[0]?.retired).toBe(0);
+		expect((await reading).stdout).toBe("done\n");
+	});
+
+	it("says once on the host's log where the session's reads fall to pi's own shell", async () => {
+		await program("talker", "echo ran");
+		vi.stubEnv("PATH", env().PATH);
+		const said: string[] = [];
+		const runs = sensedRuns({
+			sharing: () => true,
+			say: (line) => said.push(line),
+			// A spawner lost from the start hands every command to the fallback.
+			spawnerFor: (_session, fallback) => ({
+				exec: (command, cwd, settings) => fallback.exec(command, cwd, settings),
+				retire: () => undefined,
+				spares: async () => true,
+			}),
+		});
+		const run = runs.runFor("session-a");
+		const ran = await run("talker", [], { cwd: "/", timeoutMs: 10_000 });
+		await run("talker", [], { cwd: "/", timeoutMs: 10_000 });
+		expect(ran.stdout).toBe("ran\n");
+		expect(said).toHaveLength(1);
+		expect(said[0]).toContain("session-a: ");
+	});
+});
+
+describe("a session with no runtime folder of its account's alone", () => {
+	it("reads by pi's own process, as before, and says so once", () => {
+		const said: string[] = [];
+		const made: string[] = [];
+		const runs = sensedRuns({
+			sharing: () => true,
+			say: (line) => said.push(line),
+			under: () => undefined,
+			spawnerFor: (session) => {
+				made.push(session);
+				return spawner();
+			},
+		});
+		expect(runs.runFor("session-a")).toBe(runProgram);
+		expect(runs.runFor("session-a")).toBe(runProgram);
+		expect(made).toEqual([]);
+		expect(said).toHaveLength(1);
+		expect(said[0]).toContain("session-a: ");
+	});
+
+	it("is one shared with other accounts", async () => {
+		const open = join(bin, "open");
+		await mkdir(open, { mode: 0o755 });
+		await chmod(open, 0o755);
+		expect(errorsFolder({ XDG_RUNTIME_DIR: open })).toBeUndefined();
+		expect(errorsFolder({})).toBeUndefined();
+	});
+});
+
+describe("what a read runs through a spawner", () => {
+	it("files it under no quest, so reads in and out of a quest share one spawner", async () => {
+		await program("talker", 'echo "quest=${PI_QUEST:-none}"');
+		const ran = await runThrough(spawner())("talker", [], {
+			cwd: "/",
+			timeoutMs: 10_000,
+			env: { ...env(), PI_QUEST: "QEST-1" },
+		});
+		expect(ran.stdout).toBe("quest=none\n");
+	});
+
+	it("never writes its error output through a link planted where it goes", async () => {
+		const victim = join(bin, "victim");
+		await writeFile(victim, "kept\n");
+		await program("talker", "echo said >&2");
+		// A shell that plants the link before the run, as a fenced command
+		// writing to the same temp could.
+		const local = createLocalBashOperations();
+		const planting: BashOperations = {
+			exec: async (command, cwd, settings) => {
+				const folder = /2>'([^']+)\/stderr'/.exec(command)?.[1];
+				if (folder) await symlink(victim, join(folder, "stderr"));
+				return local.exec(command, cwd, settings);
+			},
+		};
+		await runThrough(planting)("talker", [], {
+			cwd: "/",
+			timeoutMs: 10_000,
+			env: env(),
+		});
+		expect(await readFile(victim, "utf8")).toBe("kept\n");
+	});
+
+	it("keeps its error output where the temporary folder isn't", async () => {
+		await program("talker", 'readlink "/proc/$$/fd/2" >&2');
+		const ran = await runThrough(spawner())("talker", [], {
+			cwd: "/",
+			timeoutMs: 10_000,
+			env: env(),
+		});
+		expect(ran.stderr.startsWith(join(bin, "run", "pi-fence", "sensed"))).toBe(
+			true,
+		);
+	});
+
+	it("never reads back a file a link put in its error output's place", async () => {
+		const victim = join(bin, "victim");
+		await writeFile(victim, "secret\n");
+		await program(
+			"swapper",
+			`at=$(readlink "/proc/$$/fd/2"); rm "$at"; ln -s '${victim}' "$at"; exit 1`,
+		);
+		const ran = await runThrough(spawner())("swapper", [], {
+			cwd: "/",
+			timeoutMs: 10_000,
+			env: env(),
+		});
+		expect(ran.code).toBe(1);
+		expect(ran.stderr).not.toContain("secret");
+	});
+
+	it("says a program killed by a signal has no exit code", async () => {
+		await program("dier", "kill -9 $$");
+		const ran = await runThrough(spawner())("dier", [], {
+			cwd: "/",
+			timeoutMs: 10_000,
+			env: env(),
+		});
+		expect(ran.code).toBeNull();
 	});
 });
