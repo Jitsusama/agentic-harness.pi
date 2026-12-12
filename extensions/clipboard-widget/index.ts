@@ -15,6 +15,10 @@
  * as OSC 52, so a session held on one machine and attached from another
  * copies into the clipboard the person is at
  * (lib/internal/clipboard/through-terminal.ts).
+ *
+ * And on every machine, display or none, a session's start takes away
+ * the pictures pasted into sessions from another machine once they are
+ * a day old (lib/internal/clipboard/pasted.ts).
  */
 
 import type {
@@ -40,6 +44,10 @@ import {
 	pastesThroughWayland,
 	readPaste,
 } from "../../lib/internal/clipboard/paste.ts";
+import {
+	leavePasted,
+	pastedRoot,
+} from "../../lib/internal/clipboard/pasted.ts";
 import { copyThroughHeldTerminal } from "../../lib/internal/clipboard/through-terminal.ts";
 import { focusedIn, isEditor } from "../../lib/ui/pi-layout.ts";
 
@@ -50,6 +58,11 @@ const UNSEEN: Component = { render: () => [], invalidate: () => {} };
 
 export default function clipboardWidget(pi: ExtensionAPI): void {
 	copyThroughHeldTerminal(process.env);
+	// Before the display is asked after: the machine a window elsewhere
+	// pastes into is most often one with none.
+	pi.on("session_start", () => {
+		leavePasted(pastedRoot());
+	});
 	if (!pastesThroughWayland(process.platform, process.env)) return;
 	let helper: Helper | undefined;
 	let tui: TUI | undefined;

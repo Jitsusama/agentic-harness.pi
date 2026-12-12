@@ -7,6 +7,7 @@
 import {
 	chmodSync,
 	existsSync,
+	lutimesSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
@@ -70,6 +71,10 @@ describe("where pasted pictures lie", () => {
 });
 
 describe("a pasted picture's day", () => {
+	it("is a day", () => {
+		expect(KEPT_MS).toBe(24 * 60 * 60 * 1000);
+	});
+
 	it("takes a picture a day old, and leaves a younger one", () => {
 		const folder = session("s1");
 		const old = file(folder, "pi-clipboard-aaaa.png", OLD);
@@ -114,6 +119,7 @@ describe("a pasted picture's day", () => {
 		const outside = file(scratch, "outside.png", OLD);
 		const link = join(folder, "pi-clipboard-link.png");
 		symlinkSync(outside, link);
+		lutimesSync(link, OLD / 1000, OLD / 1000);
 		const within = join(folder, "pi-clipboard-folder");
 		mkdirSync(within);
 		const inner = file(within, "pi-clipboard-inner.png", OLD);

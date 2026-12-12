@@ -10,7 +10,33 @@
  * `/tmp/pi-pasted/SESSION/`.
  *
  * This is how long such a picture is kept: a day, by its age alone.
+ * Each session's start takes away, under that folder, every picture
+ * written a day ago or more, whichever session's it is and whether or
+ * not that session still runs; the pieces of a crossing that never
+ * ended, once its folder is a day unwritten; and a session's folder
+ * once it is empty and a day unwritten. A model that was handed a
+ * picture's path has read the file within the turn, so a day is long
+ * past any use of it, and no session need say it holds its folder or
+ * clear it at its end.
+ *
+ * It takes only what a paste makes, by name and kind, and nothing
+ * through a link: the root and each session's folder must be real
+ * folders of this account, a picture a plain file, a piece a plain
+ * file named by its number. It reads the whole folder at each start,
+ * which a day's pictures keep short.
+ *
+ * Known wrong: a paste that begins in the moment an old, empty
+ * folder of its session is taken fails, and is sent again by the key.
  */
+
+import {
+	lstatSync,
+	readdirSync,
+	rmdirSync,
+	type Stats,
+	unlinkSync,
+} from "node:fs";
+import { join } from "node:path";
 
 /** Where pasted pictures lie, a folder for each session beneath it. */
 const PASTED_DIR = "/tmp/pi-pasted";
@@ -20,6 +46,15 @@ const PASTED_VARIABLE = "PI_PASTED_DIR";
 
 /** How long a pasted picture is kept after it was written. */
 export const KEPT_MS = 24 * 60 * 60_000;
+
+/** What a pasted picture's file is named, as pi's own paste names one. */
+const PASTED = /^pi-clipboard-[A-Za-z0-9._-]+$/;
+
+/** The folder a crossing's pieces lie in until they are joined. */
+const PARTS = /^\.parts-[A-Za-z0-9-]+$/;
+
+/** One piece there, named by its place among them. */
+const PIECE = /^\d+$/;
 
 /** The folder pasted pictures lie under, as `env` names it. */
 export function pastedRoot(env: NodeJS.ProcessEnv = process.env): string {
@@ -34,7 +69,90 @@ export interface Left {
 	readonly folders: number;
 }
 
-/** Takes away what is past its day under `root`: nothing, until the mend. */
-export function leavePasted(_root: string, _now: number = Date.now()): Left {
-	return { files: 0, folders: 0 };
+/**
+ * Takes away what is past its day under `root`, and says how much.
+ * It never throws: what can't be read or removed is left for a later
+ * pass, and stops nothing after it.
+ */
+export function leavePasted(root: string, now: number = Date.now()): Left {
+	const own = process.getuid?.();
+	let files = 0;
+	let folders = 0;
+	if (ownFolder(root, own) === undefined) return { files, folders };
+	for (const name of listed(root)) {
+		const folder = join(root, name);
+		// Read before anything in it is taken, which would write it anew.
+		const was = ownFolder(folder, own);
+		if (was === undefined) continue;
+		for (const entry of listed(folder)) {
+			const path = join(folder, entry);
+			if (PASTED.test(entry)) {
+				if (unlinked(path, now)) files++;
+			} else if (PARTS.test(entry)) {
+				const parts = ownFolder(path, own);
+				if (parts === undefined || !isOld(parts, now)) continue;
+				for (const piece of listed(path)) {
+					if (PIECE.test(piece) && unlinked(join(path, piece))) files++;
+				}
+				if (removed(path)) folders++;
+			}
+		}
+		if (isOld(was, now) && removed(folder)) folders++;
+	}
+	return { files, folders };
+}
+
+/** Whether what `stat` describes was last written a day ago or more. */
+function isOld(stat: Stats, now: number): boolean {
+	return now - stat.mtimeMs >= KEPT_MS;
+}
+
+/** `path` as a real folder of the account `uid`, never a link to one; else nothing. */
+function ownFolder(path: string, uid: number | undefined): Stats | undefined {
+	try {
+		const stat = lstatSync(path);
+		const ours = uid === undefined || stat.uid === uid;
+		return stat.isDirectory() && ours ? stat : undefined;
+	} catch {
+		// Not there, or not ours to look at: nothing to take from.
+		return undefined;
+	}
+}
+
+/** The names in `folder`, or none where it can't be read. */
+function listed(folder: string): string[] {
+	try {
+		return readdirSync(folder);
+	} catch {
+		// Closed to us or gone: a later pass reads it.
+		return [];
+	}
+}
+
+/**
+ * Whether the plain file at `path` was taken away, never a link or a
+ * folder there; where `now` is given, only a file a day old.
+ */
+function unlinked(path: string, now?: number): boolean {
+	try {
+		const stat = lstatSync(path);
+		if (!stat.isFile()) return false;
+		if (now !== undefined && !isOld(stat, now)) return false;
+		unlinkSync(path);
+		return true;
+	} catch {
+		// Gone already, or not ours to take.
+		return false;
+	}
+}
+
+/** Whether the folder at `path` was taken away, which only an empty one is. */
+function removed(path: string): boolean {
+	try {
+		rmdirSync(path);
+		return true;
+	} catch {
+		// It holds something still.
+		return false;
+	}
 }

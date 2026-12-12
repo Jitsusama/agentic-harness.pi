@@ -51,3 +51,26 @@ set already. pi reads it on each copy, so every copy after that sends
 OSC 52 as well as writing the local clipboard. An unheld pi copies as
 pi does. The attach must pass OSC 52 through to the terminal, which is
 mycelium's part.
+
+## Pictures Pasted From Another Machine
+
+A window on one machine can show a session that runs on another, and
+Ctrl+V there reads the clipboard of the machine the person sits at.
+What shows the session writes a pasted picture on the session's
+machine, under `/tmp/pi-pasted/SESSION/`, and pastes its path. Nothing
+took those files away, so the folder grew for as long as the machine
+ran.
+
+Each session's start, on every machine and with or without a display,
+now takes away what is a day old there, by age alone: a picture,
+whichever session's it is; the pieces of a crossing that never ended;
+and a session's folder once empty and a day unwritten. A model handed
+a picture's path reads the file within the turn, so a day is long past
+any use of it, and no session marks its folder as held or clears it at
+its end. Only what a paste makes is taken, by name and kind, never
+through a link, and only under a real folder of this account
+(`lib/internal/clipboard/pasted.ts`). `PI_PASTED_DIR` names another
+folder, which is how the tests do.
+
+Known wrong: a paste that begins in the moment an old, empty folder of
+its session is taken fails, and the key sends it again.

@@ -165,11 +165,13 @@ describe("the clipboard widget", () => {
 		expect(listeners).toEqual([]);
 	});
 
-	it("takes nothing without a Wayland display", async () => {
+	it("takes no key without a Wayland display", async () => {
 		vi.stubEnv("WAYLAND_DISPLAY", undefined);
-		const pi = fakePi();
-		clipboardWidget(pi);
-		expect([...pi.recorded.handlers.keys()]).toEqual([]);
+		const { listeners, widgets } = await started(editor());
+		expect({ listeners: listeners.length, widgets: widgets.length }).toEqual({
+			listeners: 0,
+			widgets: 0,
+		});
 	});
 
 	it("takes no key on a Mac, whatever display it names", async () => {
@@ -226,10 +228,10 @@ describe("pictures pasted from another machine", () => {
 			vi.stubEnv("PI_PASTED_DIR", root);
 
 			const { fire } = await started(editor());
-			await fire("session_shutdown");
 
 			expect(existsSync(old), "the picture a day old").toBe(false);
 			expect(existsSync(young), "the younger one").toBe(true);
+			await fire("session_shutdown");
 		},
 	);
 
