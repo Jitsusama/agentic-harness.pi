@@ -194,7 +194,7 @@ describe("a reply that asks", () => {
 	});
 
 	it.each([
-		"Reboot osprey. Then `ssh eq sudo reboot`.",
+		"Reboot osprey. Then `ssh kes sudo reboot`.",
 		"Reboot osprey, and run `ssh joel@10.0.0.7 sudo reboot`.",
 		"Reboot osprey to take the BIOS. On kestrel, `sudo reboot` once it's up.",
 		"Reboot osprey. Then the same on kestrel: `sudo reboot`.",
@@ -282,7 +282,8 @@ describe("a reply that only mentions one, or warns against one", () => {
 });
 
 describe("a reply that talks about one, as the harness's replies do", () => {
-	// Each as a session here wrote it in the two days before 19 November.
+	// Each as a session here wrote it in the two days before 19 November,
+	// but for its machine's name.
 	it.each([
 		"- **Restart:** the background host hasn't restarted yet.",
 		"Reboot hold: osprey reboots in about 15 minutes.",
@@ -463,7 +464,7 @@ describe("a command in fenced code", () => {
 
 	it("names none for an ssh host the node doesn't list, so every machine is checked", () => {
 		expect(named("```\nssh joel@10.0.0.7 sudo reboot\n```")).toEqual([[]]);
-		expect(named("```\nssh -p 22 eq sudo reboot\n```")).toEqual([[]]);
+		expect(named("```\nssh -p 22 kes sudo reboot\n```")).toEqual([[]]);
 	});
 
 	it("asks nothing of a fence in a language that isn't a shell's", () => {
