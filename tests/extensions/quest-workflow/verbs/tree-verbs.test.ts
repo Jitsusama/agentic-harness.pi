@@ -472,7 +472,7 @@ describe("tree-release attached-session refusal", () => {
 		});
 		expect(pruned).toMatchObject({ ok: false });
 		if (!pruned.ok) {
-			expect(pruned.guidance).toMatch(/attached/);
+			expect(pruned.guidance).toMatch(/attached within it/);
 		}
 	});
 });
@@ -591,7 +591,7 @@ describe("retire auto-prunes trees", () => {
 		const fm = parseQuestFrontMatter(readFileSync(q.path, "utf8"))?.frontMatter;
 		const pending = fm?.pendingPrune ?? [];
 		expect(pending.find((e) => e.path === treePath)?.reason).toMatch(
-			/attached session/,
+			/session attached within it/,
 		);
 	});
 });

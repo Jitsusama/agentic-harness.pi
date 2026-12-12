@@ -1731,7 +1731,7 @@ function sendFrom(
 function localHalf(): void {
 	describe("the check's local half", () => {
 		clearsAfterEach();
-		// Penelope logs in to bash and the Mac to zsh, and each reads the line.
+		// The agreed host logs in to bash, the Mac to zsh: each reads the line.
 		for (const shell of ["bash", "zsh"] as const) {
 			it.runIf(TERMINALS_HERE && onPath(shell) !== undefined)(
 				`sends a branch that ${shell}, as the host's shell, reads back as one word, with the wait last`,
@@ -1818,12 +1818,13 @@ function localHalf(): void {
 			expect(sent.sent?.at(-1), "ninety minutes").toMatch(/ 5400$/);
 		});
 
-		// A host but penelope runs the check as an account holding Joel's
-		// credentials, outside any agent fence, so a check run under pi goes
-		// to penelope alone until one runs it fenced or under an account of
-		// its own (ISXEG8). A name holding penelope's is another host.
+		// A host but the one agreed for agents' checks runs the check as an
+		// account holding Joel's credentials, outside any agent fence, so a
+		// check run under pi goes to that host alone until one runs it fenced
+		// or under an account of its own (ISXEG8). A name holding its name is
+		// another host.
 		it.each([
-			"equilibrius",
+			"kestrel",
 			"joel@there",
 			"192.168.4.49",
 			"penelope.local",
@@ -1856,7 +1857,7 @@ function localHalf(): void {
 		// terminal, and on 24 November two such checks reached the Mac
 		// (ISXEG8): another host now takes only a check typed at a terminal.
 		it("sends a check with no terminal and no PI_SESSION_ID, as a unit runs it, to no host but penelope", () => {
-			const sent = sendFrom(["feature", "equilibrius"], undefined, undefined, {
+			const sent = sendFrom(["feature", "kestrel"], undefined, undefined, {
 				terminal: false,
 				forebears: [
 					"/run/current-system/sw/bin/bash -c pnpm check:there",
@@ -1869,28 +1870,28 @@ function localHalf(): void {
 			);
 			expect(sent.err).toContain("pnpm check:there feature penelope");
 			expect(sent.sent, "no ssh").toBeNull();
-			const penelope = sendFrom(["feature", "penelope"]);
-			expect(penelope.code, penelope.err).toBe(0);
+			const agreed = sendFrom(["feature", "penelope"]);
+			expect(agreed.code, agreed.err).toBe(0);
 		});
 
 		atATerminalIt(
 			"sends a check Joel types at his own terminal to the host he names",
 			() => {
 				const sent = sendFrom(
-					["feature", "equilibrius"],
+					["feature", "kestrel"],
 					undefined,
 					undefined,
 					AT_A_TERMINAL,
 				);
 				expect(sent.code, sent.err).toBe(0);
-				expect(sent.sent?.at(-2), "to equilibrius").toBe("equilibrius");
+				expect(sent.sent?.at(-2), "to kestrel").toBe("kestrel");
 			},
 		);
 
 		// A terminal is no proof: pi's bash tool, a hosted conversation or a
-		// mycelium node may hold one, so a check run under any goes to
-		// penelope, as one is whose forebears can't be read. Each line is as
-		// ps read it on optimus on 25 November: pi sets its title to pi.
+		// mycelium node may hold one, so a check run under any goes to the
+		// agreed host, as one is whose forebears can't be read. Each line is
+		// as ps read it on the desktop on 25 November: pi sets its title to pi.
 		atATerminalIt.each([
 			["pi", ["bash -c pnpm check:there", "pi"]],
 			[
@@ -1921,15 +1922,10 @@ function localHalf(): void {
 		])(
 			"sends a check at a terminal under %s to no host but penelope",
 			(_, forebears) => {
-				const sent = sendFrom(
-					["feature", "equilibrius"],
-					undefined,
-					undefined,
-					{
-						terminal: true,
-						forebears: [...forebears, "-zsh"],
-					},
-				);
+				const sent = sendFrom(["feature", "kestrel"], undefined, undefined, {
+					terminal: true,
+					forebears: [...forebears, "-zsh"],
+				});
 				expect(sent.code, "refused").toBe(2);
 				expect(sent.err).toMatch(
 					/a check run under pi, its spawner, a host or a mycelium node/,
@@ -1944,14 +1940,9 @@ function localHalf(): void {
 		atATerminalIt(
 			"sends a check whose forebears can't be read to no host but penelope",
 			() => {
-				const sent = sendFrom(
-					["feature", "equilibrius"],
-					undefined,
-					undefined,
-					{
-						terminal: true,
-					},
-				);
+				const sent = sendFrom(["feature", "kestrel"], undefined, undefined, {
+					terminal: true,
+				});
 				expect(sent.code, "refused").toBe(2);
 				expect(sent.err).toMatch(/or under a process it can't read/);
 				expect(sent.err).toMatch(/whose command can't be read/);
@@ -1983,15 +1974,10 @@ function localHalf(): void {
 		] as const)(
 			"sends a check at a terminal whose walk meets %s to no host but penelope",
 			(_, amiss, said) => {
-				const sent = sendFrom(
-					["feature", "equilibrius"],
-					undefined,
-					undefined,
-					{
-						...AT_A_TERMINAL,
-						...amiss,
-					},
-				);
+				const sent = sendFrom(["feature", "kestrel"], undefined, undefined, {
+					...AT_A_TERMINAL,
+					...amiss,
+				});
 				expect(sent.code, "refused").toBe(2);
 				expect(sent.err).toMatch(said);
 				expect(sent.sent, "no ssh").toBeNull();
@@ -2004,33 +1990,28 @@ function localHalf(): void {
 			"/sbin/launchd",
 			"/sbin/init splash",
 		])("sends a check at a terminal whose walk ends at %s", (init) => {
-			const sent = sendFrom(["feature", "equilibrius"], undefined, undefined, {
+			const sent = sendFrom(["feature", "kestrel"], undefined, undefined, {
 				...AT_A_TERMINAL,
 				init,
 			});
 			expect(sent.code, sent.err).toBe(0);
-			expect(sent.sent?.at(-2), "to equilibrius").toBe("equilibrius");
+			expect(sent.sent?.at(-2), "to kestrel").toBe("kestrel");
 		});
 
 		// Only the program a forebear runs counts, never a word it's given.
 		atATerminalIt(
 			"sends a check at a terminal whose forebears only name pi in their words",
 			() => {
-				const sent = sendFrom(
-					["feature", "equilibrius"],
-					undefined,
-					undefined,
-					{
-						terminal: true,
-						forebears: [
-							"vim pi.md mycelium",
-							"/usr/bin/pip install pi-spawner",
-							"-zsh",
-						],
-					},
-				);
+				const sent = sendFrom(["feature", "kestrel"], undefined, undefined, {
+					terminal: true,
+					forebears: [
+						"vim pi.md mycelium",
+						"/usr/bin/pip install pi-spawner",
+						"-zsh",
+					],
+				});
 				expect(sent.code, sent.err).toBe(0);
-				expect(sent.sent?.at(-2), "to equilibrius").toBe("equilibrius");
+				expect(sent.sent?.at(-2), "to kestrel").toBe("kestrel");
 			},
 		);
 

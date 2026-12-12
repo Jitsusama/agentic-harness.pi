@@ -75,7 +75,7 @@ afterEach(async () => {
 /** Every text the notes' file held when the store was next asked for its facts. */
 function fileAtEachLook(): string[] {
 	const seen: string[] = [];
-	const path = sharedNotesPath(questDir, "optimus");
+	const path = sharedNotesPath(questDir, "osprey");
 	const active = home.active.bind(home);
 	vi.spyOn(home, "active").mockImplementation(async (scope) => {
 		if (existsSync(path)) seen.push(readFileSync(path, "utf8"));
@@ -103,7 +103,7 @@ describe("a look whose store changes under it", () => {
 			store: home,
 			quest: QUEST,
 			questDir,
-			machine: "optimus",
+			machine: "osprey",
 			now: () => WRITTEN,
 			known: [],
 		});
@@ -116,7 +116,7 @@ describe("a look whose store changes under it", () => {
 			notes: 1,
 		});
 		expect(
-			readFileSync(sharedNotesPath(questDir, "optimus"), "utf8"),
+			readFileSync(sharedNotesPath(questDir, "osprey"), "utf8"),
 		).not.toContain(TOKEN);
 	});
 
@@ -135,7 +135,7 @@ describe("a look whose store changes under it", () => {
 			store: home,
 			quest: QUEST,
 			questDir,
-			machine: "optimus",
+			machine: "osprey",
 			now: () => WRITTEN,
 			known: [],
 		});
@@ -166,7 +166,7 @@ describe("a look whose store changes under it", () => {
 			store: home,
 			quest: QUEST,
 			questDir,
-			machine: "optimus",
+			machine: "osprey",
 			now: () => WRITTEN,
 			known: [],
 		});
@@ -199,7 +199,7 @@ describe("a look whose store changes under it", () => {
 			store: home,
 			quest: QUEST,
 			questDir,
-			machine: "optimus",
+			machine: "osprey",
 			now: () => WRITTEN,
 			known: [],
 		});
@@ -231,7 +231,7 @@ describe("a look whose store changes under it", () => {
 			store: home,
 			quest: QUEST,
 			questDir,
-			machine: "optimus",
+			machine: "osprey",
 			now: () => WRITTEN,
 			known: [],
 		});
@@ -242,7 +242,7 @@ describe("a look whose store changes under it", () => {
 			reasons: [],
 		});
 		expect(
-			readFileSync(sharedNotesPath(questDir, "optimus"), "utf8"),
+			readFileSync(sharedNotesPath(questDir, "osprey"), "utf8"),
 		).not.toContain("another's tool");
 		// One look: looking again would ask each a third time (the
 		// round on #2792, B).
@@ -280,13 +280,13 @@ describe("a look whose store changes under it", () => {
 			store: home,
 			quest: QUEST,
 			questDir,
-			machine: "optimus",
+			machine: "osprey",
 			now: () => WRITTEN,
 			known: [],
 		});
 
 		expect(shared).toEqual({ kind: "behind" });
-		const text = readFileSync(sharedNotesPath(questDir, "optimus"), "utf8");
+		const text = readFileSync(sharedNotesPath(questDir, "osprey"), "utf8");
 		expect(text).not.toContain("another's tool");
 		expect(text).not.toContain("clean");
 	});
@@ -317,7 +317,7 @@ describe("a look whose store changes under it", () => {
 				store: home,
 				quest: QUEST,
 				questDir,
-				machine: "optimus",
+				machine: "osprey",
 				now: () => WRITTEN,
 				known: [],
 			});
@@ -331,7 +331,7 @@ describe("a look whose store changes under it", () => {
 
 			expect(shared).toEqual({ kind: "held", facts: [late], reasons: [] });
 			expect(
-				readFileSync(sharedNotesPath(questDir, "optimus"), "utf8"),
+				readFileSync(sharedNotesPath(questDir, "osprey"), "utf8"),
 			).not.toContain("another's tool");
 			expect(writes.made, "the file's writes").toBe(3);
 			expect(looks, "one look, asking twice").toBe(2);
@@ -351,7 +351,7 @@ describe("a look whose store changes under it", () => {
 			expect(looks, "the one look's facts").toBe(1);
 			// The limit that is left: the note stays until a later look.
 			expect(
-				readFileSync(sharedNotesPath(questDir, "optimus"), "utf8"),
+				readFileSync(sharedNotesPath(questDir, "osprey"), "utf8"),
 			).toContain("another's tool");
 		});
 	});
@@ -392,7 +392,7 @@ describe("a look whose store changes under it", () => {
 			store: home,
 			quest: QUEST,
 			questDir,
-			machine: "optimus",
+			machine: "osprey",
 			now: () => WRITTEN,
 			known: [],
 		});
@@ -404,7 +404,7 @@ describe("a look whose store changes under it", () => {
 		);
 		expect(looks, "three tries, each asking twice").toBe(6);
 		expect(
-			readFileSync(sharedNotesPath(questDir, "optimus"), "utf8"),
+			readFileSync(sharedNotesPath(questDir, "osprey"), "utf8"),
 		).not.toContain("another's tool");
 		expect(shared).toEqual({ kind: "held", facts: [late.id], reasons: [] });
 	});
@@ -415,7 +415,7 @@ describe("a look whose store changes under it", () => {
 			scope: SCOPE,
 			text: "what another's tool said",
 		});
-		const path = sharedNotesPath(questDir, "optimus");
+		const path = sharedNotesPath(questDir, "osprey");
 		const asked = home.marked.bind(home);
 		let asks = 0;
 		vi.spyOn(home, "marked").mockImplementation(async (ids) => {
@@ -433,7 +433,7 @@ describe("a look whose store changes under it", () => {
 			store: home,
 			quest: QUEST,
 			questDir,
-			machine: "optimus",
+			machine: "osprey",
 			now: () => WRITTEN,
 			known: [],
 		});

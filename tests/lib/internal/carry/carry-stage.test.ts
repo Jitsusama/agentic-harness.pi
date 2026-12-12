@@ -102,7 +102,7 @@ async function homeWithWork() {
 	await git(tree, "checkout", "-q", "-b", "topic");
 	await commit(tree, "work.txt", "unpushed\n");
 	writeFileSync(join(tree, "README.md"), "changed\n");
-	const into = join(folder(made, "scratch"), QUEST, "handover", "aquifer");
+	const into = join(folder(made, "scratch"), QUEST, "handover", "kestrel");
 	return { origin, home, tree, into };
 }
 
