@@ -22,6 +22,7 @@ import {
 	type OwnSenseWatcher,
 } from "../../../lib/mesh/sense-watch.ts";
 import { commandTray } from "../../../lib/mesh/sensed.ts";
+import { SENSED_RUNS } from "../../../lib/mesh/sensed-below.ts";
 import type { MeshState } from "./mesh.ts";
 
 /** What announcing the watcher gives the parts that make and end the peer. */
@@ -40,6 +41,8 @@ export function announceSensing(m: MeshState): SensingLoad {
 		started = false;
 		watcher?.end("the load of the session that watched it ended");
 		watcher = undefined;
+		// The spawner the session's reads ran below closes with it.
+		SENSED_RUNS.retire(m.peer?.session);
 	};
 	const startSensing = (): void => {
 		// A session started again with no shutdown between ends the same.
