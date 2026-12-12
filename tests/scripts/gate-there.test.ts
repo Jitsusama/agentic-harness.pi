@@ -8,26 +8,10 @@
  * with stand-ins for the tools it looks for.
  */
 
-import { execFile } from "node:child_process";
-import {
-	chmodSync,
-	existsSync,
-	mkdirSync,
-	readFileSync,
-	realpathSync,
-	symlinkSync,
-	writeFileSync,
-} from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
-import { isRecord } from "../../lib/internal/record.ts";
-import {
-	bareOrigin,
-	cloneAt,
-	folder,
-	removeAll,
-} from "../lib/internal/carry/support/machines.ts";
+import { removeAll } from "../lib/internal/carry/support/machines.ts";
 import { git } from "../support/git-fixture.ts";
 // Imported only to be named, so `--changed` runs this file when a script
 // it runs changes alone; it runs them from their paths below.
@@ -37,122 +21,52 @@ import "../../scripts/gate-there-run.sh";
 import "../../scripts/lent-check.sh";
 import "../../scripts/merge-gate.sh";
 import "./gate-there-door.sh";
-import "./gate-there-mycelium.sh";
-import "./gate-there-sleep.sh";
+import {
+	answer,
+	asked,
+	machine as asking,
+	HARNESS,
+	head,
+	origin as holding,
+	judged,
+	bareKit as kit,
+	only as linked,
+	type Machine,
+	OSPREY,
+	passed,
+	program,
+	pushed,
+	storePath,
+} from "./support/gate-there.ts";
+import { ROOM } from "./support/room-gates.ts";
 
-const run = promisify(execFile);
 const SCRIPTS = join(import.meta.dirname, "..", "..", "scripts");
 const GATE = join(SCRIPTS, "merge-gate.sh");
 const THERE = join(SCRIPTS, "gate-there.sh");
 const THERE_RUN = join(SCRIPTS, "gate-there-run.sh");
 const CHECK = join(SCRIPTS, "lent-check.sh");
-/** A machine a person works at. */
-const OSPREY = "osprey";
-/** A cloud room, as the gcp-provider names one. */
-const ROOM = "v2s-gcp-provider-pur3w9-1796380160";
-/** Where the harness is, as the gate names it to a room. */
-const HARNESS = "https://github.com/Jitsusama/agentic-harness.pi.git";
 /** What `mycelium run` ends with when the command couldn't run at all. */
 const COULD_NOT_RUN = 255;
-/** The line the room's program closes on when main's gate passed `sha`. */
-const passed = (sha: string): string =>
-	`gate-there-run: main's gate passed ${sha}`;
 
 const made: string[] = [];
 afterEach(() => {
 	removeAll(made);
 });
 
-/** mycelium's stand-in: what it was asked, and how it answers. */
-const MYCELIUM = readFileSync(
-	join(import.meta.dirname, "gate-there-mycelium.sh"),
-	"utf8",
-);
-/** sleep's stand-in, which keeps how long it was asked for and waits none. */
-const SLEEP = readFileSync(
-	join(import.meta.dirname, "gate-there-sleep.sh"),
-	"utf8",
-);
 /** The stand-in for a room's door, which may end an asking its own way. */
 const DOOR = readFileSync(
 	join(import.meta.dirname, "gate-there-door.sh"),
 	"utf8",
 );
 
-/** Writes a program of the test's own at `bin/name`. */
-function program(bin: string, name: string, text: string): void {
-	writeFileSync(join(bin, name), text);
-	chmodSync(join(bin, name), 0o755);
-}
-
+/** A machine that is no cloud room, for one case. */
+const machine = (): Promise<Machine> => asking(made);
+/** An origin whose main holds a gate that ends as `ends` says. */
+const origin = (ends = 0) => holding(made, ends);
+/** A room's PATH with none of the machine's node or gcc. */
+const bareKit = (): Promise<string> => kit(made);
 /** A folder holding only the machine's own `names`, each by a link. */
-async function only(names: readonly string[]): Promise<string> {
-	const tools = folder(made, "tools");
-	for (const name of names) {
-		const { stdout } = await run("bash", ["-c", `command -v ${name}`]);
-		symlinkSync(stdout.trim(), join(tools, name));
-	}
-	return tools;
-}
-
-/**
- * A harness clone whose origin is a folder beside it, never the
- * harness's, a folder of stand-ins ahead of PATH, and where the
- * stand-in mycelium keeps its words.
- */
-async function machine() {
-	const checkout = await cloneAt(
-		await bareOrigin(made),
-		join(folder(made, "clone"), "h"),
-	);
-	const bin = folder(made, "bin");
-	program(bin, "hostname", '#!/bin/sh\necho "$FAKE_HOST"\n');
-	program(bin, "mycelium", MYCELIUM);
-	program(bin, "sleep", SLEEP);
-	const words = join(folder(made, "said"), "words");
-	return { checkout, bin, words, state: folder(made, "state") };
-}
-
-type Machine = Awaited<ReturnType<typeof machine>>;
-
-/** What `script` answers in `on`'s checkout, as the machine `host`. */
-async function answer(
-	on: Machine,
-	host: string,
-	script: string,
-	words: string[],
-	given: NodeJS.ProcessEnv = {},
-): Promise<{ code: number; out: string; err: string }> {
-	const env: NodeJS.ProcessEnv = {
-		PATH: `${on.bin}:${process.env.PATH ?? ""}`,
-		HOME: on.state,
-		XDG_STATE_HOME: on.state,
-		FAKE_HOST: host,
-		FAKE_WORDS: on.words,
-		...given,
-	};
-	try {
-		const { stdout, stderr } = await run("bash", [script, ...words], {
-			cwd: on.checkout,
-			env,
-		});
-		return { code: 0, out: stdout, err: stderr };
-	} catch (error) {
-		if (!isRecord(error)) throw error;
-		const { code, stdout, stderr } = error;
-		return {
-			code: typeof code === "number" ? code : -1,
-			out: typeof stdout === "string" ? stdout : "",
-			err: typeof stderr === "string" ? stderr : "",
-		};
-	}
-}
-
-/** The words the stand-in mycelium was run with, or none when it wasn't. */
-function asked(on: Machine): string[] {
-	if (!existsSync(on.words)) return [];
-	return readFileSync(on.words, "utf8").split("\0").slice(0, -1);
-}
+const only = (names: readonly string[]): Promise<string> => linked(made, names);
 
 /**
  * The lines a stand-in kept beside mycelium's words: one for each time
@@ -161,19 +75,6 @@ function asked(on: Machine): string[] {
 function kept(on: Machine, what: "askings" | "sleeps"): string[] {
 	if (!existsSync(`${on.words}.${what}`)) return [];
 	return readFileSync(`${on.words}.${what}`, "utf8").split("\n").slice(0, -1);
-}
-
-/** The commit `on`'s checkout stands at. */
-function head(on: Machine): Promise<string> {
-	return git(on.checkout, "rev-parse", "HEAD");
-}
-
-/** The store path the machine's bash stands in, or none off Nix. */
-function storePath(): string | undefined {
-	const found = /^\/nix\/store\/[a-z0-9]{32}-[A-Za-z0-9._+-]+/.exec(
-		realpathSync(process.env.SHELL ?? "/bin/sh"),
-	);
-	return found?.[0];
 }
 
 describe("merge-gate.sh on a machine that is no cloud room", () => {
@@ -438,113 +339,6 @@ describe("lent-check.sh", () => {
 });
 
 describe("gate-there-run.sh", () => {
-	/**
-	 * A gate that says which commit it was given, where, and whose it is,
-	 * then where it would keep its state and that it was asked for a
-	 * room, and ends as `ends` says.
-	 */
-	const gateOf = (whose: string, ends = 0): string =>
-		`#!/usr/bin/env bash\necho "${whose} gate judged $1 in $PWD, installed: $(cat installed)"\necho "state: $XDG_STATE_HOME, judging: $GATE_THERE_JUDGING, runtime: \${PI_HOST_RUNTIME-none}"\nexit ${ends}\n`;
-
-	/**
-	 * An origin whose main holds a gate of the test's own, a clone to
-	 * commit in, and stand-ins: a pnpm that marks the folder it installs
-	 * in, the node and gcc the program looks for, and a hostname.
-	 */
-	async function origin(ends = 0) {
-		const bare = await bareOrigin(made);
-		const checkout = await cloneAt(bare, join(folder(made, "clone"), "h"));
-		mkdirSync(join(checkout, "scripts"));
-		writeFileSync(
-			join(checkout, "scripts", "merge-gate.sh"),
-			gateOf("main's", ends),
-		);
-		await git(checkout, "add", "scripts");
-		await git(checkout, "commit", "-q", "-m", "a gate");
-		await git(checkout, "push", "-q", "origin", "HEAD:main");
-		const bin = folder(made, "bin");
-		program(bin, "pnpm", '#!/bin/sh\necho "$*" > installed\n');
-		program(bin, "node", "#!/bin/sh\n");
-		program(bin, "gcc", "#!/bin/sh\n");
-		program(bin, "hostname", '#!/bin/sh\necho "${FAKE_HOST}"\n');
-		return { bare, checkout, bin };
-	}
-
-	/**
-	 * What the program answers for `sha`, run from its text as it is sent,
-	 * on the machine `host`, with `more` words after the commit.
-	 */
-	async function judged(
-		on: Awaited<ReturnType<typeof origin>>,
-		sha: string,
-		how: {
-			host?: string;
-			more?: string[];
-			path?: string;
-			door?: string;
-			doorAt?: string;
-		} = {},
-	): Promise<{ code: number; out: string; err: string }> {
-		const text = readFileSync(THERE_RUN, "utf8");
-		try {
-			const { stdout, stderr } = await run(
-				"bash",
-				// No startup file: a bash started with `-c` whose input is a
-				// socket, as a test's is, takes itself for a remote shell and
-				// reads the machine's bashrc, which on NixOS sets PATH anew and
-				// loses the stand-ins. The node gives a run no input.
-				[
-					"--norc",
-					"-c",
-					text,
-					"gate-there-run",
-					`file://${on.bare}`,
-					sha,
-					...(how.more ?? []),
-				],
-				{
-					cwd: dirname(on.bare),
-					env: {
-						PATH: how.path ?? `${on.bin}:${process.env.PATH ?? ""}`,
-						HOME: dirname(on.bare),
-						GIT_CONFIG_GLOBAL: "/dev/null",
-						FAKE_HOST: how.host ?? ROOM,
-						FAKE_NIX: join(on.bin, "nix-words"),
-						// Never the room's own door, where a test runs on one: a
-						// stand-in, which is there only once a test wrote it.
-						GATE_THERE_DOOR: how.doorAt ?? join(on.bin, "pick-room"),
-						FAKE_DOOR_WORDS: join(on.bin, "door-words"),
-						...(how.door ? { FAKE_DOOR: how.door } : {}),
-					},
-				},
-			);
-			return { code: 0, out: stdout, err: stderr };
-		} catch (error) {
-			if (!isRecord(error)) throw error;
-			const { code, stdout, stderr } = error;
-			return {
-				code: typeof code === "number" ? code : -1,
-				out: typeof stdout === "string" ? stdout : "",
-				err: typeof stderr === "string" ? stderr : "",
-			};
-		}
-	}
-
-	/** A commit pushed to `on`'s origin on a branch, not main. */
-	async function pushed(
-		on: Awaited<ReturnType<typeof origin>>,
-	): Promise<string> {
-		await git(on.checkout, "checkout", "-q", "-b", "work");
-		// A head that rewrites the gate to pass itself.
-		writeFileSync(
-			join(on.checkout, "scripts", "merge-gate.sh"),
-			gateOf("the head's"),
-		);
-		await git(on.checkout, "commit", "-q", "-am", "a gate of its own");
-		await git(on.checkout, "push", "-q", "origin", "work");
-		return git(on.checkout, "rev-parse", "HEAD");
-	}
-
 	it("runs main's gate on the commit, in a checkout of it with its dependencies, and leaves nothing", async () => {
 		const on = await origin();
 		const sha = await pushed(on);
@@ -706,37 +500,6 @@ describe("gate-there-run.sh", () => {
 			false,
 		);
 	});
-
-	/**
-	 * A room's PATH with no node or gcc of the machine's, and a nix that
-	 * keeps its words and runs what follows them, on no input, as the
-	 * node gives a run none: on a socket, the bash it starts would read
-	 * the machine's bashrc and lose these stand-ins.
-	 */
-	async function bareKit(): Promise<string> {
-		const tools = await only([
-			"bash",
-			"git",
-			"tar",
-			"mktemp",
-			"chmod",
-			"rm",
-			"mkdir",
-			"tail",
-			"cat",
-			"find",
-			"id",
-			"env",
-		]);
-		program(tools, "pnpm", '#!/bin/sh\necho "$*" > installed\n');
-		program(tools, "hostname", `#!/bin/sh\necho ${ROOM}\n`);
-		program(
-			tools,
-			"nix",
-			'#!/bin/sh\nprintf \'%s\\n\' "$@" > "$FAKE_NIX"\nwhile [ "$1" != "-c" ]; do shift; done\nshift\nexec "$@" < /dev/null\n',
-		);
-		return tools;
-	}
 
 	// Council 000027: the fence's door to Nix is what lets this restart
 	// run on a room at all, and it dropped the runtime it was given.
