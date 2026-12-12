@@ -1,7 +1,7 @@
 /**
  * What is asked of a session's carries goes by the listing of the
  * scratch root its asker hands down (lib/internal/carry/went.ts's
- * `AwayAsked.quests`), and by the carries its asker walked already.
+ * `AwayAsked.listed`), and by the carries its asker walked already.
  */
 
 import { mkdtempSync, rmSync } from "node:fs";
@@ -28,10 +28,10 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(workspaces, { recursive: true, force: true }));
 
-/** What is asked, with `quests` as the root's names. */
-const listed = (quests: readonly string[]) => ({
+/** What is asked, with `names` as the root's own, listed already. */
+const listed = (names: readonly string[]) => ({
 	...asked(workspaces),
-	quests,
+	listed: names,
 });
 
 describe("a session's carries, asked with the root's names listed", () => {

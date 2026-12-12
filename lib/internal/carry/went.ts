@@ -142,9 +142,11 @@ export interface AwayAsked {
 	readonly born?: (path: string) => number | undefined;
 	/**
 	 * The names in `workspaces`, where its asker listed it already:
-	 * what is asked then goes by that listing, and lists it no more.
+	 * what is asked goes by them, and lists it no more. None reads as
+	 * never carried, so they come from a reader that fails where the
+	 * folder can't be listed, never from one that then answers none.
 	 */
-	readonly quests?: readonly string[];
+	readonly listed?: readonly string[];
 }
 
 /** A session's newest carry from this machine, not come back from. */
@@ -512,7 +514,7 @@ function carriesOf(asked: AwayAsked, every: readonly string[]): Carry[] {
 
 /** Every carry of `asked.session` from this machine, in each quest's scratch ({@link carriesOf}). */
 export function carriesHere(asked: AwayAsked): Carry[] {
-	return carriesOf(asked, asked.quests ?? namesIn(asked.workspaces));
+	return carriesOf(asked, asked.listed ?? namesIn(asked.workspaces));
 }
 
 /** When `word` was said, as a field to spread, where it says. */
@@ -558,7 +560,7 @@ export function failedCarryHere(asked: AwayAsked): FailedWord | undefined {
  */
 function newestFailed(asked: AwayAsked): Carry | undefined {
 	const { workspaces, session, here } = asked;
-	const every = asked.quests ?? namesIn(workspaces);
+	const every = asked.listed ?? namesIn(workspaces);
 	const word = (quest: string) =>
 		carryFailedFileOf(handoverOf(workspaces, quest, here), session);
 	const worded =
@@ -585,7 +587,7 @@ export function carriedAway(
 	known?: readonly Carry[],
 ): Away | undefined {
 	const { workspaces, session, here, now } = asked;
-	const every = asked.quests ?? namesIn(workspaces);
+	const every = asked.listed ?? namesIn(workspaces);
 	const carries = (known ?? carriesOf(asked, every)).filter(
 		(carry) => carry.failed === undefined,
 	);
