@@ -52,7 +52,7 @@ describe("a change's findings by round", () => {
 function change(label: string): ChangeRef {
 	return {
 		provider: "github",
-		repo: { key: "github:Shopify/world" },
+		repo: { key: "github:Harbour/world" },
 		id: label,
 		label,
 	};
@@ -91,11 +91,11 @@ describe("createFindingStore", () => {
 	});
 
 	it("holds no findings for a change nobody has reviewed", async () => {
-		expect(await store.list(change("Shopify/world#1"))).toEqual([]);
+		expect(await store.list(change("Harbour/world#1"))).toEqual([]);
 	});
 
 	it("reads a recorded finding back whole", async () => {
-		const pr = change("Shopify/world#1");
+		const pr = change("Harbour/world#1");
 
 		await store.record(pr, [raised("the lock is never released")]);
 
@@ -109,7 +109,7 @@ describe("createFindingStore", () => {
 	});
 
 	it("numbers findings from one, in the order they were raised", async () => {
-		const pr = change("Shopify/world#1");
+		const pr = change("Harbour/world#1");
 
 		const recorded = await store.record(pr, [
 			raised("first"),
@@ -121,7 +121,7 @@ describe("createFindingStore", () => {
 	});
 
 	it("keeps climbing rather than reusing a number a person may have said", async () => {
-		const pr = change("Shopify/world#1");
+		const pr = change("Harbour/world#1");
 		await store.record(pr, [raised("first"), raised("second")]);
 
 		const later = await store.record(pr, [raised("third")]);
@@ -131,7 +131,7 @@ describe("createFindingStore", () => {
 	});
 
 	it("does not reuse numbers even after everything is cleared", async () => {
-		const pr = change("Shopify/world#1");
+		const pr = change("Harbour/world#1");
 		await store.record(pr, [raised("first"), raised("second")]);
 
 		await store.clear(pr);
@@ -142,8 +142,8 @@ describe("createFindingStore", () => {
 	});
 
 	it("keeps each change's findings to itself", async () => {
-		const one = change("Shopify/world#1");
-		const two = change("Shopify/world#2");
+		const one = change("Harbour/world#1");
+		const two = change("Harbour/world#2");
 
 		await store.record(one, [raised("on one")]);
 		await store.record(two, [raised("on two")]);
@@ -153,7 +153,7 @@ describe("createFindingStore", () => {
 	});
 
 	it("carries the anchor through, witness and all", async () => {
-		const pr = change("Shopify/world#1");
+		const pr = change("Harbour/world#1");
 
 		await store.record(pr, [
 			raised("stale soon", at("lib/b.ts", 12, "abc123")),
@@ -170,7 +170,7 @@ describe("createFindingStore", () => {
 	});
 
 	it("survives being opened again, since a council run outlives one call", async () => {
-		const pr = change("Shopify/world#1");
+		const pr = change("Harbour/world#1");
 		await store.record(pr, [raised("persisted")]);
 
 		const reopened = createFindingStore(root);
@@ -181,7 +181,7 @@ describe("createFindingStore", () => {
 	});
 
 	it("keeps a label a change's path could not hold", async () => {
-		const pr = change("Shopify/world#1?../../etc");
+		const pr = change("Harbour/world#1?../../etc");
 
 		await store.record(pr, [raised("awkward")]);
 

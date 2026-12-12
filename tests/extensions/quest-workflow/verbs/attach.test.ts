@@ -49,16 +49,16 @@ describe("alias verbs", () => {
 		});
 		const add = await handle(state, fakePi(), fakeCtx(fixture.root), {
 			action: "alias-add",
-			ref: "github-pr:shop/world#47281",
+			ref: "github-pr:quay/world#47281",
 		});
 		expect(add).toMatchObject({ ok: true });
 		const text = readFileSync(a.path, "utf8");
 		expect(text).toContain("type: github-pr");
-		expect(text).toContain("value: shop/world#47281");
+		expect(text).toContain("value: quay/world#47281");
 
 		const remove = await handle(state, fakePi(), fakeCtx(fixture.root), {
 			action: "alias-remove",
-			ref: "github-pr:shop/world#47281",
+			ref: "github-pr:quay/world#47281",
 		});
 		expect(remove).toMatchObject({ ok: true });
 		const after = readFileSync(a.path, "utf8");

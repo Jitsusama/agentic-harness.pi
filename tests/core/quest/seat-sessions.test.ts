@@ -310,7 +310,7 @@ describe("prunePhantomSessions", () => {
 		const away: QuestSession = {
 			id: "away",
 			status: "detached",
-			process: { ...process, hostId: "optimus" },
+			process: { ...process, hostId: "osprey" },
 		};
 		const here: QuestSession = {
 			id: "here",

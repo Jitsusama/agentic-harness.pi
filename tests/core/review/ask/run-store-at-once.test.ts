@@ -23,9 +23,9 @@ import {
 
 const change: ChangeRef = {
 	provider: "github",
-	repo: { key: "github:Shopify/world" },
+	repo: { key: "github:Harbour/world" },
 	id: "42",
-	label: "Shopify/world#42",
+	label: "Harbour/world#42",
 };
 
 function run(over: Partial<AskRun> = {}): AskRun {
@@ -46,7 +46,7 @@ describe("writing one change's ledger from several places at once", () => {
 	// or quietly drop one of the rounds. On 2026-09-23 two collects run
 	// together left a ledger that no longer parsed.
 	let root: string;
-	const ledger = () => join(root, "github_github_Shopify_world_42.json");
+	const ledger = () => join(root, "github_github_Harbour_world_42.json");
 	const lock = () => `${ledger()}.lock`;
 
 	beforeEach(() => {
@@ -283,7 +283,7 @@ describe("writing one change's ledger from several places at once", () => {
 		await store.record(change, run());
 
 		expect(await store.list(change)).toHaveLength(1);
-		expect(readdirSync(root)).toEqual(["github_github_Shopify_world_42.json"]);
+		expect(readdirSync(root)).toEqual(["github_github_Harbour_world_42.json"]);
 	});
 
 	it("takes over a lock older than any write takes, whoever holds it", async () => {

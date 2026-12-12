@@ -12,11 +12,11 @@ import {
 } from "../../../lib/core/work/register.ts";
 import type { TreeRequest } from "../../../lib/core/work/tree.ts";
 
-const world: RepoLocator = { key: "github:Shopify/world" };
+const world: RepoLocator = { key: "github:Harbour/world" };
 const request: TreeRequest = {
 	intent: "snapshot",
 	repo: world,
-	purpose: "Shopify/world#42",
+	purpose: "Harbour/world#42",
 	commit: "abc123",
 };
 

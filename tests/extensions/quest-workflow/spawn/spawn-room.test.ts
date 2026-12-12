@@ -27,7 +27,7 @@ import { fakeDriver } from "../../../lib/terminal/fakes.ts";
 
 vi.mock("node:os", async (actual) => ({
 	...(await actual<typeof import("node:os")>()),
-	hostname: () => "optimus",
+	hostname: () => "osprey",
 }));
 
 const ROOM = "v2s-gcp-provider-pur3w9-1796385722";
@@ -286,7 +286,7 @@ describe("the level a pi starts at on a cloud room", () => {
 
 	it("refuses no strict pi elsewhere", async () => {
 		const outcome = await spawnHeld(
-			lane({ machine: "equilibrius", needs: [], sandbox: "strict" }),
+			lane({ machine: "kestrel", needs: [], sandbox: "strict" }),
 			room().start,
 			sharing().share,
 			named(),
@@ -358,7 +358,7 @@ describe("the words a pi is started by on a cloud room", () => {
 	it("go through a shell as before on a machine that is no room", async () => {
 		const { asked, start } = room();
 		await spawnHeld(
-			lane({ machine: "equilibrius", needs: [], sandbox: "fence" }),
+			lane({ machine: "kestrel", needs: [], sandbox: "fence" }),
 			start,
 			sharing().share,
 			named(),
@@ -417,14 +417,14 @@ describe("the folder a lane begins in on a cloud room", () => {
 		expect(outcome.ok && outcome.message).toContain(`begun in ${folder}`);
 	});
 
-	// 85PKB2 [955c7747]: a start naming /world/src/joel.gerber.pi, which
+	// 85PKB2 [955c7747]: a start naming a checkout under /world/src, which
 	// the room didn't hold, began in the worker's home; and the room bar
 	// begins a session only under its trees, whatever checkout it holds.
 	it("is a lane's own for work in a repository too, whose checkout the room may not hold", async () => {
 		const { asked, start } = room();
 		const { made, make } = making();
 		await spawnHeld(
-			lane({ sandbox: "fence", cwd: "/home/joel/src/joel.gerber.pi" }),
+			lane({ sandbox: "fence", cwd: "/home/joel/src/work.pi" }),
 			start,
 			sharing().share,
 			named(),
@@ -501,7 +501,7 @@ describe("the folder a lane begins in on a cloud room", () => {
 		expect(made.map(([, folder]) => folder)).toEqual(folders);
 	});
 
-	// Optimus's node answered two starts on a room so on 4 December; each
+	// A desktop's node answered two starts on a room so on 4 December; each
 	// had landed, was read as nothing started and asked afresh, and four
 	// pis ran where two were meant.
 	it("is asked under the same name after its link dropped before the room answered", async () => {
@@ -603,7 +603,7 @@ describe("the quest a room's lane is given", () => {
 		const { start } = room();
 		const { seated, share } = sharing();
 		await spawnHeld(
-			lane({ machine: "equilibrius", needs: [] }),
+			lane({ machine: "kestrel", needs: [] }),
 			start,
 			share,
 			named(),
@@ -761,7 +761,7 @@ describe("making a lane's folder through mycelium", () => {
 		const make = makeFolderThrough(async () => ({
 			code: 255,
 			stdout: "",
-			stderr: `mycelium: nowhere: optimus isn't ${ROOM}; ${others}; ${ROOM} refuses: not yet keyed and at main; equilibrius isn't ${ROOM}\n`,
+			stderr: `mycelium: nowhere: osprey isn't ${ROOM}; ${others}; ${ROOM} refuses: not yet keyed and at main; kestrel isn't ${ROOM}\n`,
 		}));
 		expect(await make(ROOM, folder)).toEqual({
 			ok: false,

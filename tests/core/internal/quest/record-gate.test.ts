@@ -59,7 +59,7 @@ describe("judgeRecordWrite", () => {
 			"JOURNEY.md",
 			// A machine's file for a day, another machine's included: a hand
 			// write to it comes home as that machine's own entry.
-			"attachments/journey/2026-12-04-from-optimus.md",
+			"attachments/journey/2026-12-04-from-osprey.md",
 			// Where the Journey lived first, read as Journey for good.
 			"attachments/journey.md",
 		];
@@ -87,17 +87,17 @@ describe("judgeRecordWrite", () => {
 			["JOURNEY.md", "document-removed"],
 			["attachments/journey.md", "document-removed"],
 			["attachments/journey", "document-removed"],
-			["attachments/journey/2026-12-04-from-optimus.md", "document-removed"],
+			["attachments/journey/2026-12-04-from-osprey.md", "document-removed"],
 			// A pattern is judged as written: one that could name the
 			// Journey's folder, its former file or a day's file is refused.
 			["attachments/journey/*", "document-removed"],
 			["attachments/journey/*.md", "document-removed"],
-			["attachments/journey/2026-12-0?-from-optimus.md", "document-removed"],
+			["attachments/journey/2026-12-0?-from-osprey.md", "document-removed"],
 			["attachments/*", "document-removed"],
 			["attachments/j*", "document-removed"],
 			["attachments/[a-z]ourney", "document-removed"],
 			["attachments/*.md", "document-removed"],
-			["attachments/jo*/2026-12-04-from-optimus.md", "document-removed"],
+			["attachments/jo*/2026-12-04-from-osprey.md", "document-removed"],
 			["attachments/[", "document-removed"],
 			["harness.log", "document-removed"],
 			["plans/PLAN-20260924-RUE4Q4.md", "document-removed"],

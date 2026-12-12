@@ -32,16 +32,16 @@ describe("run attribution", () => {
 		await store.recordRun(
 			run({
 				sessionId: "019fe2c6-b46e",
-				cwd: "/Users/j/world/trees/root/src/system/gitstream",
-				repo: "world/system/gitstream",
+				cwd: "/Users/j/quay/trees/root/src/system/longshore",
+				repo: "world/system/longshore",
 				endedAt: 1_700_000_090_000,
 			}),
 		);
 
 		const [row] = await store.queryRuns();
 		expect(row?.sessionId).toBe("019fe2c6-b46e");
-		expect(row?.cwd).toBe("/Users/j/world/trees/root/src/system/gitstream");
-		expect(row?.repo).toBe("world/system/gitstream");
+		expect(row?.cwd).toBe("/Users/j/quay/trees/root/src/system/longshore");
+		expect(row?.repo).toBe("world/system/longshore");
 		expect(row?.endedAt).toBe(1_700_000_090_000);
 		await store.close();
 	});

@@ -45,14 +45,14 @@ describe("sessionNameFor", () => {
 		expect(sessionNameFor("Every Piece of Hardware, Supported")).toBe(
 			"Every Piece Of Hardware, Supported",
 		);
-		expect(sessionNameFor("Deploy V3: Fix the Aquifer Rollout")).not.toBe(
-			sessionNameFor("Deploy V3: Fix the Estuary Stamps"),
+		expect(sessionNameFor("Ferry V3: Fix the Cistern Rollout")).not.toBe(
+			sessionNameFor("Ferry V3: Fix the Estuary Stamps"),
 		);
 	});
 
 	it("leaves cutting a long title to whatever draws it", () => {
-		const out = sessionNameFor("Bootstrapping Optimus Comprehensively");
-		expect(out).toBe("Bootstrapping Optimus Comprehensively");
+		const out = sessionNameFor("Bootstrapping Kestrel Comprehensively");
+		expect(out).toBe("Bootstrapping Kestrel Comprehensively");
 		expect(out, "the name was cut").not.toContain("\u2026");
 	});
 });

@@ -69,15 +69,15 @@ describe("queueRefusal", () => {
 	it("quotes what the backend said, when it said anything", () => {
 		const refusal = queueRefusal(
 			{ posture: "queued", detail: "Waiting for CI to pass on batch 41" },
-			"gitstream",
+			"longshore",
 		);
 
 		expect(refusal?.reason).toContain("Waiting for CI to pass on batch 41");
 	});
 
 	it("names the provider that is refusing", () => {
-		const refusal = queueRefusal({ posture: "queued" }, "gitstream");
+		const refusal = queueRefusal({ posture: "queued" }, "longshore");
 
-		expect(refusal?.reason).toContain("gitstream");
+		expect(refusal?.reason).toContain("longshore");
 	});
 });

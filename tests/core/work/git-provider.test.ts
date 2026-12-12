@@ -32,27 +32,27 @@ import { type TreeRequest, treeIdentity } from "../../../lib/core/work/tree.ts";
 import { fakeExec } from "../../support/fake-exec.ts";
 
 const checkedOut: RepoLocator = {
-	key: "github:Shopify/world",
+	key: "github:Harbour/world",
 	localPath: "/src/world",
-	remoteUrl: "https://github.com/Shopify/world.git",
+	remoteUrl: "https://github.com/Harbour/world.git",
 };
 const remoteOnly: RepoLocator = {
-	key: "github:Shopify/world",
-	remoteUrl: "https://github.com/Shopify/world.git",
+	key: "github:Harbour/world",
+	remoteUrl: "https://github.com/Harbour/world.git",
 };
-const unplaceable: RepoLocator = { key: "meteorite:shop/world" };
+const unplaceable: RepoLocator = { key: "meteorite:quay/world" };
 
 const snapshot = (repo = checkedOut): TreeRequest => ({
 	intent: "snapshot",
 	repo,
-	purpose: "Shopify/world#42",
+	purpose: "Harbour/world#42",
 	commit: "abc123",
 });
 /** A snapshot pinned at `commit`. */
 const pinned = (commit: string): TreeRequest => ({
 	intent: "snapshot",
 	repo: checkedOut,
-	purpose: "Shopify/world#42",
+	purpose: "Harbour/world#42",
 	commit,
 });
 const worktree = (
@@ -670,7 +670,7 @@ describe("createGitTreeProvider", () => {
 		const provider = createGitTreeProvider({ exec, stateDir: "/state" });
 
 		await expect(provider.ensure(snapshot(remoteOnly))).rejects.toThrow(
-			/https:\/\/github.com\/Shopify\/world.git/,
+			/https:\/\/github.com\/Harbour\/world.git/,
 		);
 		expect(calls).toHaveLength(0);
 	});
@@ -680,7 +680,7 @@ describe("createGitTreeProvider", () => {
 		const provider = createGitTreeProvider({ exec, stateDir: "/state" });
 
 		await expect(provider.ensure(snapshot(unplaceable))).rejects.toThrow(
-			/meteorite:shop\/world/,
+			/meteorite:quay\/world/,
 		);
 	});
 
@@ -702,7 +702,7 @@ describe("createGitTreeProvider", () => {
 
 		await provider.release({
 			identity: treeIdentity(snapshot()),
-			path: "/state/snapshot-github-Shopify-world-abc123",
+			path: "/state/snapshot-github-Harbour-world-abc123",
 			providerId: provider.id,
 		});
 
@@ -718,10 +718,10 @@ describe("createGitTreeProvider", () => {
 		const removal = calls.find((call) => call.args.includes("remove"));
 		expect(removal?.args).toEqual([
 			"-C",
-			"/state/snapshot-github-Shopify-world-abc123",
+			"/state/snapshot-github-Harbour-world-abc123",
 			"worktree",
 			"remove",
-			"/state/snapshot-github-Shopify-world-abc123",
+			"/state/snapshot-github-Harbour-world-abc123",
 		]);
 	});
 });
@@ -731,7 +731,7 @@ describe("createGitTreeProvider", () => {
 // beside 20 builds, 18 ms with the builds in a subvolume of their own.
 describe("a tree cut on btrfs", () => {
 	const onBtrfs = async () => true;
-	const path = "/state/worktree-github-Shopify-world-fix-thing";
+	const path = "/state/worktree-github-Harbour-world-fix-thing";
 
 	it("is a subvolume of its own, made before git fills it", async () => {
 		const { exec, calls } = fakeExec([

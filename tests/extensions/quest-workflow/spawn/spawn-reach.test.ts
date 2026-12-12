@@ -1,8 +1,8 @@
 /**
- * An Aquifer cell is started by the same verb as a session on optimus:
- * Joel asked on 15 November for Aquifer-backed cells "as simple to create
+ * A cell only the node can reach is started by the same verb as a
+ * session on a desktop: Joel asked on 15 November for such cells "as simple to create
  * ... as on our bare metal" (WCJQSG [9a83b3bc]). So `quest spawn` with a
- * need of reach=aquifer asks the node to place it, starts it on the
+ * need of reach=cistern asks the node to place it, starts it on the
  * machine placed, and passes on in plain words any refusal the node
  * gives, such as a credentialed cell that may never be kept or forked.
  */
@@ -17,17 +17,17 @@ import {
 import type { Need } from "../../../../lib/mesh/placement.ts";
 import { fakeDriver } from "../../../lib/terminal/fakes.ts";
 
-const AQUIFER = "basin-1";
-const REACH: Need = { kind: "reach", value: "aquifer" };
+const CISTERN = "basin-1";
+const REACH: Need = { kind: "reach", value: "cistern" };
 
-/** A node that places work needing Aquifer on it, and nothing else. */
+/** A node that places work needing Cistern on it, and nothing else. */
 function placing() {
 	const asked: (readonly Need[])[] = [];
 	const place: PlaceOnNode = async (needs) => {
 		asked.push(needs);
-		return needs.some((one) => one.kind === "reach" && one.value === "aquifer")
-			? { ok: true, machine: AQUIFER }
-			: { ok: false, reason: "optimus lacks reach aquifer" };
+		return needs.some((one) => one.kind === "reach" && one.value === "cistern")
+			? { ok: true, machine: CISTERN }
+			: { ok: false, reason: "osprey lacks reach cistern" };
 	};
 	return { asked, place };
 }
@@ -55,9 +55,9 @@ function starting(refusal?: string) {
 
 const shareAll: ShareQuest = async () => ({ ok: true });
 
-function spawnOnAquifer() {
+function spawnOnCistern() {
 	return {
-		machine: AQUIFER,
+		machine: CISTERN,
 		needs: [REACH],
 		command: "pi",
 		cwd: "/home/joel/src/core.nix",
@@ -75,20 +75,20 @@ function spawnOnAquifer() {
 	} as const;
 }
 
-describe("a spawn needing Aquifer", () => {
+describe("a spawn needing Cistern", () => {
 	it("is placed by the node with the need as it was said", async () => {
 		const { asked, place } = placing();
-		const chosen = await machineFor(undefined, ["reach=aquifer"], place);
+		const chosen = await machineFor(undefined, ["reach=cistern"], place);
 
-		expect(chosen).toEqual({ ok: true, machine: AQUIFER, needs: [REACH] });
+		expect(chosen).toEqual({ ok: true, machine: CISTERN, needs: [REACH] });
 		expect(asked, "the node was asked once, with the need").toEqual([[REACH]]);
 	});
 
 	it("starts on the machine placed, with its need, and joins as any other", async () => {
 		const { asked, start } = starting();
-		const outcome = await spawnHeld(spawnOnAquifer(), start, shareAll);
+		const outcome = await spawnHeld(spawnOnCistern(), start, shareAll);
 
-		expect(asked[0]?.machine).toBe(AQUIFER);
+		expect(asked[0]?.machine).toBe(CISTERN);
 		expect(asked[0]?.needs, "the node starting it hears the need").toEqual([
 			REACH,
 		]);
@@ -100,7 +100,7 @@ describe("a spawn needing Aquifer", () => {
 	it("says the node's refusal in its own words and starts nothing", async () => {
 		const why = "a credentialed cell is never kept or forked";
 		const outcome = await spawnHeld(
-			spawnOnAquifer(),
+			spawnOnCistern(),
 			starting(why).start,
 			shareAll,
 		);
@@ -108,20 +108,20 @@ describe("a spawn needing Aquifer", () => {
 		// The node's refusal is its ruling: no window may stand in for it.
 		expect(outcome).toEqual({
 			ok: false,
-			refusal: `Nothing was started on ${AQUIFER}: ${why}.`,
+			refusal: `Nothing was started on ${CISTERN}: ${why}.`,
 		});
 	});
 
 	it("says plainly when no machine has the reach", async () => {
-		const chosen = await machineFor(undefined, ["reach=aquifer"], async () => ({
+		const chosen = await machineFor(undefined, ["reach=cistern"], async () => ({
 			ok: false,
-			reason: "no machine reaches aquifer",
+			reason: "no machine reaches cistern",
 		}));
 
 		expect(chosen).toEqual({
 			ok: false,
 			refusal:
-				"Nothing was started, since mycelium's node placed it nowhere: no machine reaches aquifer.",
+				"Nothing was started, since mycelium's node placed it nowhere: no machine reaches cistern.",
 		});
 	});
 });

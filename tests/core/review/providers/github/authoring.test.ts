@@ -560,7 +560,7 @@ describe("requesting reviewers", () => {
 	});
 
 	it("sends a team of the repo's organization as a team, by its slug", async () => {
-		// The 1 December miss: `Shopify/acheloians` went as a login, and
+		// The 1 December miss: a team named with its organization went as a login, and
 		// GitHub added nobody.
 		const { exec, calls } = fakeExec(
 			reviewerAnswers({

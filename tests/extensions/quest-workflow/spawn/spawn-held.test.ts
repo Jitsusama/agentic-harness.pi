@@ -17,11 +17,11 @@ import type { NodeStart } from "../../../../lib/mesh/node.ts";
 import type { Need } from "../../../../lib/mesh/placement.ts";
 import { fakeDriver } from "../../../lib/terminal/fakes.ts";
 
-// This machine is never equilibrius, the machine each spawn is sent to,
+// This machine is never kestrel, the machine each spawn is sent to,
 // even on the work Mac, whose name it is.
 vi.mock("node:os", async (actual) => ({
 	...(await actual<typeof import("node:os")>()),
-	hostname: () => "optimus",
+	hostname: () => "osprey",
 }));
 
 // The configured path points at a binary that exists on any POSIX
@@ -49,27 +49,19 @@ function node(answer: Awaited<ReturnType<StartOnNode>>) {
 	return { asked, start };
 }
 
-const equilibrius = {
+const kestrel = {
 	ok: true,
 	started: {
-		machine: "equilibrius",
+		machine: "kestrel",
 		held: "c97b4852",
 		folder: "/Users/joel/src/core.nix",
-		attach: [
-			"ssh",
-			"-t",
-			"--",
-			"equilibrius",
-			"mycelium",
-			"attach",
-			"c97b4852",
-		],
+		attach: ["ssh", "-t", "--", "kestrel", "mycelium", "attach", "c97b4852"],
 	},
 } as const;
 
 function asked(kitty: ReturnType<typeof fakeDriver>, dryRun = false) {
 	return {
-		machine: "equilibrius",
+		machine: "kestrel",
 		needs: [],
 		command: "pi",
 		cwd: "/home/joel/src/core.nix",
@@ -157,7 +149,7 @@ describe("the folder a start names", () => {
 		const kitty = fakeDriver("kitty");
 		const toRoom = node({
 			ok: true,
-			started: { ...equilibrius.started, machine: "room-1" },
+			started: { ...kestrel.started, machine: "room-1" },
 		});
 		await spawnHeld(
 			{
@@ -171,7 +163,7 @@ describe("the folder a start names", () => {
 			startNames(),
 			makes,
 		);
-		const toMac = node(equilibrius);
+		const toMac = node(kestrel);
 		await spawnHeld(asked(kitty), toMac.start, shares);
 
 		expect(toRoom.asked[0]?.folder, "a room by its need").toMatch(
@@ -186,7 +178,7 @@ describe("the folder a start names", () => {
 		const room = "v2s-gcp-provider-pur3w9-1796239325";
 		const toRoom = node({
 			ok: true,
-			started: { ...equilibrius.started, machine: room },
+			started: { ...kestrel.started, machine: room },
 		});
 		await spawnHeld(
 			{ ...asked(kitty), machine: room, sandbox: "fence" },
@@ -216,28 +208,28 @@ describe("the folder a start names", () => {
 });
 
 describe("the command a spawn starts", () => {
-	const agents = async () => new Map([["optimus", "pi-claude"]]);
+	const agents = async () => new Map([["osprey", "pi-claude"]]);
 
 	it("is the agent a machine's realm declares, fresh or resuming", async () => {
-		// Joel's personal realm on optimus starts pi-claude, off the work mesh.
-		expect(await agentCommand("pi", "optimus", agents)).toBe("pi-claude");
-		expect(await agentCommand("pi --session s1", "optimus", agents)).toBe(
+		// A personal realm on osprey starts pi-claude, off the work mesh.
+		expect(await agentCommand("pi", "osprey", agents)).toBe("pi-claude");
+		expect(await agentCommand("pi --session s1", "osprey", agents)).toBe(
 			"pi-claude --session s1",
 		);
 	});
 
 	it("stays pi where nothing is declared, or no node answers", async () => {
-		expect(await agentCommand("pi", "penelope", agents)).toBe("pi");
-		expect(await agentCommand("pi", "optimus", async () => undefined)).toBe(
+		expect(await agentCommand("pi", "skiff", agents)).toBe("pi");
+		expect(await agentCommand("pi", "osprey", async () => undefined)).toBe(
 			"pi",
 		);
-		const plain = async () => new Map([["optimus", "pi"]]);
-		expect(await agentCommand("pi", "optimus", plain)).toBe("pi");
+		const plain = async () => new Map([["osprey", "pi"]]);
+		expect(await agentCommand("pi", "osprey", plain)).toBe("pi");
 	});
 
 	it("leaves a command the call named alone", async () => {
-		expect(await agentCommand("nvim", "optimus", agents)).toBe("nvim");
-		expect(await agentCommand("pip install", "optimus", agents)).toBe(
+		expect(await agentCommand("nvim", "osprey", agents)).toBe("nvim");
+		expect(await agentCommand("pip install", "osprey", agents)).toBe(
 			"pip install",
 		);
 	});
@@ -289,11 +281,11 @@ describe("the words a held spawn uses", () => {
 
 	it("knows this machine by its short name, as its node names it", () => {
 		expect(
-			isThisMachine("optimus", "optimus.local"),
+			isThisMachine("osprey", "osprey.local"),
 			"a node named by its short name is this machine",
 		).toBe(true);
 		expect(
-			isThisMachine("equilibrius", "optimus"),
+			isThisMachine("kestrel", "osprey"),
 			"another machine's name is not this one",
 		).toBe(false);
 	});
@@ -302,11 +294,11 @@ describe("the words a held spawn uses", () => {
 describe("spawning on a machine", () => {
 	it("starts the session held there and opens no window here", async () => {
 		const kitty = fakeDriver("kitty");
-		const { asked: starts, start } = node(equilibrius);
+		const { asked: starts, start } = node(kestrel);
 		const outcome = await spawnHeld(asked(kitty), start, shares);
 		expect(starts).toEqual([
 			{
-				machine: "equilibrius",
+				machine: "kestrel",
 				needs: [],
 				folder: "src/core.nix",
 				command: heldWords("pi", "QEST-20261013-4UHC5Q"),
@@ -316,10 +308,10 @@ describe("spawning on a machine", () => {
 		expect(kitty.calls.spawned, "no window opened").toEqual([]);
 		expect(kitty.calls.typed).toEqual([]);
 		expect(outcome.ok && outcome.message).toContain(
-			"Started a held session on equilibrius (equilibrius holds it as c97b4852, begun in /Users/joel/src/core.nix)",
+			"Started a held session on kestrel (kestrel holds it as c97b4852, begun in /Users/joel/src/core.nix)",
 		);
 		expect(outcome.ok && outcome.details).toMatchObject({
-			machine: "equilibrius",
+			machine: "kestrel",
 			held: "c97b4852",
 		});
 	});
@@ -330,10 +322,10 @@ describe("spawning on a machine", () => {
 		const kitty = fakeDriver("kitty", { failSpawn: true });
 		const { start } = node({
 			ok: true,
-			started: { ...equilibrius.started, machine: "optimus" },
+			started: { ...kestrel.started, machine: "osprey" },
 		});
 		const outcome = await spawnHeld(
-			{ ...asked(kitty), machine: "optimus" },
+			{ ...asked(kitty), machine: "osprey" },
 			start,
 			shares,
 		);
@@ -349,10 +341,10 @@ describe("spawning on a machine", () => {
 		const kitty = fakeDriver("kitty");
 		const { asked: starts, start } = node({
 			ok: true,
-			started: { ...equilibrius.started, machine: "optimus" },
+			started: { ...kestrel.started, machine: "osprey" },
 		});
 		await spawnHeld(
-			{ ...asked(kitty), machine: "optimus", stage: "tok" },
+			{ ...asked(kitty), machine: "osprey", stage: "tok" },
 			start,
 			shares,
 		);
@@ -365,7 +357,7 @@ describe("spawning on a machine", () => {
 
 	it("tells the node the fence it declares, and starts it in that sandbox", async () => {
 		const kitty = fakeDriver("kitty");
-		const { asked: starts, start } = node(equilibrius);
+		const { asked: starts, start } = node(kestrel);
 		const fence = { kind: "fence", from: "quest" } as const;
 		const outcome = await spawnHeld(
 			{ ...asked(kitty), fence, sandbox: "fence" },
@@ -384,13 +376,13 @@ describe("spawning on a machine", () => {
 
 	it("asks the node nothing and opens nothing on a dry run, saying what it would do", async () => {
 		const kitty = fakeDriver("kitty");
-		const { asked: starts, start } = node(equilibrius);
+		const { asked: starts, start } = node(kestrel);
 		const outcome = await spawnHeld(asked(kitty, true), start, shares);
 		expect(starts).toEqual([]);
 		expect(kitty.calls.spawned).toEqual([]);
 		expect(outcome).toMatchObject({ ok: true, planned: true });
 		expect(outcome.ok && outcome.message).toContain(
-			"ask equilibrius's mycelium node to start a held session in src/core.nix, running: pi",
+			"ask kestrel's mycelium node to start a held session in src/core.nix, running: pi",
 		);
 	});
 
@@ -398,21 +390,20 @@ describe("spawning on a machine", () => {
 		const kitty = fakeDriver("kitty");
 		const { start } = node({
 			ok: false,
-			reason: "no link reaches equilibrius now",
+			reason: "no link reaches kestrel now",
 			nothingStarted: true,
 		});
 		const outcome = await spawnHeld(asked(kitty), start, shares);
 		expect(outcome, "the node's ruling, which no window overrules").toEqual({
 			ok: false,
-			refusal:
-				"Nothing was started on equilibrius: no link reaches equilibrius now.",
+			refusal: "Nothing was started on kestrel: no link reaches kestrel now.",
 		});
 		expect(kitty.calls.spawned).toEqual([]);
 	});
 
 	it("names what the node chose the machine for, and starts with those needs", async () => {
 		const kitty = fakeDriver("kitty");
-		const { asked: starts, start } = node(equilibrius);
+		const { asked: starts, start } = node(kestrel);
 		const home: Need = { kind: "reach", value: "home" };
 		const outcome = await spawnHeld(
 			{ ...asked(kitty), needs: [home] },
@@ -421,7 +412,7 @@ describe("spawning on a machine", () => {
 		);
 		expect(starts[0]?.needs).toEqual([home]);
 		expect(outcome.ok && outcome.message).toContain(
-			"The node chose equilibrius for reach=home. Started a held session",
+			"The node chose kestrel for reach=home. Started a held session",
 		);
 	});
 });
@@ -440,7 +431,7 @@ describe("a start asked again after the node answered nothing", () => {
 		const asked: NodeStart[] = [];
 		const start: StartOnNode = async (one) => {
 			asked.push(one);
-			return answers.shift() ?? equilibrius;
+			return answers.shift() ?? kestrel;
 		};
 		return { asked, start };
 	}
@@ -448,7 +439,7 @@ describe("a start asked again after the node answered nothing", () => {
 	it("asks again under the name of the start that may still land, and says so", async () => {
 		const kitty = fakeDriver("kitty");
 		const names = startNames();
-		const { asked: starts, start } = answering(silent, equilibrius);
+		const { asked: starts, start } = answering(silent, kestrel);
 		const first = await spawnHeld(
 			{ ...asked(kitty), firstWords: "01JFIRST" },
 			start,
@@ -481,7 +472,7 @@ describe("a start asked again after the node answered nothing", () => {
 		const kitty = fakeDriver("kitty");
 		let clock = 0;
 		const names = startNames(() => clock);
-		const { asked: starts, start } = answering(silent, equilibrius);
+		const { asked: starts, start } = answering(silent, kestrel);
 		const naming = {
 			namesSession: (id: string) => `pi --session-id ${id}`,
 		};
@@ -539,7 +530,7 @@ describe("a start asked again after the node answered nothing", () => {
 		const kitty = fakeDriver("kitty");
 		let clock = 0;
 		const names = startNames(() => clock);
-		const { asked: starts, start } = answering(silent, equilibrius);
+		const { asked: starts, start } = answering(silent, kestrel);
 		const resuming = { command: "pi --session ours", resumes: "ours" };
 		const first = await spawnHeld(
 			{ ...asked(kitty), ...resuming },
@@ -567,7 +558,7 @@ describe("a start asked again after the node answered nothing", () => {
 
 	it("names no session for a command that keeps its own", async () => {
 		const kitty = fakeDriver("kitty");
-		const { asked: starts, start } = answering(equilibrius);
+		const { asked: starts, start } = answering(kestrel);
 
 		const done = await spawnHeld(
 			{ ...asked(kitty), namesSession: () => "pi" },
@@ -587,11 +578,11 @@ describe("a start asked again after the node answered nothing", () => {
 		const names = startNames();
 		const { asked: starts, start } = answering(
 			{ ok: false, reason: "the node answered what this harness can't read" },
-			equilibrius,
+			kestrel,
 		);
 		const first = await spawnHeld(asked(kitty), start, shares, names);
 		expect(first.ok || first.refusal).toContain(
-			"No answer this harness can read came from equilibrius's start",
+			"No answer this harness can read came from kestrel's start",
 		);
 		await spawnHeld(asked(kitty), start, shares, names);
 		expect(starts[1]?.once).toBe(starts[0]?.once);
@@ -607,7 +598,7 @@ describe("a start asked again after the node answered nothing", () => {
 			reason: "no seat is free",
 			nothingStarted: true,
 		} as const;
-		const { asked: starts, start } = answering(silent, refused, equilibrius);
+		const { asked: starts, start } = answering(silent, refused, kestrel);
 		await spawnHeld(asked(kitty), start, shares, names);
 		const again = await spawnHeld(asked(kitty), start, shares, names);
 		expect(again, "no other way round is offered").toMatchObject({
@@ -618,7 +609,7 @@ describe("a start asked again after the node answered nothing", () => {
 			"noNodeAsked",
 		);
 		expect(again.ok || again.refusal).toContain(
-			"equilibrius's node started nothing for this ask: no seat is free. An earlier start under the same name may still land there",
+			"kestrel's node started nothing for this ask: no seat is free. An earlier start under the same name may still land there",
 		);
 		await spawnHeld(asked(kitty), start, shares, names);
 		expect(starts[2]?.once, "the next ask keeps the name").toBe(
@@ -631,8 +622,8 @@ describe("a start asked again after the node answered nothing", () => {
 	it("asks a staged start again under the name of the one that may still land", async () => {
 		const kitty = fakeDriver("kitty");
 		const names = startNames();
-		const { asked: starts, start } = answering(silent, equilibrius);
-		const here = { ...asked(kitty), machine: "optimus" };
+		const { asked: starts, start } = answering(silent, kestrel);
+		const here = { ...asked(kitty), machine: "osprey" };
 		await spawnHeld({ ...here, stage: "tok-1" }, start, shares, names);
 		await spawnHeld({ ...here, stage: "tok-2" }, start, shares, names);
 		expect(starts[1]?.command, "each carries its own token").toContain(
@@ -720,11 +711,11 @@ describe("a start asked again after the node answered nothing", () => {
 		const { asked: starts, start } = answering(
 			{
 				ok: false,
-				reason: "no link reaches equilibrius now",
+				reason: "no link reaches kestrel now",
 				nothingStarted: true,
 			},
-			equilibrius,
-			equilibrius,
+			kestrel,
+			kestrel,
 		);
 		for (let one = 0; one < 3; one++) {
 			await spawnHeld(asked(kitty), start, shares, names);
@@ -748,7 +739,7 @@ describe("a start asked again after the node answered nothing", () => {
 			names,
 		);
 		await spawnHeld(
-			{ ...asked(kitty), machine: "penelope" },
+			{ ...asked(kitty), machine: "skiff" },
 			start,
 			shares,
 			names,
@@ -777,7 +768,7 @@ describe("a start asked again after the node answered nothing", () => {
 					answer = answered;
 				});
 			}
-			return equilibrius;
+			return kestrel;
 		};
 		const first = spawnHeld(asked(kitty), start, shares, names);
 		await spawnHeld(asked(kitty), start, shares, names);

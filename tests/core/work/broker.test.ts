@@ -18,13 +18,13 @@ import type { TreeMemory } from "../../../lib/core/work/memory.ts";
 import { StuckAside } from "../../../lib/core/work/stranded.ts";
 import { type TreeRequest, treeIdentity } from "../../../lib/core/work/tree.ts";
 
-const world: RepoLocator = { key: "github:Shopify/world" };
+const world: RepoLocator = { key: "github:Harbour/world" };
 const elsewhere: RepoLocator = { key: "github:Jitsusama/other" };
 
 const snapshot = (commit: string): TreeRequest => ({
 	intent: "snapshot",
 	repo: world,
-	purpose: "Shopify/world#42",
+	purpose: "Harbour/world#42",
 	commit,
 });
 
@@ -799,7 +799,7 @@ describe("createTreeBroker", () => {
 		const broker = createTreeBroker([]);
 
 		await expect(broker.ensure(snapshot("abc123"))).rejects.toThrow(
-			/github:Shopify\/world/,
+			/github:Harbour\/world/,
 		);
 	});
 

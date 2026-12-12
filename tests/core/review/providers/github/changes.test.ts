@@ -9,12 +9,12 @@ import {
 	type Reply,
 } from "../../../../support/fake-exec.ts";
 
-const repo = { key: "github:Shopify/world" };
+const repo = { key: "github:Harbour/world" };
 const ref: ChangeRef = {
 	provider: "github",
 	repo,
 	id: "123",
-	label: "Shopify/world#123",
+	label: "Harbour/world#123",
 };
 
 const pullJson = JSON.stringify({
@@ -27,7 +27,7 @@ const pullJson = JSON.stringify({
 	user: { login: "someone" },
 	base: { ref: "main" },
 	head: { ref: "widget-flight", sha: "abc1234" },
-	html_url: "https://github.com/Shopify/world/pull/123",
+	html_url: "https://github.com/Harbour/world/pull/123",
 	created_at: "2026-07-01T00:00:00Z",
 	updated_at: "2026-07-02T00:00:00Z",
 });
@@ -43,7 +43,7 @@ describe("how big the change is", () => {
 	it("reads the size from REST, which spells it changed_files", async () => {
 		const { provider: gh } = provider([
 			{
-				when: ["repos/Shopify/world/pulls/123"],
+				when: ["repos/Harbour/world/pulls/123"],
 				stdout: JSON.stringify({
 					...JSON.parse(pullJson),
 					additions: 13841,
@@ -66,7 +66,7 @@ describe("how big the change is", () => {
 		// is repeating the forge rather than inventing a placeholder.
 		const { provider: gh } = provider([
 			{
-				when: ["repos/Shopify/world/pulls/123"],
+				when: ["repos/Harbour/world/pulls/123"],
 				stdout: JSON.stringify({ ...JSON.parse(pullJson), user: null }),
 			},
 		]);
@@ -80,7 +80,7 @@ describe("how big the change is", () => {
 		// A count of zero and an unreported count are different
 		// things, and one of them must not be printed as the other.
 		const { provider: gh } = provider([
-			{ when: ["repos/Shopify/world/pulls/123"], stdout: pullJson },
+			{ when: ["repos/Harbour/world/pulls/123"], stdout: pullJson },
 		]);
 
 		const proposal = await gh.changes?.fetch(ref);
@@ -93,7 +93,7 @@ describe("how big the change is", () => {
 describe("reading a pull request", () => {
 	it("asks gh for the pull request and maps it to a proposal", async () => {
 		const { provider: gh, calls } = provider([
-			{ when: ["repos/Shopify/world/pulls/123"], stdout: pullJson },
+			{ when: ["repos/Harbour/world/pulls/123"], stdout: pullJson },
 		]);
 		const proposal = await gh.changes?.fetch(ref);
 		expect(callMatching(calls, "api")?.command).toBe("gh");
@@ -191,7 +191,7 @@ describe("reading the diff", () => {
 			{ when: ["diff", "123"], stdout: diff },
 		]);
 		expect(await gh.changes?.diff(ref)).toBe(diff);
-		expect(callMatching(calls, "diff")?.args).toContain("Shopify/world");
+		expect(callMatching(calls, "diff")?.args).toContain("Harbour/world");
 	});
 });
 
@@ -256,7 +256,7 @@ describe("listing changes", () => {
 			author: { login: "a" },
 			baseRefName: "main",
 			headRefName: "one",
-			url: "https://github.com/Shopify/world/pull/1",
+			url: "https://github.com/Harbour/world/pull/1",
 		},
 	]);
 
@@ -316,7 +316,7 @@ describe("the commits a change holds, as its host lists them", () => {
 	it("asks for every page of the pull request's commits, and gives each id", async () => {
 		const { provider: gh, calls } = provider([
 			{
-				when: ["repos/Shopify/world/pulls/123/commits"],
+				when: ["repos/Harbour/world/pulls/123/commits"],
 				stdout: `${ONE}\n${TWO}\n`,
 			},
 		]);
@@ -327,7 +327,7 @@ describe("the commits a change holds, as its host lists them", () => {
 		expect(asked?.args).toEqual([
 			"api",
 			"--paginate",
-			"repos/Shopify/world/pulls/123/commits?per_page=100",
+			"repos/Harbour/world/pulls/123/commits?per_page=100",
 			"--jq",
 			".[].sha",
 		]);
@@ -336,7 +336,7 @@ describe("the commits a change holds, as its host lists them", () => {
 	it("gives nothing that is no commit's full id", async () => {
 		const { provider: gh } = provider([
 			{
-				when: ["repos/Shopify/world/pulls/123/commits"],
+				when: ["repos/Harbour/world/pulls/123/commits"],
 				stdout: `${ONE}\nnull\n\nabc1234\n`,
 			},
 		]);
@@ -347,7 +347,7 @@ describe("the commits a change holds, as its host lists them", () => {
 	it("fails where the host can't be asked, rather than listing none", async () => {
 		const { provider: gh } = provider([
 			{
-				when: ["repos/Shopify/world/pulls/123/commits"],
+				when: ["repos/Harbour/world/pulls/123/commits"],
 				code: 1,
 				stderr: "gh: Not Found (HTTP 404)",
 			},
@@ -362,7 +362,7 @@ describe("what a node's receptors name a change", () => {
 		const { provider: gh, calls } = provider([]);
 
 		expect(gh.changes?.unit?.(ref)).toBe(
-			"changes/github.com/Shopify/world/123",
+			"changes/github.com/Harbour/world/123",
 		);
 		expect(calls, "said from the reference alone").toEqual([]);
 	});
