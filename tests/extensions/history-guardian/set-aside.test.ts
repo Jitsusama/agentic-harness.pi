@@ -471,10 +471,33 @@ describe("a destructive git command under the shipped policy", () => {
 
 			expect(ran.code, ran.out).toBe(0);
 			expect(await kept()).toHaveLength(1);
-			expect(ran.out).not.toContain("unbound variable");
+			expect(readdirSync(scratch)).toEqual([]);
+			// The shell's own complaints name the script and a line of it.
+			expect(ran.out).not.toMatch(/aside\.sh: line \d+/);
+		} finally {
+			rmSync(scratch, { recursive: true, force: true });
+		}
+	});
+
+	it("removes its own copy of the index, never a file the caller's shell names the same way", async () => {
+		const scratch = mkdtempSync(join(tmpdir(), "aside-scratch-"));
+		const beside = mkdtempSync(join(tmpdir(), "aside-beside-"));
+		const bystander = join(beside, "bystander");
+		writeFileSync(bystander, "theirs\n");
+		await git(repo, "update-index", "--assume-unchanged", "README.md");
+		write("README.md", "unsaved\n");
+
+		try {
+			const ran = await run(
+				`export TMPDIR='${scratch}' scratch='${bystander}'; ${await rewritten("git reset --hard")}`,
+			);
+
+			expect(ran.code, ran.out).toBe(0);
+			expect(existsSync(bystander), "the caller's own file").toBe(true);
 			expect(readdirSync(scratch)).toEqual([]);
 		} finally {
 			rmSync(scratch, { recursive: true, force: true });
+			rmSync(beside, { recursive: true, force: true });
 		}
 	});
 
