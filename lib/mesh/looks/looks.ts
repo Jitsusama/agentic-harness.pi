@@ -553,13 +553,13 @@ function secondFormRefusal(pointing: Pointing): string | undefined {
 	if (happened === "")
 		return `A look needs what happened, in a sentence written for him. ${CALL_AGAIN} happened set to that sentence.`;
 	if (matters === "")
-		return `A look needs why what happened matters to him. ${CALL_AGAIN} matters saying why.`;
+		return `A look needs why what happened matters to him. ${CALL_AGAIN} matters set to what it changes for him.`;
 	if (act === "")
 		return `A look needs its act: the words on what he presses, such as Review It. ${CALL_AGAIN} act set to those words, or to Just See where it asks nothing back.`;
 	if (happened.length > HAPPENED_CHARACTERS)
 		return `A look's happened is at most ${HAPPENED_CHARACTERS} characters; it is ${happened.length}. ${CALL_AGAIN} happened as one sentence of at most ${HAPPENED_CHARACTERS} characters, and the rest moved to matters.`;
 	if (moreThanASentence(happened))
-		return `A look's happened is one plain sentence, since its why reads it beside what matters. ${CALL_AGAIN} happened as one sentence, and the rest moved to matters.`;
+		return `A look's happened is one plain sentence, since its why reads it beside what matters. ${CALL_AGAIN} happened as ${ONE_SENTENCE}, and the rest moved to matters.`;
 	if (matters.length > MATTERS_CHARACTERS)
 		return `A look's matters is at most ${MATTERS_CHARACTERS} characters; it is ${matters.length}. ${CALL_AGAIN} matters cut to at most ${MATTERS_CHARACTERS} characters.`;
 	if (wordsIn(act) > ACT_WORDS || !titleCased(act))
@@ -569,9 +569,9 @@ function secondFormRefusal(pointing: Pointing): string | undefined {
 		return `A look's choices are labels in Title Case, such as Keep It or Roll It Back. ${CALL_AGAIN} choices so written.`;
 	const follows = pointing.follows ?? [];
 	if (follows.length !== labels.length)
-		return `A look says what follows each choice: ${labels.length} choices, ${follows.length} follows. ${CALL_AGAIN} as many follows as choices, one sentence each, in the order of choices.`;
+		return `A look says what follows each choice: ${labels.length} choices, ${follows.length} follows. ${CALL_AGAIN} ${followsFor(labels.length)}, in the order of choices.`;
 	if (follows.some((one) => one.trim() === "" || moreThanASentence(one)))
-		return `A look's follows say in one sentence what happens once he picks that choice. ${CALL_AGAIN} each of follows as one sentence.`;
+		return `A look's follows say in one sentence what happens once he picks that choice. ${CALL_AGAIN} each of follows as ${ONE_SENTENCE}.`;
 	const parts: readonly (readonly [string, string])[] = [
 		["happened", happened],
 		["matters", matters],
@@ -580,10 +580,29 @@ function secondFormRefusal(pointing: Pointing): string | undefined {
 	];
 	const talk = talkRefusal(parts);
 	if (talk) return talk;
-	const pathed = parts.find(([, text]) => PATH.test(text));
-	return pathed
-		? `A look's words name no path: what opens is its target. ${CALL_AGAIN} ${pathed[0]} written without the path.`
-		: undefined;
+	const pathed = parts.filter(([, text]) => PATH.test(text));
+	if (pathed.length === 0) return undefined;
+	const named = [...new Set(pathed.map(([part]) => part))].join(" and ");
+	return `A look's words name no path: what opens is its target. ${CALL_AGAIN} ${named} written without a path.`;
+}
+
+/**
+ * What a sentence is held to, as a call says it: the test below reads
+ * a stop before a space as a second sentence, so a call that said only
+ * "one sentence" would leave 9 a.m. to be sent again as it was.
+ */
+const ONE_SENTENCE = "one sentence, which has no . ! or ? before a space";
+
+/**
+ * What a call says to send where a look's follows don't count with its
+ * `choices`. The count is read before the most a look offers, so past
+ * that the call says the cut: follows written for five would be
+ * refused next.
+ */
+function followsFor(choices: number): string {
+	return choices > MOST_CHOICES
+		? `choices cut to at most ${MOST_CHOICES}, and one sentence of follows for each`
+		: "as many follows as choices, one sentence each";
 }
 
 /** A path in running words: one from the home, or two folders deep. */
@@ -640,9 +659,9 @@ function choiceRefusal(choices: readonly string[]): string | undefined {
 		return `A look offers at most ${MOST_CHOICES} choices. ${CALL_AGAIN} choices cut to at most ${MOST_CHOICES}, and follows to match.`;
 	const labels = choices.map((one) => one.trim());
 	if (labels.some((one) => one === ""))
-		return `A look's choice needs words. ${CALL_AGAIN} no empty label among choices.`;
+		return `A look's choice needs words. ${CALL_AGAIN} no empty label among choices, and follows to match.`;
 	if (new Set(labels.map((one) => one.toLowerCase())).size < labels.length)
-		return `A look's choices each say something different. ${CALL_AGAIN} no two of choices alike.`;
+		return `A look's choices each say something different. ${CALL_AGAIN} no two of choices alike, and follows to match.`;
 	if (labels.some((one) => wordsIn(one) > CHOICE_WORDS))
 		return `A look's choice is a label, at most ${CHOICE_WORDS} words. ${CALL_AGAIN} each of choices cut to at most ${CHOICE_WORDS} words.`;
 	const talk = talkIn(labels.map((one) => ["choices", one] as const));
