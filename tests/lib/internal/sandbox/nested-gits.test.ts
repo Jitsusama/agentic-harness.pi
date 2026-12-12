@@ -48,7 +48,7 @@ import {
 } from "../../../../lib/internal/sandbox/tree-git.ts";
 import { disposeRepo, freshRepo, git } from "../../../support/git-fixture.ts";
 import {
-	loopHeld,
+	answeredDuring,
 	slowListing,
 	swollenIndex,
 } from "../../../support/slow-listing.ts";
@@ -849,12 +849,16 @@ describe("the reading of an index's gitlinks", () => {
 			const slow = slowListing(home, 400);
 			try {
 				// A git that leaves the index as it stands, as a status wouldn't.
-				const held = await loopHeld(() =>
-					pis(repo, fenced(), "rev-parse", "HEAD"),
+				const answers = await answeredDuring(
+					() => pis(repo, fenced(), "rev-parse", "HEAD"),
+					slow.listing,
 				);
 
 				expect(slow.listings(), "listings made").toBe(1);
-				expect(held, "milliseconds the loop went unanswered").toBeLessThan(200);
+				expect(
+					answers,
+					"times the loop answered while the listing was made",
+				).toBeGreaterThan(0);
 			} finally {
 				slow.restore();
 			}

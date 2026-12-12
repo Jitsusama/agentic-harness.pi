@@ -32,7 +32,7 @@ import { whatOf } from "../../../lib/internal/priority/queue.ts";
 import { queueHeavyWork } from "../../../lib/internal/priority/turn.ts";
 import { disposeRepo, freshRepo, git } from "../../support/git-fixture.ts";
 import {
-	loopHeld,
+	answeredDuring,
 	slowListing,
 	swollenIndex,
 } from "../../support/slow-listing.ts";
@@ -166,17 +166,22 @@ describe("the work tool's git, when the queue takes it", () => {
 		try {
 			// Told by the loop itself, which a listing made on it holds for
 			// as long as the listing takes (council 000006 on #2675, F25).
-			const held = await loopHeld(() =>
-				treeExecOver(recording().exec, recording().exec)("git", [
-					"-C",
-					kept,
-					"rev-parse",
-					"HEAD",
-				]),
+			const answers = await answeredDuring(
+				() =>
+					treeExecOver(recording().exec, recording().exec)("git", [
+						"-C",
+						kept,
+						"rev-parse",
+						"HEAD",
+					]),
+				slow.listing,
 			);
 
 			expect(slow.listings(), "listings made").toBe(1);
-			expect(held, "milliseconds the loop went unanswered").toBeLessThan(200);
+			expect(
+				answers,
+				"times the loop answered while the listing was made",
+			).toBeGreaterThan(0);
 		} finally {
 			slow.restore();
 			if (sandbox === undefined) delete process.env.PI_SANDBOX;
