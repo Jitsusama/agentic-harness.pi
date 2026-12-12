@@ -5,7 +5,7 @@
 
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	headFromFiles,
@@ -103,17 +103,30 @@ describe("reading HEAD from git's files", () => {
 		await committed(repo);
 		const deep = join(repo, "one", "two");
 		const installed = join(repo, "node_modules", "package");
-		const beside = join(repo, "node_modules");
 		mkdirSync(deep, { recursive: true });
 		mkdirSync(installed, { recursive: true });
 
 		expect(headFromFiles(deep), "two folders down").toBeUndefined();
 		expect(repositoryOf(deep), "two folders down").toBeUndefined();
 		expect(headFromFiles(installed), "installed there").toBeUndefined();
-		expect(
-			repositoryOf(join(beside, "package", "node_modules", "inner")),
-			"installed further in",
-		).toBeUndefined();
+		expect(repositoryOf(installed), "installed there").toBeUndefined();
+	});
+
+	// git writes a worktree's pointer whole, but one written by hand, or
+	// by a tool that moves checkouts, may be relative to the checkout.
+	it("follows a relative .git pointer from the checkout's top, not the package's folder", async () => {
+		repo = await freshRepo();
+		const head = await committed(repo);
+		const top = mkdtempSync(join(tmpdir(), "head-pointer-"));
+		made.push(top);
+		mkdirSync(join(top, "harness"));
+		writeFileSync(
+			join(top, ".git"),
+			`gitdir: ${relative(top, join(repo, ".git"))}\n`,
+		);
+
+		expect(headFromFiles(join(top, "harness"))).toBe(head);
+		expect(headFromFiles(top)).toBe(head);
 	});
 });
 

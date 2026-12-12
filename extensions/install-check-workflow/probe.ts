@@ -11,6 +11,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
 	headFromFiles,
+	repositoryOf,
 	upstreamFromFiles,
 } from "../../lib/internal/reload/head.ts";
 
@@ -73,12 +74,13 @@ export function installCommand(root: string): string {
 }
 
 /**
- * Whether the package is its own git checkout, rather than sitting
- * inside somebody else's: a `.git` directory, or the file a worktree
- * has in its place.
+ * Whether the package is kept in a git checkout, rather than sitting
+ * inside somebody else's install: its own `.git` directory, or the
+ * file a worktree has in its place, or that of the repository it is
+ * one folder of (`repositoryOf`).
  */
 export function isCheckout(root: string): boolean {
-	return existsSync(join(root, ".git"));
+	return repositoryOf(root) !== undefined;
 }
 
 function git(
@@ -125,7 +127,15 @@ export function commitsBehindReader(): (
 		const upstream = upstreamFromFiles(root);
 		const at = head && upstream ? `${root} ${head} ${upstream}` : undefined;
 		if (at !== undefined && counted?.at === at) return counted.behind;
-		const said = await git(root, ["rev-list", "--count", "HEAD..@{u}"]);
+		// Of a package that is one folder of its repository, only the
+		// commits that moved that folder are behind it.
+		const folder = repositoryOf(root)?.within ? ["--", "."] : [];
+		const said = await git(root, [
+			"rev-list",
+			"--count",
+			"HEAD..@{u}",
+			...folder,
+		]);
 		const behind = Number.parseInt(said ?? "", 10);
 		const answer = Number.isFinite(behind) ? behind : undefined;
 		if (at !== undefined) counted = { at, behind: answer };

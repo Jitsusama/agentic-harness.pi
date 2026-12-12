@@ -19,8 +19,8 @@ import { readFile, realpath } from "node:fs/promises";
 import { basename, join, relative } from "node:path";
 import type { RolledCode } from "../../lib/core/session/host.ts";
 import { dependenciesReady } from "../../lib/internal/reload/follow.ts";
-import { headFromFiles } from "../../lib/internal/reload/head.ts";
 import { installOfVersion } from "../../lib/internal/reload/loaded.ts";
+import { cameBefore } from "../../lib/internal/reload/version-order.ts";
 import { hostModules } from "../../scripts/host-reach.ts";
 
 /**
@@ -28,9 +28,6 @@ import { hostModules } from "../../scripts/host-reach.ts";
  * imports, which these two decide.
  */
 const DEPENDENCY_FILES = ["package.json", "pnpm-lock.yaml"] as const;
-
-/** How long one git call may take before its answer counts as no step back. */
-const GIT_TIMEOUT_MS = 5_000;
 
 /** How long one systemctl call may take before the unit counts as unread. */
 const SYSTEMCTL_TIMEOUT_MS = 5_000;
@@ -95,10 +92,11 @@ export function installMovesOrThrowsFrom(
  * How a child started from the version at `root` asks whether its
  * install's `current` has stepped back to a version older than its own:
  * one whose commit is an ancestor of its own. The install records
- * order only so: pi-packages names each version by its commit and builds
- * it as a clone of the install's mirror, detached there, so each
- * version's HEAD names its commit and its history holds every commit
- * before it. A move forward, onto a commit beside its own history, or
+ * order only so: pi-packages names each version by its commit, and a
+ * version either is a clone of the install's mirror, detached there, so
+ * its HEAD names its commit and its history holds every commit before
+ * it, or is the package's files alone, so its folder's name says its
+ * commit and the mirror is asked (`version-order.ts`). A move forward, onto a commit beside its own history, or
  * onto a rebuild of its own commit is no step back, nor is what can't be
  * read: a link, a version's HEAD, or git's answer. Each version is asked
  * of once git answers, since its commit never changes under its name; a
@@ -115,45 +113,11 @@ export function installStepsBackFrom(root: string): () => Promise<boolean> {
 		if (now === undefined) return false;
 		const settled = asked.get(now);
 		if (settled !== undefined) return settled;
-		const back = await isBefore(now, root);
+		const back = await cameBefore(now, root);
 		if (back === undefined) return false;
 		asked.set(now, back);
 		return back;
 	};
-}
-
-/**
- * Whether the commit `version` runs came before, and isn't, the one `root`
- * runs, as `root`'s history says; undefined when git gave no answer.
- */
-async function isBefore(
-	version: string,
-	root: string,
-): Promise<boolean | undefined> {
-	const theirs = headFromFiles(version);
-	const own = headFromFiles(root);
-	if (theirs === undefined || own === undefined || theirs === own) return false;
-	return new Promise<boolean | undefined>((done) => {
-		execFile(
-			"git",
-			["-C", root, "merge-base", "--is-ancestor", theirs, own],
-			{ timeout: GIT_TIMEOUT_MS },
-			// It exits 0 for an ancestor, 1 for none, and fails for a commit
-			// its history lacks, as one after its own. A git killed at its
-			// timeout, or one that never started, said neither.
-			(error) => done(error === null ? true : gitAnswered(error)),
-		);
-	});
-}
-
-/** false when git itself exited with a code, undefined when it was killed or never ran. */
-function gitAnswered(error: {
-	readonly code?: unknown;
-	readonly killed?: boolean;
-}): false | undefined {
-	return typeof error.code === "number" && error.killed !== true
-		? false
-		: undefined;
 }
 
 /**

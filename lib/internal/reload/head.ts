@@ -12,7 +12,7 @@
  */
 
 import { readFileSync, statSync } from "node:fs";
-import { isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 
 /** A full commit name, as HEAD, a ref file or packed-refs writes it. */
 const COMMIT = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
@@ -85,29 +85,54 @@ export interface Kept {
 	readonly within: string;
 }
 
-/** The checkout a package at `root` is kept in: its own alone, until the mend. */
+/**
+ * The checkout a package at `root` is kept in: its own, or the one a
+ * folder above where the package is one folder of a larger repository,
+ * as a package moved into the repository of what installs it is. No
+ * further up, so a package installed under a checkout's
+ * `node_modules`, two folders down, is never taken for that checkout's
+ * own; a version of an install, which holds no repository, reads as
+ * nothing.
+ *
+ * Known wrong: a copy of the package dropped one folder down a
+ * checkout that does not track it reads as kept there, since only git
+ * can say what a checkout tracks and this is read on a host's one
+ * loop, where git is not asked.
+ */
 export function repositoryOf(root: string): Kept | undefined {
+	if (holdsDotGit(root)) return { top: root, within: "" };
+	const above = dirname(root);
+	if (above === root) return undefined;
+	return holdsDotGit(above)
+		? { top: above, within: basename(root) }
+		: undefined;
+}
+
+/** Whether `folder` holds a `.git`, as a folder or a worktree's file. */
+function holdsDotGit(folder: string): boolean {
 	try {
-		statSync(join(root, ".git"));
-		return { top: root, within: "" };
+		statSync(join(folder, ".git"));
+		return true;
 	} catch {
 		// No .git there: not a checkout's top.
-		return undefined;
+		return false;
 	}
 }
 
 /** The folder git keeps `root`'s repository in: `.git`, or where a worktree's `.git` file points. */
 function gitDirOf(root: string): string | undefined {
-	const dotGit = join(root, ".git");
+	const top = repositoryOf(root)?.top;
+	if (top === undefined) return undefined;
+	const dotGit = join(top, ".git");
 	try {
 		if (statSync(dotGit).isDirectory()) return dotGit;
 	} catch {
-		// No .git at all: not a checkout.
+		// Gone since it was found: not a checkout.
 		return undefined;
 	}
 	const pointer = /^gitdir: (.+)$/.exec(read(dotGit) ?? "")?.[1];
 	if (pointer === undefined) return undefined;
-	return isAbsolute(pointer) ? pointer : resolve(root, pointer);
+	return isAbsolute(pointer) ? pointer : resolve(top, pointer);
 }
 
 /** Where a worktree's shared refs are: what its `commondir` names, or its own folder. */

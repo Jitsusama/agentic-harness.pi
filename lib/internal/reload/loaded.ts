@@ -13,7 +13,7 @@ import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
-import { headFromFiles } from "./head.ts";
+import { headFromFiles, repositoryOf } from "./head.ts";
 
 /**
  * The custom message a reload nobody asked the agent for is said in,
@@ -55,6 +55,35 @@ const VERSION_FOLDERS: ReadonlySet<string> = new Set(["versions", "releases"]);
 export function installOfVersion(root: string): string | undefined {
 	const parent = dirname(root);
 	return VERSION_FOLDERS.has(basename(parent)) ? dirname(parent) : undefined;
+}
+
+/** What an install's builder adds to a commit to name a rebuild of it. */
+const REBUILT = "+";
+
+/** A full commit name, as an install names a version's folder. */
+const COMMIT = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
+
+/**
+ * The commit a version's folder is named by, less what a rebuild adds,
+ * or nothing where its name is no commit's.
+ */
+export function commitNamed(version: string): string | undefined {
+	const named = basename(version).split(REBUILT)[0] ?? "";
+	return COMMIT.test(named) ? named : undefined;
+}
+
+/**
+ * The mirror an install keeps of its package's repository, for the
+ * version at `root`, or nothing where `root` is no version or its
+ * install keeps none. A version built as that folder's files alone
+ * holds no history of its own, and the mirror is where its install's
+ * is.
+ */
+export function mirrorOf(root: string): string | undefined {
+	const install = installOfVersion(root);
+	if (install === undefined) return undefined;
+	const mirror = join(install, "mirror.git");
+	return existsSync(join(mirror, "HEAD")) ? mirror : undefined;
 }
 
 /**
@@ -136,19 +165,24 @@ export async function readLoaded(
 	install: string | undefined,
 ): Promise<Loaded> {
 	const base = install === undefined ? { root } : { root, install };
-	if (!existsSync(join(root, ".git"))) return base;
+	const kept = repositoryOf(root);
+	if (kept === undefined) return base;
 	let reading = checkouts.get(root);
 	if (reading === undefined) {
-		reading = readCheckout(root);
+		reading = readCheckout(root, kept.within !== "");
 		checkouts.set(root, reading);
 	}
 	return { ...base, ...(await reading) };
 }
 
-async function readCheckout(root: string): Promise<Checkout> {
+/**
+ * A checkout's reading; of a package that is one folder of a larger
+ * repository, only what differs in that folder is counted.
+ */
+async function readCheckout(root: string, folder: boolean): Promise<Checkout> {
 	const [head, status] = await Promise.all([
 		headFromFiles(root) ?? git(root, ["rev-parse", "HEAD"]),
-		git(root, ["status", "--porcelain"]),
+		git(root, ["status", "--porcelain", ...(folder ? ["--", "."] : [])]),
 	]);
 	return {
 		...(head?.trim() ? { head: head.trim() } : {}),
@@ -186,14 +220,4 @@ export function describeLoaded(name: string, loaded: Loaded): string {
 			? "pi's settings name no install of it"
 			: `the install is ${homely(loaded.install)}`;
 	return `${name} runs ${where}${revision(loaded)}, not its install: ${install}.`;
-}
-
-/** The commit a version's folder is named by: none read, until the mend. */
-export function commitNamed(_version: string): string | undefined {
-	return undefined;
-}
-
-/** The mirror an install keeps: none found, until the mend. */
-export function mirrorOf(_root: string): string | undefined {
-	return undefined;
 }

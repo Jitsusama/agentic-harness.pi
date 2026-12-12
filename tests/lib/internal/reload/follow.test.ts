@@ -328,6 +328,9 @@ describe("cameIn", () => {
 
 	it("names everything where the package is the mirror's top", async () => {
 		const source = await repo();
+		// A copy of its package.json a folder down, as a fixture keeps
+		// one, is not where the package is.
+		await moved(source, "fixtures/package.json", named("example.pi"));
 		const from = await moved(source, "package.json", named("example.pi"));
 		await moved(source, "elsewhere/notes.txt", "chore: elsewhere");
 		const to = await moved(source, "index.ts", "fix: the harness");
@@ -336,6 +339,26 @@ describe("cameIn", () => {
 		expect(await cameIn(join(at, "current"), from, to)).toEqual([
 			"fix: the harness",
 			"chore: elsewhere",
+		]);
+	});
+
+	// The mirror is fetched before a version is built, so it may hold
+	// commits past the one asked of, where the package lies elsewhere.
+	it("finds the package's folder as the commit asked of holds it, not as the mirror's newest does", async () => {
+		const source = await repo();
+		const from = await moved(
+			source,
+			"harness/package.json",
+			named("example.pi"),
+		);
+		await moved(source, "elsewhere/notes.txt", "chore: elsewhere");
+		const to = await moved(source, "harness/index.ts", "fix: the harness");
+		await git(source, "mv", "harness", "renamed");
+		await git(source, "commit", "-qm", "chore: the folder renamed");
+		const at = await install(source, [from, to]);
+
+		expect(await cameIn(join(at, "current"), from, to)).toEqual([
+			"fix: the harness",
 		]);
 	});
 

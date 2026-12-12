@@ -1,11 +1,17 @@
 /**
- * Which of two versions of an install came first, as each version's
- * own history says: what the host asks today, here so the mend that
- * follows can be held by cases.
+ * Which of two versions of an install came first.
+ *
+ * An install records order only as history does: each version is named
+ * by its commit, so one came before another where its commit is an
+ * ancestor of the other's. A version built as a clone of the install's
+ * mirror says its commit and holds that history itself. One built as
+ * the package's files alone holds neither, so its folder's name says
+ * its commit and the install's mirror is asked.
  */
 
 import { execFile } from "node:child_process";
-import { headFromFiles } from "./head.ts";
+import { headFromFiles, repositoryOf } from "./head.ts";
+import { commitNamed, mirrorOf } from "./loaded.ts";
 
 /** How long one git call may take before its answer counts as none. */
 const GIT_TIMEOUT_MS = 5_000;
@@ -20,14 +26,25 @@ export async function cameBefore(
 	version: string,
 	root: string,
 ): Promise<boolean | undefined> {
-	const theirs = headFromFiles(version);
-	const own = headFromFiles(root);
+	const theirs = headFromFiles(version) ?? commitNamed(version);
+	const own = headFromFiles(root) ?? commitNamed(root);
 	if (theirs === undefined || own === undefined || theirs === own) return false;
+	const mirror = mirrorOf(root);
+	const at =
+		repositoryOf(root) !== undefined
+			? ["-C", root]
+			: mirror !== undefined
+				? ["--git-dir", mirror]
+				: undefined;
+	if (at === undefined) return false;
 	return new Promise<boolean | undefined>((done) => {
 		execFile(
 			"git",
-			["-C", root, "merge-base", "--is-ancestor", theirs, own],
+			[...at, "merge-base", "--is-ancestor", theirs, own],
 			{ timeout: GIT_TIMEOUT_MS },
+			// It exits 0 for an ancestor, 1 for none, and fails for a commit
+			// its history lacks, as one after its own. A git killed at its
+			// timeout, or one that never started, said neither.
 			(error) => done(error === null ? true : gitAnswered(error)),
 		);
 	});

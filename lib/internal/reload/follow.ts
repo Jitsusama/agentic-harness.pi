@@ -35,13 +35,15 @@ import {
 	existsSync,
 	type FSWatcher,
 	lstatSync,
+	readFileSync,
 	realpathSync,
 	statSync,
 	watch,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { headFromFiles } from "./head.ts";
-import { installOfVersion } from "./loaded.ts";
+import { isRecord } from "../record.ts";
+import { headFromFiles, repositoryOf } from "./head.ts";
+import { commitNamed, installOfVersion, mirrorOf } from "./loaded.ts";
 
 /** How long a checkout must be still before its HEAD is read. */
 export const QUIET_MS = 3_000;
@@ -158,12 +160,17 @@ export function dependenciesReady(
 }
 
 function git(root: string, args: readonly string[]): Promise<string> {
+	return gitAt(["-C", root], args);
+}
+
+/** What git says, asked where `at` names, or nothing where it fails. */
+function gitAt(
+	at: readonly string[],
+	args: readonly string[],
+): Promise<string> {
 	return new Promise((resolve) => {
-		execFile(
-			"git",
-			["-C", root, ...args],
-			{ timeout: 10_000 },
-			(error, stdout) => resolve(error ? "" : stdout),
+		execFile("git", [...at, ...args], { timeout: 10_000 }, (error, stdout) =>
+			resolve(error ? "" : stdout),
 		);
 	});
 }
@@ -185,18 +192,30 @@ export async function headOf(root: string): Promise<string | undefined> {
  * What came in between two commits, by the names people know them by:
  * a GitHub merge commit says the pull request's number and title, and
  * anything else its subject.
+ *
+ * Each end is a commit, or the name of a version's folder, which is
+ * its commit and, for a rebuild, a `+` and more. A checkout is asked
+ * itself; where the package is one folder of it, only what moved that
+ * folder is named. A version that holds no repository is asked of its
+ * install's mirror, and there too only what moved the package's folder
+ * is named, found in the mirror by the package's own name. Where
+ * neither can be asked, or the package is not found, nothing is named.
  */
 export async function cameIn(
 	root: string,
 	from: string,
 	to: string,
 ): Promise<string[]> {
-	const log = await git(root, [
+	const range = { from: commitOf(from), to: commitOf(to) };
+	const asked = await historyOf(root, range.to);
+	if (asked === undefined) return [];
+	const log = await gitAt(asked.at, [
 		"log",
 		"--first-parent",
 		`-n${MOST_NAMED}`,
 		"--format=%s%x00%b%x1e",
-		`${from}..${to}`,
+		`${range.from}..${range.to}`,
+		...asked.only,
 	]);
 	return log
 		.split("\x1e")
@@ -208,6 +227,97 @@ export async function cameIn(
 			const title = body.trim().split("\n")[0]?.trim();
 			return merged && title ? `${merged[1]} ${title}` : subject;
 		});
+}
+
+/** A commit as a move names it: itself, or a version folder's name cut to it. */
+function commitOf(named: string): string {
+	return commitNamed(named) ?? named;
+}
+
+/** Where git is asked of a package's history, and of which paths only. */
+interface History {
+	readonly at: readonly string[];
+	readonly only: readonly string[];
+}
+
+/**
+ * Where the history of the package at `root` is asked: its checkout,
+ * or its install's mirror at the commit `to`; nothing where there is
+ * neither, or the mirror holds no such package there.
+ */
+async function historyOf(
+	root: string,
+	to: string,
+): Promise<History | undefined> {
+	const kept = repositoryOf(root);
+	if (kept !== undefined) {
+		return { at: ["-C", root], only: kept.within === "" ? [] : ["--", "."] };
+	}
+	let version: string;
+	try {
+		version = realpathSync(root);
+	} catch {
+		// A link onto nothing names no version to ask a mirror of.
+		return undefined;
+	}
+	const mirror = mirrorOf(version);
+	if (mirror === undefined) return undefined;
+	const folder = await folderIn(mirror, to, nameOf(version));
+	if (folder === undefined) return undefined;
+	return {
+		at: ["--git-dir", mirror],
+		only: folder === "" ? [] : ["--", folder],
+	};
+}
+
+/** The name a package's own `package.json` gives it, or nothing. */
+function nameOf(root: string): string | undefined {
+	try {
+		const read: unknown = JSON.parse(
+			readFileSync(join(root, "package.json"), "utf8"),
+		);
+		return isRecord(read) && typeof read.name === "string"
+			? read.name
+			: undefined;
+	} catch {
+		// No package.json that reads: no name to find it by.
+		return undefined;
+	}
+}
+
+/**
+ * The folder of `mirror`'s tree at `commit` that holds the package
+ * called `name`: empty where it is the tree's top, a folder's name
+ * where it lies one down, and nothing where neither holds it.
+ */
+async function folderIn(
+	mirror: string,
+	commit: string,
+	name: string | undefined,
+): Promise<string | undefined> {
+	if (name === undefined) return undefined;
+	const named = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+	const found = await gitAt(
+		["--git-dir", mirror],
+		[
+			"grep",
+			"-l",
+			"-E",
+			"-e",
+			`"name"[[:space:]]*:[[:space:]]*"${named}"`,
+			commit,
+			"--",
+			":(glob)package.json",
+			":(glob)*/package.json",
+		],
+	);
+	const files = found
+		.split("\n")
+		.map((line) => line.slice(line.indexOf(":") + 1))
+		.filter(Boolean);
+	if (files.includes("package.json")) return "";
+	const one = files[0];
+	return one === undefined ? undefined : dirname(one);
 }
 
 /** A checkout that moved, and from where to where. */
@@ -288,7 +398,8 @@ export async function watchHeads(
 	const already: Moved[] = [];
 	let stopped = false;
 	for (const root of roots) {
-		const dir = join(root, ".git");
+		// The package's own checkout, or the one it is a folder of.
+		const dir = join(repositoryOf(root)?.top ?? root, ".git");
 		// A worktree's .git is a file, and a copy without git has none:
 		// neither is an install that moves by merging.
 		if (!existsSync(join(dir, "HEAD"))) continue;
