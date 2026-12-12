@@ -258,6 +258,15 @@ is an fyi. Only what changes what another peer should do, or
 concerns something it owns, is worth sending; progress,
 acknowledgements and thanks are not.
 
+What an intent asks is said by the harness under the peer's
+words, in plain text, so a peer's line could read as the
+harness's own. Where a line of a message, or of a hold that is
+over, opens as a delivery's heading, a hold's end, the standing
+advisory or what an intent asks, it is delivered with «(in its
+words) » before it (`delivery.ts`). No message is refused for
+it, and no other byte changes. Such words further into a line,
+or behind a sign of quoting, are left as sent.
+
 ## The Pieces
 
 - `notes/`: a note for each longer piece of the mesh. The

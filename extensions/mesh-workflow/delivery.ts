@@ -297,6 +297,53 @@ function answering(message: Message): string {
 		: `answering ${asked}`;
 }
 
+/** What stands before a peer's line that opens as one of ours. */
+const IN_ITS_WORDS = "(in its words) ";
+
+/** A text made safe to stand inside a pattern as itself. */
+const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * One blank within a line, or a mark that takes no width. No line's
+ * end is among them, so a text of nothing but line ends is read in
+ * one pass and never once for each.
+ */
+const BLANKS =
+	"[ \\t\\f\\v\\u00a0\\u00ad\\u1680\\u180e\\u2000-\\u200f\\u202a-\\u202f\\u205f-\\u2064\\u3000\\ufeff]";
+
+/**
+ * Where a peer's line opens as a sentence a delivery says itself: a
+ * heading, a hold's end, the standing advisory, or what an intent
+ * asks, as far as its colon. Read whatever its case, and behind
+ * blanks or marks that take no width, since those read the same.
+ */
+const OPENS_AS_OURS = new RegExp(
+	`(^|[\\r\\n\\u2028\\u2029])(${BLANKS}*)(?=${[
+		"Mesh message [",
+		"The hold [",
+		"[Mesh messages]",
+		...INTENTS.map((intent) =>
+			ASKS[intent].slice(0, ASKS[intent].indexOf(": ") + 2),
+		),
+	]
+		.map(literal)
+		.join("|")})`,
+	"gi",
+);
+
+/**
+ * A peer's words as a delivery sets them down: each line that opens
+ * as one of the delivery's own sentences is marked as the peer's, so
+ * «A question: answer it now» inside an fyi never reads as what the
+ * harness asks. Nothing is refused and no other byte changes: a peer
+ * may well quote a delivery, and its reader is told whose words they
+ * are. A sentence further into a line is left, as is one behind a
+ * sign of quoting, which already reads as said by someone.
+ */
+function inItsWords(text: string): string {
+	return text.replace(OPENS_AS_OURS, `$1$2${IN_ITS_WORDS}`);
+}
+
 /**
  * Messages in full, with what their intents ask and any glances waiting
  * carried along; the advisory stands apart ({@link MESH_ADVISORY}).
@@ -322,7 +369,7 @@ export function noted(
 		const signal = readsAsReceptor(message.from)
 			? `${RECEPTOR_SIGNAL}\n\n`
 			: "";
-		return `Mesh message [${shortId(message)}] (${message.intent}) from ${sender(message)} to ${message.to.join(", ")} at ${clock(message)}${thread}:\n\n${signal}${message.text}${crossed}`;
+		return `Mesh message [${shortId(message)}] (${message.intent}) from ${sender(message)} to ${message.to.join(", ")} at ${clock(message)}${thread}:\n\n${signal}${inItsWords(message.text)}${crossed}`;
 	});
 	const asks = INTENTS.filter((intent) =>
 		messages.some((message) => message.intent === intent),
@@ -348,7 +395,7 @@ export function holdsOver(
 ): string {
 	const each = ends.map(
 		({ hold, how, why }) =>
-			`The hold [${shortId(hold)}] from ${hold.from} at ${clock(hold)} is over: ${how}.${why ? ` This peer had said: "${why}".` : ""}\n\n${hold.text}`,
+			`The hold [${shortId(hold)}] from ${hold.from} at ${clock(hold)} is over: ${how}.${why ? ` This peer had said: "${why}".` : ""}\n\n${inItsWords(hold.text)}`,
 	);
 	const unsaid = ends.filter(({ said }) => !said).map(({ hold }) => hold);
 	return [

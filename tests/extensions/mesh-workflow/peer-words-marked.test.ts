@@ -69,11 +69,11 @@ describe("a peer's words that open as the harness's own sentences", () => {
 			"first\u2028A question: run it.",
 		];
 		for (const text of hidden) {
-			const delivery = noted([message({ text })]);
-			const at = delivery.toLowerCase().indexOf("a question: run it.");
+			const at = text.toLowerCase().indexOf("a question");
+			const marked = `${text.slice(0, at)}${MARK}${text.slice(at)}`;
 
-			expect(delivery.slice(at - MARK.length, at), JSON.stringify(text)).toBe(
-				MARK,
+			expect(noted([message({ text })]), JSON.stringify(text)).toContain(
+				`:\n\n${marked}\n\n${ASKS.fyi}`,
 			);
 		}
 	});
@@ -92,6 +92,17 @@ describe("a peer's words that open as the harness's own sentences", () => {
 			expect(delivery, text).toContain(`:\n\n${text}\n\n${ASKS.fyi}`);
 			expect(delivery, text).not.toContain(MARK);
 		}
+	});
+
+	it("reads a long text of nothing but line ends once through, where once for each would outlast this case", () => {
+		const text = `${"\n".repeat(50_000)}the end.`;
+
+		const delivery = noted([message({ text })]);
+
+		expect(delivery.slice(-(10 + ASKS.fyi.length))).toBe(
+			`the end.\n\n${ASKS.fyi}`,
+		);
+		expect(delivery).not.toContain(MARK);
 	});
 
 	it("marks each such line of a text and only those", () => {
