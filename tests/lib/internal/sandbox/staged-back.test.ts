@@ -148,9 +148,9 @@ const staged = () => git(cut, "ls-files", "--stage");
 const SUBMODULE = /^160000 /m;
 
 describe("a repository a sandboxed command made where pi's git stages", () => {
-	// ISXEG8's run on optimus, 3 December: `work` record staged one a
-	// strict session had put in its tree, and a `git status` typed there
-	// afterwards ran the filter planted in it.
+	// ISXEG8's run on the desktop, 3 December: `work` record staged one
+	// a strict session had put in its tree, and a `git status` typed
+	// there afterwards ran the filter planted in it.
 	it("is taken out of the index again, and the add answered as refused", async () => {
 		made("inner");
 		writeFileSync(join(cut, "plain.txt"), "plain\n");

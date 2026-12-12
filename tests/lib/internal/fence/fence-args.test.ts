@@ -1787,8 +1787,8 @@ describe("programs' hidden entries that run code as the person later", () => {
 	// plugins.
 	const home = "/home/someone";
 	const disk = diskOf([
-		`${home}/.zcompdump-optimus-5.9.2`,
-		`${home}/.zcompdump-optimus-5.9.2.zwc`,
+		`${home}/.zcompdump-osprey-5.9.2`,
+		`${home}/.zcompdump-osprey-5.9.2.zwc`,
 		`${home}/.kube/cache/`,
 		`${home}/.kube/gke_gcloud_auth_plugin_cache`,
 		`${home}/.aws/sso/cache/`,
@@ -1835,8 +1835,8 @@ describe("programs' hidden entries that run code as the person later", () => {
 		const refuses = (path: string) =>
 			fenceRefusesWrite(`${home}/${path}`, place, disk);
 		for (const path of [
-			".zcompdump-optimus-5.9.2",
-			".zcompdump-optimus-5.9.2.zwc",
+			".zcompdump-osprey-5.9.2",
+			".zcompdump-osprey-5.9.2.zwc",
 			".kube/config",
 			".aws/credentials",
 			".cargo/config.toml",
@@ -1953,7 +1953,7 @@ describe("what the fence keeps from the person's own keys, devices and repositor
 	});
 
 	it("empties a ~/.ssh that links elsewhere where it leads, for commands and pi's searches", () => {
-		// A dotfiles manager or an impermanent home links ~/.ssh elsewhere,
+		// A dotfile manager or an impermanent home links ~/.ssh elsewhere,
 		// and its keys are there all the same.
 		const ssh = `${home}/.ssh`;
 		const kept = "/persist/ssh";
@@ -2278,7 +2278,7 @@ describe("what the fence keeps from the person's own keys, devices and repositor
 			).toEqual(unplanted);
 		});
 
-		// A dotfiles manager, agenix or an impermanent home leaves a secret
+		// A dotfile manager, agenix or an impermanent home leaves a secret
 		// where nothing else is laid.
 		it("still empties a target where nothing else is laid", () => {
 			const folder = fenceArgs(
@@ -2365,7 +2365,7 @@ describe("what the fence keeps from the person's own keys, devices and repositor
 			}
 		});
 
-		// A dotfiles manager links a read-only entry elsewhere, and the home
+		// A dotfile manager links a read-only entry elsewhere, and the home
 		// can lie past a link, where a hidden folder's target reads resolved.
 		it("lays the fence as though unplanted where a read-only entry or a hidden folder lies past a link", () => {
 			const keys = `${home}/.gnupg/private-keys-v1.d`;
@@ -2422,7 +2422,7 @@ describe("what the fence keeps from the person's own keys, devices and repositor
 		).toBe(false);
 	});
 
-	it("empties the Aquifer cells' state whole, where each basin's provider login lies, for commands and pi's file tools alike", () => {
+	it("empties a work project's cells' state whole, where each basin's provider login lies, for commands and pi's file tools alike", () => {
 		const cells = `${home}/.local/state/aquifer-cell`;
 		const login = `${cells}/basin-1/aquifer/credentials/basin-1.json`;
 		const given = fenceArgs(

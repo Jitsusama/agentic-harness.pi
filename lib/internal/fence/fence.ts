@@ -967,7 +967,7 @@ function spellings(path: string, disk: Disk): string[] {
  * none could write there. A target inside a place bound, or emptied and
  * left writable, is one the person's link may well lead to and stays
  * followed. A link
- * elsewhere, as a dotfiles manager or agenix makes, is still followed.
+ * elsewhere, as a dotfile manager or agenix makes, is still followed.
  */
 function leadsAside(target: string, laid: readonly Laid[]): boolean {
 	return !laid.some(
@@ -1579,7 +1579,7 @@ export function fenceRefusesRead(
 }
 
 /**
- * The folder `~/.ssh` is, where it leads when it's a link: a dotfiles
+ * The folder `~/.ssh` is, where it leads when it's a link: a dotfile
  * manager or an impermanent home links it elsewhere, and its keys are
  * there all the same. Undefined where it leads to no folder.
  */

@@ -98,11 +98,11 @@ describe("finding what the fence keeps of the config home", () => {
 		]);
 	});
 
-	// A dotfiles manager links one folder at a time: the home's .config
+	// A dotfile manager links one folder at a time: the home's .config
 	// is read-only inside, but where its link leads is not.
 	it("is where a link in the home's own .config leads out of it, and nothing made beside it", () => {
 		const linked = join(base, "stowed-home");
-		const real = join(linked, ".dotfiles", "git");
+		const real = join(linked, ".settings", "git");
 		mkdirSync(join(linked, ".config"), { recursive: true });
 		mkdirSync(real, { recursive: true });
 		symlinkSync(real, join(linked, ".config", "git"));

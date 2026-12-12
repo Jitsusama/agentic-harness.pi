@@ -4,7 +4,7 @@
  * `/run/nix-offload-agents.sock` (core's modules/nix-offload), which
  * sends what an agent builds to a lent builder rather than onto the
  * machine Joel works at: twice on 30 November an agent's build ran on
- * optimus at load 64 to 80, and on 2 December WCJQSG asked that agents
+ * it at load 64 to 80, and on 2 December WCJQSG asked that agents
  * build nothing there (63b34885). Elsewhere the Nix daemon's door for
  * sandboxes in the runtime folder stays the one, as before.
  *
@@ -12,13 +12,13 @@
  * `/run/nix-untrusted/worker.sock`, and no door in the runtime folder.
  * So a fenced command there reached no Nix at all, and nothing the node
  * ran on a room could bring a store path: on 5 December the first merge
- * gate asked of a room from optimus couldn't bring the runtime a change
- * pi hosts run is tested on. A room's door is let through where no
- * agents' door stands, since a room is where builds are meant to run:
- * through the fence a session there lays, and through a strict fence
- * only where what started pi-fence asked for it (`--nix-door`, before
- * the `--` a run's own words follow). From 5 to 7 December it went
- * through every strict fence by its kind, a strict session's own
+ * gate asked of a room from the desktop couldn't bring the runtime a
+ * change pi hosts run is tested on. A room's door is let through where
+ * no agents' door stands, since a room is where builds are meant to
+ * run: through the fence a session there lays, and through a strict
+ * fence only where what started pi-fence asked for it (`--nix-door`,
+ * before the `--` a run's own words follow). From 5 to 7 December it
+ * went through every strict fence by its kind, a strict session's own
  * commands among them; the security desk ruled that day that a room's
  * door comes down for a run a room's launcher sends to build there,
  * and never for a strict session. So each caller says whether it

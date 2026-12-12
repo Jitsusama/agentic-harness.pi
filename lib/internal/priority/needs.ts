@@ -39,13 +39,13 @@ export const CLASS_OF: Readonly<Record<Kind, Class>> = {
 	build: "bulk",
 	"world-walk": "bulk",
 	// A deploy's whole suite, headless Chrome and all, which every
-	// production deploy of Acceluary and Estuary waits on: beside ten
+	// production deploy of two work projects waits on: beside ten
 	// builds at 74% pressure, train 8's took 13 minutes on 7 November
 	// against 3 to 5 at 10 to 40%, and load flakes its Chrome tests
 	// (N3Q98W). Its owner ruled it goes first (E2ZIAQ, 22:57).
 	stamp: "timed",
-	// One of Acceluary's paired timings, through its tools/timed.mjs: given
-	// back while builds held the load at 25 to 55 (E2ZIAQ, 8 November).
+	// One of a work project's paired timings, through its tools/timed.mjs:
+	// given back while builds held the load at 25 to 55 (E2ZIAQ, 8 November).
 	"timed-run": "timed",
 };
 
@@ -91,8 +91,8 @@ export const LIGHT_GIB = 1;
  * How many walks of World's git objects run at once while memory
  * pressure stays under {@link ONE_WALK_FROM_PRESSURE}, past which one
  * does ({@link walksAtOnce}). From 08:04 to 08:22 on 4 November the kernel killed six times
- * while 3 to 5 ran at once from different sessions' World trees, each
- * mapping 3 to 6 GB of packs: each evicted the others', 60.9M file pages
+ * while 3 to 5 ran at once from different sessions' trees, each mapping
+ * 3 to 6 GB of packs: each evicted the others', 60.9M file pages
  * refaulted in 38 minutes, and at the 08:14:56 kill reclaim found
  * nothing in 18.9 GB of inactive file pages (5FWIUS). The memory the
  * queue reads counts that page cache as free, so only a count holds
@@ -132,7 +132,7 @@ export const EVALUATION_GIB = 20;
 
 /**
  * What a zone's evaluation tests hold at least, in GiB. On 6 November
- * nix-unit, running aquifer converge's `evalTests` at the end of a chain
+ * nix-unit, running a work project's `evalTests` at the end of a chain
  * the queue held to a cargo build's 4, held 8.5 GiB of anonymous memory
  * when the kernel killed it with the machine out of room. It hadn't
  * finished, so its peak lies past that.
@@ -299,7 +299,7 @@ export const THERE_HERE = String.raw`\bnix-offload\s+there\b(?=[^\n]*\s--here\b)
 
 /**
  * What evaluating every check's derivation at once holds, in GiB: it
- * reached 24 GB on optimus inside changed-checks (2HN63P's run, 7SU7HB's
+ * reached 24 GB on the desktop inside changed-checks (2HN63P's run, 7SU7HB's
  * measurement), and a bare `nix eval` of every check about the same
  * (Y9XISP's), and 2HN63P's evaluation of a commit's checks held 22 GiB on
  * 24 October. Two ran with no turn that day at about 20 each, beside a

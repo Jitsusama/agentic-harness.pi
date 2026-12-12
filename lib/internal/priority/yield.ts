@@ -1,8 +1,8 @@
 /**
  * The Nix daemon's builds giving way while a deploy's stamp runs.
  *
- * A stamp is the whole suite every production deploy of Acceluary and
- * Estuary waits on, and the queue gives it the first turn and the timed
+ * A stamp is the whole suite every production deploy of two work
+ * projects waits on, and the queue gives it the first turn and the timed
  * slice. That isn't enough: jobs, the timed slice's parent, is an idle
  * group, so it only gets what nothing outside it wants, and the daemon's
  * builds in build.slice want everything. On 8 November, stamps beside
@@ -19,8 +19,8 @@
  * in build.slice or machine.slice, or the queue runs a VM job: a slow
  * stamp is put before a failed VM test, not after it.
  *
- * Acceluary's timed runs, paired timings of 3 to 16 minutes run one at a
- * time through its `tools/timed.mjs`, were given back while builds held
+ * A work project's timed runs, paired timings of 3 to 16 minutes run one at
+ * a time through its `tools/timed.mjs`, were given back while builds held
  * the machine's load at 25 to 55 (E2ZIAQ, 8 November), so builds yield to
  * them too, on narrower terms than a stamp's (80ECO2, WJATIN): the yield
  * lapses {@link TIMED_RUN_YIELD_MS} after the run started, whatever its

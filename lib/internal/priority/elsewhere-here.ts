@@ -4,7 +4,7 @@
  * and makes it here when mycelium places it here, when the session is
  * on no quest, or when told `--here`. A word saying a machine a person
  * works at checks nothing didn't hold: on 5 December a harness check
- * sent through it from optimus ran there (OSPHT4), after Joel's "we
+ * sent through it from the desktop ran there (OSPHT4), after Joel's "we
  * should not be building fuck all on this machine" of the day before.
  * So the shell's call is refused there unless it plainly leaves, naming
  * where the work goes instead.
