@@ -9,6 +9,7 @@
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { LOOKS_CHECK_MS } from "../../../extensions/mesh-workflow/peer/looks.ts";
 import { looksAlong } from "../../../lib/internal/carry/looks-along.ts";
 import { ROLLOVER_RECORD } from "../../../lib/internal/session/rollover.ts";
 import { sessionAddress } from "../../../lib/mesh/address.ts";
@@ -181,12 +182,45 @@ describe("a session started on the fresh log a rollover made of it", () => {
 			(one) => one.message.customType === "mesh-looks-not-handed-on",
 		);
 		expect(told.map((one) => one.message.content)).toEqual([
-			"2 of the looks this session pointed at before its log rolled over could not be made its own, so it can't take them back, replace them or bring them along when it is carried. They are tried again when it next starts, and no more once its log rolls over again.",
+			"2 of the looks this session pointed at before its log rolled over could not be made its own, so it can't take them back, replace them or bring them along when it is carried. They are tried again each minute while this session runs, and no more once its log rolls over again.",
 		]);
 		expect(
 			told.map((one) => one.options),
 			"and it begins no turn",
 		).toEqual([{ triggerTurn: false }]);
+	});
+
+	// The start hands its clock the same handing on, so what a look's
+	// file wouldn't take at the start is tried when the clock ticks.
+	it("makes its own at its clock's next tick a look its start left behind", async () => {
+		const dir = looksDir();
+		const own = ownLook(dir);
+		asked(dir);
+		rmSync(join(dir, ".writing"), { recursive: true, force: true });
+		writeFileSync(join(dir, ".writing"), "");
+		const branch = [rolled({ [MESH_CARRY]: { session: BEFORE } })];
+		// Only the clock is held, so the start reads and writes as ever.
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		const { sent } = await startSession({}, {}, branch);
+		expect(await saidLooks()).toEqual([own.id]);
+		expect(holders(dir)["The plan"], "left behind at the start").toBe(BEFORE);
+
+		rmSync(join(dir, ".writing"));
+		vi.advanceTimersByTime(LOOKS_CHECK_MS);
+		vi.useRealTimers();
+
+		await vi.waitFor(() =>
+			expect(
+				sent
+					.filter(
+						(one) => one.message.customType === "mesh-looks-handed-on-late",
+					)
+					.map((one) => one.message.content),
+			).toEqual([
+				"1 of the looks this session pointed at before its log rolled over could now be made its own. None stays behind.",
+			]),
+		);
+		expect(holders(dir)).toEqual({ "Its own": session, "The plan": session });
 	});
 
 	it("takes none where the mesh carried nothing over the roll", async () => {
