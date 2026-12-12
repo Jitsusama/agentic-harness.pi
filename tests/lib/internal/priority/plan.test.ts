@@ -146,7 +146,7 @@ describe("which calls are planned", () => {
 			"nix flake check --keep-going",
 			"nix build .#checks.x86_64-linux.a && nix build .#checks.x86_64-linux.b",
 			"git pull && nix build .#checks.x86_64-linux.a",
-			"nix build .#nixosConfigurations.optimus.config.system.build.toplevel",
+			"nix build .#nixosConfigurations.osprey.config.system.build.toplevel",
 			"nix build --impure --expr 'import ./x.nix'",
 			"nix build .#checks.x86_64-linux.a | tee log",
 		]) {

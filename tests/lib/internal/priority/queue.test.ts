@@ -89,13 +89,13 @@ describe("the kind of heavy work a command runs", () => {
 		expect(kindOf("code vitest.config.ts")).toBeUndefined();
 		expect(kindOf("pnpm lint")).toBeUndefined();
 		expect(kindOf("pnpm checkout-thing")).toBeUndefined();
-		// npm's test is Acceluary's deploy stamp, timed work of its own.
+		// npm's test is a work project's deploy stamp, timed work of its own.
 		expect(kindOf("npm test")).toBeUndefined();
 	});
 
 	it("reads a whole project's type check, and the pnpm scripts that run one, as a build", () => {
 		// 16 November, 23:4x: two `pnpm typecheck` runs of about 1.1 GB each
-		// took no turn on equilibrius at load 155 to 264 (VRZKID).
+		// took no turn on the Mac at load 155 to 264 (VRZKID).
 		expect(kindOf("tsc")).toBe("build");
 		expect(kindOf("tsc --noEmit")).toBe("build");
 		expect(kindOf("tsc -p tsconfig.json")).toBe("build");
@@ -236,7 +236,7 @@ describe("the kind of heavy work a command runs", () => {
 		).toBe("build");
 		expect(
 			kindOf(
-				"nix eval --raw .#nixosConfigurations.optimus.config.system.build.toplevel",
+				"nix eval --raw .#nixosConfigurations.osprey.config.system.build.toplevel",
 			),
 		).toBe("build");
 		expect(
@@ -342,7 +342,7 @@ describe("the kind of heavy work a command runs", () => {
 			"go test ./...",
 			"go build ./cmd/x",
 			// 3 December: six of these ran at once beside their evaluations.
-			"tec build //system/aquifer/cluster:accessTestPlanted",
+			"tec build //system/cistern/cluster:accessTestPlanted",
 			"~/.local/state/tec/toolchain/base_profile/bin/tec build //a:b",
 			"tec --ref main build //a:b",
 			"tec -v build //a:b",

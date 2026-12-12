@@ -5,7 +5,7 @@
  * own there, and nix the plugins it loads: the home folder's `.config`
  * is kept read-only for that (`fence-home.ts`), but a machine whose
  * `XDG_CONFIG_HOME` names another folder, whose `.config` is a link
- * out of the home folder, or whose folder in it is a link a dotfiles
+ * out of the home folder, or whose folder in it is a link a dotfile
  * manager made, keeps them where the fence binds everything writable.
  * So pi's folder, git's and nix's are found here, made before the
  * fence where they are missing, so no command makes its own, and

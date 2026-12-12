@@ -5,7 +5,7 @@
  * the command sees the one it will run. The remote check interceptor
  * applies it; the mesh reads it, since pi runs `tool_call` handlers in the
  * order extensions load, and the mesh's run first: on 29 October a hold on
- * optimus's VM work would have held back a check bound for the builder,
+ * the desktop's VM work would have held back a check bound for the builder,
  * and its lease named a VM job here.
  */
 
@@ -98,7 +98,7 @@ export function whereItRuns(
  * no origin where `there` takes folders, that `whereItRuns` couldn't
  * send as written (a loop, a `$(...)`, a flag it doesn't pass on), while
  * a builder stands or `there` asks for one itself. A VM here starves the
- * person's desktop: on 30 October ten of them took optimus to load 43,
+ * person's desktop: on 30 October ten of them took it to load 43,
  * and prompts waited a minute. Anything else runs as written, a World
  * tree's VM tests included, and a run-subtests run asking for a prompt
  * or kept machines, which only work here.
@@ -403,7 +403,7 @@ const STATUS_MS = 2_000;
  * Held as a build here, one such run waited 36 minutes on memory on 10
  * November, and changed-checks runs waited behind it. On 22 November an
  * `elsewhere run harness-check` bound for the Mac, at load 5, waited
- * over half an hour behind optimus's CPU and memory, while vitest, tsc
+ * over half an hour behind the desktop's CPU and memory, while vitest, tsc
  * and cargo runs waited 79 hours that day to run 2.4.
  */
 export function sendsWholeRun(

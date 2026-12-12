@@ -366,7 +366,7 @@ describe("whether a copy of a tree may go as a folder", () => {
 	};
 
 	it("goes as its folder, a path: build whole, where there takes one", () => {
-		// QGB4ON's four VM checks on optimus at load 43, on 30 October.
+		// QGB4ON's four VM checks on the desktop at load 43, on 30 October.
 		expect(copyThere(COPY, TREE, true, TAKES)).toBe(`path:${TREE}`);
 		expect(copyThere(COPY, TREE, false, TAKES)).toBe(TREE);
 		expect(copyThere(undefined, TREE, true, TAKES)).toBe(`path:${TREE}`);
@@ -379,8 +379,8 @@ describe("whether a copy of a tree may go as a folder", () => {
 		// One with an origin is flakeThere's: a World tree's is Delta.
 		const world = { ...COPY, origin: "https://delta.example/world.git" };
 		expect(copyThere(world, TREE, true, TAKES)).toBeUndefined();
-		// Unknown to git, as a slow monorepo's can be, only a path: build
-		// is known to send just its folder.
+		// Unknown to git, as a slow, huge repository's can be, only a
+		// path: build is known to send just its folder.
 		expect(copyThere(undefined, TREE, false, TAKES)).toBeUndefined();
 		expect(
 			copyThere({ ...COPY, atTop: false }, TREE, false, TAKES),
