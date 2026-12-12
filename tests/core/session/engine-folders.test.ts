@@ -203,15 +203,51 @@ describe("counting the host engine's folders", () => {
 		expect(count.recent).toEqual({ folders: 1, bytes: 103 });
 	});
 
-	it("reads a folder's own date too, which a removal in it moves", async () => {
+	it("reads a folder's own date only where it holds no file that counts", async () => {
 		await roster();
-		const at = await folder(A, 100, 30);
+		await mkdir(join(from.engine, KEY, A), { recursive: true });
+		const at = await folder(B, 100, 31);
 		const now = new Date();
 		await utimes(at, now, now);
 
 		const count = await countEngineFolders(from);
 
-		expect(count.recent).toEqual({ folders: 1, bytes: 100 });
+		expect(count.recent, "the empty one, made now").toEqual({
+			folders: 1,
+			bytes: 0,
+		});
+		expect(
+			count.quietMonth,
+			"the one holding a store thirty days quiet",
+		).toEqual({
+			folders: 1,
+			bytes: 100,
+		});
+	});
+
+	it("counts no read as a write: a store only opened to be read stays as quiet as it was", async () => {
+		await roster();
+		const at = await folder(A, 100, 31);
+		await writeFile(join(at, "durable.sqlite-shm"), "x".repeat(50));
+		await writeFile(join(at, "durable.sqlite-wal"), "");
+
+		const count = await countEngineFolders(from);
+
+		expect(count.recent, "written within a day").toEqual(NONE);
+		expect(count.quietMonth, "thirty days quiet").toEqual({
+			folders: 1,
+			bytes: 150,
+		});
+	});
+
+	it("counts a log that holds anything as a write", async () => {
+		await roster();
+		const at = await folder(A, 100, 30);
+		await writeFile(join(at, "durable.sqlite-wal"), "x".repeat(50));
+
+		const count = await countEngineFolders(from);
+
+		expect(count.recent).toEqual({ folders: 1, bytes: 150 });
 	});
 
 	it("tells a quiet unheld folder whose log stands from one whose log is gone", async () => {

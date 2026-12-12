@@ -1,4 +1,11 @@
-/** The host engine's folders go a bounded pass at a time, and only what may. */
+/**
+ * The host engine's folders go a bounded pass at a time, and only
+ * what may.
+ *
+ * Long because every case judges one pass by the same made folders,
+ * rosters and marks, and the hold's cases need a sighting and a pass
+ * of those beside them to say what the hold kept.
+ */
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import {
 	chmod,

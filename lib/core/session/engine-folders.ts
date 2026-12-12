@@ -14,7 +14,8 @@
  * opens no store and changes nothing.
  *
  * Quiet is the time since anything in the folder was last written,
- * which is not the time since a host let the conversation go: one
+ * as the rule that removes them reads it ({@link madeByRead}), which
+ * is not the time since a host let the conversation go: one
  * held idle for forty days and closed today reads as thirty days
  * quiet at once. A rule that removes by these ages must also keep
  * what was let go lately. And a count cut off by its caller's clock
@@ -177,23 +178,39 @@ async function foldersIn(dir: string): Promise<string[] | undefined> {
 }
 
 /**
+ * Whether a file of this name and size is one a read of a store
+ * makes beside it: its shared-memory file (`-shm`), or a log holding
+ * nothing (`-wal`, empty). Reading a store in place makes both and
+ * dates the folder at that moment, and none of that is a word
+ * written: on 12 December 2026 a count that only read a store
+ * fourteen days quiet left it reading as written that day.
+ */
+export function madeByRead(name: string, size: number): boolean {
+	return name.endsWith("-shm") || (name.endsWith("-wal") && size === 0);
+}
+
+/**
  * The bytes the files in `folder` hold and when it was last written
- * in, by its own date and each entry's, following no link; undefined
- * where it won't list. A folder inside it counts as one entry: a
- * conversation's folder is flat.
+ * in, following no link; undefined where it won't list. Written in
+ * is the latest date of an entry no read makes ({@link madeByRead}),
+ * and the folder's own date only where it holds no such entry. A
+ * folder inside it counts as one entry: a conversation's folder is
+ * flat.
  */
 async function weightOf(
 	folder: string,
 ): Promise<{ bytes: number; newest: number } | undefined> {
 	try {
 		let bytes = 0;
-		let newest = (await lstat(folder)).mtimeMs;
+		let newest: number | undefined;
+		const own = (await lstat(folder)).mtimeMs;
 		for (const name of await readdir(folder)) {
 			const entry = await lstat(join(folder, name));
 			if (entry.isFile()) bytes += entry.size;
-			newest = Math.max(newest, entry.mtimeMs);
+			if (entry.isFile() && madeByRead(name, entry.size)) continue;
+			newest = Math.max(newest ?? 0, entry.mtimeMs);
 		}
-		return { bytes, newest };
+		return { bytes, newest: newest ?? own };
 	} catch {
 		// Gone or changed under the read: said as unread, never as empty.
 		return undefined;

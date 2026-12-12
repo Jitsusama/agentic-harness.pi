@@ -25,8 +25,6 @@ import {
 	type EngineHold,
 	type EnginePassOptions,
 	engineFoldersStamp,
-	enginePassHeldBy,
-	enginePassHold,
 	type NoEnginePass,
 	sightEngineFolders,
 	takeEngineFolders,
@@ -143,7 +141,7 @@ export async function enginePassLine(
 }
 
 /** Why a pass walked nothing, as a run's line says it. */
-const NO_PASS: Record<Exclude<NoEnginePass, "held-by-file">, string> = {
+const NO_PASS: Record<NoEnginePass, string> = {
 	"held-off": "a pass began within 55 minutes",
 	"no-folder": "no engine folder stands",
 	unread: "the engine's folder can't be read",
@@ -165,10 +163,12 @@ function none(why: string): string {
 }
 
 async function enginePassSaid(asking: EnginePassAsking): Promise<string> {
-	await sightEngineFolders(asking.pass);
-	// Said before any other reason, and before a call is asked about:
-	// under the hold the moment is not what keeps the folders.
-	const hold = await enginePassHeldBy(asking.pass?.engine);
+	// The run goes by the hold its sighting ran under: read again, a
+	// file removed since would have the pass stamp over a key the
+	// sighting left unsighted. Said before any other reason, and
+	// before a call is asked about: under the hold the moment is not
+	// what keeps the folders.
+	const hold = await sightEngineFolders(asking.pass);
 	if (hold !== undefined) return none(heldBy(hold));
 	const why = whyNoEnginePass({
 		began: asking.began,
@@ -188,16 +188,16 @@ async function enginePassSaid(asking: EnginePassAsking): Promise<string> {
 		everyMs: ENGINE_PASS_EVERY_MS,
 		...asking.pass,
 	});
-	// Laid since it was read above: the pass took nothing either.
-	if (took === "held-by-file") {
-		const engine = asking.pass?.engine;
-		const laid = await enginePassHeldBy(engine);
-		return none(heldBy(laid ?? { file: enginePassHold(engine) }));
-	}
 	if (typeof took === "string") return none(NO_PASS[took]);
+	// Laid since the sighting read none: the pass took nothing either.
+	if (!("taken" in took)) return none(heldBy(took.heldBy));
 	const seconds = ((Date.now() - from) / 1000).toFixed(1);
+	// Laid under the pass: it took what it says and stopped there.
+	const stopped = took.heldBy
+		? `, stopped by the hold at ${took.heldBy.file}`
+		: "";
 	return [
-		`engine folders: took ${took.taken}, ${took.bytes} bytes freed on the disk, in ${seconds} s${took.full ? ", stopped full" : ""}`,
+		`engine folders: took ${took.taken}, ${took.bytes} bytes freed on the disk, in ${seconds} s${took.full ? ", stopped full" : ""}${stopped}`,
 		`left: held by a roster ${took.held}`,
 		`rosters unread ${took.unknown}`,
 		`written within seven days ${took.recent}`,
