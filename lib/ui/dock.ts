@@ -43,7 +43,7 @@ import { DOCK_NAME } from "./gate/screen-gates.ts";
 import { repaintOnHeightChange } from "./panel/panel-height.ts";
 import { findEditor, focusedIn, roomForDock } from "./pi-layout.ts";
 import { screenShared } from "./screen-slot.ts";
-import { isTyped, meansPresence } from "./terminal-reports.ts";
+import { focusReport, isTyped, meansPresence } from "./terminal-reports.ts";
 
 /**
  * The chord that moves focus from the editor through every widget that
@@ -145,6 +145,12 @@ interface DockProtocol {
 	 * before it was kept has watched.
 	 */
 	lastSeen?: number;
+	/**
+	 * Whether the window holds focus, by the last report of it either
+	 * way. Absent where the window has reported none, as one that sends
+	 * no such reports never does.
+	 */
+	focused?: boolean;
 	/**
 	 * How many watch the window for the whole session, in any copy, so
 	 * the two times above would say it if somebody were here.
@@ -530,13 +536,27 @@ export function lastKeyAt(): number | undefined {
 /**
  * When the person was last seen at the window, in any copy, or
  * undefined for never: a key at least, and a click, a scroll, a drag or
- * focus arriving where the copy that heard it keeps those.
+ * focus arriving where the copy that heard it keeps those. A time
+ * ahead of the clock, as a clock set back leaves one, is dropped by
+ * itself, so it hides no sign that came after it.
  */
 export function lastSeenAt(): number | undefined {
 	const { lastSeen, lastTyped } = shared();
-	if (lastSeen === undefined || lastTyped === undefined)
-		return lastSeen ?? lastTyped;
-	return Math.max(lastSeen, lastTyped);
+	const now = Date.now();
+	let latest: number | undefined;
+	for (const at of [lastSeen, lastTyped]) {
+		if (at === undefined || at > now) continue;
+		if (latest === undefined || at > latest) latest = at;
+	}
+	return latest;
+}
+
+/**
+ * Whether the window holds focus, in any copy, by its last report
+ * either way, or undefined where it has reported none.
+ */
+export function holdsFocus(): boolean | undefined {
+	return shared().focused;
 }
 
 /**
@@ -609,6 +629,8 @@ function noteKey(
 	data: string,
 ): { consume: true } | undefined {
 	if (meansPresence(data)) owner.lastSeen = Date.now();
+	const focus = focusReport(data);
+	if (focus !== undefined) owner.focused = focus === "in";
 	// Focus and mouse reports aren't typing, and say nothing of a key's repeats.
 	if (!isTyped(data)) return undefined;
 	if (!isKeyRelease(data)) owner.lastTyped = Date.now();

@@ -26,7 +26,7 @@
  * VMs are counted by their processes' names, whoever runs them: the
  * Nix daemon's build users run a VM check's qemu, and the name is all
  * that another user's process shows. A whole reading took 3.9 ms over
- * 767 processes on optimus, every 2 seconds while jobs stand.
+ * 767 processes on the desktop, every 2 seconds while jobs stand.
  *
  * A check with deadlines counts as one VM whatever it runs its machine
  * on, since load breaks its timing the same way: a Nix build running
@@ -335,7 +335,7 @@ export async function readRoom(
 	// Waiting for a lend is only while no builder stands yet.
 	const lending = offload ? undefined : await lendingSince(kernel);
 	// No cgroup stalls more than the whole machine, so the walk, 6 ms
-	// over optimus's 171 cgroups, is only made when it could matter.
+	// over the desktop's 171 cgroups, is only made when it could matter.
 	const felt =
 		memory >= MOST_MEMORY_PRESSURE
 			? await memoryPressureFelt(kernel.cgroups)

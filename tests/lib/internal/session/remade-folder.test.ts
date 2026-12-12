@@ -49,14 +49,14 @@ const unasked = () => undefined;
 describe("sitsInRemoved", () => {
 	it("is so where the kernel names this process's folder removed", () => {
 		expect(
-			sitsInRemoved(removedFrom("/world/trees/a-tree")),
+			sitsInRemoved(removedFrom("/scratch/lane/a-tree")),
 			"named removed",
 		).toBe(true);
 	});
 
 	it("is not so where the kernel names a folder that stands", () => {
 		expect(
-			sitsInRemoved(() => "/world/trees/a-tree"),
+			sitsInRemoved(() => "/scratch/lane/a-tree"),
 			"named as standing",
 		).toBe(false);
 	});

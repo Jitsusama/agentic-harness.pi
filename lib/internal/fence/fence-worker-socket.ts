@@ -15,8 +15,8 @@
  *
  * Landlock is told of the folder rather than the socket, since a rule
  * holds an inode and a node that restarts binds a new one: told of the
- * socket, a fenced agent lost the node at its first restart (tried on
- * optimus, 24 November). So the rule reaches every socket in the folder,
+ * socket, a fenced agent lost the node at its first restart (tried on the
+ * desktop, 24 November). So the rule reaches every socket in the folder,
  * not only the one the variable names: another realm's worker socket the
  * same node serves there among them. The node keeps nothing else there,
  * and the folder must be made once, at boot, as a tmpfiles folder is: one

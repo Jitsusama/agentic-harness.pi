@@ -26,7 +26,7 @@ import {
 
 /** Stand-ins for tokens, never real ones. */
 const SETTINGS = [
-	"@shopify:registry=https://npm.example/node/",
+	"@harbour:registry=https://npm.example/node/",
 	"//npm.example/node/:_authToken=not-a-token",
 	"//proxy.example/:tokenHelper=/home/someone/bin/proxy-token",
 	"_auth=bm90LWEtdG9rZW4=",
@@ -85,7 +85,7 @@ describe("a copy the fence binds, where commands could reach its folder", () => 
 describe("npm's settings without their tokens", () => {
 	it("replaces each token's line with one naming its setting, and keeps every other line", () => {
 		expect(withoutNpmTokens(SETTINGS)?.split("\n")).toEqual([
-			"@shopify:registry=https://npm.example/node/",
+			"@harbour:registry=https://npm.example/node/",
 			"; //npm.example/node/:_authToken is held back by the agent fence",
 			"//proxy.example/:tokenHelper=/home/someone/bin/proxy-token",
 			"; _auth is held back by the agent fence",

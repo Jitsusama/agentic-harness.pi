@@ -518,7 +518,7 @@ export type Sandbox =
 			readonly offload?: Offload;
 			/** The GitHub door's program, where the machine runs the door. */
 			readonly githubDoor?: string;
-			/** Delta's token, minted outside, for dt and `devx ci`. */
+			/** Delta's token, minted outside, for dt and the workplace's CI command. */
 			readonly delta?: DeltaTokenSource;
 			/** The disk a room's gcloud door is judged on, unless the real one. */
 			readonly gcloudDoors?: Disk;
@@ -1100,8 +1100,8 @@ export function wrapFor(
 					place.env,
 					gcloudDoorLaid(sandbox.gcloudDoors),
 				);
-				// dt and `devx ci` read Delta's token from these, in place of
-				// any the person's shell names (`delta-token.ts`).
+				// dt and the workplace's CI command read Delta's token from these,
+				// in place of any the person's shell names (`delta-token.ts`).
 				const delta = deltaVariables(sandbox.delta?.());
 				const cloud = {
 					...made,

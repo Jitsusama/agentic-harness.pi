@@ -240,7 +240,7 @@ export interface Room {
 	readonly floorsMemoryFull?: number;
 	/**
 	 * The kernel's MemAvailable, in GiB, before the floors' keep is taken
-	 * off, which World's walks are held to as optimus's switch is.
+	 * off, which World's walks are held to as the desktop's switch is.
 	 * Nothing where it isn't read, as on a Mac.
 	 */
 	readonly memAvailableGib?: number;
@@ -270,8 +270,8 @@ export interface Room {
  * builds to, from its machines file: their slots for builds, and for VM
  * checks where they can run VMs. While one stands, the queue counts its
  * slots as room of this machine's own, so work waiting here goes there.
- * Without this, the queue held that work for optimus's room alone, and
- * nothing reached the builder (5FWIUS, 29 October).
+ * Without this, the queue held that work for the desktop's room alone,
+ * and nothing reached the builder (5FWIUS, 29 October).
  *
  * The queue can't choose where a build runs: Nix's build hook takes a
  * free slot on a builder that matches first and otherwise builds here.

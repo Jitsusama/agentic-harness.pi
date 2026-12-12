@@ -1,7 +1,7 @@
 /**
  * The person's npm settings as a fenced command reads them: every line
  * but those holding a registry's token. `dev up` writes `~/.npmrc` with
- * the registries Shopify's packages come from, a helper that signs
+ * the registries the workplace's packages come from, a helper that signs
  * package-proxy's requests, and a Cloudsmith token, so a fenced pnpm
  * needs the file but no fenced command should read the token (IDEGAT,
  * 13 November). A copy without the token's lines, made outside, is bound

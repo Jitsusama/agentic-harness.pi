@@ -334,8 +334,8 @@ function split(
  * repositories there are split out (`aroundGits`): nothing in the room's
  * work folder, whose trees are only the fence's lanes'; what lies beside
  * the way to it, but for a repository the machine names, in a folder
- * holding it, as `/world` and `/world/trees` do (round 000022 on #2660,
- * B); and `cwd` itself everywhere else. `work` is the room's work
+ * holding it, as `/world` and its `trees` folder do (round 000022 on
+ * #2660, B); and `cwd` itself everywhere else. `work` is the room's work
  * folder, nothing off a room.
  */
 export function standingOnRoom(

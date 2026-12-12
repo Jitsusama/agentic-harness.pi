@@ -6,7 +6,7 @@
  * condition for Passwords' copy, f00d637d, and its terms, 75d72817).
  *
  * The fence wraps each command in bubblewrap, never pi itself, so a
- * session's own process shows nothing either way: every pi on optimus
+ * session's own process shows nothing either way: every pi on the desktop
  * had NoNewPrivs 0 and the machine's mount namespace on 16 November,
  * fenced or not. A command shows it. Each process at the end of a
  * command's tree is judged, and the command is proven fenced only when
@@ -485,7 +485,7 @@ function keeperOf(command: Process, kept: string): string | undefined {
 
 /**
  * The programs a tee runs as: tee itself, or coreutils whole, which runs
- * as the program its first word names, as optimus's tee does.
+ * as the program its first word names, as the desktop's tee does.
  */
 const TEE_PROGRAMS: ReadonlySet<string> = new Set(["tee", "coreutils"]);
 

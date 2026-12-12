@@ -123,7 +123,7 @@ const INSIDE = `${PART}(/${PART})*`;
  *
  * A sparse index is listed as it stands, a folder it keeps closed as
  * one entry. Opening them has git read every tree under each, which in
- * a World tree on optimus, whose trees aren't all on disk, hadn't
+ * a World tree on the desktop, whose trees aren't all on disk, hadn't
  * ended after two minutes where this takes a twentieth of a second
  * (85PKB2's measure, 3 December).
  *
@@ -410,8 +410,8 @@ const STAMPED =
 
 /**
  * The filesystems, by the type `statfs` gives, on which a file written
- * out has its next write through a mapping change its times: ext4
- * (lab on a cloud room, 3 December) and btrfs, optimus's. On tmpfs no
+ * out has its next write through a mapping change its times: ext4 (lab
+ * on a cloud room, 3 December) and btrfs, the desktop's. On tmpfs no
  * write-out helps, since nothing is written anywhere: a mapped write
  * there changed no time before or after one (the same lab; council
  * 000007 on #2678, F1, F17). Any other counts as tmpfs does until a
@@ -642,7 +642,7 @@ function keep(index: string, stamp: string, links: readonly string[]): void {
  * The size an index is read ahead from, 4 MiB: the look lists a
  * smaller one in a few milliseconds, less than a reading ahead costs
  * the git that waits for it. World's index on a cloud room is hundreds
- * of megabytes and took over a second; on optimus it is 1.5 MB
+ * of megabytes and took over a second; on the desktop it is 1.5 MB
  * (council 000006 on #2675, F4, F13, F19, F23).
  */
 const LARGE = 4 * 1024 * 1024;
