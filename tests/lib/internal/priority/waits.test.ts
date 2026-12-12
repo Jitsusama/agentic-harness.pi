@@ -102,7 +102,7 @@ describe("why each job waits", () => {
 	});
 
 	// 22 November: an `elsewhere run harness-check` bound for the Mac sat
-	// over half an hour behind optimus's memory and CPU (1OGSE7).
+	// over half an hour behind the desktop's memory and CPU (1OGSE7).
 	it("gives a sent elsewhere run its turn while memory and CPU are pressed, when its booking fits", () => {
 		const sent = older("sent", 9_000, {
 			what: "elsewhere run harness-check -- pnpm exec vitest run tests/lib",

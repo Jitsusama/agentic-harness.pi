@@ -1,16 +1,17 @@
 /**
  * Delta's token for the agent fence, minted outside it by mint.
  *
- * World's `dt`, and `devx ci`, take a bearer for Delta from `WGH_TOKEN`
- * when `WGH_HOST` names Delta, and send it to Delta alone, handing git
- * its share as an `http.extraHeader` through the environment, never on
- * a command line (World's `system/scm/delta/docs/CLI.md`). Inside the
- * fence they otherwise find no credential, since mint, which mints one,
- * answers only outside, and dev's token cache is hidden: so a fenced
- * session could neither read a pull request nor push a branch with them.
+ * World's `dt`, and the workplace's CI command, take a bearer for Delta
+ * from `WGH_TOKEN` when `WGH_HOST` names Delta, and send it to Delta
+ * alone, handing git its share as an `http.extraHeader` through the
+ * environment, never on a command line (World's
+ * `system/scm/delta/docs/CLI.md`). Inside the fence they otherwise find
+ * no credential, since mint, which mints one, answers only outside, and
+ * dev's token cache is hidden: so a fenced session could neither read a
+ * pull request nor push a branch with them.
  *
  * So pi asks mint here, outside, and hands each fenced command the token
- * and the host. It is a Minerva token for Delta as the person, writing
+ * and the host. It is a workplace token for Delta as the person, writing
  * included, for up to a day: less than an unfenced session holds, which
  * is the whole token cache, but more than the GitHub door gives, which
  * keeps its token outside. That risk is recorded (ISXEG8, 23 November)
@@ -61,7 +62,7 @@ const PATIENCE_MS = 2000;
 /** A JWT: three base64url parts, each letters, digits, `-` and `_`. */
 const JWT = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 
-/** The longest token taken, well past a Minerva token's 1 to 2 KiB. */
+/** The longest token taken, well past a workplace token's 1 to 2 KiB. */
 const LONGEST = 8192;
 
 /** Gives Delta's token for a fenced command, or nothing. */

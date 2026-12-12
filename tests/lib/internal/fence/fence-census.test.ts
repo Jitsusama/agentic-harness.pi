@@ -1,7 +1,7 @@
 /**
  * The fence's census (lib/internal/fence/fence-census.ts), over a /proc of the
  * test's own: processes laid out as the bash tool and bubblewrap leave
- * them on a machine, as seen on optimus on 16 November. A fenced
+ * them on a machine, as seen on the desktop on 16 November. A fenced
  * command's tree ends in bubblewrap's child, with NoNewPrivs, mounts of
  * its own and a root where what the fence hides is gone; an unfenced
  * one ends in the machine's mounts without it; a session running
@@ -253,7 +253,7 @@ function keeper(pid: number, parent: number, session: string): void {
 /**
  * The tee keeping a call's output, a fork of its keeper that ran tee:
  * the store's tee, or its coreutils whole, which runs as the program
- * its first word names, as on optimus.
+ * its first word names, as on the desktop.
  */
 function tee(
 	pid: number,
@@ -855,8 +855,8 @@ describe("the fence's census", () => {
 
 		/**
 		 * A host's pi at `pid`, running no command, with nothing asked. It
-		 * carries TERM with no terminal, as optimus's user manager hands it
-		 * to every service (#2554's round, A).
+		 * carries TERM with no terminal, as the desktop's user manager hands
+		 * it to every service (#2554's round, A).
 		 */
 		function host(pid: number): void {
 			lay({

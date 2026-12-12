@@ -248,7 +248,7 @@ describe("whose turn it is", () => {
 			`nix eval --json "$f#checks.x86_64-linux" --apply builtins.attrNames | jq -M -r '.[]'`,
 			`nix eval --json "path:$t#checks" --apply 'c: builtins.mapAttrs (_: builtins.attrNames) c'`,
 			`nix eval --json .#checks --apply 'c: builtins.mapAttrs (s: v: builtins.attrNames v) c'`,
-			`nix eval --json .#checks.x86_64-linux --apply 'a: builtins.filter (n: n != "penelope") (builtins.attrNames a)'`,
+			`nix eval --json .#checks.x86_64-linux --apply 'a: builtins.filter (n: n != "skiff") (builtins.attrNames a)'`,
 		];
 		for (const command of named) {
 			expect(needsGibOfCommand("build", command)).toBe(4);
@@ -274,7 +274,7 @@ describe("whose turn it is", () => {
 
 	it("holds a zone's evaluation tests to what nix-unit held when it was killed, at least", () => {
 		const tec =
-			"~/.local/state/tec/toolchain/base_profile/bin/tec run //system/aquifer/converge:evalTests";
+			"~/.local/state/tec/toolchain/base_profile/bin/tec run //system/cistern/converge:evalTests";
 		expect(kindOf(tec)).toBe("build");
 		expect(kindOf("nix-unit --flake .#tests")).toBe("build");
 		expect(needsGibOfCommand("build", tec)).toBe(EVAL_TESTS_GIB);
@@ -285,7 +285,7 @@ describe("whose turn it is", () => {
 		expect(whatOf(chain).slice(0, tec.length)).toBe(tec);
 		// Named, not run, or another target: no floor.
 		expect(leastGibOfCommand(`echo "then ${tec}"`)).toBe(0);
-		expect(leastGibOfCommand("tec run //system/aquifer/converge:test")).toBe(0);
+		expect(leastGibOfCommand("tec run //system/cistern/converge:test")).toBe(0);
 		expect(leastGibOfCommand("ls /nix/store/x-nix-unit-2.0")).toBe(0);
 	});
 

@@ -113,8 +113,8 @@ does, so the wait never uses it up (see
 | vm-test | A VM or a test's driver run here, `run-subtests` | timed | 6 GiB |
 | vm-check | A Nix build of a VM test, which the daemon runs | bulk | 6 GiB |
 | benchmark | `cargo bench`, `hyperfine` | timed | 2 GiB |
-| stamp | a deploy's whole suite: `node deploy/suite.mjs` or `node estero/suite.mjs`, and `npm test` run in a folder of Acceluary's; only the capped build starts beside one | timed | 4 GiB |
-| timed-run | one of Acceluary's paired timings: `node tools/timed.mjs` run in a folder of Acceluary's, whatever it times | timed | 4 GiB |
+| stamp | a deploy's whole suite: `node deploy/suite.mjs` or `node estero/suite.mjs`, and `npm test` run in a folder of the work project `lib/internal/priority/queue.ts` names; only the capped build starts beside one | timed | 4 GiB |
+| timed-run | one of that work project's paired timings: `node tools/timed.mjs` run in one of its folders, whatever it times | timed | 4 GiB |
 | build | Nix builds and checks, evaluations of a whole machine or home (`nix eval` or `nix-instantiate` naming nixosSystem, nixosConfigurations, system.build or toplevel), `rg` and `git grep` over a whole World checkout, `nixos-rebuild`, `home-manager switch`, `darwin-rebuild`, cargo's builds and tests (aliases, toolchains and flags too), `make -j`, `cmake --build`, `go build` and `go test`, vitest and the pnpm scripts that run it (`pnpm check`, `pnpm test`, `pnpm test:<lane>`), type checks (`tsc`, `vue-tsc` and `tsgo` by name or a bin folder's path, and a `typecheck` or `type-check` script run by pnpm, yarn, bun or `npm run`; not a version, help, `--init`, `--showConfig`, `--clean` or watch run), `changed-checks`, `nix-fast-build`, `nix eval` of every check | bulk | 4 GiB |
 | world-walk | `git push`, `fetch`, `pull`, `clone`, `gc`, `repack`, `pack-objects`, `rebase`, `cherry-pick`, `revert`, `merge` or `sparse-checkout` in or against a World checkout; not `-h` or `--help` given just before or after the subcommand, nor a rebase's, pick's, revert's or merge's `--abort`, `--quit`, `--show-current-patch` or `--edit-todo`, nor `sparse-checkout` alone, its `list` or `check-rules` | bulk | 6 GiB |
 
@@ -250,7 +250,8 @@ search of a whole World checkout, so it waits its turn.
 `/guards home-search block` refuses it every time. Other walkers (`ag`, `ack`, `ugrep`, `tree`, `du`), `bash -c`
 and a home held in a variable go unread.
 
-On optimus, a `tec build`, `tec install` or `tec test`, and a `nix
+On the one machine `lib/internal/priority/world-builds.ts` names, the
+desktop, a `tec build`, `tec install` or `tec test`, and a `nix
 build`, `nix flake check` or `nix-build` run in a World folder or
 naming one, are refused by the `world-build-here` guard, in block
 mode. The machine is the person's, and saying so didn't hold: on 3
@@ -268,7 +269,7 @@ The command is read as the queue reads it, past prefixes, `find
 words and reads such as `tec query` and `nix eval` go ahead, as does
 any build on another machine.
 
-On optimus an `elsewhere run` that would run there is refused by the
+On that same machine an `elsewhere run` that would run there is refused by the
 `elsewhere-here` guard, in block mode: one told `--here`, one from a
 session on no quest, one elsewhere places there or says nothing of
 when asked, and one whose placing can't be told. That last is a run

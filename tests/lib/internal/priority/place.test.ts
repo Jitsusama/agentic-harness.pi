@@ -73,7 +73,7 @@ describe("placeChildren", () => {
 
 	it("writes the pid off pi's thread, so a spawn returns before the move", async () => {
 		// Moving a process between cgroups waits out an RCU grace period,
-		// 5 to 7 ms on optimus, which pi's thread paid on every spawn.
+		// 5 to 7 ms on the desktop, which pi's thread paid on every spawn.
 		const dir = mkdtempSync(join(tmpdir(), "place-"));
 		try {
 			const procs = join(dir, "cgroup.procs");
