@@ -155,15 +155,68 @@ describe("whether a node's word may free a tree, on a machine that lays no worke
 		).toBeUndefined();
 	});
 
-	it("may not where any other socket the node's folder holds was asked", () => {
-		const other = "/runtime/a-node/made-up.sock";
+	// A machine in two realms runs a node for each, in the one folder,
+	// and the sweep asks both: held to its own realm's and home's alone,
+	// the word was never sound there and no tree was ever told spent.
+	it("may at every socket in its own socket's folder, as a machine in two realms asks", () => {
+		const second = "/runtime/a-node/personal.sock";
 
-		expect(freesNothingFor(askedAtOwn({ sockets: [OWN, other] }))).toBe(
-			`${other} was asked, and it is neither this session's realm's node's socket nor home's`,
+		expect(
+			freesNothingFor(askedAtOwn({ sockets: [OWN, second] })),
+		).toBeUndefined();
+		expect(
+			freesNothingFor(askedAtOwn({ sockets: [second, OWN] })),
+		).toBeUndefined();
+	});
+
+	it("may not where a socket in another folder was asked, though it has the name", () => {
+		const elsewhere = "/runtime/another/home.sock";
+		const under = "/runtime/a-node/under/personal.sock";
+		const why = (socket: string) =>
+			`${socket} was asked, and it is no socket in the folder of this session's realm's node's socket or of home's`;
+
+		expect(freesNothingFor(askedAtOwn({ sockets: [OWN, elsewhere] }))).toBe(
+			why(elsewhere),
 		);
-		expect(freesNothingFor(askedAtOwn({ own: [] }))).toBe(
-			`${OWN} was asked, and it is neither this session's realm's node's socket nor home's`,
+		expect(freesNothingFor(askedAtOwn({ sockets: [OWN, under] }))).toBe(
+			why(under),
 		);
+		expect(freesNothingFor(askedAtOwn({ own: [] }))).toBe(why(OWN));
+	});
+
+	it("holds a second realm's socket to what its own is held to: a socket, no link", () => {
+		const second = "/runtime/a-node/personal.sock";
+
+		expect(
+			freesNothingFor(
+				askedAtOwn({
+					sockets: [OWN, second],
+					disk: { ...sound, isSocket: (path) => path !== second },
+				}),
+			),
+		).toBe(`${second} isn't a socket`);
+		expect(
+			freesNothingFor(
+				askedAtOwn({
+					sockets: [OWN, second],
+					disk: {
+						...sound,
+						real: (path) => (path === second ? OWN : path),
+					},
+				}),
+			),
+		).toBe(`${second} isn't a socket`);
+	});
+
+	it("may not at a second realm's socket on a system whose fence isn't known", () => {
+		expect(
+			freesNothingFor(
+				askedAtOwn({
+					sockets: [OWN, "/runtime/a-node/personal.sock"],
+					platform: "darwin",
+				}),
+			),
+		).toMatch(/^this machine lays no worker socket/);
 	});
 
 	it("may not where the socket's folder is a link or others may write it", () => {
