@@ -101,6 +101,7 @@ import {
 import { askedReport, type CostDetails, HELD_ELSEWHERE } from "./reports.ts";
 import { noteLoad, recordTurn } from "./resources.ts";
 import { recordWhoServed } from "./served.ts";
+import { settlingAfter } from "./unread.ts";
 
 /** Where each session's per-turn resource figures are kept. */
 const resourcesDir = () => join(stateDir("observability"), "resources");
@@ -352,7 +353,16 @@ export default function spendWorkflow(pi: ExtensionAPI) {
 		}
 	};
 
-	registerKeeper(pi, async (lost) => indexOnce(await open(), lost));
+	// The keeper's pass alone takes away the table nothing reads: it is
+	// the one pass every machine runs unasked, and it is told when its
+	// own lease is lost.
+	const keeping = settlingAfter(
+		() => stateDir("observability"),
+		open,
+		indexOnce,
+		ending.signal,
+	);
+	registerKeeper(pi, keeping.pass);
 
 	// A second connection, opened read-only, so no query can write
 	// whatever it says. Opened after the store, which makes the views.
@@ -439,6 +449,7 @@ export default function spendWorkflow(pi: ExtensionAPI) {
 		ending.abort();
 		await settled(opening);
 		await settled(indexing);
+		await settled(keeping.underWay());
 		const closingReader = reader;
 		reader = null;
 		if (closingReader) {
