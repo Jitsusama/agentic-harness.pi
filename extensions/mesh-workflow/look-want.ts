@@ -105,7 +105,9 @@ export function crossingRefusal(
 	if (refused) {
 		// The door is in the words: a session is told its id nowhere else.
 		const mine =
-			look.kind === "terminal" && own ? ` This session's own is ${own}.` : "";
+			look.kind === "terminal" && own
+				? ` This session's own id is ${own}.`
+				: "";
 		return `${refused} A look from this machine reaches the person only so. ${targetCall(look.kind)}${mine}`;
 	}
 	const parts = {
