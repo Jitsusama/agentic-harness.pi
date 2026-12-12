@@ -20,7 +20,7 @@ import { afterEach, it as everywhere, expect } from "vitest";
 import {
 	listsFirstProcess,
 	seesEveryProcess,
-} from "../../extensions/work-integration/sweep.ts";
+} from "../../lib/core/work/busy-among.ts";
 
 const run = promisify(execFile);
 // The script fails before sweeping where it can't see every process, as

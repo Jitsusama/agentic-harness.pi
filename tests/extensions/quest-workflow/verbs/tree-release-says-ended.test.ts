@@ -16,6 +16,7 @@ import { fakeCtx, refused, succeeded } from "../_helpers.ts";
 import {
 	fixture,
 	KEPT,
+	machine,
 	questWithTrees,
 	type Releasing,
 	sessionState,
@@ -87,12 +88,18 @@ describe("a quest's tree given back with `tree-release`", () => {
 		] as const) {
 			succeeded(await handle(other, fakePi(), elsewhere, params));
 		}
+		const askedOf: string[] = [];
+		machine.stands = (tree) => {
+			askedOf.push(tree);
+			return undefined;
+		};
 
 		const blocked = refused(await act({ action: "tree-release", cwd: path }));
 
 		expect(blocked.guidance).toContain(
 			`Tree release blocked: It holds work. Resolve the conflict and retry, or pass force:true after confirming with the person. Its provider wasn't told that the tree's work has ended, so it kept nothing of it aside: another live quest, ${other.questId}, tracks the tree.`,
 		);
+		expect(askedOf, "the trees the machine was asked of").toEqual([]);
 	});
 
 	it("says no such thing where a sealed quest's tree is refused by a provider that was told", async () => {
@@ -158,6 +165,11 @@ describe("a quest's tree given back with `tree-release`", () => {
 	});
 });
 
+// What the room's file of a quest's sessions decides. The suite answers
+// for the machine that nobody else stands in the tree; a real room's pi
+// counts its processes in a namespace of its own and can't say, so
+// there the word is withheld whatever this file holds
+// (ended-asks-the-machine.test.ts).
 describe("a quest's tree on a room, where its sessions lie in a file beside its README", () => {
 	beforeEach(() => {
 		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");

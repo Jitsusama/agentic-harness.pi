@@ -112,10 +112,8 @@ import {
 import { questsRootNow } from "../extensions/quest-workflow/config.ts";
 import {
 	judgedProviders,
-	listsFirstProcess,
 	logSweep,
 	type SweepEnd,
-	seesEveryProcess,
 	sweepAndLog,
 	sweepLockPath,
 } from "../extensions/work-integration/sweep.ts";
@@ -132,6 +130,10 @@ import {
 	storeLines,
 } from "../extensions/work-integration/sweep-stores.ts";
 import type { TreeProvider } from "../lib/core/work/broker.ts";
+import {
+	listsFirstProcess,
+	seesEveryProcess,
+} from "../lib/core/work/busy-among.ts";
 import {
 	isTreeProvider,
 	registerTreeProvider,

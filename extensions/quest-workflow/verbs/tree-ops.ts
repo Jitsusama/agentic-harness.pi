@@ -48,12 +48,15 @@ import {
 	refuse,
 } from "./shared.ts";
 import {
+	askedWhoElse,
 	atItsEnd,
 	heldByAnotherQuest,
+	keptForAnother,
 	type PruneSaid,
 	prunesSaid,
 	sessionsWithin,
 	unsaidEnded,
+	type Within,
 	whyItStands,
 } from "./tree-ended.ts";
 
@@ -493,15 +496,17 @@ export async function treeRelease(
 			`Tree at ${displayPath(target.path)} is ${kind}, not scaffolded by the tool. Releasing it would delete a shared checkout; pass force:true after confirming with the person.`,
 		);
 	}
-	const within = sessionsWithin(state, target.path, () =>
-		readSessionsFromQuest(state),
-	);
-	const { attached } = within;
-	if (attached.length > 0 && !force && !gone) {
-		return refuse(
-			`Tree at ${displayPath(target.path)} is kept by the ${whyItStands(within)}. Passing force:true, after confirming with the person, takes it from under them and discards what it holds.`,
-		);
-	}
+	const standing = () =>
+		sessionsWithin(state, target.path, () => readSessionsFromQuest(state));
+	const kept = (within: Within) =>
+		within.attached.length > 0 && !force && !gone
+			? refuse(
+					`Tree at ${displayPath(target.path)} is kept by the ${whyItStands(within)}. Passing force:true, after confirming with the person, takes it from under them and discards what it holds.`,
+				)
+			: undefined;
+	const before = standing();
+	const keptBefore = kept(before);
+	if (keptBefore) return keptBefore;
 	// Prefer the provider that created the tree, recorded as its
 	// providerId, so a prune reaches the same provider even if the
 	// registry's resolution order changed since the tree was made.
@@ -523,10 +528,34 @@ export async function treeRelease(
 	// the work is not wanted, so neither is told anything. Sealed by the
 	// read that found nobody within, not by what this session last
 	// knew: another may have reopened the quest since.
+	// The machine is asked who else stands in the tree, which walks
+	// every process and yields, so the quest's record is read again once
+	// it has answered: who stands within, and whether it is sealed still.
 	const said: PruneSaid[] = [];
+	const asked =
+		before.sealed && !force
+			? await askedWhoElse(state, target, provider, before)
+			: undefined;
+	// A stop pressed while the machine was asked reaches no provider:
+	// one told the tree's work has ended would start on it under a
+	// signal that has already fired.
+	if (signal?.aborted) {
+		return refuse(
+			`Releasing the tree at ${displayPath(target.path)} was stopped while this machine was asked who else stands within it, so its provider was asked nothing.`,
+		);
+	}
+	const within = standing();
+	const keptSince = kept(within);
+	if (keptSince) return keptSince;
+	const another = gone ? undefined : keptForAnother(asked);
+	if (another !== undefined) {
+		return refuse(
+			`Tree at ${displayPath(target.path)} is kept: ${another}. Passing force:true, after confirming with the person, takes it from under what runs there and discards what it holds.`,
+		);
+	}
 	const end =
 		within.sealed && !force
-			? atItsEnd(state, target, provider, within, said)
+			? atItsEnd(state, target, provider, within, said, asked)
 			: undefined;
 	const told = () => {
 		const lines = prunesSaid(said);
