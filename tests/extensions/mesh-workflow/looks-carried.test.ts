@@ -10,6 +10,7 @@ import {
 	mkdtempSync,
 	renameSync,
 	rmSync,
+	symlinkSync,
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
@@ -18,6 +19,7 @@ import { dirname, join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { askAboutLooks } from "../../../extensions/mesh-workflow/peer/looks.ts";
+import { arrivalRecordOf } from "../../../lib/internal/carry/arrival-record.ts";
 import { thisMachine } from "../../../lib/internal/machine/machine.ts";
 import {
 	type Look,
@@ -269,6 +271,14 @@ describe("a look of a session a carry closed here", () => {
 			left + 60_000,
 		);
 
+	/** The record an arrival of `session` here left at `at`, coming whole. */
+	const arrived = (session: string, at: number) =>
+		written(
+			arrivalRecordOf(join(workspaces, QUEST), session),
+			{ whole: true },
+			at,
+		);
+
 	/** The presence `session` left here as its pi closed, a minute ago. */
 	const closed = (session: string, over: Partial<Presence> = {}) =>
 		presence({ session, ended: stamped(left + 60_000), ...over });
@@ -386,6 +396,106 @@ describe("a look of a session a carry closed here", () => {
 		expect(states()).toEqual({
 			"Notes 1": "resolved, its session ended",
 		});
+	});
+
+	// A round trip leaves here what this machine last heard of the
+	// session, its closing as it first left, until it says anything
+	// here again: an arrival since says that word is of an earlier stay.
+	it("stays where its session arrived here again since it was heard to end", async () => {
+		pointed("S2");
+		carried("S2");
+		arrived("S2", left + 90_000);
+		const stale = closed("S2");
+
+		await turn([stale], [], [stale]);
+
+		expect(states()).toEqual({ "Notes 1": "waiting" });
+	});
+
+	it("stays where it arrived here again, though the machine it left says that look still", async () => {
+		const look = pointed("S2");
+		carried("S2");
+		arrived("S2", left + 90_000);
+		const stale = closed("S2");
+		const there = elsewhere("S2", [look]);
+
+		await turn([stale, there], [there], [stale]);
+
+		expect(states()).toEqual({ "Notes 1": "waiting" });
+	});
+
+	it("leaves where its session ended here after it arrived again", async () => {
+		pointed("S2");
+		carried("S2");
+		arrived("S2", left + 30_000);
+		const ended = closed("S2");
+
+		await turn([ended], [], [ended]);
+
+		expect(states()).toEqual({
+			"Notes 1": "resolved, its session ended",
+		});
+	});
+
+	it("leaves where no quest has any scratch here, and its session ended", async () => {
+		pointed("S2");
+		const ended = closed("S2");
+
+		await turn([ended], [], [ended]);
+
+		expect(states()).toEqual({
+			"Notes 1": "resolved, its session ended",
+		});
+	});
+
+	// Records that can't be read say nothing either way, so the look
+	// waits for a turn that can read them. A link to itself can't be
+	// followed, by any user.
+	it("stays for a turn where the carry's records can't be read", async () => {
+		pointed("S2");
+		symlinkSync(workspaces, workspaces);
+		const ended = closed("S2");
+
+		await turn([ended], [], [ended]);
+
+		expect(states()).toEqual({ "Notes 1": "waiting" });
+	});
+
+	it("stays where they can't be read, though another machine says that look", async () => {
+		const look = pointed("S2");
+		symlinkSync(workspaces, workspaces);
+		const ended = closed("S2");
+		const there = elsewhere("S2", [look]);
+
+		await turn([ended, there], [there], [ended]);
+
+		expect(states()).toEqual({ "Notes 1": "waiting" });
+	});
+
+	// An ending the records don't gainsay and another machine saying
+	// the look agree: it is theirs, whoever carries on its quest here.
+	it("leaves on another machine's word where its session ended here with no carry", async () => {
+		const look = pointed("S2", 1, "Q2");
+		const sibling = presence({ session: "S7", quest: "Q2" });
+		const ended = closed("S2");
+		const there = elsewhere("S2", [look]);
+
+		await turn([sibling, ended, there], [sibling, there], [ended]);
+
+		expect(states()).toEqual({
+			"Notes 1": "resolved, its session ended",
+		});
+	});
+
+	it("stays where it arrived here again and the ending heard here says no time", async () => {
+		pointed("S2");
+		carried("S2");
+		arrived("S2", left + 90_000);
+		const stale = closed("S2", { ended: "no time" });
+
+		await turn([stale], [], [stale]);
+
+		expect(states()).toEqual({ "Notes 1": "waiting" });
 	});
 });
 

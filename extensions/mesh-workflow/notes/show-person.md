@@ -134,10 +134,18 @@ session there and nothing has started it there since, the look
 stays, whether the session runs elsewhere or its carry failed and
 it waits to be opened again. Only another machine's word takes it
 then: that the session ended there, or that look said as its own.
+A session that left by a carry and arrived there again is heard,
+until it says anything there, only by its closing as it left, so
+an ending said before its newest arrival takes no look either.
+And records that can't be read say nothing either way: the look
+waits for a turn that can read them.
 What that costs: a look of a session carried to a machine this
 one never hears, or whose failed carry nobody opens again, stays
-until he clears it, and each turn lists the folder of every
-quest's scratch once for each such session. A look just
+until he clears it, as every look that would go on an ending
+does while the folder of every quest's scratch is there and
+can't be looked at; and each turn lists that folder for each
+session whose look is about to go, once where it never left by a
+carry and up to three times where it did. A look just
 written by an arrival is ended by nothing another machine said
 before it was written, and counts as unheard only ten minutes
 after. On a machine
