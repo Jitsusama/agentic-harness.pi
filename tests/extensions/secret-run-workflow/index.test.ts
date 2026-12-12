@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { answerText } from "../../../extensions/secret-run-workflow/index.ts";
+import {
+	answerText,
+	noKept,
+} from "../../../extensions/secret-run-workflow/index.ts";
 
 describe("what the agent hears of an answer", () => {
 	it("says a yes's exit and masked output", () => {
@@ -47,15 +50,13 @@ describe("what the agent hears of an answer", () => {
 		expect(text).toBe(
 			`The ask was refused before it reached Joel: ${why}. Joel saw nothing of it.`,
 		);
-		expect(text).not.toContain("said no");
-		expect(text).not.toContain("Don't ask again");
 	});
 
 	it("says a refusal with no why as one Joel never saw, and that none was given", () => {
 		const text = answerText({ state: "refused", why: "" });
 
 		expect(text).toBe(
-			"The ask was refused before it reached Joel, and what refused it said nothing of why. Joel saw nothing of it.",
+			"The ask was refused before it reached Joel, and what refused it said nothing of why. Joel saw nothing of it. Tell your orchestrator, as a finding, that a secret ask was refused with no reason given.",
 		);
 	});
 
@@ -95,5 +96,29 @@ describe("what the agent hears of an answer", () => {
 		expect(text).toBe(
 			"The ask ended stopped: stopped once Joel had said yes, with its command running; how that ended isn't known.",
 		);
+	});
+});
+
+describe("what a session holds for the hour", () => {
+	const WHAT = '["op://Work/Registry/token",["true"]]';
+
+	it("keeps Joel's own no to what was asked, from when it was answered", () => {
+		expect(
+			noKept({ state: "refused", why: "refused by Joel" }, WHAT, 1_000),
+		).toEqual({ what: WHAT, at: 1_000 });
+	});
+
+	it.each([
+		["the daemon's refusal, unseen by him", "refused", "not listed"],
+		[
+			"a refusal on the way to his machine",
+			"refused",
+			"refused before it reached Joel: nothing answers asks here",
+		],
+		["a refusal that says nothing of why", "refused", ""],
+		["an ask that ran", "ran", ""],
+		["an ask that ran out", "expired", "nobody answered in 10 minutes"],
+	])("keeps nothing for %s", (_what, state, why) => {
+		expect(noKept({ state, why }, WHAT, 1_000)).toBeUndefined();
 	});
 });

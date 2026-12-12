@@ -413,9 +413,6 @@ describe("Joel's no, standing for the hour", () => {
 		return (await ended).state;
 	}
 
-	// The round on #2730, B: the no was kept only once the filing that
-	// waited read it, and an answered ask no longer counted as waiting,
-	// so a re-ask sent in between reached Joel again.
 	// Until 12 December 2026 any ask answered "refused" stood as his no,
 	// so a refusal the daemon made unseen kept the machine from asking
 	// him for an hour, in his name.
@@ -437,6 +434,9 @@ describe("Joel's no, standing for the hour", () => {
 		},
 	);
 
+	// The round on #2730, B: the no was kept only once the filing that
+	// waited read it, and an answered ask no longer counted as waiting,
+	// so a re-ask sent in between reached Joel again.
 	it("holds a re-ask to a no the filing that waited on it hasn't read yet, or never will", async () => {
 		leftAnswered("refused");
 

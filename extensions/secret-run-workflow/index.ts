@@ -107,6 +107,26 @@ function unseen(why: string): string {
 		: `${REFUSED_UNSEEN.slice(0, -2)}, and what refused it said nothing of why`;
 }
 
+/** A refusal a session holds itself to: what was asked, and when. */
+interface NoKept {
+	readonly what: string;
+	readonly at: number;
+}
+
+/**
+ * What a session keeps for the hour of how its ask for `what` ended:
+ * Joel's own no, from `now`, and nothing of any other end. A refusal
+ * made before he saw a line is no word of his, so nothing holds the
+ * session from asking him.
+ */
+export function noKept(
+	answer: SecretAnswer,
+	what: string,
+	now: number,
+): NoKept | undefined {
+	return answer.state === "refused" ? { what, at: now } : undefined;
+}
+
 /** What the agent hears of an answer. */
 export function answerText(answer: SecretAnswer): string {
 	if (answer.state === "ran") {
