@@ -239,7 +239,7 @@ export default function subagentWorkflow(pi: ExtensionAPI) {
 	});
 
 	// Announce the registration hook for other pi
-	// extensions. A Shopify-style credentials helper that
+	// extensions. A workplace's credentials helper that
 	// listens here can drop an extension path into the
 	// engine-wide registry so even `isolated: true`
 	// subagents inherit auth without the user having to

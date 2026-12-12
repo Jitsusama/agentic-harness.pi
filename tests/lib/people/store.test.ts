@@ -31,12 +31,12 @@ describe("addIdentity", () => {
 		const identity = store.addIdentity({
 			id: "dana-okafor",
 			names: ["Dana Okafor"],
-			handles: ["slack:dana.okafor", "github:Jitsusama"],
+			handles: ["slack:dana.okafor", "github:DanaOk"],
 		});
 		expect(identity.id).toBe("dana-okafor");
 		expect(identity.handles).toEqual([
 			{ type: "slack", value: "dana.okafor" },
-			{ type: "github", value: "Jitsusama" },
+			{ type: "github", value: "DanaOk" },
 		]);
 		expect(store.getIdentity("dana-okafor")).toEqual(identity);
 	});
@@ -109,15 +109,15 @@ describe("addHandle / addName / removeHandle / removeName", () => {
 	});
 
 	it("addHandle adds a new handle and persists", () => {
-		const identity = store.addHandle("dana-okafor", "github:Jitsusama");
+		const identity = store.addHandle("dana-okafor", "github:DanaOk");
 		expect(identity.handles).toContainEqual({
 			type: "github",
-			value: "Jitsusama",
+			value: "DanaOk",
 		});
 		const reloaded = createPeopleStore({ dir });
 		expect(reloaded.getIdentity("dana-okafor")?.handles).toContainEqual({
 			type: "github",
-			value: "Jitsusama",
+			value: "DanaOk",
 		});
 	});
 
@@ -133,11 +133,11 @@ describe("addHandle / addName / removeHandle / removeName", () => {
 	});
 
 	it("removeHandle drops the handle", () => {
-		store.addHandle("dana-okafor", "github:Jitsusama");
-		const identity = store.removeHandle("dana-okafor", "github:Jitsusama");
+		store.addHandle("dana-okafor", "github:DanaOk");
+		const identity = store.removeHandle("dana-okafor", "github:DanaOk");
 		expect(identity.handles).not.toContainEqual({
 			type: "github",
-			value: "Jitsusama",
+			value: "DanaOk",
 		});
 	});
 
@@ -204,12 +204,12 @@ describe("lookup", () => {
 		store.addIdentity({
 			id: "dana-okafor",
 			names: ["Dana Okafor", "Dana"],
-			handles: ["slack:dana.okafor", "github:Jitsusama"],
+			handles: ["slack:dana.okafor", "github:DanaOk"],
 		});
 		store.addIdentity({
-			id: "xiao-li",
-			names: ["Xiao Li"],
-			handles: ["slack:xiao.li"],
+			id: "timo-ek",
+			names: ["Timo Ek"],
+			handles: ["slack:timo.ek"],
 		});
 	});
 
@@ -219,12 +219,12 @@ describe("lookup", () => {
 
 	it("findIdentity returns the highest-scoring identity", () => {
 		expect(store.findIdentity("Dana")?.id).toBe("dana-okafor");
-		expect(store.findIdentity("xiao")?.id).toBe("xiao-li");
+		expect(store.findIdentity("timo")?.id).toBe("timo-ek");
 	});
 
 	it("findIdentity matches handle values", () => {
 		expect(store.findIdentity("@dana.okafor")?.id).toBe("dana-okafor");
-		expect(store.findIdentity("Jitsusama")?.id).toBe("dana-okafor");
+		expect(store.findIdentity("DanaOk")?.id).toBe("dana-okafor");
 	});
 
 	it("findIdentity returns undefined when nothing matches", () => {
@@ -242,7 +242,7 @@ describe("lookup", () => {
 
 	it("listIdentities returns every identity", () => {
 		const all = store.listIdentities();
-		expect(all.map((i) => i.id).sort()).toEqual(["dana-okafor", "xiao-li"]);
+		expect(all.map((i) => i.id).sort()).toEqual(["dana-okafor", "timo-ek"]);
 	});
 });
 

@@ -11,8 +11,8 @@
  * The resolver intentionally does no Slack API work for
  * obviously non-Slack inputs (full names with spaces,
  * obvious emails). Slack `resolveUser` accepts unprefixed
- * handles so a bullet like `**owner**: Joel Gerber.` would
- * search Slack for "Joel Gerber", since that's network traffic
+ * handles so a bullet like `**owner**: Dana Okafor.` would
+ * search Slack for "Dana Okafor", since that's network traffic
  * we don't want by default. We require either a leading
  * `@` or a hint of `"handle"`.
  */

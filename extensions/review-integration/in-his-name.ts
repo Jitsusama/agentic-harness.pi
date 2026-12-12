@@ -2,7 +2,7 @@
  * What a review posted in the person's name may not carry: our workings.
  *
  * A review goes on somebody else's change under the person's own name,
- * and the reader is a colleague, not a cell. On shop/world#2605308 one
+ * and the reader is a colleague, not a cell. On a change at work one
  * went out naming a council round's id, "fix-afters" with our dates, and
  * a section on the overlap with our own open changes: the machinery
  * behind the review, said as if the person had written it. So the bodies
@@ -162,7 +162,7 @@ export function workingsComplaint(
  *
  * Asked rather than refused: a review that read them may still say so
  * without their numbers, and only the person can tell. `label` is the
- * change's own, as `shop/world#123`, so its own number isn't asked of.
+ * change's own, as `quay/world#123`, so its own number isn't asked of.
  */
 export function dependenciesAsked(
 	description: string,

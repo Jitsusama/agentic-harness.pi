@@ -161,8 +161,8 @@ export type ResumeOutcome =
 /**
  * What a replay may ask of its caller: `freshenTrunk` fetches the remote
  * trunk named, and is asked only once the replay must judge which of the
- * branch's commits are trunk's, since a fetch of a monorepo's main costs
- * minutes and most replays never need one.
+ * branch's commits are trunk's, since a fetch of a large repository's
+ * main costs minutes and most replays never need one.
  */
 export interface RebaseOptions {
 	freshenTrunk?: (trunk: string) => Promise<void>;

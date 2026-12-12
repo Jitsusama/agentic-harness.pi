@@ -84,8 +84,8 @@ describe("resolveIdentity chain", () => {
 				return { id: "wrong", names: ["wrong"], handles: [] };
 			},
 		});
-		const result = await resolveIdentity("xiao");
-		expect(result?.identity.id).toBe("xiao");
+		const result = await resolveIdentity("timo");
+		expect(result?.identity.id).toBe("timo");
 		expect(result?.via).toBe("first");
 	});
 
@@ -141,8 +141,8 @@ describe("resolveIdentity chain", () => {
 	it("passes options through to the resolver", async () => {
 		const spy = vi.fn(async () => undefined);
 		registerPersonResolver({ id: "spy", priority: 10, resolve: spy });
-		await resolveIdentity("@xiao", { hint: "handle" });
-		expect(spy).toHaveBeenCalledWith("@xiao", { hint: "handle" });
+		await resolveIdentity("@timo", { hint: "handle" });
+		expect(spy).toHaveBeenCalledWith("@timo", { hint: "handle" });
 	});
 });
 

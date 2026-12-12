@@ -11,10 +11,10 @@ const REPO_SEGMENTS = 3;
  * Name the repo a working directory belongs to, or nothing when the path
  * names none.
  *
- * A monorepo zone is named by the zone rather than the worktree it was
- * cut into, because two trees of the same zone are the same subject and
- * naming the tree would split one zone's spend across every tree ever
- * cut for it.
+ * A zone of a large repository is named by the zone rather than the
+ * worktree it was cut into, because two trees of the same zone are the
+ * same subject and naming the tree would split one zone's spend across
+ * every tree ever cut for it.
  */
 export function repoOf(cwd: string | null): string | null {
 	if (!cwd) return null;
