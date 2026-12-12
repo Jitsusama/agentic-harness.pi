@@ -15,7 +15,7 @@ import { readFileSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 
 /** A full commit name, as HEAD, a ref file or packed-refs writes it. */
-const COMMIT = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
+export const COMMIT = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 
 /** How many refs naming refs to follow before giving up. */
 const MOST_HOPS = 5;
@@ -81,7 +81,7 @@ function branchSettings(
 export interface Kept {
 	/** The checkout's top folder, which holds its `.git`. */
 	readonly top: string;
-	/** The package's folder in it, or nothing where it is the top. */
+	/** The package's folder in it, empty where it is the top. */
 	readonly within: string;
 }
 

@@ -13,7 +13,7 @@ import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
-import { headFromFiles, repositoryOf } from "./head.ts";
+import { COMMIT, headFromFiles, repositoryOf } from "./head.ts";
 
 /**
  * The custom message a reload nobody asked the agent for is said in,
@@ -59,9 +59,6 @@ export function installOfVersion(root: string): string | undefined {
 
 /** What an install's builder adds to a commit to name a rebuild of it. */
 const REBUILT = "+";
-
-/** A full commit name, as an install names a version's folder. */
-const COMMIT = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 
 /**
  * The commit a version's folder is named by, less what a rebuild adds,

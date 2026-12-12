@@ -386,6 +386,21 @@ describe("cameIn", () => {
 		);
 	});
 
+	// git reads a line end in what it is asked to find as a second
+	// thing to find, and the second here is in every package.json.
+	it("seeks no package whose name holds more than a name may", async () => {
+		const source = await repo();
+		const from = await moved(
+			source,
+			"harness/package.json",
+			named("example.pi"),
+		);
+		const to = await moved(source, "harness/index.ts", "fix: the harness");
+		const at = await install(source, [from, to], 'another\n"1.0.0');
+
+		expect(await cameIn(join(at, "current"), from, to)).toEqual([]);
+	});
+
 	it("looks no further than one folder down the mirror for the package", async () => {
 		const source = await repo();
 		const from = await moved(
@@ -471,6 +486,18 @@ describe("cameIn", () => {
 			readdirSync(source).filter((name) => name.startsWith("planted")),
 			"written by git",
 		).toEqual([]);
+	});
+
+	it("takes the package's folder in the mirror as it is spelled, never as a pattern", async () => {
+		const source = await repo();
+		const from = await moved(source, "h*/package.json", named("example.pi"));
+		await moved(source, "hx/notes.txt", "chore: a folder the name fits");
+		const to = await moved(source, "h*/index.ts", "fix: the harness");
+		const at = await install(source, [from, to]);
+
+		expect(await cameIn(join(at, "current"), from, to)).toEqual([
+			"fix: the harness",
+		]);
 	});
 
 	it("names only what moved the folder of a package kept one folder down its checkout", async () => {
@@ -630,19 +657,15 @@ describe("watchHeads", () => {
 		});
 	});
 
-	it("follows no folder that is neither a checkout nor a link onto a version", async () => {
+	it("follows no link onto a version whose name is no commit's", async () => {
 		const install = join(await repo(), "install");
-		const plain = join(install, "versions", "a".repeat(40));
-		mkdirSync(plain, { recursive: true });
-		const unnamed = join(install, "versions", "unread");
-		mkdirSync(unnamed);
+		mkdirSync(join(install, "versions", "a".repeat(40)), { recursive: true });
+		mkdirSync(join(install, "versions", "unread"));
 		const current = join(install, "current");
 		symlinkSync(join("versions", "unread"), current);
 		const seen: Moved[] = [];
 
-		stops.push(
-			await watchHeads([plain, current], (moved) => seen.push(moved), 50),
-		);
+		stops.push(await watchHeads([current], (moved) => seen.push(moved), 50));
 		symlinkSync(join("versions", "a".repeat(40)), join(install, ".new"));
 		renameSync(join(install, ".new"), current);
 		await quietFor(50, 6);

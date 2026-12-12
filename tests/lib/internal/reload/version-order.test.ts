@@ -122,6 +122,11 @@ describe("which of two versions came first", () => {
 			await cameBefore(await clone(`${newer}+1795740138`, newer), own),
 			"a rebuild of its own commit",
 		).toBe(false);
+		// A clone's history lacks only what came after it.
+		expect(
+			await cameBefore(files("c".repeat(40)), own),
+			"a commit its history lacks",
+		).toBe(false);
 	});
 
 	// Every install passes through a day with both shapes in it: the
@@ -134,7 +139,10 @@ describe("which of two versions came first", () => {
 			"a clone before a version of files",
 		).toBe(true);
 		expect(
-			await cameBefore(files(`${older}+1795740138`), await clone(newer)),
+			await cameBefore(
+				files(`${older}+1795740138`),
+				await clone(`${newer}+1795740139`, newer),
+			),
 			"a version of files before a clone",
 		).toBe(true);
 		expect(

@@ -42,7 +42,7 @@ import {
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { isRecord } from "../record.ts";
-import { headFromFiles, repositoryOf } from "./head.ts";
+import { COMMIT, headFromFiles, repositoryOf } from "./head.ts";
 import { commitNamed, installOfVersion, mirrorOf } from "./loaded.ts";
 
 /** How long a checkout must be still before its HEAD is read. */
@@ -214,6 +214,9 @@ export async function cameIn(
 		"--first-parent",
 		`-n${MOST_NAMED}`,
 		"--format=%s%x00%b%x1e",
+		// An end may be a folder's name, and a folder may be named as
+		// an option is: past here git reads none.
+		"--end-of-options",
 		`${range.from}..${range.to}`,
 		...asked.only,
 	]);
@@ -228,6 +231,9 @@ export async function cameIn(
 			return merged && title ? `${merged[1]} ${title}` : subject;
 		});
 }
+
+/** A package's name as a package.json may give one: no blank, quote or line end. */
+const PACKAGE_NAME = /^[@A-Za-z0-9._/-]+$/;
 
 /** A commit as a move names it: itself, or a version folder's name cut to it. */
 function commitOf(named: string): string {
@@ -261,12 +267,14 @@ async function historyOf(
 		return undefined;
 	}
 	const mirror = mirrorOf(version);
-	if (mirror === undefined) return undefined;
+	// A mirror's own HEAD and branches say nothing of this version, so
+	// it is asked of a commit's whole name alone.
+	if (mirror === undefined || !COMMIT.test(to)) return undefined;
 	const folder = await folderIn(mirror, to, nameOf(version));
 	if (folder === undefined) return undefined;
 	return {
 		at: ["--git-dir", mirror],
-		only: folder === "" ? [] : ["--", folder],
+		only: folder === "" ? [] : ["--", `:(literal)${folder}`],
 	};
 }
 
@@ -295,13 +303,17 @@ async function folderIn(
 	commit: string,
 	name: string | undefined,
 ): Promise<string | undefined> {
-	if (name === undefined) return undefined;
+	if (name === undefined || !PACKAGE_NAME.test(name)) return undefined;
 	const named = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 	const found = await gitAt(
 		["--git-dir", mirror],
 		[
 			"grep",
 			"-l",
+			// Each name whole and unquoted, whatever this account's git
+			// is set to print.
+			"-z",
+			"--no-color",
 			"-E",
 			"-e",
 			`"name"[[:space:]]*:[[:space:]]*"${named}"`,
@@ -312,7 +324,7 @@ async function folderIn(
 		],
 	);
 	const files = found
-		.split("\n")
+		.split("\0")
 		.map((line) => line.slice(line.indexOf(":") + 1))
 		.filter(Boolean);
 	if (files.includes("package.json")) return "";
@@ -383,6 +395,26 @@ function isLink(root: string): boolean {
 const loadedAt = new Map<string, string>();
 
 /**
+ * Where the install at `root` stands: its checkout's HEAD, or, for a
+ * version that holds no repository, most often reached through its
+ * install's link, its folder's name where that is a commit's; nothing
+ * for anything else.
+ * Read anew each time, since a link may move from one shape of
+ * version onto the other.
+ */
+async function standsAt(root: string): Promise<string | undefined> {
+	const top = repositoryOf(root)?.top ?? root;
+	if (existsSync(join(top, ".git", "HEAD"))) return headOf(root);
+	try {
+		const version = basename(realpathSync(root));
+		return commitNamed(version) === undefined ? undefined : version;
+	} catch {
+		// A link onto nothing stands nowhere.
+		return undefined;
+	}
+}
+
+/**
  * Watch each checkout's git directory and say when its HEAD moves.
  * A merge or a pull writes several files in a burst, so HEAD is read
  * once the checkout has been still for `quietMs`, and only a change
@@ -401,9 +433,9 @@ export async function watchHeads(
 		// The package's own checkout, or the one it is a folder of.
 		const dir = join(repositoryOf(root)?.top ?? root, ".git");
 		// A worktree's .git is a file, and a copy without git has none:
-		// neither is an install that moves by merging.
-		if (!existsSync(join(dir, "HEAD"))) continue;
-		let seen = await headOf(root);
+		// neither is an install that moves by merging. A link onto a
+		// version that holds no repository is one, followed by name.
+		let seen = await standsAt(root);
 		if (seen === undefined) continue;
 		const loaded = loadedAt.get(root);
 		if (loaded === undefined) loadedAt.set(root, seen);
@@ -416,7 +448,7 @@ export async function watchHeads(
 			}
 			timer = setTimeout(async () => {
 				if (timer) timers.delete(timer);
-				const now = await headOf(root);
+				const now = await standsAt(root);
 				if (stopped || now === undefined || now === seen) return;
 				const from = seen;
 				seen = now;

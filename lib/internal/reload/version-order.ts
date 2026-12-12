@@ -30,12 +30,12 @@ export async function cameBefore(
 	const own = headFromFiles(root) ?? commitNamed(root);
 	if (theirs === undefined || own === undefined || theirs === own) return false;
 	const mirror = mirrorOf(root);
-	const at =
-		repositoryOf(root) !== undefined
-			? ["-C", root]
-			: mirror !== undefined
-				? ["--git-dir", mirror]
-				: undefined;
+	const ownHistory = repositoryOf(root) !== undefined;
+	const at = ownHistory
+		? ["-C", root]
+		: mirror !== undefined
+			? ["--git-dir", mirror]
+			: undefined;
 	if (at === undefined) return false;
 	return new Promise<boolean | undefined>((done) => {
 		execFile(
@@ -43,19 +43,28 @@ export async function cameBefore(
 			[...at, "merge-base", "--is-ancestor", theirs, own],
 			{ timeout: GIT_TIMEOUT_MS },
 			// It exits 0 for an ancestor, 1 for none, and fails for a commit
-			// its history lacks, as one after its own. A git killed at its
-			// timeout, or one that never started, said neither.
-			(error) => done(error === null ? true : gitAnswered(error)),
+			// the history lacks: in a version's own history that is one
+			// after its own, and in a mirror, which is fetched before a
+			// version is built, a fetch not yet whole, which says neither.
+			// A git killed at its timeout, or one that never started, said
+			// neither.
+			(error) => done(error === null ? true : gitAnswered(error, ownHistory)),
 		);
 	});
 }
 
-/** false when git itself exited with a code, undefined when it was killed or never ran. */
-function gitAnswered(error: {
-	readonly code?: unknown;
-	readonly killed?: boolean;
-}): false | undefined {
-	return typeof error.code === "number" && error.killed !== true
-		? false
-		: undefined;
+/** What `merge-base --is-ancestor` exits with for "not an ancestor". */
+const NOT_AN_ANCESTOR = 1;
+
+/**
+ * false when git itself exited with a code, undefined when it was
+ * killed or never ran; asked of a mirror, false only for the code
+ * that says "not an ancestor".
+ */
+function gitAnswered(
+	error: { readonly code?: unknown; readonly killed?: boolean },
+	ownHistory: boolean,
+): false | undefined {
+	if (typeof error.code !== "number" || error.killed === true) return undefined;
+	return ownHistory || error.code === NOT_AN_ANCESTOR ? false : undefined;
 }
