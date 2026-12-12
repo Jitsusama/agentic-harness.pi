@@ -16,12 +16,21 @@
  * And it must be asked at sockets nothing but a node serves. Where the
  * machine lays worker sockets, those are every one its folder lists
  * and no other socket: the folder its owner's alone to write, each a
- * socket and no link. Where it lays none, they are the socket of this
- * session's realm's node and of home's, each in a folder its owner
- * alone writes, and only on Linux, whose fence gives a command an
- * empty runtime folder; nothing here shows another system's fence
- * keeps a command from serving a socket in a node's place, so there
- * the word only keeps.
+ * socket and no link. Where it lays none, each socket asked must lie
+ * in the folder of this session's realm's node's socket or of home's,
+ * that folder its owner's alone to write and each a socket and no
+ * link, and only on Linux, whose fence gives a command an empty
+ * runtime folder; nothing here shows another system's fence keeps a
+ * command from serving a socket in a node's place, so there the word
+ * only keeps.
+ *
+ * Any socket of that folder, not those two alone: a machine in two
+ * realms runs a node for each there and the sweep asks both, so held
+ * to two names its word was never sound. The folder is the bound.
+ * Whoever could bind a second name in it could as well unlink and
+ * bind the first, so the names kept nobody out. Not every socket
+ * there need be asked, nor this session's own: a node frees only
+ * what it watched leave, whichever others answer beside it.
  *
  * Anything else frees nothing, and the sweep's line says which.
  */
@@ -44,7 +53,10 @@ export interface WordAsked {
 	reader: string | undefined;
 	/** The sockets it was run at. */
 	sockets: readonly string[];
-	/** The sockets of this session's realm's node and of home's. */
+	/**
+	 * The sockets of this session's realm's node and of home's: a
+	 * socket asked must lie in the folder of one of them.
+	 */
 	own?: readonly string[];
 	/** The folder a machine lays worker sockets in. */
 	folder?: string;
@@ -115,10 +127,13 @@ export function freesNothingFor(asked: WordAsked): string | undefined {
 		if ((asked.platform ?? process.platform) !== "linux") {
 			return "this machine lays no worker socket, and nothing shows its fence keeps a command from serving a socket in a node's place";
 		}
-		const own = asked.own ?? [];
-		const other = asked.sockets.find((socket) => !own.includes(socket));
+		const folders = new Set((asked.own ?? []).map((socket) => dirname(socket)));
+		const other = asked.sockets.find((socket) => !folders.has(dirname(socket)));
+		if (other !== undefined && folders.size === 0) {
+			return `${other} was asked, and this session names no node's socket of its own for it to lie beside`;
+		}
 		if (other !== undefined) {
-			return `${other} was asked, and it is neither this session's realm's node's socket nor home's`;
+			return `${other} was asked, and it lies outside ${[...folders].join(" and ")}, where this session's realm's node's socket and home's lie`;
 		}
 	}
 	for (const socket of asked.sockets) {
