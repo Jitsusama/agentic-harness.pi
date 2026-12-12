@@ -235,6 +235,9 @@ describe("counting the host engine's folders", () => {
 		await roster();
 		const at = await folder(A, 100, 30);
 		await writeFile(join(at, "durable.sqlite-wal"), "x".repeat(50));
+		// The folder's own date put back, so the log's alone says it.
+		const quiet = new Date(Date.now() - 30 * DAY);
+		await utimes(at, quiet, quiet);
 
 		const count = await countEngineFolders(from);
 
