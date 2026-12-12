@@ -42,7 +42,7 @@ import {
 	type ArrivalRecord,
 	leftOf,
 } from "./arrival-record.ts";
-import { namesAFile } from "./beside-record.ts";
+import { codeOf, isMissing, namesAFile } from "./beside-record.ts";
 import { sameMachine } from "./carried-join.ts";
 import { doneFileOf, HANDOVER, handoverOf } from "./handover.ts";
 import { OUTBOX, TAKEN_FROM } from "./runs-outbox.ts";
@@ -220,33 +220,52 @@ function writtenAt(path: string): number | undefined {
 	}
 }
 
-/** Whether `path` is a folder itself, never a link to one. */
-function isFolder(path: string): boolean {
+/**
+ * Whether `path` is a folder itself, never a link to one. Throws for
+ * an asker that is `sure` where it is there and can't be looked at.
+ */
+function isFolder(path: string, sure = false): boolean {
 	try {
 		return lstatSync(path).isDirectory();
-	} catch {
+	} catch (error) {
+		if (sure && !isMissing(error)) throw error;
 		return false;
 	}
 }
 
-/** The names in the folder at `path`, or none where it can't be listed. */
-function namesIn(path: string): string[] {
+/**
+ * The names in the folder at `path`, or none where it can't be
+ * listed. Throws for an asker that is `sure` where it is there and
+ * can't be.
+ */
+function namesIn(path: string, sure = false): string[] {
 	try {
 		return readdirSync(path);
-	} catch {
+	} catch (error) {
+		if (sure && !isMissing(error)) throw error;
 		return [];
 	}
 }
 
-/** The record in the small regular file at `path`, or nothing. */
-function recordIn(path: string): Record<string, unknown> | undefined {
+/**
+ * The record in the small regular file at `path`, or nothing. Throws
+ * for an asker that is `sure` where a file is there and can't be
+ * opened or read: that says nothing of what it holds.
+ */
+function recordIn(
+	path: string,
+	sure = false,
+): Record<string, unknown> | undefined {
 	let file: number;
 	try {
 		file = openSync(path, READ_AS_FILE);
-	} catch {
+	} catch (error) {
+		const plain = isMissing(error) || codeOf(error) === "ELOOP";
+		if (sure && !plain) throw error;
 		// Not there, or a link.
 		return undefined;
 	}
+	let text: string;
 	try {
 		if (!fstatSync(file).isFile()) return undefined;
 		// One byte past the bound is asked for, so a file over it is known
@@ -254,13 +273,20 @@ function recordIn(path: string): Record<string, unknown> | undefined {
 		const bytes = Buffer.alloc(MOST_BYTES + 1);
 		const got = readSync(file, bytes, 0, bytes.length, 0);
 		if (got > MOST_BYTES) return undefined;
-		const read: unknown = JSON.parse(bytes.toString("utf8", 0, got));
-		return isRecord(read) ? read : undefined;
-	} catch {
-		// Not JSON, or gone as it was read.
+		text = bytes.toString("utf8", 0, got);
+	} catch (error) {
+		if (sure) throw error;
+		// Gone as it was read.
 		return undefined;
 	} finally {
 		closeSync(file);
+	}
+	try {
+		const read: unknown = JSON.parse(text);
+		return isRecord(read) ? read : undefined;
+	} catch {
+		// Not JSON.
+		return undefined;
 	}
 }
 
@@ -349,23 +375,26 @@ function latestWord(
  * was written at `carried`, as {@link arrivalSaidHome} says one does,
  * with the worker whose folder holds it and when it was stamped. One
  * stamped ahead of `now` by more than clocks differ is none, where
- * `now` is given.
+ * `now` is given. For an asker that is `sure`, the scratch, a
+ * worker's folder in it or a word that is there and can't be read
+ * throws.
  */
 function wordsSince(
 	scratch: string,
 	session: string,
 	carried: number,
 	now?: number,
+	sure = false,
 ): { worker: string; at: number; word: Record<string, unknown> }[] {
 	const name = nameOf(session);
 	if (!NODE_TAKES.test(name)) return [];
-	return namesIn(scratch).flatMap((folder) => {
+	return namesIn(scratch, sure).flatMap((folder) => {
 		if (!folder.startsWith(TAKEN_FROM)) return [];
 		const worker = folder.slice(TAKEN_FROM.length);
 		if (!namesAFile(worker)) return [];
 		// A link planted for a reader to follow holds nothing of a worker's.
-		if (!isFolder(join(scratch, folder))) return [];
-		const word = recordIn(join(scratch, folder, name));
+		if (!isFolder(join(scratch, folder), sure)) return [];
+		const word = recordIn(join(scratch, folder, name), sure);
 		if (word === undefined || word.session !== session) return [];
 		const at = typeof word.at === "string" ? Date.parse(word.at) : Number.NaN;
 		if (!(at > carried - CLOCKS_DIFFER_MS)) return [];
@@ -388,14 +417,17 @@ function wordsSince(
  * Left out, the word that the carry failed would stand for as long as
  * a machine's clock ran ahead, and a start be let in beside the copy
  * there; counted, a session stays shut that the person's variable
- * opens.
+ * opens. An asker that is `sure` loses something where no word
+ * reads as none started: for it, what is there and can't be read
+ * throws.
  */
 export function startedSince(
 	scratch: string,
 	session: string,
 	carried: number,
+	sure = false,
 ): boolean {
-	return wordsSince(scratch, session, carried).some(
+	return wordsSince(scratch, session, carried, undefined, sure).some(
 		({ word }) => word.whole !== false,
 	);
 }

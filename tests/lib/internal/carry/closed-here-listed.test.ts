@@ -49,9 +49,9 @@ vi.mock("../../../../lib/internal/carry/handover.ts", async (original) => {
 		>();
 	return {
 		...real,
-		readHandover: (path: string) => {
+		readHandover: (path: string, sure?: boolean) => {
 			read.files.push(path);
-			return real.readHandover(path);
+			return real.readHandover(path, sure);
 		},
 	};
 });

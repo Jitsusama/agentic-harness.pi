@@ -9,6 +9,7 @@ import { onConcluded } from "../../../lib/internal/quest/fields/concluded.ts";
 import { onSessionQuest } from "../../../lib/internal/quest/sessions/session-quest.ts";
 import { onCode } from "../../../lib/internal/session/code.ts";
 import { onDid } from "../../../lib/internal/session/events.ts";
+import { onFooter } from "../../../lib/internal/session/footer.ts";
 import {
 	onClosed,
 	onLanded,
@@ -240,6 +241,19 @@ export function onBus(m: MeshState, f: Handing) {
 			if (m.peer && said.session === m.peer.session) {
 				m.peer.setStrip(said.strip);
 			}
+		});
+	}
+
+	// Its footer, as whoever draws it says it, held in its presence for
+	// a window that frames the session to draw; kept for each session
+	// that said one until the peer is made, which takes its own, so
+	// another's said after can't replace it: the line says a footer
+	// once and not again while it stands.
+	if (m.pi.events) {
+		onFooter(m.pi.events, (said) => {
+			m.footers ??= new Map();
+			m.footers.set(said.session, said.footer);
+			if (said.session === m.peer?.session) m.peer.setFooter(said.footer);
 		});
 	}
 
