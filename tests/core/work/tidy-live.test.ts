@@ -653,6 +653,36 @@ describe("reading a repository with many branches and trees", () => {
 		});
 	});
 
+	// On 12 December a tidy asked seventeen trees of a very large
+	// repository their status eight at once: 44,731 MiB read from the
+	// disk, and the kernel gave up reclaiming memory twice. Nobody who
+	// asks is in that hurry.
+	it("asks one tree its status at a time, whoever asks", async () => {
+		const { local } = await repoWithRemote();
+		for (const name of ["one", "two", "three", "four"]) {
+			await git(local, "branch", name, "main");
+			await git(local, "worktree", "add", "-q", `${local}/.wt/${name}`, name);
+		}
+		let asking = 0;
+		let most = 0;
+		let asked = 0;
+		const statusExec: typeof exec = async (command, args) => {
+			asking += 1;
+			asked += 1;
+			most = Math.max(most, asking);
+			try {
+				return await exec(command, args);
+			} finally {
+				asking -= 1;
+			}
+		};
+
+		await createGitHistory({ exec }).worktrees(local, "main", { statusExec });
+
+		expect(asked, "every tree but none twice").toBe(5);
+		expect(most, "statuses running together").toBe(1);
+	});
+
 	// One World tree took 733 s to answer its status, and the survey of
 	// every other tree waited on it. Its clock stops it, as the caller's
 	// exec is told to, and that one tree is kept rather than guessed at.
