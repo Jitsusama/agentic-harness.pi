@@ -35,7 +35,7 @@ export interface RepoLocator {
 
 /**
  * A change hosted by a provider: a GitHub pull request, a
- * gitstream pull, a GitLab merge request. The `id` is
+ * GitLab merge request, another host's pull. The `id` is
  * opaque and only meaningful to the provider that minted
  * it; nothing outside the provider may parse it.
  */

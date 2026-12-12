@@ -61,7 +61,7 @@ function writeAgentFolder(): void {
 				[SCRIPTED.provider]: {
 					baseUrl: SCRIPTED_URL,
 					api: SCRIPTED_API,
-					apiKey: "$SHOPIFY_PROXY_KEY",
+					apiKey: "$PI_PROXY_API_KEY",
 					models: SCRIPTED_MODELS,
 				},
 			},

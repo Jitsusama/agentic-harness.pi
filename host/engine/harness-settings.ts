@@ -1,11 +1,16 @@
 /**
- * SHOPIFY_HARNESS_SETTINGS as one hosted conversation's launch says it.
+ * A launcher's settings variable as one hosted conversation's launch
+ * says it.
  *
- * Shopify's launcher writes this variable once per pi it starts, saying
- * how that pi was launched, and ai-proxy-headers copies it into each
- * request's Shopify-Request-Context as harness_settings. A shared host
- * is launched once but opens many conversations, each attended or in
- * the background, fresh or resumed, some naming their model. So the
+ * A launcher may write one variable once per pi it starts, saying how
+ * that pi was launched, which its own tools copy into each request's
+ * context as harness_settings. The host holds no name for it: its
+ * settings name the variable (service/settings.ts), and a host told
+ * none writes none.
+ *
+ * A shared host is launched once but opens many conversations, each
+ * attended or in the background, fresh or resumed, some naming their
+ * model. So the
  * engine builds each conversation's value from the host's own, saying
  * what differs for that conversation and keeping what the host's launch
  * checked (the router opt-out, the saved reasoning, what config was
@@ -17,9 +22,6 @@
  */
 
 import { isRecord } from "../../lib/internal/record.ts";
-
-/** The variable Shopify's launcher and ai-proxy-headers share. */
-export const HARNESS_SETTINGS_VARIABLE = "SHOPIFY_HARNESS_SETTINGS";
 
 /** What the host knows of a conversation, whatever opened it. */
 export interface HarnessTraits {
@@ -41,7 +43,26 @@ export type HarnessRequest =
 	| { readonly op: "adopt" };
 
 /**
- * The conversation's SHOPIFY_HARNESS_SETTINGS, from the host's value
+ * What a conversation starts with under the launcher's settings
+ * `variable`: its own launch said there, built on the value the host's
+ * environment holds under it. Nothing where the host was told no
+ * variable.
+ */
+export function launchSettings(
+	variable: string | undefined,
+	env: Readonly<Record<string, string | undefined>>,
+	traits: HarnessTraits,
+	request: HarnessRequest | undefined,
+	engine: HarnessEngine,
+): Readonly<Record<string, string>> {
+	if (variable === undefined) return {};
+	return {
+		[variable]: harnessSettings(env[variable], traits, request, engine),
+	};
+}
+
+/**
+ * The conversation's launch settings, from the host's value
  * (if any), its traits, the request that brought it in and the pi the
  * engine runs it on. With no request the host is carrying it on from
  * before a restart, so the model and reasoning sources stay as the

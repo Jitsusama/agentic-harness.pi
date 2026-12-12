@@ -96,7 +96,7 @@ export function githubChange(repo: RepoLocator, id: string): ChangeRef {
 /**
  * Recognize a reference. A bare number needs a repo to belong
  * to, and only counts when that repo is one of GitHub's: a
- * number typed while standing in a gitstream checkout is not a
+ * number typed while standing in another host's checkout is not a
  * GitHub pull request.
  */
 export function claimGitHubReference(

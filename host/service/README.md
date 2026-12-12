@@ -186,8 +186,25 @@ input pipeline or screen. No unit or running host is installed yet.
 - settings.ts: the host's section of the package's config file,
   `host`, read once as the host starts. `collectWhenQuiet: false`
   turns off the engine's quiet collection (engine/quiet-collection.ts),
-  which is on by default. A section or file it can't read is said in
-  the journal and leaves the defaults, rather than refusing the start.
+  which is on by default. `keyVariables` lists the variables a
+  launcher's providers read the gateway key from, which each
+  conversation's key then goes under beside PI_PROXY_API_KEY, the
+  host's own; `launchSettingsVariable` names the one a launcher says
+  its launch in, which each conversation then starts with its own
+  launch said in. The host holds neither name, so one told none hands
+  the key under its own variable alone and writes no launch settings:
+  a variable of a launcher's that the host's own environment holds
+  then reaches each conversation as it was when the host started,
+  never renewed. hostStart reads the section once as the host starts,
+  says the names it took, never a value, in the journal
+  (variablesSaid), and hands the service and the engine their parts
+  of that one reading. Each field is read alone: one the host can't
+  take is said in the journal and keeps its default, and the rest are
+  read. A key variable must say by its name that it holds a
+  credential, as the scrubber judges one, and neither setting may
+  name a `PI_` variable; launch settings go under no key variable,
+  `PATH` or `HOME`. A file it can't read, or a `host` section written
+  beside `sections`, is said too, and the host starts either way.
 - restart.ts and what-starts.ts: the host restarting itself. A host
   systemd runs as its unit's main process looks every minute, from
   five minutes after it starts, whether it would start differently:
@@ -316,7 +333,9 @@ input pipeline or screen. No unit or running host is installed yet.
   Each hold keeps the launch environment the engine derived at open,
   such as an experiment arm, for resume to replay; one naming a
   credential is refused, since keys come from the host per request.
-- gateway-key.ts: the work host's one gateway key. An inherited key
+- gateway-key.ts: the work host's one gateway key. An inherited key,
+  read from the proxy's own variables and then each one the settings
+  name,
   stays fixed, as the launcher treats it; otherwise the personal key is
   resolved through the dev tool and resolved again when the dev cache's
   expiry stamp moves, nears, or the gateway refuses the key.

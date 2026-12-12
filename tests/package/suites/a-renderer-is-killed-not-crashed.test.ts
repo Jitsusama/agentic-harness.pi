@@ -3,7 +3,7 @@
  *
  * Loading Chrome's crash page makes the renderer fault for real, so
  * the kernel hands systemd-coredump a core of it to compress and keep.
- * The browser lane did that five times a run: on optimus, 88 of the
+ * The browser lane did that five times a run: on the desktop, 88 of the
  * week's 248 Chrome core dumps to 12 November came from test runs.
  * Chrome's kill page ends the
  * renderer just as suddenly, and DevTools reports the target crashed

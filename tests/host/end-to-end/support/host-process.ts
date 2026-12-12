@@ -26,6 +26,11 @@ import { gone } from "../../../support/processes.ts";
 import type { Seal } from "./seal.ts";
 
 const RUN = resolve(import.meta.dirname, "../../../../host/service/run.ts");
+/** Where the host program reads its settings as it starts, which this host does too. */
+const SETTINGS = resolve(
+	import.meta.dirname,
+	"../../../../host/service/settings.ts",
+);
 /** The engine that runs real pi, as support/pi-engine.ts makes it. */
 export const PI_ENGINE = resolve(import.meta.dirname, "pi-engine.ts");
 
@@ -116,12 +121,16 @@ export async function startHost(options: {
 		? `{ rollout: () => Promise.reject(hostRefusal("rollout_refused", "this host admits one conversation")) }`
 		: "{}";
 	const source = `
-const { runHost } = await import(${JSON.stringify(RUN)});
+const { runHost, reportToJournal } = await import(${JSON.stringify(RUN)});
+const { hostStart } = await import(${JSON.stringify(SETTINGS)});
 const { hostRefusal } = await import(${JSON.stringify(DISPATCH)});
 const { engine } = await import(${JSON.stringify(options.engine)});
+// The seal's config file, read as the host program reads it at its start.
+const start = await hostStart({ env: process.env, report: reportToJournal });
 const run = await runHost({
 	argv: [${JSON.stringify(options.kind ?? "attended")}],
 	env: process.env,
+	...start.service,
 	engine,
 	ready: async () => {},
 	places: ${places},

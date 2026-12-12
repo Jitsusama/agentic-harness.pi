@@ -82,7 +82,7 @@ export interface ConversationCapabilities {
 	 * each statement was true on its own, while their conjunction was false:
 	 * neither will take a file-level comment inside a batch review. GitHub
 	 * refuses the batch with `0.position (Expected value to not be null)` and
-	 * gitstream with `comments[0].line missing_field`, and in both cases the
+	 * the work's host with `comments[0].line missing_field`, and in both cases the
 	 * whole review is rejected rather than the one remark. Posted on its own,
 	 * with a subject type of file, both accept it.
 	 *
@@ -153,7 +153,7 @@ export type RetargetScope = "change" | "stack" | "never";
  * How a backend names a person.
  *
  * The same string is a valid assignee on one backend and meaningless on
- * another: GitHub wants a login, gitstream wants a work email address.
+ * another: GitHub wants a login, the work's host a work email address.
  * Declared rather than inferred, because the failure otherwise arrives
  * from the create route after the change exists.
  *
