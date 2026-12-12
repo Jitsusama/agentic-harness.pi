@@ -95,7 +95,7 @@ Home also holds a machine to the two bounds a session holds itself to
 below, one ask waiting at a time and none for the same item and command
 within an hour of Joel's no (`lib/internal/secrets/room-ask-bounds.ts`).
 His no stands from the moment it is answered: an ask lying answered
-"refused" says it until the filing that waited on it has kept it, and
+with his no says it until the filing that waited on it has kept it, and
 for the hour from his answer where that filing was killed or couldn't
 write it; the machine's next filing takes it away once the longest an
 ask lives and that hour have both passed since the answer.
@@ -121,7 +121,15 @@ as any ask is, and ends saying no answer came back.
 - A call from inside a script, which can't hand the wait off.
 - A second ask while one waits, so a looping agent can't stack lines on
   Joel's screen.
-- The same item and command within an hour of Joel's no.
+- The same item and command within an hour of Joel's no. His no is
+  only the answer the asks' daemon writes in its own word for it,
+  "refused by Joel". Any other refusal was made before a line reached
+  him, by the daemon or on the way to it: it is told as one he never
+  saw, with its why, and holds nothing for the hour, here or at home,
+  once each end runs a version that reads it so: an older one at
+  either end still holds it there.
+  Until 12 December 2026 each of those was told as "Joel said no" and
+  held for the hour in his name.
 - Anything the daemon would refuse, before it's written: a variable a
   command's start reads, an empty command, more than 30 minutes, a why
   longer than one line.

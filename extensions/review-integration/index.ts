@@ -29,8 +29,10 @@ import {
 	type ReviewSubstrateApi,
 	registerReviewProvider,
 } from "../../lib/core/review/index.ts";
+import { rowsHoldPark, tellHeldThrough } from "../../lib/guardian/wanted.ts";
 import { PASS_MOST, TAKEN_UP_AFTER_MS } from "../../lib/internal/files/pass.ts";
 import { declareGuards, GUARDS } from "../../lib/internal/guardian/guards.ts";
+import { PARK_ASK } from "../../lib/internal/session/park.ts";
 import { firstInWindow } from "../../lib/subagent/first-in-window.ts";
 import {
 	ReviewerArtifactsStore,
@@ -75,6 +77,9 @@ import { forgetWorkLayer, watchForWorkLayer } from "./work.ts";
 
 /** The hidden message telling a session of its own open rounds. */
 const ROUNDS_MESSAGE = "review-rounds-open";
+
+/** What a pick on a row that held an act for the person's word is told as. */
+const HELD_ANSWERED = "review-held-answered";
 
 /**
  * Whether a bus payload is a usable provider. The bus is
@@ -395,6 +400,11 @@ export default function reviewIntegration(pi: ExtensionAPI) {
 	// what it says on this one's bus from now (engine.ts, liveBus).
 	rememberBus(pi.events);
 
+	// A session doesn't park while a row of its holds an act for the
+	// person's word: its answer would wake one that holds nothing.
+	let holdPark: ((ask: unknown) => void) | undefined;
+	pi.events.on(PARK_ASK, (data: unknown) => holdPark?.(data));
+
 	const stoppable = withToolCallSignals(pi);
 	registerReviewTool(stoppable);
 	registerSeeTool(stoppable);
@@ -457,6 +467,16 @@ export default function reviewIntegration(pi: ExtensionAPI) {
 		if (event.reason !== "startup" && event.reason !== "reload") {
 			forgetTypedWords(ctx);
 		}
+		// A pick on a row that holds an act for their word is told to the
+		// session through this load, and starts it on the act (wanted.ts).
+		tellHeldThrough(ctx, (content) =>
+			pi.sendMessage(
+				{ customType: HELD_ANSWERED, content, display: true },
+				// Into the run under way, since their yes runs from the pick.
+				{ triggerTurn: true, deliverAs: "steer" },
+			),
+		);
+		holdPark = rowsHoldPark(ctx);
 		// Their typed asks for a review are kept while pi starts again,
 		// and taken back by the same session once it has (asked-kept.ts).
 		keepAsks(ctx, event.reason === "startup");

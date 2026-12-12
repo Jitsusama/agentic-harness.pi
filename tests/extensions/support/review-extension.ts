@@ -56,6 +56,8 @@ export function stubPi(answers: ExecAnswers = {}) {
 	// What the extension told the model, through pi.sendMessage.
 	const sent: { customType: string; content: unknown; display?: boolean }[] =
 		[];
+	// How each was sent, in the same order: whether it starts a turn.
+	const sentHow: unknown[] = [];
 
 	const exec = vi.fn(async (file: string, args: string[] = []) => {
 		commands.push([file, ...args]);
@@ -83,12 +85,16 @@ export function stubPi(answers: ExecAnswers = {}) {
 			lifecycle.set(event, handler);
 		},
 		exec,
-		sendMessage(message: {
-			customType: string;
-			content: unknown;
-			display?: boolean;
-		}) {
+		sendMessage(
+			message: {
+				customType: string;
+				content: unknown;
+				display?: boolean;
+			},
+			how?: unknown,
+		) {
 			sent.push(message);
+			sentHow.push(how);
 		},
 		events: {
 			// Returns the unsubscribe pi's bus returns. Without it, a
@@ -122,6 +128,7 @@ export function stubPi(answers: ExecAnswers = {}) {
 		exec,
 		commands,
 		sent,
+		sentHow,
 		/** Deliver an event to everything listening, as the bus would. */
 		fire(event: string, data: unknown) {
 			for (const handler of [...(handlers.get(event) ?? [])]) handler(data);

@@ -461,7 +461,7 @@ export function refusalOf(said: Pointing): string | undefined {
 	}
 	const pointing = inBothForms(said);
 	if (pointing.title.trim() === "")
-		return "A look needs what it is, in a few words.";
+		return `A look needs what it is, in a few words. ${CALL_AGAIN} title set to those words.`;
 	if (pointing.why.trim() === "") {
 		return "A look needs why the person should look, so it isn't mistaken for something else.";
 	}
@@ -485,19 +485,37 @@ const PLAIN =
 	"Write it for the person, in plain words that say what it means for him.";
 
 /**
- * The first of a look's `parts`, each under the name show_person takes
- * it by, whose words hold the agents' own talk, and what that talk is;
- * nothing when none does. The name is what the refusal's call says to
- * write again, so a session isn't left to find which of five it was.
+ * The parts of a look's first form, which show_person takes none of:
+ * a refusal that names one says no call, since no call would write it
+ * again. No session says a look in that form through the tool.
+ */
+const FIRST_FORM_ONLY: ReadonlySet<string> = new Set(["why", "ask"]);
+
+/**
+ * Those of a look's `parts`, each under the name show_person takes it
+ * by, whose words hold the agents' own talk, and what that talk is;
+ * nothing when none does. It answers for one kind of talk, the first
+ * read, and names every part that holds it, each once: the names are
+ * what the refusal's call says to write again, and a look told of the
+ * first alone would meet the same rule for the next.
  */
 function talkIn(
 	parts: readonly (readonly [string, string])[],
-): { readonly part: string; readonly what: string } | undefined {
+): { readonly parts: readonly string[]; readonly what: string } | undefined {
 	for (const [pattern, what] of AGENT_TALK) {
-		const held = parts.find(([, text]) => pattern.test(text));
-		if (held) return { part: held[0], what };
+		const held = parts.filter(([, text]) => pattern.test(text));
+		if (held.length > 0)
+			return { parts: [...new Set(held.map(([part]) => part))], what };
 	}
 	return undefined;
+}
+
+/** `names` as running words: one, one and another, or one, two and three. */
+function inWords(names: readonly string[]): string {
+	const last = names.at(-1) ?? "";
+	return names.length < 2
+		? last
+		: `${names.slice(0, -1).join(", ")} and ${last}`;
 }
 
 /** Why a look whose `parts` hold the agents' own talk is refused, if any does. */
@@ -505,9 +523,12 @@ function talkRefusal(
 	parts: readonly (readonly [string, string])[],
 ): string | undefined {
 	const talk = talkIn(parts);
-	return talk
-		? `A look names ${talk.what}, which the person can't place. ${PLAIN} ${CALL_AGAIN} ${talk.part} written without it.`
-		: undefined;
+	if (!talk) return undefined;
+	const rule = `A look names ${talk.what}, which the person can't place. ${PLAIN}`;
+	const taken = talk.parts.filter((part) => !FIRST_FORM_ONLY.has(part));
+	return taken.length === 0
+		? rule
+		: `${rule} ${CALL_AGAIN} ${inWords(taken)} written without it.`;
 }
 
 /**
@@ -542,37 +563,68 @@ function secondFormRefusal(pointing: Pointing): string | undefined {
 	const matters = (pointing.matters ?? "").trim();
 	const act = (pointing.act ?? "").trim();
 	if (happened === "")
-		return "A look needs what happened, in a sentence written for him.";
-	if (matters === "") return "A look needs why what happened matters to him.";
+		return `A look needs what happened, in a sentence written for him. ${CALL_AGAIN} happened set to that sentence.`;
+	if (matters === "")
+		return `A look needs why what happened matters to him. ${CALL_AGAIN} matters set to what it changes for him.`;
 	if (act === "")
-		return "A look needs its act: the words on what he presses, such as Review It.";
+		return `A look needs its act: the words on what he presses, such as Review It. ${CALL_AGAIN} act set to those words, or to Just See where it asks nothing back.`;
 	if (happened.length > HAPPENED_CHARACTERS)
-		return `A look's happened is at most ${HAPPENED_CHARACTERS} characters; it is ${happened.length}. ${CALL_AGAIN} happened as one sentence of at most ${HAPPENED_CHARACTERS} characters, and the rest moved to matters.`;
+		return `A look's happened is at most ${HAPPENED_CHARACTERS} characters; it is ${happened.length}. ${CALL_AGAIN} happened as ${ONE_SENTENCE}, in at most ${HAPPENED_CHARACTERS} characters, and ${THE_REST}.`;
 	if (moreThanASentence(happened))
-		return "A look's happened is one plain sentence, since its why reads it beside what matters.";
+		return `A look's happened is one plain sentence, since its why reads it beside what matters. ${CALL_AGAIN} happened as ${ONE_SENTENCE}, and ${THE_REST}.`;
 	if (matters.length > MATTERS_CHARACTERS)
 		return `A look's matters is at most ${MATTERS_CHARACTERS} characters; it is ${matters.length}. ${CALL_AGAIN} matters cut to at most ${MATTERS_CHARACTERS} characters.`;
 	if (wordsIn(act) > ACT_WORDS || !titleCased(act))
-		return `A look's act is a button: at most ${ACT_WORDS} words in Title Case, such as Review It.`;
+		return `A look's act is a button: at most ${ACT_WORDS} words in Title Case, such as Review It. ${CALL_AGAIN} act so written.`;
 	const labels = pointing.choices ?? [];
 	if (labels.some((one) => !titleCased(one.trim())))
-		return "A look's choices are labels in Title Case, such as Keep It or Roll It Back.";
+		return `A look's choices are labels in Title Case, such as Keep It or Roll It Back. ${CALL_AGAIN} choices so written.`;
 	const follows = pointing.follows ?? [];
 	if (follows.length !== labels.length)
-		return `A look says what follows each choice: ${labels.length} choices, ${follows.length} follows.`;
+		return `A look says what follows each choice: ${labels.length} choices, ${follows.length} follows. ${CALL_AGAIN} ${followsFor(labels.length)}, in the order of choices.`;
 	if (follows.some((one) => one.trim() === "" || moreThanASentence(one)))
-		return "A look's follows say in one sentence what happens once he picks that choice.";
-	const said = [happened, matters, act, ...follows];
-	const talk = talkRefusal([
+		return `A look's follows say in one sentence what happens once he picks that choice. ${CALL_AGAIN} each of follows as ${ONE_SENTENCE}.`;
+	const parts: readonly (readonly [string, string])[] = [
 		["happened", happened],
 		["matters", matters],
 		["act", act],
 		...follows.map((one) => ["follows", one] as const),
-	]);
+	];
+	const talk = talkRefusal(parts);
 	if (talk) return talk;
-	if (said.some((text) => PATH.test(text)))
-		return "A look's words name no path: what opens is its target.";
-	return undefined;
+	const pathed = parts.filter(([, text]) => PATH.test(text));
+	if (pathed.length === 0) return undefined;
+	const named = inWords([...new Set(pathed.map(([part]) => part))]);
+	return `A look's words name no path: what opens is its target. ${CALL_AGAIN} ${named} written without a path.`;
+}
+
+/**
+ * What a sentence is held to, as a call says it: the test below reads
+ * a stop before a space or a line break as a second sentence, so a
+ * call that said only "one sentence" would leave 9 a.m. to be sent
+ * again as it was. Every call that asks for a sentence says it, since
+ * the rule that reads one comes after the rule the call follows.
+ */
+const ONE_SENTENCE =
+	"one sentence, which has no . ! or ? before a space or a line break";
+
+/**
+ * Where a call says what a happened can't hold goes, with what that
+ * part runs to: matters is read next, and the rest moved there could
+ * take it past its own bound.
+ */
+const THE_REST = `the rest moved to matters, which runs to at most ${MATTERS_CHARACTERS} characters`;
+
+/**
+ * What a call says to send where a look's follows don't count with its
+ * `choices`. The count is read before the most a look offers, so past
+ * that the call says the cut: follows written for five would be
+ * refused next.
+ */
+function followsFor(choices: number): string {
+	return choices > MOST_CHOICES
+		? `choices cut to at most ${MOST_CHOICES}, and for each a follows of ${ONE_SENTENCE}`
+		: `as many follows as choices, each ${ONE_SENTENCE}`;
 }
 
 /** A path in running words: one from the home, or two folders deep. */
@@ -626,13 +678,14 @@ function moreThanASentence(text: string): boolean {
 /** Why a look's choices can't be offered, or nothing when they can. */
 function choiceRefusal(choices: readonly string[]): string | undefined {
 	if (choices.length > MOST_CHOICES)
-		return `A look offers at most ${MOST_CHOICES} choices.`;
+		return `A look offers at most ${MOST_CHOICES} choices. ${CALL_AGAIN} choices cut to at most ${MOST_CHOICES}, and follows to match.`;
 	const labels = choices.map((one) => one.trim());
-	if (labels.some((one) => one === "")) return "A look's choice needs words.";
+	if (labels.some((one) => one === ""))
+		return `A look's choice needs words. ${CALL_AGAIN} no empty label among choices, and follows to match.`;
 	if (new Set(labels.map((one) => one.toLowerCase())).size < labels.length)
-		return "A look's choices each say something different.";
+		return `A look's choices each say something different. ${CALL_AGAIN} no two of choices alike, and follows to match.`;
 	if (labels.some((one) => wordsIn(one) > CHOICE_WORDS))
-		return `A look's choice is a label, at most ${CHOICE_WORDS} words.`;
+		return `A look's choice is a label, at most ${CHOICE_WORDS} words. ${CALL_AGAIN} each of choices cut to at most ${CHOICE_WORDS} words.`;
 	const talk = talkIn(labels.map((one) => ["choices", one] as const));
 	return talk
 		? `A look's choice names ${talk.what}, which the person can't place. ${CALL_AGAIN} choices written without it.`

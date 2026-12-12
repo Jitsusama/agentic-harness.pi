@@ -19,6 +19,8 @@ import {
 	answerOf,
 	askRoute,
 	asksAnswered,
+	HIS_NO,
+	isHisNo,
 	mayBeGiven,
 	namesAMachine,
 	putAsk,
@@ -673,5 +675,35 @@ describe("withSecretNote", () => {
 		expect(withSecretNote("$(secret-asks)"), "in a substitution").toMatch(
 			/secret_run/,
 		);
+	});
+});
+
+describe("Joel's own no", () => {
+	it("is the daemon's word for it, letter for letter", () => {
+		expect(HIS_NO).toBe("refused by Joel");
+		expect(
+			isHisNo({ state: "refused", why: "refused by Joel" }),
+			"his own no",
+		).toBe(true);
+	});
+
+	it.each([
+		["a refusal the daemon made unseen", "not listed"],
+		["a refusal that says nothing of why", ""],
+		[
+			"a refusal on the way to him",
+			"refused before it reached Joel: nothing answers asks here",
+		],
+		["his word with more after it", "refused by Joel, or so it says"],
+		["his word in other capitals", "Refused by Joel"],
+	])("is never %s", (_what, why) => {
+		expect(isHisNo({ state: "refused", why }), why).toBe(false);
+	});
+
+	it("is no answer that ended another way, whatever its why says", () => {
+		expect(
+			isHisNo({ state: "expired", why: "refused by Joel" }),
+			"an ask that ran out",
+		).toBe(false);
 	});
 });

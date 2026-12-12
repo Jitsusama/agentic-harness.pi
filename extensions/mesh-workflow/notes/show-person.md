@@ -28,13 +28,16 @@ which every session proposes under, so one opened with
 say who wrote it, and a pull request look is refused when nothing
 answers within 20 seconds. Nothing here removes a look. A refusal
 is answered with "Nothing was added." first and the refusal after
-it; one for running long, for naming what he can't place or for
-what it opens ends on the call that takes the look, naming the
-part to change, and one for a session's own change ends on the
-calls that review it; where this pi keeps no look list, or a
-taking back finds no look, the answer says who to tell or what to
-send (the refusals of a look's other parts still end on their
-rule). Each refusal leaves a line in its quest's `harness.log`,
+it; one for a part the look lacks or says another way than it is
+laid out (its title, what happened, why it matters, its act, its
+choices and what follows them), for running long, for naming what
+he can't place or for what it opens ends on the call that takes
+the look, naming the part to change, and one for a session's own
+change ends on the calls that review it; where this pi keeps no
+look list, or a taking back finds no look, the answer says who to
+tell or what to send. The refusals of a look said in its first
+form, which no session says through the tool, end on their rule.
+Each refusal leaves a line in its quest's `harness.log`,
 `show_person refused:` and the refusal's first clause, which holds
 the rule and no word of the look, so which are met most can be
 counted (`tools/look-refused.ts`). The line is written when a run

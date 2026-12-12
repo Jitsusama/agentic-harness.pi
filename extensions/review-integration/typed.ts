@@ -130,6 +130,7 @@ import {
 import {
 	answerWanted,
 	forgetWanted,
+	wentOn,
 	yesTo,
 } from "../../lib/guardian/wanted.ts";
 import { startWordsOf } from "../../lib/internal/automated.ts";
@@ -611,7 +612,7 @@ export function toldOfLine(
 ): void {
 	if (hasPersonsWindow(ctx)) {
 		ctx.ui.notify(
-			`Going ahead with ${what} because you typed: "${line.slice(0, LINE_MOST)}"`,
+			`Going ahead with ${what} ${wentOn(line, LINE_MOST)}`,
 			"info",
 		);
 	}

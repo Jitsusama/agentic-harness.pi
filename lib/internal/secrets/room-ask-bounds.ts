@@ -21,7 +21,8 @@
  *
  * Joel's no stands from the moment the daemon writes it, not from when
  * the filing that waited on it reads it: an ask of the machine's that
- * lies answered "refused" among the asks is a no standing too. Until 4
+ * lies answered with his no among the asks is a no standing too, and
+ * one the daemon refused before he saw a line is none. Until 4
  * December only the filing kept the no, after it read the answer and
  * outside the lock, while an answered ask had already stopped counting
  * as waiting, so a re-ask in between was filed, and a filing killed or
@@ -47,7 +48,7 @@ import {
 import { join } from "node:path";
 import { isLockHeld, withFileLock } from "../../core/internal/file-lock.ts";
 import { writeWhole } from "../write-whole.ts";
-import { answerOf, takeAsk } from "./secret-ask.ts";
+import { answerOf, isHisNo, takeAsk } from "./secret-ask.ts";
 
 /** How long Joel's no to an item and command stands for a machine. */
 export const NO_STANDS_MS = 60 * 60 * 1000;
@@ -153,8 +154,8 @@ function standing(at: Bounded): Refusal[] {
 /** An ask of the machine's lying among the asks with its answer. */
 interface Answered {
 	readonly id: string;
-	/** How it was answered. */
-	readonly state: string;
+	/** Whether its answer is Joel's own no, and no other refusal. */
+	readonly his: boolean;
 	/** When it was asked, as the ask says. */
 	readonly asked: number;
 	/** When it was answered: when its answer was written, never before it was asked. */
@@ -176,8 +177,8 @@ function answered(asks: string, at: Bounded): Answered[] {
 	for (const name of names) {
 		if (!name.endsWith(".ask.json")) continue;
 		const id = name.slice(0, -".ask.json".length);
-		const state = answerOf(asks, id)?.state;
-		if (state === undefined) continue;
+		const answer = answerOf(asks, id);
+		if (answer === undefined) continue;
 		let said: unknown;
 		let written: number;
 		try {
@@ -200,7 +201,7 @@ function answered(asks: string, at: Bounded): Answered[] {
 			argv.every((word): word is string => typeof word === "string");
 		found.push({
 			id,
-			state,
+			his: isHisNo(answer),
 			asked,
 			answered: Math.max(asked, written),
 			what: whole ? whatAsked(item, argv) : undefined,
@@ -211,17 +212,16 @@ function answered(asks: string, at: Bounded): Answered[] {
 
 /**
  * The refusals the asks' folder itself still says: each ask of the
- * machine's lying there answered "refused", from when its answer was
- * written. The filing that waited on one keeps the no and takes the
+ * machine's lying there answered with Joel's own no, from when its
+ * answer was written. One the daemon refused before he saw a line is
+ * no no of his and says nothing here. The filing that waited on one keeps the no and takes the
  * ask back, so one is here only until that filing reads its answer, or
  * where the filing was killed or couldn't keep it.
  */
 function answeredNo(asks: string, at: Bounded): Refusal[] {
 	const now = at.now();
 	return answered(asks, at).flatMap((one) =>
-		one.state === "refused" &&
-		one.what !== undefined &&
-		now - one.answered < NO_STANDS_MS
+		one.his && one.what !== undefined && now - one.answered < NO_STANDS_MS
 			? [{ what: one.what, at: one.answered }]
 			: [],
 	);
