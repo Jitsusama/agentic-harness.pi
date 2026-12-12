@@ -368,7 +368,7 @@ export type LeftOut = "terminal" | "attended" | "later" | "neither";
  * out, or nothing when it takes it (`inFirstStageUnder`). A pi no host
  * holds is a terminal's only when `onTerminal` says it has a controlling
  * terminal: `TERM` can't tell, since a user manager that imported a
- * login's environment hands it to every host's service, as optimus's
+ * login's environment hands it to every host's service, as the desktop's
  * does (`TERM=linux` in each pi host, 30 November).
  */
 export function leftOutUnder(

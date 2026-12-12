@@ -216,7 +216,7 @@ describe("a bare value in a printing of the environment", () => {
 
 	it("holds an address's user that is a plain email or a coloured word", () => {
 		for (const printed of [
-			"GIT_URL=https://joel.gerber%40example.com@git.example.com/org/r.git\n",
+			"GIT_URL=https://dana.okafor%40example.com@git.example.com/org/r.git\n",
 			"GIT_URL=https://\x1b[01;31m\x1b[Kgit\x1b[m\x1b[K@github.com/org/repo\n",
 		]) {
 			expect(shown(printed), printed).toBeUndefined();

@@ -66,7 +66,7 @@ const GATES: [string, () => Parameters<typeof gateLines>[0]][] = [
 		"edit",
 		() =>
 			editPanel({
-				label: "shop/world#2000980 · meteorite",
+				label: "quay/world#2000980 · meteorite",
 				edits: {
 					body: { action: "set", value: BODY },
 					labels: { action: "add", value: ["risky", "needs-a-second-look"] },
@@ -77,7 +77,7 @@ const GATES: [string, () => Parameters<typeof gateLines>[0]][] = [
 		"close",
 		() =>
 			closePanel({
-				label: "shop/world#2000980 · meteorite",
+				label: "quay/world#2000980 · meteorite",
 				comment: BODY,
 			}),
 	],
@@ -92,7 +92,7 @@ const GATES: [string, () => Parameters<typeof gateLines>[0]][] = [
 					comments: [],
 					itemIds: [],
 				},
-				"shop/world#2000980 · meteorite",
+				"quay/world#2000980 · meteorite",
 			),
 	],
 ];

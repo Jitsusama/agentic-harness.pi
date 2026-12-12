@@ -176,7 +176,7 @@ saying what the jobs ran on and which layer chose it.
       "maxJobs": 8,
       "defaults": { "thinkingLevel": "high" },
       "projects": {
-        "github:Shopify/world": { "model": "anthropic/claude-opus-5-5" }
+        "github:Harbour/world": { "model": "anthropic/claude-opus-5-5" }
       },
       "quests": {
         "QEST-20261013-P276PH": { "thinkingLevel": "medium" }

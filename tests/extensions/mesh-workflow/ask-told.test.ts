@@ -435,6 +435,103 @@ describe("a file's look laid on a room", () => {
 	});
 });
 
+describe("a file's look laid on a room that can ask its node", () => {
+	/**
+	 * A session on a room whose `mycelium` is `script`, with a file to
+	 * point at: its tools, the context its calls run in and the file.
+	 */
+	async function onRoomWith(script: string) {
+		stewarded();
+		await node(agreed());
+		const socket = join(dir, "worker.sock");
+		fixture.paths = { ...fixture.paths, looks: join(fixture.root, "looks") };
+		const { tools } = await startSession({
+			...noNode(),
+			MYCELIUM_WORKER_SOCKET: socket,
+		});
+		const ctx = {
+			cwd: fixture.root,
+			sessionManager: {
+				getSessionId: () => session,
+				getBranch: () => [],
+				getEntries: () => [],
+			},
+		};
+		const at = join(fixture.root, "note.md");
+		writeFileSync(at, "Two lines.\nNo more.\n");
+		const bin = join(fixture.root, "bin");
+		mkdirSync(bin);
+		writeFileSync(join(bin, "mycelium"), `#!/bin/sh\n${script}\n`);
+		chmodSync(join(bin, "mycelium"), 0o755);
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", socket);
+		vi.stubEnv("PI_QUESTS_ROOT", fixture.paths.quests);
+		vi.stubEnv("PI_QUEST_SHARE", "");
+		vi.stubEnv("PATH", `${bin}:${process.env.PATH}`);
+		return { tools, ctx, at };
+	}
+
+	/** What pointing at the file answers, the call stopped by `signal`. */
+	async function pointedAt(
+		room: Awaited<ReturnType<typeof onRoomWith>>,
+		signal?: AbortSignal,
+	): Promise<string> {
+		const result = await room.tools.get("show_person")?.execute(
+			"call-1",
+			{
+				kind: "file",
+				target: room.at,
+				title: "The note",
+				happened: "The note is written.",
+				matters: "It is what the work follows.",
+				act: "Just See",
+			},
+			signal,
+			undefined,
+			room.ctx,
+		);
+		return result?.content[0]?.text ?? "";
+	}
+
+	// The share is asked by the tool's own hand to the raise: with the
+	// plain raise in its place every other case here still passes.
+	it("asks the node to share the quest that keeps the file, and says what it answered", async () => {
+		// Stands in for mycelium: keeps what it was asked, and answers as
+		// a room's node does of a quest the machine that made it holds.
+		const asked = join(fixture.root, "asked");
+		const room = await onRoomWith(
+			`echo "$@" >> "${asked}"\necho '{"Ok":{"Shared":{"quest":"Q","said":"it is shared here already"}}}'`,
+		);
+
+		try {
+			const answer = await pointedAt(room);
+
+			expect(answer).toContain(
+				'Asked now, this room\'s node says that quest is shared with the machine that made the room: "it is shared here already".',
+			);
+			expect(readFileSync(asked, "utf8")).toContain(
+				"share QEST-20261021-7M6JKG",
+			);
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+
+	it("stops the ask with its call, so a silent node holds no stopped call", async () => {
+		// Stands in for a node that never answers.
+		const room = await onRoomWith("exec sleep 30");
+		const stopped = new AbortController();
+		stopped.abort();
+
+		try {
+			const answer = await pointedAt(room, stopped.signal);
+
+			expect(answer).toContain("the ask was stopped.");
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+});
+
 describe("a to-do told to the person's steward", () => {
 	it("goes as one line saying what he does, with its record as an unblock", async () => {
 		stewarded();

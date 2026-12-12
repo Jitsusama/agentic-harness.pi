@@ -7,8 +7,8 @@
  * listed with its note. On a Mac, a case whose meta names Linux as the
  * only platform it runs on (only-on.mts) is the one skip let by, listed as
  * such, so the Mac's run proves the rest. On Linux nothing is let by:
- * optimus is the only platform whose run clears a merge, so every case
- * must run there, and a case marked as only a Mac's, or any other
+ * only a Linux run clears a merge, so every case must run there, and a
+ * case marked as only a Mac's, or any other
  * platform's, is refused like any other skip (LINUX_ONLY_ON_A_MAC).
  */
 import { relative } from "node:path";

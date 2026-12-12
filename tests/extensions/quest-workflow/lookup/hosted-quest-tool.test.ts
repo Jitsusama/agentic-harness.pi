@@ -26,6 +26,11 @@ import { handle } from "../../../../extensions/quest-workflow/transitions.ts";
 import { followSessionLife } from "../../../../extensions/quest-workflow/wiring/session.ts";
 import { withSession } from "../../../../lib/core/session/index.ts";
 import {
+	clearTreeProviders,
+	type ReleaseTreeInput,
+	registerTreeProvider,
+} from "../../../../lib/core/tree/index.ts";
+import {
 	clearDiscoveryCache,
 	discoverQuests,
 } from "../../../../lib/internal/quest/discovery/discovery.ts";
@@ -77,6 +82,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	vi.restoreAllMocks();
+	clearTreeProviders();
 	host.dispose();
 	clearDiscoveryCache();
 	rmSync(tmpRoot, { recursive: true, force: true });
@@ -181,7 +187,7 @@ it("refuses an alias another process put on another quest since the last walk", 
 
 	frontMatterElsewhere(
 		beta.readme,
-		"aliases:\n  - type: github-pr\n    value: shop/world#1\n",
+		"aliases:\n  - type: github-pr\n    value: quay/world#1\n",
 	);
 	const before = readFileSync(alpha.readme, "utf8");
 	const state = createQuestState({ questsRoot });
@@ -189,12 +195,63 @@ it("refuses an alias another process put on another quest since the last walk", 
 		handle(state, fakePi(), fakeCtx(tmpRoot, "a"), {
 			action: "alias-add",
 			id: alpha.id,
-			ref: "github-pr:shop/world#1",
+			ref: "github-pr:quay/world#1",
 		}),
 	);
 
 	expect(result.ok ? "added" : result.guidance).toContain(beta.id);
 	expect(readFileSync(alpha.readme, "utf8")).toBe(before);
+});
+
+it("tells no provider that a sealed quest's tree has ended where another process gave that tree to a live quest since the last walk", async () => {
+	const questsRoot = join(tmpRoot, "quests");
+	const alpha = await made(questsRoot, "Alpha");
+	const beta = await made(questsRoot, "Beta");
+	const tree = join(tmpRoot, "tree");
+	mkdirSync(tree);
+	const asked: ReleaseTreeInput[] = [];
+	registerTreeProvider({
+		id: "recording",
+		priority: 10,
+		appliesTo: () => true,
+		create: async () => ({ path: tree, providerId: "recording" }),
+		release: async (input) => {
+			asked.push(input);
+		},
+	});
+	const tracked =
+		`trees:\n  - path: ${tree}\n    providerId: recording\n` +
+		`    repoRoot: ${tree}\n    origin: scaffolded\n`;
+	// Alpha cut the tree and was then sealed with it left standing.
+	frontMatterElsewhere(alpha.readme, tracked);
+	const live = readFileSync(alpha.readme, "utf8");
+	expect(live).toMatch(/^status: active$/m);
+	writeFileSync(
+		alpha.readme,
+		live.replace(/^status: active$/m, "status: concluded"),
+	);
+	settleAll(questsRoot);
+	expect(
+		discoverQuests(questsRoot).index.quests.get(beta.id)?.doc.frontMatter
+			.trees ?? [],
+		"the last walk",
+	).toEqual([]);
+
+	frontMatterElsewhere(beta.readme, tracked);
+	const state = createQuestState({ questsRoot });
+	state.questId = alpha.id;
+	state.questDir = dirname(alpha.readme);
+	const result = await withSession("a", () =>
+		handle(state, fakePi(), fakeCtx(tmpRoot, "a"), {
+			action: "tree-release",
+			cwd: tree,
+		}),
+	);
+
+	expect(result.ok ? "released" : result.guidance).toBe("released");
+	expect(asked.map((input) => [input.path, input.ended])).toEqual([
+		[tree, undefined],
+	]);
 });
 
 it("starts a session in a tree another process gave a quest since the last walk", async () => {

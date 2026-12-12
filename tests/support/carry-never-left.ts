@@ -22,7 +22,7 @@ import { letIn, turnAway } from "../../lib/internal/session/turned-away.ts";
  */
 export function carriedNeverLeft(
 	session: string,
-	to = "penelope",
+	to = "skiff",
 ): { readonly looks: () => number; readonly letGo: () => void } {
 	const hold = holdForCarry(session, to);
 	hold.carried();

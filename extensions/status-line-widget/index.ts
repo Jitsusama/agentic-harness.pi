@@ -24,6 +24,10 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth } from "@earendil-works/pi-tui";
 import { contextUsageOf } from "../../lib/internal/session/context-usage.ts";
+import {
+	type SaidFooter,
+	sayFooter,
+} from "../../lib/internal/session/footer.ts";
 import { onTurnEnd } from "../../lib/internal/session/turn-end.ts";
 import {
 	type ContextGauge,
@@ -37,6 +41,7 @@ import {
 } from "../../lib/ui/panel/panel-height.ts";
 import { Engine, type GitState } from "./git.ts";
 import { type Facts, layout, type Piece, type Role, width } from "./layout.ts";
+import { type Paced, paced, parts, remembering } from "./parts.ts";
 import { told } from "./place.ts";
 import { type UsageReader, usageReader } from "./usage.ts";
 import { engineNamed, readWhere } from "./where.ts";
@@ -158,9 +163,13 @@ export default function statusLine(pi: ExtensionAPI) {
 		}, afterMs);
 		due.unref?.();
 	};
+	// The line's parts, said on the bus as they change (parts.ts).
+	let footer: Paced<SaidFooter> | null = null;
 	pi.on("session_shutdown", async () => {
 		shut = true;
 		surface = null;
+		footer?.stop();
+		footer = null;
 		if (due !== null) clearTimeout(due);
 		due = null;
 		engine?.stop();
@@ -171,6 +180,18 @@ export default function statusLine(pi: ExtensionAPI) {
 		ask(ctx);
 		usage = usageReader(() => contextUsageOf(ctx), Date.now, drawWhenDue);
 		const reader = usage;
+		const session = ctx.sessionManager.getSessionId();
+		footer?.stop();
+		const scrub = remembering();
+		footer = paced(
+			(said: SaidFooter) => sayFooter(pi.events, session, said),
+			Date.now,
+			(afterMs, run) => {
+				const timer = setTimeout(run, afterMs);
+				timer.unref?.();
+				return () => clearTimeout(timer);
+			},
+		);
 		ctx.ui.setFooter((tui, theme, footerData) => {
 			surface = tui;
 			const unsub = footerData.onBranchChange(() => {
@@ -237,6 +258,9 @@ export default function statusLine(pi: ExtensionAPI) {
 						marks: where.marks,
 					};
 
+					// Said for a window that frames this session to draw; pi
+					// draws the line too, and says so.
+					footer?.offer({ drawn: true, ...parts(facts, scrub) });
 					const { left, right } = layout(facts, columns);
 					const leftText = paint(left, thinking);
 					if (right.length === 0) return fitToWidth(leftText, columns);

@@ -27,7 +27,7 @@
  * What jiti transpiled is shared by the seals of a run, as a live pi's
  * temp folders share /tmp/jiti: jiti keeps it under TMPDIR, so each
  * seal's fresh one transpiled the whole harness again, and a harness
- * step took 32 s that way on optimus on 30 November against 7 s with
+ * step took 32 s that way on the desktop on 30 November against 7 s with
  * what an earlier step left. Cases timed out loading it on loaded
  * builders. The folder is the one the run's setup names
  * (`TRANSPILED_ROOT`) in the run's temp folder, which its teardown

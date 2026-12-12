@@ -367,8 +367,8 @@ The refusals you will actually meet:
 
   But a backend that **has** a queue and could not say where the change
   sits in it is a third case, and it warns. The World monolith is the
-  example: the queue lives in Merge Garden, and the change's own API does
-  not carry it, so the provider knows a queue exists and cannot read it.
+  example: the queue lives in its own service, and the change's own API
+  does not carry it, so the provider knows a queue exists and cannot read it.
   That warning arrives on the confirmation gate, above the question, and
   it is the one place a person can check. Pass it on rather than
   approving through it.
@@ -423,7 +423,7 @@ that quietly starts showing a diff nobody wrote.
 `review_offer rerun` asks CI to run again on the change's head commit,
 or on one pipeline when you name it in `which`. That matters most where
 CI runs once and no later commit retriggers it, which is the case on
-some monorepos and a surprise everywhere else.
+some large repositories and a surprise everywhere else.
 
 Two answers come back and they are not the same. Started means the
 build was queued and the result arrives later, so read it with
@@ -913,7 +913,7 @@ without one. So attaching reports where the tree stands and
 names the call that would make one:
 
 ```
-No tree is cut for it. work snapshot repo:shop/world
+No tree is cut for it. work snapshot repo:quay/world
 commit:a1b2c3d4e5f6 purpose:review would make one.
 ```
 

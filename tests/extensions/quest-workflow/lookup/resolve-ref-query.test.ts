@@ -11,9 +11,9 @@ afterAll(() => clearRefTypes());
 describe("resolveRefQuery", () => {
 	it("rewrites a GitHub PR URL to the canonical alias value and type", () => {
 		const result = resolveRefQuery({
-			query: "https://github.com/Shopify/world/pull/47281",
+			query: "https://github.com/Harbour/world/pull/47281",
 		});
-		expect(result.query).toBe("Shopify/world#47281");
+		expect(result.query).toBe("Harbour/world#47281");
 		expect(result.refType).toBe("github-pr");
 	});
 

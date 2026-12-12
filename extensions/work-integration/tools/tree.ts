@@ -96,7 +96,7 @@ export function registerWorkTool(pi: ExtensionAPI): void {
 			repo: Type.Optional(
 				Type.String({
 					description:
-						"Repo key, e.g. github:Shopify/world. Needed for tree and snapshot.",
+						"Repo key, e.g. github:owner/repo. Needed for tree and snapshot.",
 				}),
 			),
 			checkout: Type.Optional(

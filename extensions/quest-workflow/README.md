@@ -181,7 +181,33 @@ shipped and tested.
   `tree-release`, `tree-expand`. `tree-add` scaffolds a fresh
   worktree the quest owns and auto-prunes on conclude; `tree-adopt`
   registers an existing tree the quest only references and never
-  auto-prunes. Its answer says that adopting wrote no tree record,
+  auto-prunes. A session's record that is detached blocks neither
+  a prune nor a `tree-release`, unless a pi on this machine still
+  runs that session or may, as one does whose session loaded
+  another quest, was swapped for another or is held parked (asked
+  by the process its record names and by the session's id, as a
+  carry's arrival asks; what can't be told keeps the tree); one
+  still attached within the tree blocks both, the sealing
+  session's own included. The refusal says why each stands and the
+  road that takes the tree: once each such session has ended,
+  `tree-release` from a session outside it, and `session-detach`
+  for an attached record whose session is already gone. A
+  `tree-release` reads every quest afresh, so on a host whose disk
+  is slow it is refused until the read answers. A conclude or a retire of the
+  loaded quest tells the provider of each tree it prunes that the
+  tree's work has `ended`, and so does a `tree-release` with no
+  force of a tree whose quest reads sealed (`verbs/tree-ended.ts`):
+  a provider that would refuse a tree holding uncommitted work may
+  then keep that work whole somewhere of its own and remove the
+  tree. What it says it did (`say`) is written to the Journey as it
+  is said, at most eight lines a tree, and repeated in the answer;
+  `say` throws where the Journey can't take a line, on a ninth,
+  and on one that says nothing. The word goes
+  only to the provider the tree's record names, of a tree no other
+  live quest tracks, with the quest's sessions read whole; a live
+  quest's `tree-release` says neither, and the built-in provider
+  reads neither. `tree-adopt`'s
+  answer says that adopting wrote no tree record,
   so unless a tree record names this session on the tree, a carry
   of the session to another machine is to be counted on leaving
   it behind; that its branch is pushed first; and that what stays
@@ -492,7 +518,7 @@ shipped and tested.
   its model, its thinking level and the session it carries on:
   any other command is refused, since a command word runs outside every
   sandbox. `fence` is right only
-  when the work needs none of optimus's own credentials and
+  when the work needs none of the desktop's own credentials and
   reads no stranger's text.
 - **A pi on a cloud room**: a room starts every session at
   its own fence level and none strict: handed strict, it ends
@@ -628,7 +654,7 @@ shipped and tested.
 - **The realm's own agent**: a spawn that runs pi, fresh or
   resuming, runs instead the command the chosen machine's node
   declares for the session's realm (`declared.agents`), here or
-  held. On optimus the personal realm declares `pi-claude`, so a
+  held. On the desktop the personal realm declares `pi-claude`, so a
   session spawned there stays on Joel's Claude plan and off the
   work mesh. A command the call names, a machine that declares
   none, and a node that doesn't answer keep plain pi.
@@ -863,7 +889,7 @@ refusal ends the turn; a config that can't be read ends it too, with
 a line in the journal saying why.
 
 ```json
-{ "sections": { "quest-workflow": { "spawnHost": "background", "startHost": "attended", "budgetWhenCapped": "worldtree" } } }
+{ "sections": { "quest-workflow": { "spawnHost": "background", "startHost": "attended", "budgetWhenCapped": "tidewater" } } }
 ```
 
 ### A Room's Sessions Lie Beside the README

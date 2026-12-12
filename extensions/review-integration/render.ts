@@ -140,7 +140,7 @@ export function readSaysLine(says: {
 
 /** One remark quoted into a gate, so a person sees what is being answered. */
 export interface GateQuote {
-	/** Who said it, with their address where it has one: "C4 binks". */
+	/** Who said it, with their address where it has one: "C4 marlo". */
 	who: string;
 	/** What they said. Clipped: the outgoing text matters more than this. */
 	body: string;
@@ -148,7 +148,7 @@ export interface GateQuote {
 
 /** The text a gate is about to send. */
 export interface GatePayload {
-	/** "replying as joel.gerber". Absent for a remark answering nobody. */
+	/** "replying as dana.okafor". Absent for a remark answering nobody. */
 	as?: string;
 	body: string;
 }
@@ -160,7 +160,7 @@ export interface GatePayload {
  * gate in the surface reads the same way.
  */
 export interface GatePanel {
-	/** The change and its provider: "shop/world#2000980 · meteorite". */
+	/** The change and its provider: "quay/world#2000980 · meteorite". */
 	destination: string;
 	/** Where it hangs: "policy.go:166 · open · 3 replies". */
 	where?: string;

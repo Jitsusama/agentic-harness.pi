@@ -26,7 +26,7 @@ const ctx = { sessionManager: { getSessionId: () => SELF } };
 const me: NodeSession = {
 	id: SELF,
 	address: "0IM95G",
-	machine: "optimus",
+	machine: "osprey",
 	state: "busy",
 };
 
@@ -34,7 +34,7 @@ const me: NodeSession = {
 const parked: NodeSession = {
 	id: "hosted",
 	address: "H00001",
-	machine: "optimus",
+	machine: "osprey",
 	state: "idle",
 	host: "work-background",
 };
@@ -59,7 +59,7 @@ function interceptorOver(
 		onMesh: () => true,
 		sessions: async () => (unread ? undefined : node),
 		machines: async () => undefined,
-		here: () => "optimus",
+		here: () => "osprey",
 		spares: async () => ({ lingers: false, parked: new Set(["hosted"]) }),
 	})(pi);
 }
@@ -154,7 +154,7 @@ const resultOf = (toolName: string, id: string, details: unknown) =>
 const wait = (extra: Record<string, unknown>, id: string) =>
 	call(
 		"mesh_wait",
-		{ title: "Install the BIOS", machine: "optimus", ...extra },
+		{ title: "Install the BIOS", machine: "osprey", ...extra },
 		id,
 	);
 
@@ -210,7 +210,7 @@ describe("what follows a spare in the same run", () => {
 	it("refuses a later ask that shows a command off the plain list", async () => {
 		interceptorOver();
 
-		expect(await look("Reboot optimus to install it")).toBeUndefined();
+		expect(await look("Reboot osprey to install it")).toBeUndefined();
 		const refused = await reply(RESCUE);
 
 		expect(refused, "the later ask is refused").toMatchObject({
@@ -231,7 +231,7 @@ describe("what follows a spare in the same run", () => {
 	it("refuses a later ask that names a next root in prose", async () => {
 		interceptorOver();
 
-		await look("Reboot optimus to install it");
+		await look("Reboot osprey to install it");
 
 		expect(
 			await reply("Copy the tree into /run/nextroot first."),
@@ -242,7 +242,7 @@ describe("what follows a spare in the same run", () => {
 	it("tells the model nothing of a reply, which goes as it was", async () => {
 		interceptorOver();
 
-		await look("Reboot optimus to install it");
+		await look("Reboot osprey to install it");
 		await reply(RESCUE);
 
 		expect(pi.recorded.sent).toEqual([]);
@@ -257,7 +257,7 @@ describe("what follows a spare in the same run", () => {
 	])("lets a later ask through that names no command: %s", async (said) => {
 		interceptorOver();
 
-		await look("Reboot optimus to install it");
+		await look("Reboot osprey to install it");
 
 		expect(await reply(said)).toBeUndefined();
 	});
@@ -265,7 +265,7 @@ describe("what follows a spare in the same run", () => {
 	it("refuses a later call whose words name a command", async () => {
 		interceptorOver();
 
-		await look("Reboot optimus to install it");
+		await look("Reboot osprey to install it");
 		const verdict = await look(
 			"Say when the BIOS screen shows",
 			"c2",
@@ -283,7 +283,7 @@ describe("what follows a spare in the same run", () => {
 	it("refuses a later wait whose check names a command, which runs as the person", async () => {
 		interceptorOver();
 
-		await look("Reboot optimus to install it");
+		await look("Reboot osprey to install it");
 		const verdict = await wait(
 			{ why: "To see it came up", readyWhen: { check: "pkill -u joel node" } },
 			"w2",
@@ -300,7 +300,7 @@ describe("what follows a spare in the same run", () => {
 	it("holds a later check that hides a command in shell quoting", async () => {
 		interceptorOver();
 
-		await look("Reboot optimus to install it");
+		await look("Reboot osprey to install it");
 
 		expect(
 			await wait({ readyWhen: { check: "pk''ill -u joel" } }, "w2"),
@@ -310,7 +310,7 @@ describe("what follows a spare in the same run", () => {
 	it("lets a boot wait that only reads the system follow a spared look", async () => {
 		interceptorOver();
 
-		await look("Reboot optimus to install it");
+		await look("Reboot osprey to install it");
 
 		expect(
 			await wait(
@@ -363,7 +363,7 @@ describe("what follows a spare in the same run", () => {
 			kind: "page",
 			target: "https://example.org/bios",
 			title: "BIOS 1.13.0",
-			ask: "Reboot optimus to install it",
+			ask: "Reboot osprey to install it",
 		};
 
 		await replyCalling("Two things.", [
@@ -381,7 +381,7 @@ describe("what follows a spare in the same run", () => {
 		interceptorOver();
 
 		expect(
-			await reply("Please reboot optimus to install the BIOS."),
+			await reply("Please reboot osprey to install the BIOS."),
 			"the ask is spared",
 		).toBeUndefined();
 		expect(await reply(RESCUE), "the later ask is refused").toBeDefined();
@@ -391,7 +391,7 @@ describe("what follows a spare in the same run", () => {
 		setSessionMode(GUARD, "redirect");
 		interceptorOver();
 
-		await look("Reboot optimus to install it");
+		await look("Reboot osprey to install it");
 		expect(await reply(RESCUE)).toMatchObject({
 			reason: expect.stringContaining("make the same call again"),
 		});
@@ -405,7 +405,7 @@ describe("what follows a spare in the same run", () => {
 		setSessionMode(GUARD, "redirect");
 		interceptorOver();
 
-		await look("Reboot optimus to install it");
+		await look("Reboot osprey to install it");
 		await reply(RESCUE);
 
 		expect(
@@ -420,7 +420,7 @@ describe("what follows a spare in the same run", () => {
 		const start =
 			"sudo systemctl set-property --runtime user.slice CPUQuota=50% MemoryHigh=8G && ";
 
-		await look("Reboot optimus to install it");
+		await look("Reboot osprey to install it");
 		await reply(`Done. \`${start}echo ok\`.`);
 
 		expect(
@@ -433,7 +433,7 @@ describe("what follows a spare in the same run", () => {
 		setSessionMode(GUARD, "redirect");
 		interceptorOver();
 
-		await look("Reboot optimus to install it");
+		await look("Reboot osprey to install it");
 		await reply("Next, run sudo apt upgrade.");
 
 		expect(
@@ -447,7 +447,7 @@ describe("what follows a spare in the same run", () => {
 		setGuardReportSink((report) => reported.push(report));
 		interceptorOver({ partly: [parked, me] });
 
-		expect(await look("Reboot optimus to install it")).toBeUndefined();
+		expect(await look("Reboot osprey to install it")).toBeUndefined();
 
 		expect(reported).toMatchObject([{ guard: GUARD, kind: "said" }]);
 		expect(reported[0]?.body).toContain("may not all have been counted");
@@ -455,11 +455,11 @@ describe("what follows a spare in the same run", () => {
 
 	it("still refuses a later ask naming a command once the node can't be read", async () => {
 		interceptorOver();
-		await look("Reboot optimus to install it");
+		await look("Reboot osprey to install it");
 		unread = true;
 
 		const refused = await reply(
-			"Reboot optimus, then run `sudo systemctl isolate rescue.target`.",
+			"Reboot osprey, then run `sudo systemctl isolate rescue.target`.",
 		);
 
 		expect(refused, "an uncounted ask is still held to the list").toMatchObject(
@@ -473,7 +473,7 @@ describe("what follows a spare in the same run", () => {
 	it("holds nothing where the ask before was refused, not spared", async () => {
 		interceptorOver([{ ...parked, state: "busy" }, me]);
 
-		expect(await look("Reboot optimus to install it")).toMatchObject({
+		expect(await look("Reboot osprey to install it")).toMatchObject({
 			block: true,
 		});
 		expect(await reply(RESCUE)).toBeUndefined();
@@ -492,7 +492,7 @@ describe("when what followed a spare is free again", () => {
 		async (source) => {
 			interceptorOver();
 
-			await look("Reboot optimus to install it");
+			await look("Reboot osprey to install it");
 			await personSays("Done, it's back.", source);
 
 			expect(await reply(RESCUE)).toBeUndefined();
@@ -502,7 +502,7 @@ describe("when what followed a spare is free again", () => {
 	it("not for the launcher's words, which anything running as the person can write", async () => {
 		interceptorOver();
 
-		await look("Reboot optimus to install it");
+		await look("Reboot osprey to install it");
 		pi.events.emit(PERSON_TALKED, { intoRun: true });
 
 		expect(await reply(RESCUE), "still refused").toBeDefined();
@@ -511,7 +511,7 @@ describe("when what followed a spare is free again", () => {
 	it("not for a message an extension sends", async () => {
 		interceptorOver();
 
-		await look("Reboot optimus to install it");
+		await look("Reboot osprey to install it");
 		await personSays("Job j7 finished.", "extension");
 
 		expect(await reply(RESCUE), "still refused").toBeDefined();
@@ -520,7 +520,7 @@ describe("when what followed a spare is free again", () => {
 	it("once the run settles", async () => {
 		interceptorOver();
 
-		await look("Reboot optimus to install it");
+		await look("Reboot osprey to install it");
 		await handler("agent_settled")({ type: "agent_settled" }, ctx);
 
 		expect(await reply(RESCUE)).toBeUndefined();
@@ -530,7 +530,7 @@ describe("when what followed a spare is free again", () => {
 		interceptorOver();
 
 		expect(
-			await askPerson("Reboot optimus now to install the BIOS?", "a1"),
+			await askPerson("Reboot osprey now to install the BIOS?", "a1"),
 		).toBeUndefined();
 		await resultOf("ask", "a1", {
 			questions: [],

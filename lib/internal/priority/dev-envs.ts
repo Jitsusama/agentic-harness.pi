@@ -1,6 +1,6 @@
 /**
  * A zone's dev environment as a step runs it: `dev up`, or Nix's
- * `develop`, `print-dev-env` and `shell`. Built on optimus, its Nix
+ * `develop`, `print-dev-env` and `shell`. Built on the desktop, its Nix
  * daemon sends the build to a lent builder with its inputs, about 580 MB
  * over the home line for one zone on 4 December (K205V7, WCJQSG
  * 3c1bf535). It is read word by word, never by a pattern that could

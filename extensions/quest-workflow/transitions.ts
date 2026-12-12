@@ -291,7 +291,6 @@ const NAMED_ONLY: ReadonlySet<string> = new Set([
 	"alias-remove",
 	"tree-add",
 	"tree-list",
-	"tree-release",
 	"expand",
 	"session-attach",
 	"session-detach",

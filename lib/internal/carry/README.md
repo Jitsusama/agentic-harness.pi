@@ -22,6 +22,10 @@ how a carry that went says what it left,
 `closed-here.ts` for whether a carry closed a session on this
 machine with nothing starting it here since, which whoever acts on
 a session having ended here asks first,
+`record-reads.ts` for how a carry's records are looked at and
+listed, by an asker that must be sure and by one that needn't be,
+`log-here.ts` for the log it asks that with, found by the record
+this machine keeps of the session,
 `stays-unnamed.ts` for the git repositories under the session's
 folders (`session-folders.ts`) that a carry names nowhere, which
 the session and whoever ordered its carry are told,

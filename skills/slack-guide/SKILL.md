@@ -58,8 +58,8 @@ the collapsed tool output. Add value by highlighting what matters:
 - Note dates/timing if relevant
 - Mention thread depth or follow-up if the person might want more
 
-**Bad:** "Here are your last 5 messages to Chao Duan."
-**Good:** "Your last 5 messages to Chao Duan were yesterday evening,
+**Bad:** "Here are your last 5 messages to Ines Roux."
+**Good:** "Your last 5 messages to Ines Roux were yesterday evening,
 discussing M5 risk areas and an upcoming call. You offered to help
 with triaging issues."
 
@@ -68,7 +68,7 @@ with triaging issues."
 The `channel` parameter accepts **any identifier format**
 uniformly across all actions:
 
-- Channel names: `"gitstream"` or `"#gitstream"`
+- Channel names: `"team-updates"` or `"#team-updates"`
 - Channel IDs: `"C0AJY0FLK8Q"`
 - User IDs: `"U093FQUHEJG"` (resolves to the DM conversation)
 - Slack permalink URLs: passed as `target`, parsed automatically
@@ -122,7 +122,7 @@ instead. This is a Slack API limitation, not a tool limitation.
   have a handle.
 
   `get_user` takes a handle, an email address or an ID. It
-  cannot take a full name: `from:Chao Duan` matches nothing,
+  cannot take a full name: `from:Ines Roux` matches nothing,
   and the display-name lookup is blocked on this grid. Given
   a name, ask for the handle or the email rather than
   guessing at a handle from the name.
@@ -432,7 +432,7 @@ the rendered text.
 When presenting results to the person:
 
 1. **Lead with a summary**: "Found 5 messages from you to
-   Chao Duan, all from yesterday evening."
+   Ines Roux, all from yesterday evening."
 2. **Highlight the substance**: what topics, decisions, or
    requests appear in the messages.
 3. **Offer next steps**: "Want me to pull up the full thread
@@ -496,7 +496,7 @@ individually unless you need details beyond what the search
 gave you.
 
 **User mentions are auto-resolved**: the tool resolves raw
-Slack user IDs (U08ME9KASG7) to @handles automatically,
+Slack user IDs (U0HARBOUR01) to @handles automatically,
 both in message author fields and in message text mentions.
 You don't need to call `get_user` just to learn someone's
 name, which already appears in message output.
@@ -517,8 +517,8 @@ fact.
 limit. Each result has a conversation `kind` of `dm`,
 `group_dm` or `channel`. Filter to `dm` and `group_dm`
 entries and count by conversation to rank DM partners.
-Display names show who the DM is with (e.g. "@chao.duan"
-or "@chao.duan, @xiao.li, @henrique.andrade").
+Display names show who the DM is with (e.g. "@ines.roux"
+or "@ines.roux, @timo.ek, @omar.haddad").
 
 ## Enterprise Grid Limitations
 
@@ -798,10 +798,10 @@ user's feedback and resubmit the full array.
 **DON'T** just echo "here are the results":
 ```
 # ❌ Bad
-"Here are your last 5 messages to Chao Duan."
+"Here are your last 5 messages to Ines Roux."
 
 # ✅ Good
-"Your recent conversation with Chao Duan (yesterday evening)
+"Your recent conversation with Ines Roux (yesterday evening)
 was about M5 risk areas, where you offered to help triage issues
 and mentioned having a call scheduled. Want me to pull up
 the full thread?"
@@ -830,10 +830,10 @@ slack({ action: "get_thread", channel: "C0AJY0FLK8Q", ts: "1776348171.653739" })
 **DON'T** pass raw user IDs when the person gave a name:
 ```
 # ❌ Bad
-slack({ action: "get_user", user: "U08ME9KASG7" })
+slack({ action: "get_user", user: "U0HARBOUR01" })
 
 # ✅ Good
-slack({ action: "get_user", user: "joel.gerber" })
+slack({ action: "get_user", user: "dana.okafor" })
 ```
 
 **DON'T** fall back to raw curl or shell commands when an API
@@ -844,11 +844,11 @@ The person should never see curl scripts in the output.
 ```
 # ❌ Bad: search index doesn't return all messages
 slack({ action: "search_messages", query: "*",
-        channel: "privacy-engineering", limit: 1000 })
+        channel: "billing-engineering", limit: 1000 })
 
 # ✅ Good: conversations.history returns every message
 slack({ action: "list_messages",
-        channel: "privacy-engineering", limit: 1000 })
+        channel: "billing-engineering", limit: 1000 })
 ```
 
 **DON'T** use `search_messages` to search DMs:

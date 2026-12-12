@@ -280,7 +280,7 @@ it(
 		const a = runtime("a");
 		await a.start("startup");
 		runner = async () => {
-			throw new Error("its work is being carried to penelope");
+			throw new Error("its work is being carried to skiff");
 		};
 
 		await a.ask({ reason: "try it" });
@@ -288,7 +288,7 @@ it(
 		await until("the agent is told", () => a.hidden.length > 0);
 
 		expect(a.hidden).toEqual([
-			"Nothing was reloaded: the host could not reload this conversation: its work is being carried to penelope.",
+			"Nothing was reloaded: the host could not reload this conversation: its work is being carried to skiff.",
 		]);
 	},
 	LANDS,

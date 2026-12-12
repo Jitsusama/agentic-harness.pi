@@ -109,6 +109,21 @@ export interface TurnStore {
 	elsewhereBy(dimension: ElsewhereDimension): Promise<CostSlice[]>;
 	/** Every session the ledger holds, for another store to join to. */
 	sessions(): Promise<SessionRecord[]>;
+	/**
+	 * The top row of the table older code made and nothing reads
+	 * (schema.sql), nought for one with no row; nothing where the
+	 * ledger holds no such table. It only ever rises, and only by a
+	 * session still on that code, so one that stands still says none
+	 * writes to it.
+	 */
+	unreadTop(): Promise<number | undefined>;
+	/**
+	 * Drop that table and answer how many pages it freed; nothing
+	 * where the ledger holds none. The pages are freed as they are,
+	 * not written over first: at home the table was gigabytes, and a
+	 * drop that wiped it would have written them all again.
+	 */
+	dropUnread(): Promise<number | undefined>;
 	close(): Promise<void>;
 }
 
@@ -122,6 +137,9 @@ function carrier(via: string): InnerCallVia {
 		`An inner call says it went through "${via}", which the ledger doesn't know.`,
 	);
 }
+
+/** The table older code made and nothing reads (schema.sql). */
+const UNREAD_TABLE = "sightings";
 
 const RECORD_SESSION = sqlFile(
 	new URL("./record-session.sql", import.meta.url),
@@ -572,6 +590,52 @@ class SqliteTurnStore implements TurnStore {
 			firstSeen: r.first_seen,
 			lastSeen: r.last_seen,
 		}));
+	}
+
+	async unreadTop(): Promise<number | undefined> {
+		if (!(await this.holdsUnread())) return undefined;
+		const rows = await this.db.all<{ top: number | null }>(
+			`SELECT max(rowid) AS top FROM ${UNREAD_TABLE}`,
+		);
+		return rows[0]?.top ?? 0;
+	}
+
+	async dropUnread(): Promise<number | undefined> {
+		if (!(await this.holdsUnread())) return undefined;
+		const free = async (): Promise<number> =>
+			(
+				await this.db.all<{ freelist_count: number }>("PRAGMA freelist_count")
+			)[0]?.freelist_count ?? 0;
+		const before = await free();
+		// A build that wipes what it frees writes every page of the
+		// table once more: off for this one statement, then back to
+		// what it read, by name, since a number is read back as on or
+		// off alone. Where it read nothing it turns nothing off.
+		const wipes = (
+			await this.db.all<{ secure_delete: number }>("PRAGMA secure_delete")
+		)[0]?.secure_delete;
+		const back = wipes === 1 ? "ON" : wipes === 2 ? "FAST" : undefined;
+		if (back !== undefined) await this.db.exec("PRAGMA secure_delete = OFF");
+		try {
+			await this.db.exec(`DROP TABLE ${UNREAD_TABLE}`);
+		} finally {
+			// A setting that won't go back wipes nothing for this
+			// connection's life, and says nothing of the drop.
+			if (back !== undefined)
+				await this.db
+					.exec(`PRAGMA secure_delete = ${back}`)
+					.catch(() => undefined);
+		}
+		return (await free()) - before;
+	}
+
+	/** Whether the ledger holds the table older code made. */
+	private async holdsUnread(): Promise<boolean> {
+		const rows = await this.db.all<{ name: string }>(
+			"SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+			[UNREAD_TABLE],
+		);
+		return rows.length > 0;
 	}
 
 	async close(): Promise<void> {

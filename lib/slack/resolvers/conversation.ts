@@ -47,7 +47,7 @@ const USER_ID_PATTERN = /^[UW][A-Z0-9]{8,}$/;
  *   - Channel ID (C..., D..., G...) → fetched via cache or conversations.info
  *   - User ID (U..., W...) → opens/finds the DM conversation via conversations.open
  *   - Comma-separated user IDs or @handles → opens/finds a group DM
- *   - @handle (e.g. "@joel.gerber") → resolved to user ID via search, then DM
+ *   - @handle (e.g. "@dana.okafor") → resolved to user ID via search, then DM
  *   - Channel name (with or without #) → resolved via file cache, then search
  *   - Slack URL → parsed for the channel ID
  */
@@ -78,7 +78,7 @@ export async function resolveConversation(
 	const archived = input.match(/archives\/([CDG][A-Z0-9]+)/)?.[1];
 	if (archived !== undefined) return resolveById(client, archived);
 
-	// User handle: @joel.gerber → resolve to user ID, then DM.
+	// User handle: @dana.okafor → resolve to user ID, then DM.
 	if (input.startsWith("@")) {
 		const userId = await resolveUser(client, input.slice(1));
 		return openDmConversation(client, userId);

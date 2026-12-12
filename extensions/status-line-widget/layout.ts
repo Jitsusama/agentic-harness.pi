@@ -70,11 +70,11 @@ export interface Facts {
  * it is the one reading here that changes what to do next, so when even
  * that won't fit beside the path, the folder's name stands with it.
  *
- * Joel, 11 November, at 76 columns: "only the text dotfiles shows in my
- * status bar. early on i defined the requirement of gracefully handling
- * small screen widths. this is not that." Statuses written as words, and
- * marks that were never given up, left nothing to take but the whole
- * line.
+ * Joel, 11 November, at 76 columns, when only the folder's name showed
+ * in his status bar: "early on i defined the requirement of gracefully
+ * handling small screen widths. this is not that." Statuses written as
+ * words, and marks that were never given up, left nothing to take but
+ * the whole line.
  */
 export const STEPS = [
 	"words",
@@ -187,6 +187,28 @@ function putOperation(
 		pieces.push({ role: hue, text: marks.active });
 		pieces.push({ role: "text", text: ` ${op.name}` });
 	}
+}
+
+/** Where pi works, as the line says it at its widest or by a step. */
+export function placeText(
+	place: Told,
+	marks: Marks,
+	short: boolean,
+	nameOnly: boolean,
+): string {
+	const pieces: Piece[] = [];
+	putPath(pieces, place, marks, short, nameOnly);
+	return pieces.map((piece) => piece.text).join("");
+}
+
+/** What git is in the middle of, as the line says it at its widest; "" for nothing. */
+export function operationText(git: GitState, marks: Marks): string {
+	const pieces: Piece[] = [];
+	putOperation(pieces, git, marks, false);
+	return pieces
+		.map((piece) => piece.text)
+		.join("")
+		.trim();
 }
 
 /**

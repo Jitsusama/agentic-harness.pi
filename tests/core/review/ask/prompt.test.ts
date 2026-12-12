@@ -60,9 +60,9 @@ function proposal(over: Partial<Change> = {}): Change {
 	return {
 		ref: {
 			provider: "github",
-			repo: { key: "github:Shopify/world" },
+			repo: { key: "github:Harbour/world" },
 			id: "42",
-			label: "Shopify/world#42",
+			label: "Harbour/world#42",
 		},
 		title: "Close the handle",
 		body: "It leaked on the error path.",

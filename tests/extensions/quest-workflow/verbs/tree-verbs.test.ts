@@ -342,8 +342,8 @@ describe("tree-release", () => {
 });
 
 describe("a quest shared with another machine", () => {
-	// As the share shows optimus's quest on a Mac: one tree the Mac cut,
-	// one optimus cut, whose path reads as a folder the Mac hasn't got,
+	// As the share shows osprey's quest on a Mac: one tree the Mac cut,
+	// one osprey cut, whose path reads as a folder the Mac hasn't got,
 	// and one from before trees named their machine.
 	const theirs = "/Users/someone/.local/state/work/trees/their-branch";
 	const legacy = "/Users/someone/.local/state/work/trees/from-before";
@@ -472,7 +472,7 @@ describe("tree-release attached-session refusal", () => {
 		});
 		expect(pruned).toMatchObject({ ok: false });
 		if (!pruned.ok) {
-			expect(pruned.guidance).toMatch(/attached/);
+			expect(pruned.guidance).toMatch(/attached within it/);
 		}
 	});
 });
@@ -591,7 +591,7 @@ describe("retire auto-prunes trees", () => {
 		const fm = parseQuestFrontMatter(readFileSync(q.path, "utf8"))?.frontMatter;
 		const pending = fm?.pendingPrune ?? [];
 		expect(pending.find((e) => e.path === treePath)?.reason).toMatch(
-			/attached session/,
+			/session attached within it/,
 		);
 	});
 });
@@ -641,12 +641,12 @@ describe("tree-expand of a tree the quest has not recorded", () => {
 			await handle(state, fakePi(), fakeCtx(tmpRoot), {
 				action: "tree-expand",
 				cwd: linked,
-				ref: "system/gitstream",
+				ref: "system/longshore",
 			}),
 		);
 
 		expect(result.message).toContain("Adopted");
-		expect(seen).toEqual([{ path: linked, zone: "system/gitstream" }]);
+		expect(seen).toEqual([{ path: linked, zone: "system/longshore" }]);
 		expect(treesOf(q.path)).toEqual([linked]);
 	});
 
@@ -707,11 +707,11 @@ describe("tree-expand of a tree the quest has not recorded", () => {
 			await handle(state, fakePi(), fakeCtx(tmpRoot), {
 				action: "tree-expand",
 				cwd: linked,
-				ref: "system/gitstream",
+				ref: "system/longshore",
 			}),
 		);
 
-		expect(seen).toEqual([{ path: linked, zone: "system/gitstream" }]);
+		expect(seen).toEqual([{ path: linked, zone: "system/longshore" }]);
 		expect(treesOf(q.path)).toEqual([other, linked]);
 	});
 
@@ -732,7 +732,7 @@ describe("tree-expand of a tree the quest has not recorded", () => {
 		const result = await handle(state, fakePi(), fakeCtx(tmpRoot), {
 			action: "tree-expand",
 			cwd: linked,
-			ref: "system/gitstream",
+			ref: "system/longshore",
 		});
 
 		expect(result).toMatchObject({ ok: false });
@@ -749,7 +749,7 @@ describe("tree-expand of a tree the quest has not recorded", () => {
 		const result = await handle(state, fakePi(), fakeCtx(tmpRoot), {
 			action: "tree-expand",
 			cwd: repoRoot,
-			ref: "system/gitstream",
+			ref: "system/longshore",
 		});
 
 		expect(result).toMatchObject({ ok: false });

@@ -150,17 +150,17 @@ describe("a session's runs and its quest's record", () => {
 		await until("the run to be kept beside the record", () =>
 			existsSync(sharedRunsPath(questDir, "room-4")),
 		);
-		plant("optimus", [run("council-1", "planted", 99)]);
+		plant("osprey", [run("council-1", "planted", 99)]);
 
 		const said = await observed({ runId: "council-1" });
 
 		expect(said).toContain("Run council-1: 1 subagents, 1 passed, 0 failed");
 		expect(said).toContain("cost $2.0000");
-		expect(said).not.toContain("optimus");
+		expect(said).not.toContain("osprey");
 	});
 
 	it("summarizes a run only another machine holds from that machine's table, and says whose it is", async () => {
-		plant("optimus", [
+		plant("osprey", [
 			run("council-home", "correctness", 3),
 			run("council-home", "security", 4),
 		]);
@@ -170,12 +170,12 @@ describe("a session's runs and its quest's record", () => {
 		expect(said).toContain("Run council-home: 2 subagents, 2 passed, 0 failed");
 		expect(said).toContain("cost $7.0000");
 		expect(said).toContain(
-			"As optimus's run table beside this quest's record says",
+			"As osprey's run table beside this quest's record says",
 		);
 	});
 
 	it("says no run is recorded where no machine of the quest holds it", async () => {
-		plant("optimus", [run("council-home", "correctness", 3)]);
+		plant("osprey", [run("council-home", "correctness", 3)]);
 
 		expect(await observed({ runId: "council-9" })).toBe(
 			"No runs recorded for council-9.",
@@ -208,7 +208,7 @@ describe("a session's runs and its quest's record", () => {
 	});
 
 	it("lists what the quest's other machines keep after its own digest, apart from it", async () => {
-		plant("optimus", [run("council-home", "correctness", 3)]);
+		plant("osprey", [run("council-home", "correctness", 3)]);
 
 		const said = await observed({});
 

@@ -6,9 +6,9 @@
  * such bursts cost $40 to $60 each (80ECO2 [9a64b11e]). A cache is kept per
  * Anthropic account, so a proxy failing over to another account drops it
  * for everyone at once, and a provider evicting it looks the same from
- * here. The response says which: Shopify's proxy names the backend it
+ * here. The response says which: the work proxy names the backend it
  * chose, Anthropic names the organization and workspace that answered, and
- * Cloudflare's ray ends in the edge the proxy was reached through.
+ * the CDN's ray ends in the edge the proxy was reached through.
  *
  * So a session records who served it, as a custom entry in its log that
  * the model never reads, whenever that changes, and the spend ledger
@@ -20,11 +20,11 @@ export const SERVED_ENTRY = "provider-served";
 
 /** Who served a request: each part only when the response said it. */
 export interface Served {
-	/** The backend Shopify's proxy chose, as `anthropic-dev`. */
+	/** The backend the work proxy chose, as `anthropic-dev`. */
 	readonly backend?: string;
 	/** The Anthropic organization and workspace, as `<org>/<workspace>`. */
 	readonly account?: string;
-	/** Cloudflare's edge the proxy was reached through, as `ORD`. */
+	/** The CDN's edge the proxy was reached through, as `ORD`. */
 	readonly edge?: string;
 }
 

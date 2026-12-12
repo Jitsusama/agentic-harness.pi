@@ -18,7 +18,7 @@
  * the launcher not taken it ({@link offerReopen}). From 04:27 on 11-10
  * every session the shell started died at once with "Failed to get LLM
  * token": its holder ran pi without dev's bin folder on PATH, so
- * Shopify's pi wrapper couldn't fetch its key, while a window opened
+ * the work's pi wrapper couldn't fetch its key, while a window opened
  * from a running session inherits one. Only telling left five sessions
  * unstarted until somebody acted on it.
  *

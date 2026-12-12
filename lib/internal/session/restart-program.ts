@@ -1,8 +1,8 @@
 /**
  * The program a holder starts a session again with. A holder runs it in
  * its own environment, the node's, where a bare `pi` may be another
- * build than the one the session runs: on 3 December, 7 of optimus's 46
- * sessions had been started by holders on tec's stock pi 1.7.0, whose
+ * build than the one the session runs: on 3 December, 7 of the desktop's
+ * 46 sessions had been started by holders on tec's stock pi 1.7.0, whose
  * starts rewrote the windowed pi's links. A machine whose node names pi
  * by its path (`declared.agents`) is started again by that path.
  */

@@ -23,14 +23,14 @@ describe("URL-seeded create", () => {
 		});
 		await handle(state, fakePi(), fakeCtx(fixture.root), {
 			action: "alias-add",
-			ref: "github-pr:shop/world#47281",
+			ref: "github-pr:quay/world#47281",
 		});
 
 		// Try to create another from the URL form (the
 		// github-pr ref type knows how to parse the URL).
 		const result = await handle(state, fakePi(), fakeCtx(fixture.root), {
 			action: "create",
-			url: "https://github.com/shop/world/pull/47281",
+			url: "https://github.com/quay/world/pull/47281",
 		});
 		expect(result).toMatchObject({ ok: false });
 		if (!result.ok) {
@@ -52,7 +52,7 @@ describe("URL-seeded create", () => {
 		});
 		const result = await handle(state, fakePi(), fakeCtx(fixture.root), {
 			action: "create",
-			url: "https://github.com/shop/world/pull/99999",
+			url: "https://github.com/quay/world/pull/99999",
 		});
 		expect(result).toMatchObject({ ok: true });
 		if (!result.ok) throw new Error("unreachable");
@@ -78,7 +78,7 @@ describe("URL-seeded create", () => {
 			state,
 			fakePi(),
 			fakeCtx(fixture.root),
-			{ action: "create", url: "https://github.com/shop/world/pull/55555" },
+			{ action: "create", url: "https://github.com/quay/world/pull/55555" },
 			controller.signal,
 		);
 		expect(handed).toEqual([controller.signal]);
@@ -102,7 +102,7 @@ describe("URL-seeded create", () => {
 		const state = buildState();
 		const result = await handle(state, fakePi(), fakeCtx(fixture.root), {
 			action: "create",
-			url: "https://github.com/shop/world/pull/77777",
+			url: "https://github.com/quay/world/pull/77777",
 		});
 		// No fetcher registered, no title param: refuse.
 		expect(result).toMatchObject({ ok: false });

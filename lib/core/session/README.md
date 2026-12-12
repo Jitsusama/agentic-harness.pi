@@ -173,7 +173,26 @@ engine-pass.ts is what removes them: sightEngineFolders() marks a
 folder the first time no roster holds it, takeEngineFolders()
 removes, up to two gibibytes a pass, those seen unheld and unwritten
 for seven days, and engine-pass-when.ts says at which moments a
-pass may ride. countEngineFolders() tallies folders
+pass may ride. A file named `engine-pass-held` beside `host-engine`
+holds every pass while it stands (enginePassHold(),
+enginePassHeldBy()): a run reads it once, as it sights, a pass it
+is laid under stops and says so, and a key never sighted is left
+unsighted under it where no pass has stamped, its first sighting
+whole for the run after the hold. A folder's last write is its own
+date or a file's, but for a shared-memory file and an empty log,
+which a read of the store dates anew (madeByRead()).
+engine-holding.ts reads what a folder's store still holds:
+storeHolds() answers nothing, the tasks not ended and the inputs
+not settled, or that it can't be told, with why, and makes no file
+and moves no date a pass goes by doing it. It names the states
+that are over and counts the rest, so one it has never heard of
+holds the folder, and it gives a store five seconds to answer. A
+pass asks it of each folder that may go by its age, before the
+folder is moved aside, and leaves one that holds work or can't be
+told of, at any age, counted with its bytes, named where an input
+is queued, the first twelve, and where it is the first that can't
+be told of. One with no store goes by its age and is counted.
+countEngineFolders() tallies folders
 and the bytes of their files under the one thing the disk says of
 each: held by a roster; rosters unread; unheld and written within a
 day; unheld, a day quiet, its session log gone; the same with its log

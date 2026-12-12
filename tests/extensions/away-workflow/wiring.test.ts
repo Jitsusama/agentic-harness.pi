@@ -2038,6 +2038,78 @@ describe("saying what it wants of the person", () => {
 	});
 });
 
+// On 12 December a session's reply ended `Needs you: nothing` while its
+// question stood, and twelve minutes on it asked again in near words:
+// the ask reached his launcher as new.
+describe("a session that takes its ask back and asks it again", () => {
+	const ASKED = "The head is ready.\n\nNeeds you: merge it now, or hold it?";
+	const UNSAID = "A peer wrote.\n\nNeeds you: nothing, the peer has it.";
+	const AGAIN =
+		"Still ready.\n\nNeeds you: merge it now, or hold it for the release?";
+
+	/** The session as it stood at 07:58: its ask of 06:41 taken back. */
+	async function askedAndTakenBack() {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(new Date("2026-12-12T06:41:36.000Z"));
+		const pi = activate();
+		await pi.fire("session_start");
+		await pi.runEnds(ASKED);
+		vi.setSystemTime(new Date("2026-12-12T07:58:36.000Z"));
+		await pi.runEnds(UNSAID);
+		return pi;
+	}
+
+	it("raises the one ask from its first start, in the process that wakes it after a park, and says so in its log", async () => {
+		await askedAndTakenBack();
+		const taken = readKept("live");
+		vi.setSystemTime(new Date("2026-12-12T08:11:09.000Z"));
+		const woken = activate();
+		await woken.fire("session_start");
+
+		await woken.runEnds(AGAIN);
+
+		expect(taken, "taken back").toEqual([]);
+		expect(readKept("live")).toMatchObject([
+			{
+				said: "merge it now, or hold it for the release?",
+				since: "2026-12-12T06:41:36.000Z",
+			},
+		]);
+		expect(woken.entries).toContainEqual({
+			type: "custom",
+			customType: "away-ask-asked-again",
+			data: {
+				asked: "merge it now, or hold it for the release?",
+				taken: {
+					said: "merge it now, or hold it?",
+					since: "2026-12-12T06:41:36.000Z",
+					at: "2026-12-12T07:58:36.000Z",
+				},
+			},
+		});
+	});
+
+	it("raises it as new once he typed between", async () => {
+		const pi = await askedAndTakenBack();
+		vi.setSystemTime(new Date("2026-12-12T08:05:00.000Z"));
+		await pi.fire("input", { text: "carry on", source: "interactive" });
+		vi.setSystemTime(new Date("2026-12-12T08:11:09.000Z"));
+
+		await pi.runEnds(AGAIN);
+
+		expect(readKept("live")).toMatchObject([
+			{ since: "2026-12-12T08:11:09.000Z" },
+		]);
+		expect(
+			pi.entries.filter(
+				(entry) =>
+					(entry as { customType?: string }).customType ===
+					"away-ask-asked-again",
+			),
+		).toEqual([]);
+	});
+});
+
 describe("coming back", () => {
 	it("ends on a message the person submits, and tells the model what was held", async () => {
 		const pi = activate();

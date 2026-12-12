@@ -5,7 +5,13 @@
 # asking machine has one, the runtime its hosts are proven on, so a room
 # needs no harness of its own to run it:
 #
-#   bash scripts/gate-there-run.sh URL SHA [RUNTIME]
+#   bash scripts/gate-there-run.sh URL SHA [RUNTIME [FOLDER]]
+#
+# FOLDER is the folder of that repository the package is in, sent only
+# where the asking gate reads it from one (GATE_FOLDER in
+# gate-objects.sh); RUNTIME is then `-` where there is none to name.
+# The package is installed, and the gate run, from that folder, and
+# main's gate is taken from main's copy of it.
 #
 # In a folder of its own under /tmp it checks the commit out from URL,
 # installs its dependencies with none of their scripts run, as the gate
@@ -27,9 +33,21 @@
 # path passes what a socket's may be.
 set -euo pipefail
 
-url=${1:?gate-there-run.sh URL SHA [RUNTIME]}
-sha=${2:?gate-there-run.sh URL SHA [RUNTIME]}
+url=${1:?gate-there-run.sh URL SHA [RUNTIME [FOLDER]]}
+sha=${2:?gate-there-run.sh URL SHA [RUNTIME [FOLDER]]}
 runtime=${3:-}
+folder=${4:-}
+[[ $runtime != - ]] || runtime=""
+# Plain names only, so it is a folder inside the checkout and no option
+# to what reads it.
+if [[ -n $folder && ! $folder =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)*$ ]]; then
+  echo "gate-there-run: $folder names no folder of a repository, so nothing judged $sha." >&2
+  exit 1
+fi
+# The words it was started with, for starting itself again.
+words=("$url" "$sha")
+[[ -z $runtime ]] || words+=("$runtime")
+[[ -z $folder ]] || words=("$url" "$sha" "${runtime:--}" "$folder")
 
 # Only on a cloud room, by the name gate-room.sh knows one by, said
 # before anything is fetched or installed: a run the node placed
@@ -89,7 +107,7 @@ if [[ -z ${GATE_THERE_INSIDE:-} ]] &&
     again=(bash -c "$BASH_EXECUTION_STRING" "$0")
   fi
   GATE_THERE_INSIDE=1 exec nix shell --option tarball-ttl 86400 \
-    nixpkgs#nodejs_24 nixpkgs#pnpm nixpkgs#gcc nixpkgs#git -c "${again[@]}" "$url" "$sha" ${runtime:+"$runtime"}
+    nixpkgs#nodejs_24 nixpkgs#pnpm nixpkgs#gcc nixpkgs#git -c "${again[@]}" "${words[@]}"
 fi
 
 echo "gate-there-run: judging $sha on $name"
@@ -113,6 +131,30 @@ if ! git fetch -q --no-tags origin "$sha"; then
   exit 1
 fi
 git checkout -q --detach "$sha"
+# The package's top, which the gate runs from, and main's own, which
+# the gate is taken from.
+from=$main
+if [[ -n $folder ]]; then
+  from=$main:$folder
+  if ! git cat-file -e "$main:$folder/scripts/merge-gate.sh" 2> /dev/null; then
+    echo "gate-there-run: main's $main holds no gate under $folder, the folder the asking machine's gate reads the package from, so nothing judged $sha. That is the gate's to mend, not the branch's." >&2
+    exit 1
+  fi
+  # Asked of the commit's own entry, as the gate asks (folder_of in
+  # gate-objects.sh): a link or a submodule there, or part-way down to
+  # it, is no folder, though the checkout shows one.
+  if [[ $(git ls-tree --format='%(objectmode)' "$sha" -- "$folder") != 040000 ]]; then
+    echo "gate-there-run: $sha holds no folder $folder, where the package is on main, so nothing judged it. Rebase the branch on origin/main, push, then ask again." >&2
+    exit 1
+  fi
+  cd "$tree/head/$folder"
+elif ! git cat-file -e "$main:scripts/merge-gate.sh" 2> /dev/null; then
+  # This program is the asking machine's own text, sent as it was when
+  # that machine's harness was built, so once main keeps the package in
+  # a folder a machine behind it sends none.
+  echo "gate-there-run: main's $main holds no gate at the repository's top, and the asking machine's gate names no folder to find it in, so nothing judged $sha. That machine's harness is older than main: update it, or ask from a checkout of the branch rebased on origin/main." >&2
+  exit 1
+fi
 # None of the commit's own scripts run here: the gate's own checkout
 # installs again for the check, where they may.
 if ! pnpm install --frozen-lockfile --ignore-scripts > "$tree/install.log" 2>&1; then
@@ -121,7 +163,7 @@ if ! pnpm install --frozen-lockfile --ignore-scripts > "$tree/install.log" 2>&1;
   exit 1
 fi
 mkdir "$tree/gate"
-git archive "$main" scripts | tar -x -C "$tree/gate"
+git -C "$tree/head" archive "$from" scripts | tar -x -C "$tree/gate"
 # The runtime a change pi hosts run is tested on: the asking machine's,
 # brought here when this room holds none of it. One that can't be had is
 # left unnamed, and host-gate.sh then refuses such a change, saying so.
@@ -138,7 +180,7 @@ if [[ $runtime =~ ^/nix/store/[a-z0-9]{32}-[A-Za-z0-9._+-]+$ ]]; then
 fi
 # The gate keeps its store and its checkouts under pi's state folder,
 # which the fence the node runs this in keeps read-only: the first run
-# asked from optimus ended there, on 5 December. So its state is this
+# asked from the desktop ended there, on 5 December. So its state is this
 # run's own, in the folder that goes with it; nothing of it is read by
 # a later run, since a room keeps no pass.
 #

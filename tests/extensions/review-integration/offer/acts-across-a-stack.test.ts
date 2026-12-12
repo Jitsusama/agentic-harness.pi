@@ -26,7 +26,7 @@ import {
 	toolNamed,
 } from "../../support/review-extension.ts";
 
-const REPO = { key: "stacked:shop/world" };
+const REPO = { key: "stacked:quay/world" };
 
 const CAN: AuthoringCapabilities = {
 	propose: true,

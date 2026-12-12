@@ -130,34 +130,33 @@ describe("scratchLeftElsewhere", () => {
 	it("names each other machine the quest's sessions ran on", () => {
 		const said = scratchLeftElsewhere(
 			ID,
-			[ranOn("optimus"), ranOn("equilibrius"), ranOn("penelope", "penelope")],
-			"optimus",
+			[ranOn("osprey"), ranOn("kestrel"), ranOn("skiff", "skiff")],
+			"osprey",
 			env(),
 		);
 
-		expect(said).toContain("may remain on equilibrius and penelope");
-		expect(said).not.toContain("optimus");
+		expect(said).toContain("may remain on kestrel and skiff");
+		expect(said).not.toContain("osprey");
 		expect(said).toContain("this machine removes only its own");
 	});
 
 	it("names a machine a share copied the quest's scratch to", () => {
 		shareRecord({
-			"record/README.md": ["optimus", "equilibrius", "methuselah"],
-			"notes/lab.md": ["optimus", "equilibrius"],
+			"record/README.md": ["osprey", "kestrel", "tern"],
+			"notes/lab.md": ["osprey", "kestrel"],
 		});
 
-		const said = scratchLeftElsewhere(ID, [], "optimus", env());
+		const said = scratchLeftElsewhere(ID, [], "osprey", env());
 
-		expect(said).toContain("may remain on equilibrius,");
-		expect(said, "a copy of the record alone is no scratch").not.toContain(
-			"methuselah",
+		expect(said, "a copy of the record alone is no scratch").toContain(
+			"may remain on kestrel, where",
 		);
 	});
 
 	it("says nothing when only this machine held its scratch", () => {
-		shareRecord({ "record/README.md": ["optimus", "equilibrius"] });
+		shareRecord({ "record/README.md": ["osprey", "kestrel"] });
 
-		expect(scratchLeftElsewhere(ID, [ranOn("optimus")], "optimus", env())).toBe(
+		expect(scratchLeftElsewhere(ID, [ranOn("osprey")], "osprey", env())).toBe(
 			undefined,
 		);
 	});

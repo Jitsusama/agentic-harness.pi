@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	keptProviders,
+	keysByName,
 	readKept,
 	registerKept,
 	writeKept,
@@ -62,7 +63,7 @@ function runtime(
 
 const PROXIED = {
 	baseUrl: "https://proxy.invalid/apis/anthropic",
-	apiKey: "$SHOPIFY_PROXY_KEY",
+	apiKey: "$LAUNCHER_KEY",
 	headers: { "pi-session-id": "s1" },
 };
 
@@ -120,7 +121,7 @@ describe("kept providers", () => {
 		};
 		// pi's braced form of a key's variable, its dollar apart so nothing reads it as a placeholder.
 		const dollar = "$";
-		const braced = { ...PROXIED, apiKey: `${dollar}{SHOPIFY_PROXY_KEY}` };
+		const braced = { ...PROXIED, apiKey: `${dollar}{LAUNCHER_KEY}` };
 		writeKept(
 			file,
 			keptProviders(runtime({ literal, braced, anthropic: PROXIED }).model),
@@ -148,6 +149,21 @@ describe("kept providers", () => {
 			keptProviders(runtime({ own: { oauth: { login: () => "" } } }).model),
 		);
 		expect(readKept(file)).toBeUndefined();
+	});
+
+	it("names each variable a registration reads its key from, once, and no key written out", () => {
+		const kept = keptProviders(
+			runtime({
+				anthropic: PROXIED,
+				// The same variable in braces, as pi reads it too.
+				openai: { ...PROXIED, apiKey: ["$", "{LAUNCHER_KEY}"].join("") },
+				other: { ...PROXIED, apiKey: "$OTHER_KEY" },
+				written: { ...PROXIED, apiKey: "sk-written-out" },
+				commanded: { ...PROXIED, apiKey: "!print-key" },
+				keyless: { baseUrl: "https://proxy.invalid" },
+			}).model,
+		);
+		expect(keysByName(kept)).toEqual(["LAUNCHER_KEY", "OTHER_KEY"]);
 	});
 
 	it("reads nothing from a file it can't parse", () => {

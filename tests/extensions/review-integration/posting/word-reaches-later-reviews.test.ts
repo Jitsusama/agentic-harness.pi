@@ -35,7 +35,7 @@ const HOUR = 60 * 60 * 1000;
 
 /** The host's answer to a review sent on `pull`, which a case may fail. */
 const SENT = (pull: number) =>
-	`--method POST repos/Shopify/world/pulls/${pull}/reviews`;
+	`--method POST repos/Harbour/world/pulls/${pull}/reviews`;
 
 /** A session over `pull` whose sends a case can make fail and mend. */
 const failing = (pull: number) => {
@@ -80,7 +80,7 @@ describe("a later review of a change one went on his word for", () => {
 		const second = await publishes(700);
 
 		expect(second).toContain(
-			`Posted an approval on Shopify/world#700 ${EARLIER}: "review ${link(700)}"`,
+			`Posted an approval on Harbour/world#700 ${EARLIER}: "review ${link(700)}"`,
 		);
 		expect(posts()).toBe(2);
 	});
@@ -93,7 +93,7 @@ describe("a later review of a change one went on his word for", () => {
 		const second = await publishes(701);
 
 		expect(second).toContain(
-			`Posted an approval on Shopify/world#701 ${EARLIER}: "post it"`,
+			`Posted an approval on Harbour/world#701 ${EARLIER}: "post it"`,
 		);
 		expect(posts()).toBe(2);
 	});
@@ -177,8 +177,8 @@ describe("a later review of a change one went on his word for", () => {
 		await publishes(703);
 
 		expect(told).toEqual([
-			'Posting an approval on Shopify/world#703 on your earlier word for a review of it: "post it". The last review posted on it from here was a request for changes.',
-			`Posted an approval on Shopify/world#703, with no remarks on its lines: ${link(703)}`,
+			'Posting an approval on Harbour/world#703 on your earlier word for a review of it: "post it". The last review posted on it from here was a request for changes.',
+			`Posted an approval on Harbour/world#703, with no remarks on its lines: ${link(703)}`,
 		]);
 	});
 
@@ -196,7 +196,7 @@ describe("a later review of a change one went on his word for", () => {
 		await drafts(705, "approve");
 
 		expect(await publishes(705)).toMatch(
-			/That word stands for this session's reviews of Shopify\/world#705 until \d{4}-\d{2}-\d{2} \d{2}:\d{2}Z, or until the person says not to or this pi starts again\./,
+			/That word stands for this session's reviews of Harbour\/world#705 until \d{4}-\d{2}-\d{2} \d{2}:\d{2}Z, or until the person says not to or this pi starts again\./,
 		);
 	});
 });
@@ -370,10 +370,10 @@ describe("what his word for one review does not reach", () => {
 		await reads(728);
 		await drafts(728, "request-changes");
 		await publishes(728);
-		const record = own["Shopify/world/pulls/728"] as { stdout: string };
+		const record = own["Harbour/world/pulls/728"] as { stdout: string };
 		record.stdout = JSON.stringify({
 			...JSON.parse(record.stdout),
-			html_url: "https://git.example.com/Shopify/world/pull/728",
+			html_url: "https://git.example.com/Harbour/world/pull/728",
 		});
 		await reads(728);
 		await drafts(728, "approve");
@@ -389,7 +389,7 @@ describe("what his word for one review does not reach", () => {
 		await reads(729);
 		await drafts(729, "request-changes");
 		await publishes(729);
-		const record = own["Shopify/world/pulls/729"] as { stdout: string };
+		const record = own["Harbour/world/pulls/729"] as { stdout: string };
 		record.stdout = JSON.stringify({
 			...JSON.parse(record.stdout),
 			head: { ref: "topic" },
@@ -443,7 +443,7 @@ describe("what his word for one review does not reach", () => {
 		await reads(720);
 		await drafts(720, "request-changes");
 		await publishes(720);
-		const record = own["Shopify/world/pulls/720"] as { stdout: string };
+		const record = own["Harbour/world/pulls/720"] as { stdout: string };
 		record.stdout = JSON.stringify({
 			...JSON.parse(record.stdout),
 			state: "closed",

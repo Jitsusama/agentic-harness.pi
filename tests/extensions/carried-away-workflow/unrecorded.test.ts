@@ -194,7 +194,7 @@ describe("a start of a session where it arrived with a tree no record names it o
 			before / 1000,
 			before / 1000,
 		);
-		const handlers = loaded({ workspaces, rows: [on("penelope")] });
+		const handlers = loaded({ workspaces, rows: [on("skiff")] });
 		const { ctx, said } = context("tui");
 
 		await exitListenersOf(async () => start(handlers, ctx));

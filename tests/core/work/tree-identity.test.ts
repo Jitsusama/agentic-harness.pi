@@ -8,15 +8,15 @@ import {
 } from "../../../lib/core/work/tree.ts";
 
 const world: RepoLocator = {
-	key: "github:Shopify/world",
-	localPath: "/src/github.com/Shopify/world",
+	key: "github:Harbour/world",
+	localPath: "/src/github.com/Harbour/world",
 };
-const other: RepoLocator = { key: "meteorite:shop/world" };
+const other: RepoLocator = { key: "meteorite:quay/world" };
 
 const snapshot = (commit: string, repo = world): TreeRequest => ({
 	intent: "snapshot",
 	repo,
-	purpose: "Shopify/world#42",
+	purpose: "Harbour/world#42",
 	commit,
 });
 
@@ -80,7 +80,7 @@ describe("treeIdentity", () => {
 		const asWorktree: TreeRequest = {
 			intent: "worktree",
 			repo: world,
-			purpose: "Shopify/world#42",
+			purpose: "Harbour/world#42",
 			branch: "abc123",
 		};
 
@@ -123,7 +123,7 @@ describe("treeIdentity", () => {
 		const narrow: TreeRequest = {
 			intent: "snapshot",
 			repo: world,
-			purpose: "Shopify/world#42",
+			purpose: "Harbour/world#42",
 			commit: "abc123",
 			paths: ["a.ts"],
 		};

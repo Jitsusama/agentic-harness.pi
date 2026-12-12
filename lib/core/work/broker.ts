@@ -390,11 +390,12 @@ export function createTreeBroker(
 			// Forgotten only once the provider has taken the tree. A release
 			// refused, failed or cut off leaves the tree on disk and in git,
 			// and the record is all that names it: forgetting first left two
-			// clean World trees no release could reach, after a script's time
-			// limit stopped git part-way (2AF2DH, 10 November). A tree left
-			// half-removed stays named too, so a second release finishes it,
-			// and a cut that finds its record asks the provider whether it
-			// still stands. A record that couldn't be read keeps our hold too.
+			// clean trees of the work's large repository no release could
+			// reach, after a script's time limit stopped git part-way (2AF2DH,
+			// 10 November). A tree left half-removed stays named too, so a
+			// second release finishes it, and a cut that finds its record asks
+			// the provider whether it still stands. A record that couldn't be
+			// read keeps our hold too.
 			const kept =
 				memory === undefined
 					? await take().then(() => 0)

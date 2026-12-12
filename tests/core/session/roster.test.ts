@@ -95,8 +95,8 @@ describe("heldSessionStatus", () => {
 			[{ ...entry(A), sessionId: "not-a-uuid" }],
 			[{ ...entry(A), extra: undefined, since: "yesterday" }],
 			[{ ...entry(A), launch: { "NOT A NAME": "x" } }],
-			[{ ...entry(A), launch: { SHOPIFY_EXP_ARM: 1 } }],
-			[{ ...entry(A), launch: ["SHOPIFY_EXP_ARM=a"] }],
+			[{ ...entry(A), launch: { HARBOUR_EXP_ARM: 1 } }],
+			[{ ...entry(A), launch: ["HARBOUR_EXP_ARM=a"] }],
 		]) {
 			await roster("work-attended", sessions);
 			expect(await heldSessionStatus(B, { dir })).toBe("unknown");
@@ -105,7 +105,7 @@ describe("heldSessionStatus", () => {
 
 	it("reads an entry's launch environment of names and strings as held", async () => {
 		await roster("work-attended", [
-			{ ...entry(A), launch: { SHOPIFY_EXP_ARM: "treatment" } },
+			{ ...entry(A), launch: { HARBOUR_EXP_ARM: "treatment" } },
 		]);
 		expect(await heldSessionStatus(A, { dir })).toBe("held");
 	});

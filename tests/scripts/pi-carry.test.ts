@@ -468,7 +468,7 @@ describe("pi-carry", () => {
 
 	it("refuses an arrival that names who carried it without why, why without who, or another machine's node", async () => {
 		const one = machine("asked", folder(made, "cache"));
-		const arrive = ["arrive", QUEST, "--from", "optimus", "--session", SESSION];
+		const arrive = ["arrive", QUEST, "--from", "osprey", "--session", SESSION];
 
 		const byAlone = await piCarry(one.env, ...arrive, "--by", "WCJQSG");
 		const whyAlone = await piCarry(one.env, ...arrive, "--why", "the Mac");
@@ -485,29 +485,29 @@ describe("pi-carry", () => {
 			one.env,
 			...arrive,
 			"--by",
-			"node@penelope",
+			"node@skiff",
 			"--why",
-			"optimus has stalled",
+			"osprey has stalled",
 		);
 
 		const byNodeInOtherLetters = await piCarry(
 			one.env,
 			...arrive,
 			"--by",
-			"node@Optimus",
+			"node@Osprey",
 			"--why",
-			"optimus has stalled",
+			"osprey has stalled",
 		);
 
 		for (const [asked, by] of [
-			[byAnotherNode, "node@penelope"],
-			[byNodeInOtherLetters, "node@Optimus"],
+			[byAnotherNode, "node@skiff"],
+			[byNodeInOtherLetters, "node@Osprey"],
 		] as const) {
 			expect(asked.lines).toEqual([
 				{
 					kind: "failed",
 					why: expect.stringContaining(
-						`--by ${by} names a node other than node@optimus, as written`,
+						`--by ${by} names a node other than node@osprey, as written`,
 					),
 				},
 			]);
@@ -659,7 +659,7 @@ describe("pi-carry", () => {
 	it("exits 64, saying why, when it is asked wrongly", async () => {
 		const one = machine("asked", folder(made, "cache"));
 
-		const asked = await piCarry(one.env, "not-a-quest", "--to", "penelope");
+		const asked = await piCarry(one.env, "not-a-quest", "--to", "skiff");
 
 		expect(asked.code).toBe(64);
 		expect(asked.lines).toEqual([
@@ -704,7 +704,7 @@ describe("pi-carry", () => {
 		const one = machine("asked", folder(made, "cache"));
 		type Ended = { code?: number; stdout?: string; stderr?: string };
 		for (const form of ["where", "fence"]) {
-			const words = [form, QUEST, "--from", "penelope", "--session", SESSION];
+			const words = [form, QUEST, "--from", "skiff", "--session", SESSION];
 			const ended: Ended = await run(
 				"node",
 				["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", SCRIPT, ...words],

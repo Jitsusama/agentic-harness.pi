@@ -21,7 +21,7 @@
  * about and the orchestrator can see why a line reached it.
  *
  * A tree is claimed by a `url` alias naming it, such as
- * `delta.shopify.io/shop/world/tree/main/areas/incubating/aquifer`,
+ * `delta.example/quay/world/tree/main/areas/incubating/cistern`,
  * since a zone's pull requests come and go hourly (WM4KSZ, 14 November
  * 2026); the deepest tree claimed wins.
  */

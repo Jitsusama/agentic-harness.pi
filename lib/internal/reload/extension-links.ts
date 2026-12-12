@@ -6,7 +6,7 @@
  * extension's link rather than its real path. So once a link in
  * `~/.pi/agent/extensions` moves, a reload reads the new entry file but
  * resolves its imports against the first target. On 11 November the
- * Shopify proxy's link moved at 13:17 and its first target was then
+ * work proxy's link moved at 13:17 and its first target was then
  * collected: a reload failed with "Cannot find module
  * './optimize-images.js'", and a session whose first target survived
  * reloaded onto the new entry and the old helpers mixed (6YZSML
@@ -44,7 +44,7 @@
  * same wherever its holder can, and reloads only where it can't, which
  * gives such a session the new harness and keeps what its extensions
  * first loaded, older but never mixed. pi's own packages are aliased by
- * its loader rather than looked for above the tree, and neither Shopify
+ * its loader rather than looked for above the tree, and neither work
  * extension imports anything else from outside its own folder. The first
  * target is looked for at each check, not held: a collection in the
  * seconds between the check and the reload, or one later that a dynamic

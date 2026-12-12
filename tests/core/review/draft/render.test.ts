@@ -94,23 +94,23 @@ describe("renderDraft", () => {
 	it("records an approval as a Reviewed-by trailer", () => {
 		const state = setVerdict(draft(), "approve", "good");
 		const doc = renderDraft(state, {
-			author: { id: "joel@shopify.com", name: "Joel Gerber" },
+			author: { id: "dana@example.test", name: "Dana Okafor" },
 		});
 		expect(doc.trailers).toEqual([
-			"Reviewed-by: Joel Gerber <joel@shopify.com>",
+			"Reviewed-by: Dana Okafor <dana@example.test>",
 		]);
 		expect(doc.markdown).toContain("Reviewed-by:");
 	});
 
 	it("records requested changes as a Nacked-by trailer", () => {
 		const state = setVerdict(draft(), "request-changes", "not yet");
-		const doc = renderDraft(state, { author: { id: "joel@shopify.com" } });
-		expect(doc.trailers).toEqual(["Nacked-by: joel@shopify.com"]);
+		const doc = renderDraft(state, { author: { id: "dana@example.test" } });
+		expect(doc.trailers).toEqual(["Nacked-by: dana@example.test"]);
 	});
 
 	it("leaves a comment-only review without a verdict trailer", () => {
 		const state = setVerdict(draft(), "comment", "just notes");
-		const doc = renderDraft(state, { author: { id: "joel@shopify.com" } });
+		const doc = renderDraft(state, { author: { id: "dana@example.test" } });
 		expect(doc.trailers).toEqual([]);
 	});
 

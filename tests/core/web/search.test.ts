@@ -114,7 +114,7 @@ describe("extractDuckDuckGoUrl", () => {
 
 describe("extractBingUrl", () => {
 	it("decodes a ck/a redirect's base64url destination", () => {
-		const target = "https://www.shopify.com/ca/store-login";
+		const target = "https://www.example.com/ca/store-login";
 		const href = `https://www.bing.com/ck/a?!&&p=abc&u=a1${toBase64Url(target)}`;
 		expect(extractBingUrl(href)).toBe(target);
 	});

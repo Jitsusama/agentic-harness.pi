@@ -6,10 +6,10 @@
 #
 #   bash scripts/gate-there.sh SHA
 #
-# Until 5 December the gate on optimus took only a check nix-offload's
-# keeper kept of a run on a lent builder, so every harness change
-# checked from optimus asked the lender for a builder: one did at
-# 01:30Z that day, got none, and its checks were then run on optimus
+# Until 5 December the gate on the desktop took only a check
+# nix-offload's keeper kept of a run on a lent builder, so every harness
+# change checked from there asked the lender for a builder: one did at
+# 01:30Z that day, got none, and its checks were then run on the desktop
 # (K205V7). Joel, 4 December: "WE SHOULD NOT HAVE BUILDERS ANYMORE! ...
 # EVERY CLOUD NODE SHOULD BE ABLE TO DO EVERYTHING!" A room already runs
 # the whole gate itself (gate-here.sh). So a machine that is no room
@@ -75,7 +75,8 @@ GATE_THERE_ASKS_AFTER=60
 # Where a session on such a machine merges instead, said with each refusal.
 road="Merge it from a session on a cloud room, where the gate runs its checks itself"
 # Where the harness is, as a room reads it: over HTTPS, signed in to no
-# forge.
+# forge. It is the repository gate-objects.sh's GATE_FOLDER names a
+# folder of, so the two turn together.
 GATE_ORIGIN=https://github.com/Jitsusama/agentic-harness.pi.git
 url=$GATE_ORIGIN
 
@@ -105,6 +106,12 @@ runtime=$(readlink -f "${PI_HOST_RUNTIME:-${XDG_STATE_HOME:-$HOME/.local/state}/
 more=()
 if [[ $runtime =~ ^/nix/store/[a-z0-9]{32}-[A-Za-z0-9._+-]+$ && -e $runtime ]]; then
   more=("$runtime")
+fi
+# The folder of origin's repository the package is in, where the gate
+# reads it from one (GATE_FOLDER in gate-objects.sh), after the runtime,
+# whose place `-` holds where this machine has none to send.
+if [[ -n $GATE_FOLDER ]]; then
+  more=("${more[0]:--}" "$GATE_FOLDER")
 fi
 
 program=$(< "$here/gate-there-run.sh")

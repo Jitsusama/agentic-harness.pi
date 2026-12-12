@@ -3,7 +3,7 @@
  *
  * The resolver took a user ID or a handle, and resolved a handle by
  * searching for a message from it. A full name with a space in it
- * therefore became `from:Chao Duan *`, which matches nothing and failed
+ * therefore became `from:Ines Roux *`, which matches nothing and failed
  * with advice to use a user ID: the one form a person asking about a
  * colleague does not have.
  *
@@ -62,10 +62,10 @@ describe("resolving a person to a Slack id", () => {
 
 	it("looks an email up by email, which is the form that resolves", async () => {
 		const { client, called } = clientWith({
-			"users.lookupByEmail": { user: { id: "U9999ZZZZ", name: "joel.gerber" } },
+			"users.lookupByEmail": { user: { id: "U9999ZZZZ", name: "dana.okafor" } },
 		});
 
-		expect(await resolveUser(client, "joel.gerber@shopify.com")).toBe(
+		expect(await resolveUser(client, "dana.okafor@harbour.test")).toBe(
 			"U9999ZZZZ",
 		);
 		expect(called).toContain("users.lookupByEmail");
@@ -78,14 +78,14 @@ describe("resolving a person to a Slack id", () => {
 			{
 				"search.messages": {
 					messages: {
-						matches: [{ user: "U4444DDDD", username: "joel.gerber" }],
+						matches: [{ user: "U4444DDDD", username: "dana.okafor" }],
 					},
 				},
 			},
 			{ "users.lookupByEmail": "missing_scope" },
 		);
 
-		expect(await resolveUser(client, "joel.gerber@shopify.com")).toBe(
+		expect(await resolveUser(client, "dana.okafor@harbour.test")).toBe(
 			"U4444DDDD",
 		);
 		expect(called).toContain("search.messages");
@@ -99,23 +99,23 @@ describe("resolving a person to a Slack id", () => {
 				queries.push(params.query ?? "");
 				return {
 					messages: {
-						matches: [{ user: "W018B01UZGE", username: "nataly.sheinin" }],
+						matches: [{ user: "W018B01UZGE", username: "nia.shaw" }],
 					},
 				};
 			}),
 		} as unknown as SlackClient;
 
-		expect(await resolveUser(client, "nataly.sheinin@shopify.com")).toBe(
+		expect(await resolveUser(client, "nia.shaw@harbour.test")).toBe(
 			"W018B01UZGE",
 		);
-		expect(queries).toEqual(["from:nataly.sheinin *"]);
+		expect(queries).toEqual(["from:nia.shaw *"]);
 	});
 
 	it("answers an email from the handle already cached", async () => {
-		cached.set("nataly.sheinin", "W018B01UZGE");
+		cached.set("nia.shaw", "W018B01UZGE");
 		const { client, called } = clientWith({}, { "users.lookupByEmail": "x" });
 
-		expect(await resolveUser(client, "nataly.sheinin@shopify.com")).toBe(
+		expect(await resolveUser(client, "nia.shaw@harbour.test")).toBe(
 			"W018B01UZGE",
 		);
 		expect(called).not.toContain("search.messages");
@@ -125,15 +125,15 @@ describe("resolving a person to a Slack id", () => {
 		const { client } = clientWith({}, { "users.lookupByEmail": "x" });
 
 		await expect(
-			resolveUser(client, "bart.piotrowski@shopify.com"),
-		).rejects.toThrow(/nobody posting as @bart\.piotrowski.*user ID/s);
+			resolveUser(client, "marlo.reyes@harbour.test"),
+		).rejects.toThrow(/nobody posting as @marlo\.reyes.*user ID/s);
 	});
 
 	it("refuses a full name by naming the forms that work", async () => {
-		// `from:Chao Duan *` cannot match, so searching is not worth the call.
+		// `from:Ines Roux *` cannot match, so searching is not worth the call.
 		const { client, called } = clientWith({});
 
-		await expect(resolveUser(client, "Chao Duan")).rejects.toThrow(
+		await expect(resolveUser(client, "Ines Roux")).rejects.toThrow(
 			/email address/i,
 		);
 		expect(called).toEqual([]);
@@ -142,10 +142,10 @@ describe("resolving a person to a Slack id", () => {
 	it("still resolves a plain handle through search", async () => {
 		const { client } = clientWith({
 			"search.messages": {
-				messages: { matches: [{ user: "U5555EEEE", username: "chao.duan" }] },
+				messages: { matches: [{ user: "U5555EEEE", username: "ines.roux" }] },
 			},
 		});
 
-		expect(await resolveUser(client, "@chao.duan")).toBe("U5555EEEE");
+		expect(await resolveUser(client, "@ines.roux")).toBe("U5555EEEE");
 	});
 });

@@ -16,7 +16,7 @@ const REPORT = {
 	source: "billed, the latest hours from the live meter",
 	rows: [
 		{
-			name: "Bootstrap optimus",
+			name: "Bootstrap osprey",
 			dollars: 1232.1,
 			share: 0.59,
 			shown: "$1,232",
@@ -83,7 +83,7 @@ describe("askBill", () => {
 			source: "billed, the latest hours from the live meter",
 			rows: [
 				{
-					name: "Bootstrap optimus",
+					name: "Bootstrap osprey",
 					dollars: 1232.1,
 					shown: "$1,232",
 					estimated: false,
@@ -139,7 +139,7 @@ describe("askBill", () => {
 		});
 		const bill = await askBill(exec, "today", "quest");
 		expect(bill?.rows.map((row) => row.name)).toEqual([
-			"Bootstrap optimus",
+			"Bootstrap osprey",
 			"no quest",
 		]);
 	});

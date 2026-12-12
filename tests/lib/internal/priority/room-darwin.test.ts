@@ -1,6 +1,6 @@
 /**
  * A Mac's room, read in the terms the queue's turn rules read on Linux.
- * The fixtures are what equilibrius answered on 29 October.
+ * The fixtures are what the Mac answered on 29 October.
  */
 
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";

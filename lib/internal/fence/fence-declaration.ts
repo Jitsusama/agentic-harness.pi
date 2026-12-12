@@ -1,8 +1,8 @@
 /**
  * The fence a spawned session says it may run in, which the node judges
  * where it may go by. A session reading a stranger's text, or holding
- * optimus's own credentials, is strict; one that does neither may say
- * fence, and the node may then start it on another machine under a
+ * the desktop's own credentials, is strict; one that does neither may
+ * say fence, and the node may then start it on another machine under a
  * strict parent (ISXEG8 [8c12af57], [28705b1b]). Nothing is inferred:
  * the spawn's word wins, then its quest's. Nothing can be declared
  * looser than the fence.

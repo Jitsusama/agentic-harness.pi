@@ -81,7 +81,7 @@ async function objectIfQueued(
 
 		// A backend can know it refuses to touch a queued change and still be
 		// unable to say whether this one is queued. Meteorite is exactly that:
-		// Merge Garden is a separate service and the pull route carries no
+		// its merge queue is a separate service and the pull route carries no
 		// posture, which is an honest silence rather than an omission.
 		//
 		// Blocking on it would refuse every push on the backend where the hazard

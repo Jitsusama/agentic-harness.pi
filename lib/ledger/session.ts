@@ -2,8 +2,8 @@ import type { SessionRecord } from "../core/observability/index.ts";
 
 /** Where a per-host checkout tree begins, as `src/{host}/{owner}/{repo}`. */
 const CHECKOUT_MARKER = "/src/";
-/** Where a monorepo worktree begins, as `world/trees/{tree}/src/{zone}`. */
-const MONOREPO_MARKER = "/world/trees/";
+/** Where a worktree of World begins, as `world/trees/{tree}/src/{zone}`. */
+const WORLD_MARKER = "/world/trees/";
 /** Segments naming a repo under the checkout marker: host, owner, name. */
 const REPO_SEGMENTS = 3;
 
@@ -11,17 +11,17 @@ const REPO_SEGMENTS = 3;
  * Name the repo a working directory belongs to, or nothing when the path
  * names none.
  *
- * A monorepo zone is named by the zone rather than the worktree it was
- * cut into, because two trees of the same zone are the same subject and
- * naming the tree would split one zone's spend across every tree ever
- * cut for it.
+ * A zone of a large repository is named by the zone rather than the
+ * worktree it was cut into, because two trees of the same zone are the
+ * same subject and naming the tree would split one zone's spend across
+ * every tree ever cut for it.
  */
 export function repoOf(cwd: string | null): string | null {
 	if (!cwd) return null;
 
-	const monorepo = cwd.indexOf(MONOREPO_MARKER);
-	if (monorepo >= 0) {
-		const tail = cwd.slice(monorepo + MONOREPO_MARKER.length);
+	const world = cwd.indexOf(WORLD_MARKER);
+	if (world >= 0) {
+		const tail = cwd.slice(world + WORLD_MARKER.length);
 		const zone = tail.split("/src/")[1];
 		return zone ? `world/${zone}` : null;
 	}

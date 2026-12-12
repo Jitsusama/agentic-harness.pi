@@ -2,13 +2,13 @@
  * What pi's git is told in a repository whose own settings a sandboxed
  * command can write, so that none of them chooses a program.
  *
- * On optimus the fence keeps a repository's settings and hooks
+ * On the desktop the fence keeps a repository's settings and hooks
  * read-only, so what git reads there is what the person or the machine
  * wrote. On a cloud room pi's git also runs in the room's checkouts and
- * World trees (`tree-git.ts`, `roomAccepts`), whose settings and hooks
- * the room's sandboxes write: a `core.sshCommand`, a hook, a clean
- * filter or a credential helper there is a program a sandboxed command
- * names and pi's git starts outside the sandbox (ISXEG8's
+ * World's trees (`tree-git.ts`, `roomAccepts`), whose settings and
+ * hooks the room's sandboxes write: a `core.sshCommand`, a hook, a
+ * clean filter or a credential helper there is a program a sandboxed
+ * command names and pi's git starts outside the sandbox (ISXEG8's
  * R-room-git-check-swap-race and the key list of #2651).
  *
  * So one rule rather than a list of doors: in such a repository, a

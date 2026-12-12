@@ -685,17 +685,17 @@ const ROOM_ACCEPTS = [
 
 /**
  * Whether pi's git accepts a repository at `top` on a cloud room as it
- * accepts one under ~/src on optimus: one under the room's checkouts or
- * trees. Joel's ruling of 2 December, 17:46: a room is held to
- * optimus's own bar, no higher, so World trees there are ones pi's git
+ * accepts one under ~/src on the desktop: one under the room's checkouts
+ * or trees. Joel's ruling of 2 December, 17:46: a room is held to the
+ * desktop's own bar, no higher, so World's trees there are ones pi's git
  * accepts, in the room's trees and in World's own layout alike; review
  * rounds, the ready gate and the work tool's record and push need it.
  * Each folder from the room's root down to an accepted one must be a
  * folder, never a link: a sandboxed command that can write the room's
  * home could otherwise point one at any repository on the machine. A sandboxed command on the room can write such a tree's
- * `.git`, as one on optimus can write a checkout's working files, and
- * the repository's settings and hooks besides, so git runs there only
- * as `unguarded` has it.
+ * `.git`, as one on the desktop can write a checkout's working files,
+ * and the repository's settings and hooks besides, so git runs there
+ * only as `unguarded` has it.
  */
 function roomAccepts(top: string, root: string): boolean {
 	if (kindOf(join(root, "world.git", "objects")) !== "folder") return false;
@@ -1106,8 +1106,8 @@ const whySaid = (why: Why, names: readonly Name[]) => {
  * command can't stage one where the fence keeps the index from it, as
  * a strict session's does, so pi's own add did it for one: `work`
  * record staged a repository a strict session had put in its tree,
- * the commit was refused, and a `git status` typed there afterwards
- * ran the filter planted in it (ISXEG8's run on optimus, 3 December).
+ * the commit was refused, and a `git status` typed there afterwards ran
+ * the filter planted in it (ISXEG8's run on the desktop, 3 December).
  *
  * Nothing read before the add says what it will stage: a repository
  * put where the index names a file is listed by no reading of what

@@ -239,9 +239,9 @@ Interactive and RPC sessions only, since a subagent ends with its run.
 On trial, and off unless switched on. Each past assistant message
 carries its thinking with a signature, an encrypted copy that barely
 compresses: on 2 December they were 42 to 54 percent of a request's
-bytes on optimus, whose uplink was full. Anthropic allows leaving out
-the thinking of turns that have ended, and keeps the turn under way's
-as the model wrote it. A session whose id is on a line of
+bytes on the desktop, whose uplink was full. Anthropic allows leaving
+out the thinking of turns that have ended, and keeps the turn under
+way's as the model wrote it. A session whose id is on a line of
 `~/.local/state/pi/agentic-harness.pi/compaction-workflow/trim-thinking`,
 or every session when a line says `all`, sends its requests without
 the thinking of any assistant message before the last user words that

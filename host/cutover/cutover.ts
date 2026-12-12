@@ -9,8 +9,8 @@
  * has gone, the cutover asks that host to adopt its log and takes the
  * note away. A busy session follows as it goes quiet; one whose pi
  * still runs a harness without the move is named to reload first; a
- * parked one is woken to take its move. Sessions elsewhere (penelope,
- * the Mac) are left alone, as is the session running the cutover.
+ * parked one is woken to take its move. Sessions on another machine
+ * are left alone, as is the session running the cutover.
  *
  * A session whose window is on the workspace Joel has focused is left
  * too, since a move may close or redraw that window, as is one whose

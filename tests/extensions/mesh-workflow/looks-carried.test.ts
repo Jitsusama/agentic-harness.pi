@@ -10,6 +10,7 @@ import {
 	mkdtempSync,
 	renameSync,
 	rmSync,
+	symlinkSync,
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
@@ -18,7 +19,10 @@ import { dirname, join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { askAboutLooks } from "../../../extensions/mesh-workflow/peer/looks.ts";
+import { arrivalRecordOf } from "../../../lib/internal/carry/arrival-record.ts";
 import { thisMachine } from "../../../lib/internal/machine/machine.ts";
+import { sessionFolderOf } from "../../../lib/internal/quest/reopening/carried.ts";
+import { sessionRegistryDir } from "../../../lib/internal/quest/sessions/loaded.ts";
 import {
 	type Look,
 	looksIn,
@@ -29,11 +33,34 @@ import type { Presence } from "../../../lib/mesh/presence.ts";
 import { looksToSay } from "../../../lib/mesh/presence-looks.ts";
 import { presence } from "../../lib/mesh/presence/support/presences.ts";
 
+/** The folder whose next listing fails, where a case names one. */
+const failing = vi.hoisted(() => ({
+	listing: undefined as string | undefined,
+}));
+
+// One folder's listing made to fail once, as a disk may for a moment.
+vi.mock("node:fs", async (importOriginal) => {
+	const real = await importOriginal<typeof import("node:fs")>();
+	return {
+		...real,
+		readdirSync: new Proxy(real.readdirSync, {
+			apply(listing, self, args) {
+				if (args[0] === failing.listing) {
+					failing.listing = undefined;
+					throw Object.assign(new Error("EIO: made up"), { code: "EIO" });
+				}
+				return Reflect.apply(listing, self, args);
+			},
+		}),
+	};
+});
+
 let dir: string;
 beforeEach(() => {
 	dir = mkdtempSync(join(tmpdir(), "looks-carried-"));
 });
 afterEach(() => {
+	failing.listing = undefined;
 	vi.unstubAllEnvs();
 	rmSync(dir, { recursive: true, force: true });
 });
@@ -225,10 +252,15 @@ describe("a look of a session a carry closed here", () => {
 	let workspaces: string;
 	/** When the carry left, two minutes ago, in epoch milliseconds. */
 	let left: number;
+	/** Where pi keeps its sessions' logs, for this turn of the clock. */
+	let sessions: string;
 	beforeEach(() => {
 		workspaces = join(dir, "workspaces");
+		sessions = join(dir, "sessions");
 		left = Date.now() - 120_000;
 		vi.stubEnv("PI_QUEST_WORKSPACES", workspaces);
+		vi.stubEnv("PI_CODING_AGENT_SESSION_DIR", sessions);
+		vi.stubEnv("XDG_STATE_HOME", join(dir, "state"));
 	});
 
 	/** A file of this machine's handover for the quest, named `name`. */
@@ -269,9 +301,48 @@ describe("a look of a session a carry closed here", () => {
 			left + 60_000,
 		);
 
+	/** The record an arrival of `session` here left at `at`, coming whole. */
+	const arrived = (session: string, at: number) =>
+		written(
+			arrivalRecordOf(join(workspaces, QUEST), session),
+			{ whole: true },
+			at,
+		);
+
 	/** The presence `session` left here as its pi closed, a minute ago. */
 	const closed = (session: string, over: Partial<Presence> = {}) =>
 		presence({ session, ended: stamped(left + 60_000), ...over });
+
+	/**
+	 * The log `session` has here, holding a message stamped at each of
+	 * `at`, in the folder pi keeps for the one its record here names.
+	 */
+	function logged(session: string, ...at: number[]): void {
+		const cwd = join(dir, "ran");
+		written(
+			join(sessionRegistryDir(), `${session}.json`),
+			{
+				sessionId: session,
+				instanceId: "I2",
+				cwd,
+				openedAt: stamped(left - 600_000),
+			},
+			left,
+		);
+		const log = join(
+			sessionFolderOf(sessions, cwd),
+			`2026-12-07T07-00-00-000Z_${session}.jsonl`,
+		);
+		const lines = at.map((one) =>
+			JSON.stringify({
+				type: "message",
+				timestamp: stamped(one),
+				message: { role: "user" },
+			}),
+		);
+		mkdirSync(dirname(log), { recursive: true });
+		writeFileSync(log, lines.map((line) => `${line}\n`).join(""));
+	}
 
 	// A carry closes its session here, which the census then finds
 	// gone: it went, and its look is for the machine it runs on to say.
@@ -386,6 +457,192 @@ describe("a look of a session a carry closed here", () => {
 		expect(states()).toEqual({
 			"Notes 1": "resolved, its session ended",
 		});
+	});
+
+	// A round trip leaves here what this machine last heard of the
+	// session, its closing as it first left, until it says anything
+	// here again: an arrival since says that word is of an earlier stay.
+	it("stays where its session arrived here again since it was heard to end", async () => {
+		pointed("S2");
+		carried("S2");
+		arrived("S2", left + 90_000);
+		const stale = closed("S2");
+
+		await turn([stale], [], [stale]);
+
+		expect(states()).toEqual({ "Notes 1": "waiting" });
+	});
+
+	it("stays where it arrived here again, though the machine it left says that look still", async () => {
+		const look = pointed("S2");
+		carried("S2");
+		arrived("S2", left + 90_000);
+		const stale = closed("S2");
+		const there = elsewhere("S2", [look]);
+
+		await turn([stale, there], [there], [stale]);
+
+		expect(states()).toEqual({ "Notes 1": "waiting" });
+	});
+
+	it("leaves where its session ended here after it arrived again", async () => {
+		pointed("S2");
+		carried("S2");
+		arrived("S2", left + 30_000);
+		const ended = closed("S2");
+
+		await turn([ended], [], [ended]);
+
+		expect(states()).toEqual({
+			"Notes 1": "resolved, its session ended",
+		});
+	});
+
+	// The person's variable opens a carried session here over a carry
+	// that stands: its done file stays, and only its log says it ran
+	// here since.
+	it("leaves where its log says it ran here since the carry, and it ended", async () => {
+		pointed("S2");
+		carried("S2");
+		logged("S2", left - 30_000, left + 30_000);
+		const ended = closed("S2");
+
+		await turn([ended], [], [ended]);
+
+		expect(states()).toEqual({
+			"Notes 1": "resolved, its session ended",
+		});
+	});
+
+	// A start let in on the word that its carry failed may fail to set
+	// the done file aside: the session ran here all the same.
+	it("leaves where it ran here since a carry that failed, whose done file stands", async () => {
+		pointed("S2");
+		carried("S2");
+		failed("S2");
+		logged("S2", left + 30_000);
+		const ended = closed("S2");
+
+		await turn([ended], [], [ended]);
+
+		expect(states()).toEqual({
+			"Notes 1": "resolved, its session ended",
+		});
+	});
+
+	it("stays where its log here holds no message since the carry left", async () => {
+		pointed("S2");
+		carried("S2");
+		// A second before, since a file's time reads back a hair off the
+		// millisecond it was set to.
+		logged("S2", left - 30_000, left - 1000);
+		const ended = closed("S2");
+
+		await turn([ended], [], [ended]);
+
+		expect(states()).toEqual({ "Notes 1": "waiting" });
+	});
+
+	// An arrival that couldn't write its record starts pi all the same,
+	// on a log that holds what the session said where it went.
+	it("stays where its log holds a message later than it was heard to end", async () => {
+		pointed("S2");
+		carried("S2");
+		logged("S2", left + 90_000);
+		const stale = closed("S2");
+
+		await turn([stale], [], [stale]);
+
+		expect(states()).toEqual({ "Notes 1": "waiting" });
+	});
+
+	// A look of a session only carried goes on that word; one of a
+	// session its log says is back does not.
+	it("stays where its log says it is back, though the machine it left says that look still", async () => {
+		const look = pointed("S2");
+		carried("S2");
+		logged("S2", left + 90_000);
+		const stale = closed("S2");
+		const there = elsewhere("S2", [look]);
+
+		await turn([stale, there], [there], [stale]);
+
+		expect(states()).toEqual({ "Notes 1": "waiting" });
+	});
+
+	it("leaves where no quest has any scratch here, and its session ended", async () => {
+		pointed("S2");
+		const ended = closed("S2");
+
+		await turn([ended], [], [ended]);
+
+		expect(states()).toEqual({
+			"Notes 1": "resolved, its session ended",
+		});
+	});
+
+	// Records that can't be read say nothing either way, so the look
+	// waits for a turn that can read them. A link to itself can't be
+	// followed, by any user.
+	it("stays for a turn where the carry's records can't be read", async () => {
+		pointed("S2");
+		symlinkSync(workspaces, workspaces);
+		const ended = closed("S2");
+
+		await turn([ended], [], [ended]);
+
+		expect(states()).toEqual({ "Notes 1": "waiting" });
+	});
+
+	// Read as an empty folder, a listing that failed for a moment would
+	// say the session was never carried, and its ending would count.
+	it("stays for a turn where the folder of every quest's scratch fails to list", async () => {
+		pointed("S2");
+		carried("S2");
+		const ended = closed("S2");
+		failing.listing = workspaces;
+
+		await turn([ended], [], [ended]);
+
+		expect(failing.listing, "its listing failed").toBeUndefined();
+		expect(states()).toEqual({ "Notes 1": "waiting" });
+	});
+
+	it("stays where they can't be read, though another machine says that look", async () => {
+		const look = pointed("S2");
+		symlinkSync(workspaces, workspaces);
+		const ended = closed("S2");
+		const there = elsewhere("S2", [look]);
+
+		await turn([ended, there], [there], [ended]);
+
+		expect(states()).toEqual({ "Notes 1": "waiting" });
+	});
+
+	// An ending the records don't gainsay and another machine saying
+	// the look agree: it is theirs, whoever carries on its quest here.
+	it("leaves on another machine's word where its session ended here with no carry", async () => {
+		const look = pointed("S2", 1, "Q2");
+		const sibling = presence({ session: "S7", quest: "Q2" });
+		const ended = closed("S2");
+		const there = elsewhere("S2", [look]);
+
+		await turn([sibling, ended, there], [sibling, there], [ended]);
+
+		expect(states()).toEqual({
+			"Notes 1": "resolved, its session ended",
+		});
+	});
+
+	it("stays where it arrived here again and the ending heard here says no time", async () => {
+		pointed("S2");
+		carried("S2");
+		arrived("S2", left + 90_000);
+		const stale = closed("S2", { ended: "no time" });
+
+		await turn([stale], [], [stale]);
+
+		expect(states()).toEqual({ "Notes 1": "waiting" });
 	});
 });
 

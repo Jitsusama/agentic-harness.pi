@@ -2,16 +2,21 @@
  * E16: a hosted conversation's subagents answer on the host's gateway
  * key. A host holds no key in its own environment: its engine resolves
  * one per request. A subagent is a pi of its own, whose providers read
- * the key from the environment it starts with, as Shopify's proxy
+ * the key from the environment it starts with, as a launcher's proxy
  * extension's do, so without the host's key it refuses with "No API key
  * found" before it answers anything.
  *
- * Each child loads the scripted model on `$SHOPIFY_PROXY_KEY`
- * (support/keyed-provider.ts). Runs on the host's pi, as
+ * Each child loads the scripted model on `$LAUNCHER_KEY`
+ * (support/keyed-provider.ts), a variable the host's code holds no name
+ * for: the seal's config names it in the host section's `keyVariables`,
+ * as a machine with such a launcher does, and the sealed host reads
+ * that file as the host program does at its start
+ * (support/host-process.ts, through service/settings.ts's hostStart).
+ * Runs on the host's pi, as
  * support/host-pi.ts finds it, skipped saying why without one.
  */
 
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { isRecord } from "../../../lib/internal/record.ts";
@@ -51,6 +56,23 @@ async function jobResults(
 	);
 }
 
+/** Tell the sealed host the variable the keyed provider reads, as a machine's settings do. */
+async function nameTheKeyVariable(): Promise<void> {
+	const config = join(
+		sealed.env.XDG_CONFIG_HOME ?? "",
+		"pi",
+		"agentic-harness.pi",
+	);
+	await mkdir(config, { recursive: true });
+	await writeFile(
+		join(config, "config.json"),
+		JSON.stringify({
+			version: 1,
+			sections: { host: { keyVariables: ["LAUNCHER_KEY"] } },
+		}),
+	);
+}
+
 let sealed: Seal;
 let host: HostProcess | undefined;
 beforeEach(async () => {
@@ -69,6 +91,7 @@ it(
 			skip,
 			() => `The host wrote:\n${host?.errors()}`,
 			async (pi) => {
+				await nameTheKeyVariable();
 				host = await startPiHost(sealed, pi);
 				const work = join(sealed.home, "fleet");
 				await mkdir(work, { recursive: true });

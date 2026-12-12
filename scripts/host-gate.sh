@@ -25,8 +25,8 @@
 # it cuts from its own store, each time it is asked (gate-here.sh says
 # why, and what it doesn't guard). A room runs no hosts either, so it has
 # no runtime until one is named: PI_HOST_RUNTIME, or the link, set to
-# the runtime optimus's hosts are proven on, which
-# `nix-store -r STORE-PATH` brings from the builds optimus shares.
+# the runtime the desktop's hosts are proven on, which
+# `nix-store -r STORE-PATH` brings from the builds the desktop shares.
 # Whoever names it answers for its being that one. With eight files at
 # once the suite took about 20 minutes of a room on 4 December, and
 # with sixteen about nine of a room of 88 cores on 9 December, so a
@@ -116,6 +116,11 @@ source "$(dirname "${BASH_SOURCE[0]}")/gate-objects.sh"
 # shellcheck source=gate-here.sh
 source "$(dirname "${BASH_SOURCE[0]}")/gate-here.sh"
 gate_objects host-gate "$sha"
+# The commit as it was named, for a command a refusal prints, and as a
+# line says it: with the folder's own commit after it where the gate
+# reads the package from a folder.
+asked=$sha
+sha+=$(gate_as)
 # The list is kept beside the store rather than under TMPDIR: a session's
 # TMPDIR is its quest's, which any fenced session on the quest can write,
 # so one could empty the list between the diff and the read, and hosted
@@ -208,6 +213,16 @@ if [[ ${#touched[@]} == 0 ]]; then
   exit 0
 fi
 
+# A keeper's run is made at the repository's top, so where the gate
+# reads the package from a folder none is the folder's, as
+# lent-check-gate.sh says: only a room's own run here counts, and off a
+# room there is none to make.
+if [[ -n $GATE_FOLDER ]] && ! gate_on_room; then
+  echo "host-gate: off a cloud room only a run of test:host a keeper kept could pass $asked, and one would be of the repository's top, not of $GATE_FOLDER, where the package is, so none is taken as passed." >&2
+  echo "Ask through the whole gate, which has a cloud room judge it: bash $(dirname "$runner")/merge-gate.sh $asked_id" >&2
+  exit 1
+fi
+
 # A runtime link that names nothing would compare every run against a
 # path no run was on, refusing each with a reason that hides the cause.
 # It is read only here, past the change that needs no run, so a machine
@@ -217,17 +232,23 @@ runtime_link=${PI_HOST_RUNTIME:-$state/pi-host/runtime}
 if ! runtime=$(readlink -f "$runtime_link") || [[ ! -e $runtime ]]; then
 	echo "host-gate: the hosts' runtime link $runtime_link names nothing; switch the machine, or set PI_HOST_RUNTIME to the runtime the hosts are proven on" >&2
 	if gate_on_room; then
-		echo "A room runs no hosts, so it holds that runtime only once it is brought: nix-store -r STORE-PATH, with the path optimus's hosts run, then name it in PI_HOST_RUNTIME where pi starts, or link $runtime_link to it." >&2
+		echo "A room runs no hosts, so it holds that runtime only once it is brought: nix-store -r STORE-PATH, with the path the desktop's hosts run, then name it in PI_HOST_RUNTIME where pi starts, or link $runtime_link to it." >&2
 	fi
 	exit 1
 fi
 
-set +e
 # The keeper keeps a run by the commit it ran at, so it's asked by the
-# commit, whatever name the head was given by.
-ran=$(nix-offload passed ran "$head_id")
-kept=$?
-set -e
+# commit, whatever name the head was given by. With a folder named no
+# keeper is asked, whatever this room's nix-offload would answer, and
+# the run is made here.
+ran=""
+kept=$NO_KEEPER
+if [[ -z $GATE_FOLDER ]]; then
+  set +e
+  ran=$(nix-offload passed ran "$asked_id")
+  kept=$?
+  set -e
+fi
 if [[ $kept == "$NO_KEEPER" ]] && gate_on_room; then
   # mycelium's client for the attach cases, as the room has it; fd, rg
   # and script(1) are found on the PATH the gate was started with.
@@ -264,7 +285,7 @@ if [[ $kept == "$NO_KEEPER" ]] && gate_on_room; then
   # vitest.config.ts caps.
   cores=$(nproc 2> /dev/null || echo 2)
   gate_tools_here
-  said=$gate_said/$head_id.test-host.log
+  said=$gate_said/$asked_id.test-host.log
   echo "host-gate: this room runs no keeper, so test:host runs here at $sha on $runtime"
   set +e
   gate_here "$said" ${gate_tools[@]+"${gate_tools[@]}"} \
@@ -306,7 +327,7 @@ current_in_window() {
 }
 
 why=""
-clear="Clear it from a harness checkout of $sha: bash $runner, or inside the agent fence the command it prints"
+clear="Clear it from a harness checkout of $asked: bash $runner, or inside the agent fence the command it prints"
 if [[ $kept == "$NO_KEEPER" ]]; then
   why="this machine runs no nix-offload keeper, so no run of test:host can be taken as passed"
   clear="Merge it from a machine that runs one, or from a cloud room, where the gate runs test:host itself"

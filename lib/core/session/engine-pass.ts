@@ -16,7 +16,10 @@
  * let go no later than it was first seen unheld, so one marked seven
  * days ago was let go at least that long ago. A hold that begins and
  * ends between two sightings is not seen; where it opened the store
- * it wrote in the folder, which the folder's own date then says.
+ * it wrote in the folder, which the folder's own date then says,
+ * and that date always counts as a write. A store's shared-memory
+ * file and an empty log don't, by their own dates: a read of the
+ * store in place moves them and writes no word.
  *
  * A key's first sighting is the one exception, ruled by our disk
  * desk on 12 December: what stood there before anything dated a
@@ -27,10 +30,29 @@
  * days, and held again inside the week: that conversation opens on
  * its log with its store made anew, as any whose folder went.
  *
+ * A machine can hold every pass: while anything stands at
+ * `engine-pass-held` beside the engine's folder, no folder is taken
+ * and no pass is stamped, and removing that file alone lets the next
+ * run take again. A key sighted before the hold goes on being marked
+ * under it; a key never sighted is left unsighted where no pass has
+ * yet stamped, so a machine held from before its first sighting has
+ * that sighting, and what it dates at a last write, whole for the
+ * first run after the hold. A hold laid under a pass stops it, and
+ * the pass says so.
+ *
  * What stays is counted and never guessed at: a folder a roster
  * holds, one whose rosters can't all be read, one written within
  * seven days, one not yet marked seven days, and one that is not a
- * plain folder of plain files, which no host makes.
+ * plain folder of plain files, which no host makes. One more stays
+ * at any age, ruled by our disk desk on 12 December: a folder that
+ * may go by all of that, whose store still holds a task that never
+ * ended or an input never taken up, or can't be told of
+ * (engine-holding.ts). The pass says how many it left so with
+ * their bytes, names the first twelve left for an input queued and
+ * the first it couldn't tell of, with why, and what becomes of them
+ * is for whoever reads that. These are counted among the folders a
+ * pass reached: one stopped full, by its clock or by a hold says
+ * nothing of the stores it never came to.
  *
  * A pass stops once it has freed its most, takes the longest quiet
  * first, and stamps what it took (pass.ts). A folder is moved aside
@@ -47,7 +69,7 @@
 
 import type { Dirent } from "node:fs";
 import * as fs from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { errnoOf } from "../../internal/files/errno.ts";
 import {
 	lastPass,
@@ -57,6 +79,8 @@ import {
 	TAKEN_UP_AFTER_MS,
 } from "../../internal/files/pass.ts";
 import { stateDir } from "../../internal/paths.ts";
+import { madeByRead } from "./engine-folders.ts";
+import { type StoreHolds, storeHolds } from "./engine-holding.ts";
 import {
 	type HeldStatus,
 	heldSessionStatus,
@@ -88,6 +112,9 @@ const GONE = ".gone-";
 /** Where the last pass is written down, in the engine's folder. */
 const STAMP = ".passed.json";
 
+/** The name of the file that holds every pass while it stands. */
+const HOLD = "engine-pass-held";
+
 /** Where a sighting and a pass read, and when; this machine's and now by default. */
 export interface EnginePassOptions {
 	/** The folder every key's engine folder lies in. */
@@ -108,6 +135,11 @@ export interface EnginePassOptions {
 	 * between a pass's two reads.
 	 */
 	readonly held?: (id: string, hostKey: string) => Promise<HeldStatus>;
+	/**
+	 * How what a folder's store still holds is read; from the store
+	 * itself unless a test says.
+	 */
+	readonly holds?: (folder: string) => Promise<StoreHolds>;
 }
 
 /**
@@ -115,6 +147,51 @@ export interface EnginePassOptions {
  * stands, or what stands there can't be read.
  */
 export type NoEnginePass = "held-off" | "no-folder" | "unread";
+
+/** A pass the hold's file kept from beginning, with the hold it read. */
+export interface EnginePassHeld {
+	readonly heldBy: EngineHold;
+}
+
+/**
+ * The file that holds every pass over the folders under `engine`
+ * while anything stands at its name: `engine-pass-held`, beside the
+ * engine's folder, so in the package's state folder on a machine.
+ */
+export function enginePassHold(
+	engine: string = stateDir("host-engine"),
+): string {
+	return join(dirname(engine), HOLD);
+}
+
+/** What holds the passes: the hold's file, or the doubt whether it stands. */
+export interface EngineHold {
+	/** The hold's file, whole. */
+	readonly file: string;
+	/** The fault that kept its name from being looked at, where one did. */
+	readonly unread?: string;
+}
+
+/**
+ * What holds the passes under `engine`, nothing where nothing does:
+ * the hold's file where anything stands at its name, and the fault
+ * where its name can't be looked at, since doubt takes nothing.
+ */
+export async function enginePassHeldBy(
+	engine: string = stateDir("host-engine"),
+): Promise<EngineHold | undefined> {
+	const file = enginePassHold(engine);
+	try {
+		await fs.lstat(file);
+		return { file };
+	} catch (error) {
+		// Nothing is there, or where it would lie is no folder, so
+		// nothing can be.
+		const errno = errnoOf(error);
+		if (errno === "ENOENT" || errno === "ENOTDIR") return undefined;
+		return { file, unread: errno ?? "unknown" };
+	}
+}
 
 /** What a pass took, and what it left with why. */
 export interface EnginePass {
@@ -132,8 +209,29 @@ export interface EnginePass {
 	undated: number;
 	/** Left: not a plain folder of plain files. */
 	odd: number;
+	/** Left: its store still holds work for its engine. */
+	holding: number;
+	/** The bytes those hold on the disk. */
+	holdingBytes: number;
+	/** Folders removed whose folder held no store, or one never written. */
+	storeless: number;
+	/**
+	 * Of those, the first twelve left for an input still queued, each
+	 * as its key and id.
+	 */
+	queued: string[];
+	/** How many more were left for an input queued, and are not named. */
+	queuedMore: number;
+	/** The first whose store can't be told of, as its key and id, and why. */
+	untoldWhy?: string;
+	/** Left: what its store holds can't be told. */
+	untold: number;
+	/** The bytes those hold on the disk. */
+	untoldBytes: number;
 	/** Said where it stopped at the most a pass frees, more left or not. */
 	full?: true;
+	/** The hold laid under it, where one stopped it before it ran dry. */
+	heldBy?: EngineHold;
 }
 
 /** The stamp of the pass over the folders under `engine`. */
@@ -153,11 +251,20 @@ export function engineFoldersStamp(
  * A key's first sighting, the one that makes its marks' folder while
  * no pass has yet stamped the engine's, dates each mark at the
  * folder's own last write, never ahead of the clock. It makes the
- * marks' folder whatever it marks, so the next is the second.
+ * marks' folder whatever it marks, so the next is the second. While
+ * the hold's file stands ({@link enginePassHold}) a key never
+ * sighted is left so where no pass has stamped, nothing marked and
+ * no marks' folder made: its first sighting is the first run after
+ * the hold, whole. Where a pass has stamped no first sighting is
+ * left to keep, and the key is sighted as any other.
+ *
+ * Answers the hold it ran under, nothing where none stood: a run
+ * goes by that one reading, so a file removed since doesn't have its
+ * pass stamp over a key this left unsighted.
  */
 export async function sightEngineFolders(
 	options: EnginePassOptions = {},
-): Promise<void> {
+): Promise<EngineHold | undefined> {
 	const engine = options.engine ?? stateDir("host-engine");
 	const rosters = options.rosters ?? rosterDir();
 	const now = (options.now ?? Date.now)();
@@ -165,6 +272,11 @@ export async function sightEngineFolders(
 	// Read before any key's folder is walked: a pass that stamped here
 	// judged by marks dated as they were seen, and so does this.
 	const passedBefore = await stands(engineFoldersStamp(engine));
+	// Under the hold a key never sighted is left unsighted, so its one
+	// first sighting is whole for the first run after the hold. Once
+	// a pass has stamped there is none to keep.
+	const hold = await enginePassHeldBy(engine);
+	const keptWhole = hold !== undefined && !passedBefore;
 	for (const key of await foldersIn(engine)) {
 		const keyFolder = join(engine, key);
 		const listed = await listedIn(keyFolder);
@@ -172,7 +284,8 @@ export async function sightEngineFolders(
 		// its marks stay as they are.
 		if (listed === undefined) continue;
 		const ids = listed.filter(isSessionId);
-		if (ids.length === 0 && !(await marksStand(keyFolder))) continue;
+		const sighted = await marksStand(keyFolder);
+		if ((ids.length === 0 || keptWhole) && !sighted) continue;
 		const first = (await madeMarks(keyFolder)) && !passedBefore;
 		for (const id of ids) {
 			const held = await heldOf(id, key);
@@ -186,6 +299,7 @@ export async function sightEngineFolders(
 		for (const name of await namesIn(join(keyFolder, MARKS)))
 			if (!ids.includes(name)) await unmark(keyFolder, name);
 	}
+	return hold;
 }
 
 /** Whether anything stands at `path`; one that can't be read stands. */
@@ -232,15 +346,22 @@ async function lastWrite(folder: string, now: number): Promise<number> {
  * most a pass frees is met, unless a pass began within `everyMs`.
  *
  * Answers what it took and left, or why it did not walk. It never
- * rejects. It marks nothing: a folder {@link sightEngineFolders} has
- * not marked stays.
+ * rejects. While the hold's file stands it takes nothing and stamps
+ * nothing, whatever its caller judged of the moment, and answers the
+ * hold it read. One laid under a pass stops it before the next key
+ * it walks and before the next folder it takes, and the pass says
+ * the hold that stopped it. It marks nothing: a folder
+ * {@link sightEngineFolders} has not marked stays.
  */
 export function takeEngineFolders(
 	options: EnginePassOptions = {},
-): Promise<EnginePass | NoEnginePass> {
+): Promise<EnginePass | NoEnginePass | EnginePassHeld> {
 	const engine = options.engine ?? stateDir("host-engine");
 	return onePass(engine, async () => {
 		try {
+			// Read before anything is stamped: a held run is no pass.
+			const heldBy = await enginePassHeldBy(engine);
+			if (heldBy !== undefined) return { heldBy };
 			return await passed(engine, options);
 		} catch {
 			// An engine folder that can't be read is left for the next
@@ -302,10 +423,21 @@ async function passed(
 		recent: 0,
 		undated: 0,
 		odd: 0,
+		holding: 0,
+		holdingBytes: 0,
+		storeless: 0,
+		queued: [],
+		queuedMore: 0,
+		untold: 0,
+		untoldBytes: 0,
 	};
 	const before = began - KEPT_MS;
 	const ready: Ready[] = [];
 	for (const key of await foldersIn(engine)) {
+		// Laid while this pass judges: what a cut-off pass left in the
+		// keys still to walk stays, and nothing judged so far goes.
+		took.heldBy = await enginePassHeldBy(engine);
+		if (took.heldBy !== undefined) break;
 		const keyFolder = join(engine, key);
 		await settleAside(keyFolder, took);
 		for (const id of (await foldersIn(keyFolder)).filter(isSessionId)) {
@@ -325,12 +457,24 @@ async function passed(
 		}
 	}
 	ready.sort((a, b) => a.newest - b.newest || a.id.localeCompare(b.id));
+	const holdsOf = options.holds ?? ((folder: string) => storeHolds(folder));
 	for (const one of ready) {
 		if (took.bytes >= most || Date.now() > until) break;
+		// Laid while this pass takes: nothing more goes under it.
+		took.heldBy ??= await enginePassHeldBy(engine);
+		if (took.heldBy !== undefined) break;
+		// Read before the folder is moved aside, at its own name: a
+		// store that still holds work, or can't be told of, stays.
+		const holds = await holdsOf(join(one.keyFolder, one.id)).catch(
+			(): StoreHolds => ({ kind: "untold", why: "its reader failed" }),
+		);
+		if (leftForItsStore(one, holds, took)) continue;
 		const end = await takeOne(one, heldOf);
 		if (end === "left") continue;
 		took[end] += 1;
-		if (end === "taken") took.bytes += one.bytes;
+		if (end !== "taken") continue;
+		took.bytes += one.bytes;
+		if (holds.kind === "nothing" && holds.storeless) took.storeless += 1;
 	}
 	// Full where it met the most, whether or not more was left, as
 	// every bounded pass says it.
@@ -342,6 +486,39 @@ async function passed(
 		// only what this one took goes unsaid there.
 	}
 	return took;
+}
+
+/** How many folders left for an input queued a pass names. */
+const QUEUED_NAMED = 12;
+
+/**
+ * Whether `one` is left for what its store `holds`, counted in
+ * `took` with its bytes: a task that has not ended or an input not
+ * settled, or a store that can't be told of. The first twelve left
+ * for an input are named and the rest counted, and the first that
+ * can't be told of is named with why, so the stamp these are
+ * written to stays one the next pass can read. No age takes such a
+ * folder; what a pass left so is for whoever reads its line.
+ */
+function leftForItsStore(
+	one: Ready,
+	holds: StoreHolds,
+	took: EnginePass,
+): boolean {
+	if (holds.kind === "nothing") return false;
+	const name = `${one.key}/${one.id}`;
+	if (holds.kind === "untold") {
+		took.untold += 1;
+		took.untoldBytes += one.bytes;
+		took.untoldWhy ??= `${name}: ${holds.why}`;
+		return true;
+	}
+	took.holding += 1;
+	took.holdingBytes += one.bytes;
+	if (holds.queued === 0) return true;
+	if (took.queued.length < QUEUED_NAMED) took.queued.push(name);
+	else took.queuedMore += 1;
+	return true;
 }
 
 /**
@@ -477,10 +654,13 @@ async function namesIn(dir: string): Promise<string[]> {
 }
 
 /**
- * When `folder` was last written in, by its own date and each
- * entry's, and the bytes it holds on the disk by its blocks and
- * theirs. Odd where it is no folder or holds anything but plain
- * files, undefined where it is gone.
+ * When `folder` was last written in, and the bytes it holds on the
+ * disk by its blocks and its entries'. Odd where it is no folder or
+ * holds anything but plain files, undefined where it is gone.
+ *
+ * Written in is the latest of the folder's own date and each
+ * file's, but for the files whose date a read of the store moves
+ * ({@link madeByRead}), as the count reads it too.
  */
 async function plainWeight(
 	folder: string,
@@ -493,8 +673,9 @@ async function plainWeight(
 		for (const name of await fs.readdir(folder)) {
 			const entry = await fs.lstat(join(folder, name));
 			if (!entry.isFile()) return "odd";
-			newest = Math.max(newest, entry.mtimeMs);
 			bytes += entry.blocks * 512;
+			if (madeByRead(name, entry.size)) continue;
+			newest = Math.max(newest, entry.mtimeMs);
 		}
 		return { newest, bytes };
 	} catch (error) {

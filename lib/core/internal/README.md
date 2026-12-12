@@ -42,7 +42,9 @@ localhost for the redirect an OAuth login ends in.
   The quest store's own types and I/O are in `lib/internal/quest`.
 - `review/`: the process-global registry of review providers.
 - `sqlite/`: the promise wrapper over the sqlite3 driver, and SQL
-  read from `.sql` files, for the local stores.
+  read from `.sql` files, for the local stores. A store that must
+  not be touched is opened as a file nothing changes, which makes
+  no log or shared-memory file beside it.
 - `terminal/`: the drivers, launchers and registry behind
   `lib/terminal`; its README says more.
 - `tree/`: the tree provider registry and the built-in git-worktree

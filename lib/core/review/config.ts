@@ -20,7 +20,7 @@ export interface RepoMapping {
 	 * Matched as a substring against the checkout path and
 	 * each of its remote URLs. Substring rather than a
 	 * pattern because the thing people have to hand is a repo
-	 * name, and `Shopify/world` should just work.
+	 * name, and `Harbour/world` should just work.
 	 */
 	match: string;
 	/**

@@ -141,9 +141,9 @@ through landrun:
   there, not from a clone in a scratch folder. Every such git runs
   with `core.fsmonitor=false`, and refuses a git folder holding a
   `commondir`, which would have git read another folder's settings.
-  On a cloud room, whose checkouts and World trees no fence keeps
-  read-only, it also runs no hook of the repository's and no program
-  its own settings name: each is the machine's or git's own, and where
+  On a cloud room, whose checkouts and trees no fence keeps read-only,
+  it also runs no hook of the repository's and no program its own
+  settings name: each is the machine's or git's own, and where
   git has no way to put one aside (a filter, a diff or merge driver, a
   remote's pack program), git is refused there until it is unset
   (`lib/internal/sandbox/own-settings.ts`). A push from there is
@@ -211,12 +211,12 @@ through landrun:
   token cache is hidden, so pi asks `mint token delta.shopify.io`
   itself, at most once a quarter hour, and hands each command the
   token as `WGH_TOKEN` with `WGH_HOST=delta.shopify.io`, in place of
-  any your shell names. `dt` and `devx ci` then read and push through
-  Delta as you. It is a day-long token that writes as you: less than
-  an unfenced session holds, more than the GitHub door gives, which
-  keeps GitHub's token outside. Only Linux's fence hands it: a Mac's
-  fence, and a machine without mint in `/usr/local/bin`, hand none.
-  The strict profile never gets it.
+  any your shell names. `dt` and `devx ci` then read
+  and push through Delta as you. It is a day-long token that writes as
+  you: less than an unfenced session holds, more than the GitHub door
+  gives, which keeps GitHub's token outside. Only Linux's fence hands
+  it: a Mac's fence, and a machine without mint in `/usr/local/bin`,
+  hand none. The strict profile never gets it.
 
 Everything else is as it was: the home folder's hidden entries, the
 work, the network and the rest of the environment. The strict profile below is for text a
@@ -245,8 +245,9 @@ the fence, so it reaches a lent builder or nothing, never an evaluator
 of yours or this machine, and nix-offload sends its committed objects
 alone. It runs the store's own binary, started by its path
 with the call's own words and an environment of its own (home, runtime
-folder, account, the system's `PATH`), and a test fails from 28
-November while the exemption is still here. A nix-offload that has
+folder, account, the system's `PATH`), and a test fails from the
+day the exemption is due out (`OFFLOAD_EXEMPTION_ENDS`) while it is
+still here. A nix-offload that has
 `outside` (core #4914) builds that environment itself, with
 `NIX_CONFIG=accept-flake-config = false` so a commit's own settings
 add nothing, and is given only the home, account and runtime folder,

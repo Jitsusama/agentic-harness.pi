@@ -2,7 +2,7 @@
  * Tree-operation verbs: tree-add, tree-list, tree-release,
  * tree-expand. Each delegates to the resolved tree
  * provider (built-in git-worktree, or a downstream
- * provider like dev-tree for the World monorepo).
+ * provider like dev-tree for the work's large repository).
  */
 
 import { existsSync, readFileSync } from "node:fs";
@@ -14,10 +14,8 @@ import {
 	resolveTreeProvider,
 } from "../../../lib/core/tree/index.ts";
 import { thisMachine } from "../../../lib/internal/machine/machine.ts";
-import { discoverQuests } from "../../../lib/internal/quest/discovery/discovery.ts";
 import { parseQuestFrontMatter } from "../../../lib/internal/quest/documents/frontmatter.ts";
 import { sessionsRead } from "../../../lib/internal/quest/sessions/seat-sessions.ts";
-import { isSealedStatus } from "../../../lib/internal/quest/status.ts";
 import {
 	canonicalPath,
 	gitTreeRootOf,
@@ -49,6 +47,15 @@ import {
 	type QuestToolParams,
 	refuse,
 } from "./shared.ts";
+import {
+	atItsEnd,
+	heldByAnotherQuest,
+	type PruneSaid,
+	prunesSaid,
+	sessionsWithin,
+	unsaidEnded,
+	whyItStands,
+} from "./tree-ended.ts";
 
 /**
  * A tree-add or tree-adopt answer, with the tree's repo rules said
@@ -244,7 +251,7 @@ function adoptTreeAt(
 	// one just made, by this quest, so nobody shares it and it is adopted
 	// as any tree is: one quest got Joel woken to run `git init`.
 	if (!force) {
-		const otherQuest = pathAdoptedByAnotherQuest(state, root);
+		const otherQuest = heldByAnotherQuest(state, root);
 		if (otherQuest) {
 			return {
 				ok: false,
@@ -281,37 +288,6 @@ function adoptTreeAt(
 	// audience: nothing reads a path back out of it.
 	logHarnessEntry(state, `Adopted tree at ${displayPath(root)}.`);
 	return { ok: true, tree, added: true };
-}
-
-/**
- * The id of another quest that already tracks a tree at this path, or
- * undefined when only the loaded quest (or no quest) does. Paths are
- * canonicalized so a /var versus /private/var spelling still matches.
- */
-function pathAdoptedByAnotherQuest(
-	state: QuestState,
-	root: string,
-): string | undefined {
-	const target = canonicalPath(root);
-	const { index } = discoverQuests(state.questsRoot);
-	for (const entry of index.quests.values()) {
-		const fm = entry.doc.frontMatter;
-		if (fm.id === state.questId) continue;
-		// Only a live quest is a competing claim. The guard exists because
-		// two quests holding one checkout make a fresh session resolve to
-		// an arbitrary one, and a sealed quest cannot magnetize a session:
-		// the cwd resolver prefers a live quest over a sealed one wherever
-		// both match. Counting a finished quest's claim strands the
-		// checkout instead, because the only quest that could release it
-		// is the one that is over.
-		if (isSealedStatus(fm.status)) continue;
-		// Another machine's tree that reads as this path is no claim on
-		// the checkout here.
-		for (const tree of treesHere(fm.trees ?? [])) {
-			if (canonicalPath(tree.path) === target) return fm.id;
-		}
-	}
-	return undefined;
 }
 
 export function treeList(state: QuestState): QuestResult {
@@ -517,14 +493,13 @@ export async function treeRelease(
 			`Tree at ${displayPath(target.path)} is ${kind}, not scaffolded by the tool. Releasing it would delete a shared checkout; pass force:true after confirming with the person.`,
 		);
 	}
-	const sessions = readSessionsFromQuest(state);
-	const attached = sessions.filter(
-		(s) => s.cwd && isWithin(s.cwd, target.path),
+	const within = sessionsWithin(state, target.path, () =>
+		readSessionsFromQuest(state),
 	);
+	const { attached } = within;
 	if (attached.length > 0 && !force && !gone) {
-		const names = attached.map((s) => s.name ?? s.id).join(", ");
 		return refuse(
-			`Tree at ${displayPath(target.path)} has an attached ${noun(attached.length, "session")} (${names}). Detach them with \`session-detach\` before releasing it, or pass force:true after confirming with the person.`,
+			`Tree at ${displayPath(target.path)} is kept by the ${whyItStands(within)}. Passing force:true, after confirming with the person, takes it from under them and discards what it holds.`,
 		);
 	}
 	// Prefer the provider that created the tree, recorded as its
@@ -541,16 +516,33 @@ export async function treeRelease(
 			`No tree provider applies to ${target.repoRoot ?? target.path}.`,
 		);
 	}
+	// A sealed quest's tree is one its sealing left standing, and this
+	// is the road its answer named: the tree's work has ended as it had
+	// then, so its provider is told so here too. A live quest's tree is
+	// given back by a session that may yet want its work, and force says
+	// the work is not wanted, so neither is told anything. Sealed by the
+	// read that found nobody within, not by what this session last
+	// knew: another may have reopened the quest since.
+	const said: PruneSaid[] = [];
+	const end =
+		within.sealed && !force
+			? atItsEnd(state, target, provider, within, said)
+			: undefined;
+	const told = () => {
+		const lines = prunesSaid(said);
+		return lines ? ` ${lines}` : "";
+	};
 	try {
 		await provider.release({
 			path: target.path,
 			force,
+			...end?.told,
 			...(signal ? { signal } : {}),
 		});
 	} catch (error) {
 		// The provider found nothing to remove; git forgets its own note
 		// of the worktree at its next `git worktree prune`.
-		if (gone) return forgetTree(state, target.path);
+		if (gone) return forgetTree(state, target.path, told());
 		const message = error instanceof Error ? error.message : String(error);
 		const detectedAt = new Date().toISOString();
 		setPendingPrune(state.questDir, {
@@ -559,17 +551,20 @@ export async function treeRelease(
 			detectedAt,
 		});
 		return refuse(
-			`Tree release blocked: ${message} Resolve the conflict and retry, or pass force:true after confirming with the person.`,
+			`Tree release blocked: ${message} Resolve the conflict and retry, or pass force:true after confirming with the person.${unsaidEnded(end?.withheld)}${told()}`,
 		);
+	} finally {
+		end?.settled();
 	}
 	const removal = removeTreeFromQuest(state.questDir, target.path);
-	if (!removal.ok) return refuse(removal.reason);
+	if (!removal.ok) return refuse(`${removal.reason}${told()}`);
 	setPendingPrune(state.questDir, null, { clearPath: target.path });
 	logHarnessEntry(state, `Released tree at ${target.path}.`);
 	// The tilde form for the person reading; the absolute path stays in details,
 	// which is what a caller acts on.
-	return ok(`Tree at ${displayPath(target.path)} released.`, {
+	return ok(`Tree at ${displayPath(target.path)} released.${told()}`, {
 		path: target.path,
+		prunesSaid: said,
 	});
 }
 
@@ -613,14 +608,14 @@ function workTreeKey(path: string): string | undefined {
 }
 
 /** Drop the record of a tree whose folder is already gone. */
-function forgetTree(state: QuestState, path: string): QuestResult {
+function forgetTree(state: QuestState, path: string, also = ""): QuestResult {
 	if (!state.questDir) return refuse("Load a quest first.");
 	const removal = removeTreeFromQuest(state.questDir, path);
-	if (!removal.ok) return refuse(removal.reason);
+	if (!removal.ok) return refuse(`${removal.reason}${also}`);
 	setPendingPrune(state.questDir, null, { clearPath: path });
 	logHarnessEntry(state, `Forgot tree at ${path}, already gone.`);
 	return ok(
-		`Tree at ${displayPath(path)} was already gone, so only its record was dropped.`,
+		`Tree at ${displayPath(path)} was already gone, so only its record was dropped.${also}`,
 		{ path },
 	);
 }
@@ -632,7 +627,9 @@ export async function treeExpand(
 	if (!state.questDir) return refuse("Load a quest first.");
 	const zone = params.ref?.trim();
 	if (!zone) {
-		return refuse("Pass the zone to add in `ref` (e.g. system/gitstream).");
+		return refuse(
+			"Pass the zone to add in `ref`, as its path from the repository's top.",
+		);
 	}
 	const listing = listTreesOnQuest(state.questDir);
 	if (!listing.ok) return refuse(listing.reason);
@@ -663,12 +660,13 @@ export async function treeExpand(
 	).expand;
 	if (typeof expander !== "function") {
 		return refuse(
-			`Provider ${provider.id} does not support expand. (zone-aware providers, like dev-tree in joel.gerber.pi, implement this.)`,
+			`Provider ${provider.id} does not support expand. Only a zone-aware provider implements it, and such a provider is installed by its own package, as a work package's dev-tree is.`,
 		);
 	}
 	try {
-		// A provider may say what it left undone, as World's does on optimus,
-		// where no dev up runs. Anything else it returns is logged, not said.
+		// A provider may say what it left undone, as the work's does on the
+		// desktop, where no dev up runs. Anything else it returns is logged,
+		// not said.
 		const said = await expander.call(provider, { path: target.path, zone });
 		logHarnessEntry(state, `Expanded ${target.path} with zone ${zone}.`);
 		if (said !== undefined && typeof said !== "string") {

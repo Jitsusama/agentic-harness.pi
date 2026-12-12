@@ -2,7 +2,7 @@
  * The providers a conversation's extensions registered, kept past its
  * park so a warm of its cache reaches what its own requests did. A
  * warm's model runtime loads no extensions, so it knows only pi's
- * built-ins and models.json: Shopify's proxy registers anthropic with
+ * built-ins and models.json: the work proxy registers anthropic with
  * the proxy's address, the gateway key's variable and its own headers,
  * and every warm on 14 November failed "Provider is not configured:
  * anthropic" on pi's own, which has no key. Kept in memory while the
@@ -47,6 +47,20 @@ export function keptProviders(runtime: ModelRuntime): KeptProviders {
 		if (config) configs[id] = config;
 	}
 	return { configs, natives };
+}
+
+/**
+ * The variables the kept registrations read their keys from, each once:
+ * those whose `apiKey` names one, as pi reads `$NAME` or `${NAME}`.
+ */
+export function keysByName(kept: KeptProviders): readonly string[] {
+	const names = new Set<string>();
+	for (const config of Object.values(kept.configs)) {
+		const apiKey = isRecord(config) ? config.apiKey : undefined;
+		if (typeof apiKey === "string" && KEY_BY_NAME.test(apiKey))
+			names.add(apiKey.replace(/[${}]/g, ""));
+	}
+	return [...names];
 }
 
 /** Register on `runtime` what a conversation's extensions had, as they did. */

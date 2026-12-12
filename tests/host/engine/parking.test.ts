@@ -906,7 +906,7 @@ function keptIn(): string[] {
 	return kept.map((work: { keep: string }) => work.keep);
 }
 
-// 22 November, 05:52: 26 of 78 background conversations on optimus, 8.8 GB,
+// 22 November, 05:52: 26 of 78 background conversations on the desktop, 8.8 GB,
 // stayed awake only because a bash call was out, most of them a loop
 // waiting on another run's rc. A host restart already carries such calls
 // to the next host; a park now carries them the same way and wakes the
@@ -1158,7 +1158,7 @@ describe("a park that carries bash calls", () => {
 		parked.unwatch("a");
 	});
 
-	// 26 November, 00:25: a roll parked 15277F02 while its `devx ci drill`
+	// 26 November, 00:25: a roll parked 15277F02 while its CI drill
 	// ran in the background, its stop saying no carry. The call ran on, as
 	// its record said, but nothing watched it, so its end woke nothing and
 	// the result waited half an hour for the park's own wake.

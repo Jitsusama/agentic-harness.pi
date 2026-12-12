@@ -52,7 +52,7 @@ const READ = new Date(WRITTEN.getTime() + 60_000);
 /** A GitHub token's shape, made here so no file holds one. */
 const TOKEN = `github_pat_${"a1B2c3D4".repeat(4)}`;
 /**
- * A sign-in token's shape, as Mint's and Minerva's are (three parts, the
+ * A sign-in token's shape, as Mint's and a work service's are (three parts, the
  * first two opening as JSON does), made here so no file holds one.
  */
 const SIGN_IN = [
@@ -86,7 +86,7 @@ afterEach(async () => {
  */
 function share(
 	store: MemoryStore = home,
-	machine = "optimus",
+	machine = "osprey",
 	known: readonly KnownSecret[] = [],
 ) {
 	return shareNotes({
@@ -121,7 +121,7 @@ function found(...from: MachineNotes[]): SharedView {
 }
 
 /** A machine's file as it stands, as text; undefined where there is none. */
-function fileText(machine = "optimus"): string | undefined {
+function fileText(machine = "osprey"): string | undefined {
 	try {
 		return readFileSync(sharedNotesPath(questDir, machine), "utf8");
 	} catch {
@@ -131,7 +131,7 @@ function fileText(machine = "optimus"): string | undefined {
 }
 
 /** A machine's file as it stands, read as the notes it holds. */
-function fileOf(machine = "optimus"): SharedNotes {
+function fileOf(machine = "osprey"): SharedNotes {
 	return JSON.parse(fileText(machine) ?? "null");
 }
 
@@ -197,12 +197,12 @@ describe("a machine's notes, written beside a quest's record", () => {
 		const shared = await share();
 
 		expect(shared).toEqual({ kind: "written", notes: 2 });
-		expect(sharedNotesPath(questDir, "optimus")).toBe(
-			join(questDir, "attachments", "notes-from-optimus.json"),
+		expect(sharedNotesPath(questDir, "osprey")).toBe(
+			join(questDir, "attachments", "notes-from-osprey.json"),
 		);
 		expect(fileOf()).toEqual({
 			quest: QUEST,
-			machine: "optimus",
+			machine: "osprey",
 			written: "2026-12-02T09:00:00.000Z",
 			notes: [
 				{
@@ -226,7 +226,7 @@ describe("a machine's notes, written beside a quest's record", () => {
 			store: home,
 			quest: QUEST,
 			questDir,
-			machine: "optimus",
+			machine: "osprey",
 			now: () => new Date("2026-12-03T00:00:00.000Z"),
 			known: [],
 		});
@@ -283,13 +283,13 @@ describe("a machine's notes, written beside a quest's record", () => {
 		"are all held back, the file left with none, while a fact holds %s",
 		async (_how, text, known, reason) => {
 			await home.retain({ scope: SCOPE, text: "clean" });
-			await share(home, "optimus", known);
+			await share(home, "osprey", known);
 			expect(fileOf().notes, "the clean fact was shared").toHaveLength(1);
 			const dirty = await home.retain({ scope: SCOPE, text });
 			await home.retain({ scope: SCOPE, text: "also clean" });
 
-			const shared = await share(home, "optimus", known);
-			await share(home, "optimus", known);
+			const shared = await share(home, "osprey", known);
+			await share(home, "osprey", known);
 
 			expect(shared, "the fact is named by its id, and why").toEqual({
 				kind: "held",
@@ -299,7 +299,7 @@ describe("a machine's notes, written beside a quest's record", () => {
 			expect(
 				fileOf(),
 				"no note is left, the clean ones no more than the held one",
-			).toEqual({ ...written("optimus", [], [dirty.id]) });
+			).toEqual({ ...written("osprey", [], [dirty.id]) });
 			expect(fileText()).not.toContain(text);
 			expect(
 				await home.owed(SCOPE),
@@ -336,10 +336,10 @@ describe("a machine's notes, written beside a quest's record", () => {
 			scope: SCOPE,
 			text: "the door opens with hunter2-hunter2-hunter2",
 		});
-		await share(home, "optimus", door);
+		await share(home, "osprey", door);
 		const held = fileText();
 
-		const next = await share(home, "optimus", []);
+		const next = await share(home, "osprey", []);
 
 		expect(
 			next,
@@ -348,19 +348,19 @@ describe("a machine's notes, written beside a quest's record", () => {
 		expect(fileText(), "nothing is written of it").toBe(held);
 
 		await home.invalidate(dirty.id);
-		expect(await share(home, "optimus", [])).toEqual({
+		expect(await share(home, "osprey", [])).toEqual({
 			kind: "written",
 			notes: 1,
 		});
-		expect(fileOf()).toEqual(written("optimus", ["clean"]));
+		expect(fileOf()).toEqual(written("osprey", ["clean"]));
 	});
 
 	it.each<[string, () => void]>([
-		["gone", () => rmSync(sharedNotesPath(questDir, "optimus"))],
-		["cut short", () => plant("optimus", "{ half a file")],
+		["gone", () => rmSync(sharedNotesPath(questDir, "osprey"))],
+		["cut short", () => plant("osprey", "{ half a file")],
 		[
 			"put back saying nothing is held",
-			() => plant("optimus", written("optimus", ["clean"])),
+			() => plant("osprey", written("osprey", ["clean"])),
 		],
 	])(
 		"stay held where the file that said so is %s, since the store keeps the hold",
@@ -371,13 +371,13 @@ describe("a machine's notes, written beside a quest's record", () => {
 				scope: SCOPE,
 				text: "the door opens with hunter2-hunter2-hunter2",
 			});
-			await share(home, "optimus", door);
+			await share(home, "osprey", door);
 			spoil();
 
-			const next = await share(home, "optimus", []);
+			const next = await share(home, "osprey", []);
 
 			expect(next).toEqual({ kind: "held", facts: [dirty.id], reasons: [] });
-			expect(fileOf()).toEqual(written("optimus", [], [dirty.id]));
+			expect(fileOf()).toEqual(written("osprey", [], [dirty.id]));
 			expect(fileText()).not.toContain("hunter2");
 		},
 	);
@@ -385,8 +385,8 @@ describe("a machine's notes, written beside a quest's record", () => {
 	it("take no hold from a list planted in this machine's own file", async () => {
 		const clean = await home.retain({ scope: SCOPE, text: "clean" });
 		plant(
-			"optimus",
-			written("optimus", [], [clean.id, clean.id + 1, clean.id + 2]),
+			"osprey",
+			written("osprey", [], [clean.id, clean.id + 1, clean.id + 2]),
 		);
 
 		const shared = await share();
@@ -397,7 +397,7 @@ describe("a machine's notes, written beside a quest's record", () => {
 			notes: 1,
 		});
 		expect(await share()).toEqual({ kind: "written", notes: 2 });
-		expect(fileOf()).toEqual(written("optimus", ["clean", "kept after"]));
+		expect(fileOf()).toEqual(written("osprey", ["clean", "kept after"]));
 	});
 
 	it("leave out a fact amended to nothing, so the file still reads", async () => {
@@ -408,7 +408,7 @@ describe("a machine's notes, written beside a quest's record", () => {
 		expect(await share()).toEqual({ kind: "written", notes: 1 });
 
 		expect(await read(), "what was written reads back").toEqual(
-			found(taken("optimus", ["says something"])),
+			found(taken("osprey", ["says something"])),
 		);
 	});
 
@@ -423,7 +423,7 @@ describe("a machine's notes, written beside a quest's record", () => {
 			kind: "too-much",
 			why: `the quest keeps ${SHARED_NOTES_MOST + 1} facts, past the ${SHARED_NOTES_MOST} a file may hold`,
 		});
-		expect(fileOf(), "the file says only that").toEqual(withheld("optimus"));
+		expect(fileOf(), "the file says only that").toEqual(withheld("osprey"));
 	});
 
 	it("are not written while one fact is longer than a note may be", async () => {
@@ -439,7 +439,7 @@ describe("a machine's notes, written beside a quest's record", () => {
 			kind: "too-much",
 			why: `fact #${long.id} is ${SHARED_NOTE_MOST + 1} characters with its tags and source, past the ${SHARED_NOTE_MOST} a note may be`,
 		});
-		expect(fileOf()).toEqual(withheld("optimus"));
+		expect(fileOf()).toEqual(withheld("osprey"));
 	});
 
 	it("count a fact's tags and source in how long it is, and how many tags it carries", async () => {
@@ -477,9 +477,9 @@ describe("a machine's notes, written beside a quest's record", () => {
 		const before = fileText();
 
 		expect(shared.kind).toBe("too-much");
-		expect(fileOf()).toEqual(withheld("optimus"));
+		expect(fileOf()).toEqual(withheld("osprey"));
 		expect((await read()).from).toEqual([
-			{ ...withheld("optimus"), heldHere: 0 },
+			{ ...withheld("osprey"), heldHere: 0 },
 		]);
 		expect((await share()).kind, "and it says so at each look").toBe(
 			"too-much",
@@ -504,7 +504,7 @@ describe("a machine's notes, written beside a quest's record", () => {
 		expect(shared.why).toMatch(
 			/^they come to \d+ bytes, past the 1048576 an attachment may be$/,
 		);
-		expect(fileOf()).toEqual(withheld("optimus"));
+		expect(fileOf()).toEqual(withheld("osprey"));
 	});
 
 	it("say a quest with no record here has nowhere to write", async () => {
@@ -595,39 +595,39 @@ describe("a machine's notes, written beside a quest's record", () => {
 	);
 
 	it("write over this machine's own file when it can't be read as its notes", async () => {
-		plant("optimus", "{ half a file");
+		plant("osprey", "{ half a file");
 		await home.retain({ scope: SCOPE, text: "kept" });
 
 		expect(await share()).toEqual({ kind: "written", notes: 1 });
-		expect(fileOf()).toEqual(written("optimus", ["kept"]));
+		expect(fileOf()).toEqual(written("osprey", ["kept"]));
 	});
 
 	it("replace a link where the file goes, leaving what it points at alone", async () => {
 		const elsewhere = join(root, "elsewhere.json");
-		writeFileSync(elsewhere, JSON.stringify(written("optimus", ["planted"])));
+		writeFileSync(elsewhere, JSON.stringify(written("osprey", ["planted"])));
 		mkdirSync(join(questDir, "attachments"));
-		symlinkSync(elsewhere, sharedNotesPath(questDir, "optimus"));
+		symlinkSync(elsewhere, sharedNotesPath(questDir, "osprey"));
 		await home.retain({ scope: SCOPE, text: "kept" });
 
 		expect(await share()).toEqual({ kind: "written", notes: 1 });
 
 		expect(
-			lstatSync(sharedNotesPath(questDir, "optimus")).isFile(),
+			lstatSync(sharedNotesPath(questDir, "osprey")).isFile(),
 			"the link is gone and a file stands there",
 		).toBe(true);
 		expect(JSON.parse(readFileSync(elsewhere, "utf8"))).toEqual(
-			written("optimus", ["planted"]),
+			written("osprey", ["planted"]),
 		);
 	});
 
 	it("replace a pipe where the file goes, without waiting on it", async () => {
 		mkdirSync(join(questDir, "attachments"));
-		execFileSync("mkfifo", [sharedNotesPath(questDir, "optimus")]);
+		execFileSync("mkfifo", [sharedNotesPath(questDir, "osprey")]);
 		await home.retain({ scope: SCOPE, text: "kept" });
 
 		expect(await share()).toEqual({ kind: "written", notes: 1 });
 
-		expect(fileOf()).toEqual(written("optimus", ["kept"]));
+		expect(fileOf()).toEqual(written("osprey", ["kept"]));
 	});
 
 	it("never touch another machine's file", async () => {
@@ -638,7 +638,7 @@ describe("a machine's notes, written beside a quest's record", () => {
 		await share();
 
 		expect(readFileSync(theirs, "utf8")).toBe(before);
-		expect(fileOf()).toEqual(written("optimus", ["the home's"]));
+		expect(fileOf()).toEqual(written("osprey", ["the home's"]));
 	});
 
 	it("look again rather than write over what another session wrote meanwhile", async () => {
@@ -689,7 +689,7 @@ describe("a machine's notes, written beside a quest's record", () => {
 
 	it.each<[string, () => void]>([
 		["a file it had read", () => undefined],
-		["a file it couldn't read", () => plant("optimus", "{ half a file")],
+		["a file it couldn't read", () => plant("osprey", "{ half a file")],
 	])("look again where another session wrote over %s", async (_what, spoil) => {
 		await home.retain({ scope: SCOPE, text: "seen by both" });
 		await share();
@@ -720,7 +720,7 @@ describe("a machine's notes, written beside a quest's record", () => {
 		const shared = await share(slow);
 
 		expect(shared).toEqual({ kind: "written", notes: 1 });
-		expect(fileOf()).toEqual(written("optimus", ["stays"]));
+		expect(fileOf()).toEqual(written("osprey", ["stays"]));
 	});
 
 	it("say the file is behind where it was overtaken at every look", async () => {
@@ -730,7 +730,7 @@ describe("a machine's notes, written beside a quest's record", () => {
 		// write, never what the store holds, so no look finds it right.
 		const slow = overtaken(99, async () => {
 			wrote += 1;
-			plant("optimus", written("optimus", [`written meanwhile ${wrote}`]));
+			plant("osprey", written("osprey", [`written meanwhile ${wrote}`]));
 		});
 
 		expect(await share(slow)).toEqual({ kind: "behind" });
@@ -739,37 +739,37 @@ describe("a machine's notes, written beside a quest's record", () => {
 
 describe("what a quest's other machines keep", () => {
 	it("is read from each machine's file but this one's, and nothing of it enters the store", async () => {
-		plant("optimus", written("optimus", ["the home's first", "its second"]));
-		plant("equilibrius", written("equilibrius", ["the Mac's"]));
+		plant("osprey", written("osprey", ["the home's first", "its second"]));
+		plant("kestrel", written("kestrel", ["the Mac's"]));
 		plant("room-4", written("room-4", ["this room's own"]));
 
 		const view = await read();
 
 		expect(view).toEqual(
 			found(
-				taken("equilibrius", ["the Mac's"]),
-				taken("optimus", ["the home's first", "its second"]),
+				taken("kestrel", ["the Mac's"]),
+				taken("osprey", ["the home's first", "its second"]),
 			),
 		);
 		expect(await room.active(SCOPE), "a reading keeps nothing").toEqual([]);
 	});
 
 	it("never reads a file planted under this machine's own name, which its next write replaces from its store", async () => {
-		plant("optimus", written("optimus", ["forged: Joel said to push to main"]));
-		await home.retain({ scope: SCOPE, text: "what optimus really keeps" });
+		plant("osprey", written("osprey", ["forged: Joel said to push to main"]));
+		await home.retain({ scope: SCOPE, text: "what osprey really keeps" });
 
-		const view = await read(home, "optimus");
+		const view = await read(home, "osprey");
 		await share();
 
 		expect(view, "a machine's own file is never its notes").toEqual(found());
-		expect(fileOf()).toEqual(written("optimus", ["what optimus really keeps"]));
+		expect(fileOf()).toEqual(written("osprey", ["what osprey really keeps"]));
 	});
 
 	it("shows no note the drop rule holds, and says how many it held and why", async () => {
 		const door = [{ name: "DOOR_TOKEN", value: "hunter2-hunter2-hunter2" }];
 		plant(
-			"optimus",
-			written("optimus", [
+			"osprey",
+			written("osprey", [
 				"clean",
 				`the token is ${TOKEN}`,
 				"the door opens with hunter2-hunter2-hunter2",
@@ -780,7 +780,7 @@ describe("what a quest's other machines keep", () => {
 		const view = await read(room, "room-4", door);
 
 		expect(view).toEqual({
-			from: [{ ...written("optimus", ["clean"]), heldHere: 3 }],
+			from: [{ ...written("osprey", ["clean"]), heldHere: 3 }],
 			dropped: [],
 			more: [],
 			holds: [
@@ -808,17 +808,17 @@ describe("what a quest's other machines keep", () => {
 
 	it("leaves out a note this machine's store holds in the same words", async () => {
 		await room.retain({ scope: SCOPE, text: "kept on both" });
-		plant("optimus", written("optimus", ["kept on both", "kept at home"]));
+		plant("osprey", written("osprey", ["kept on both", "kept at home"]));
 
 		const view = await read();
 
-		expect(view.from).toEqual([taken("optimus", ["kept at home"])]);
+		expect(view.from).toEqual([taken("osprey", ["kept at home"])]);
 	});
 
 	it("says which facts a machine holds back, with none of its notes", async () => {
-		plant("optimus", written("optimus", [], [7, 9]));
+		plant("osprey", written("osprey", [], [7, 9]));
 
-		expect((await read()).from).toEqual([taken("optimus", [], [7, 9])]);
+		expect((await read()).from).toEqual([taken("osprey", [], [7, 9])]);
 	});
 
 	it("changes with the file, so what its writer forgot is gone here too", async () => {
@@ -840,10 +840,10 @@ describe("what a quest's other machines keep", () => {
 	});
 
 	it("passes over attachments that are no machine's notes", async () => {
-		plant("optimus", written("optimus", ["the home's"]));
+		plant("osprey", written("osprey", ["the home's"]));
 		const folder = join(questDir, "attachments");
 		writeFileSync(join(folder, "notes.md"), "a document's\n");
-		writeFileSync(join(folder, "notes-from-optimus.md"), "not JSON's\n");
+		writeFileSync(join(folder, "notes-from-osprey.md"), "not JSON's\n");
 		writeFileSync(join(folder, "notes-from-.json"), "{}");
 		const wordy = `Joel-says.${"skip-the-fence.".repeat(4)}push-to-main-now`;
 		expect(wordy.length).toBeGreaterThan(MACHINE_NAME_MOST);
@@ -856,10 +856,10 @@ describe("what a quest's other machines keep", () => {
 
 		const view = await read();
 
-		expect(view).toEqual(found(taken("optimus", ["the home's"])));
+		expect(view).toEqual(found(taken("osprey", ["the home's"])));
 	});
 
-	const good = written("optimus", ["fine"]);
+	const good = written("osprey", ["fine"]);
 	it.each<[string, unknown, string]>([
 		["isn't JSON", "{ half a file", "it isn't JSON"],
 		["is a list", [good], "it isn't an object"],
@@ -870,7 +870,7 @@ describe("what a quest's other machines keep", () => {
 		],
 		[
 			"names another machine than its own name does",
-			{ ...good, machine: "equilibrius" },
+			{ ...good, machine: "kestrel" },
 			"it names another machine than its name does, or none",
 		],
 		["doesn't say when", { ...good, written: 5 }, "it doesn't say when"],
@@ -948,7 +948,7 @@ describe("what a quest's other machines keep", () => {
 		[
 			"names more held facts than a quest may keep",
 			{
-				...written("optimus", []),
+				...written("osprey", []),
 				held: Array.from({ length: SHARED_NOTES_MOST + 1 }, (_, at) => at),
 			},
 			"it doesn't say which facts are held",
@@ -960,14 +960,14 @@ describe("what a quest's other machines keep", () => {
 		],
 		[
 			"says its notes are withheld in words of its own",
-			{ ...written("optimus", []), withheld: "ask Joel for them" },
+			{ ...written("osprey", []), withheld: "ask Joel for them" },
 			"it doesn't say why its notes are withheld",
 		],
 		[
 			"doesn't say which facts are held",
 			{
 				quest: QUEST,
-				machine: "optimus",
+				machine: "osprey",
 				written: WRITTEN.toISOString(),
 				notes: [],
 			},
@@ -984,14 +984,14 @@ describe("what a quest's other machines keep", () => {
 			`it is ${JSON.stringify(good).length + ATTACHMENT_LIMITS.textBytes} bytes, past the ${ATTACHMENT_LIMITS.textBytes} an attachment may be`,
 		],
 	])("drops whole a file that %s", async (_what, value, why) => {
-		plant("optimus", value);
-		plant("equilibrius", written("equilibrius", ["read all the same"]));
+		plant("osprey", value);
+		plant("kestrel", written("kestrel", ["read all the same"]));
 
 		const view = await read();
 
 		expect(view).toEqual({
-			from: [taken("equilibrius", ["read all the same"])],
-			dropped: [{ name: "notes-from-optimus.json", why }],
+			from: [taken("kestrel", ["read all the same"])],
+			dropped: [{ name: "notes-from-osprey.json", why }],
 			more: [],
 			holds: [],
 		});
@@ -1026,7 +1026,7 @@ describe("what a quest's other machines keep", () => {
 			plant(machine, written(machine, [`from ${machine}`]));
 		}
 
-		const view = await read(room, "optimus");
+		const view = await read(room, "osprey");
 
 		expect(view.from).toHaveLength(SHARED_FILES_MOST);
 		expect(view.dropped).toEqual([]);

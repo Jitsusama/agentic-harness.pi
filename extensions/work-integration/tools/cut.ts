@@ -37,7 +37,7 @@ export async function cutTree(
 ): Promise<Answer> {
 	if (!args.repo) {
 		return refuse(
-			`${GLYPH.refused} Name the repo to cut from, as a repo key like github:Shopify/world.`,
+			`${GLYPH.refused} Name the repo to cut from, as a repo key like github:owner/repo.`,
 		);
 	}
 	const outcome = treeRequestFrom({

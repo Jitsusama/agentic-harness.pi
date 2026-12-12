@@ -31,6 +31,7 @@ import {
 	withSession,
 } from "../../lib/core/session/index.ts";
 import type { FenceKind } from "../../lib/mesh/presence.ts";
+import { keyVariablesOf } from "./budget-keys.ts";
 import { closedIn, closeToOthers } from "./closed-folders.ts";
 import { HOST_READS, installConversationEnv } from "./process-env.ts";
 
@@ -122,6 +123,13 @@ export class SessionHost implements Host {
 	readonly key: string;
 	readonly owner: SessionOwner;
 	readonly registryPath: string;
+	/**
+	 * The variables the gateway key goes under in every conversation:
+	 * those the host was told a launcher's provider reads, then the
+	 * harness's own (budget-keys.ts). The view over process.env and each
+	 * request's environment both go by these, so they never disagree.
+	 */
+	readonly keyVariables: readonly string[];
 	private readonly closedState: string;
 	// Whether the records' folder lay closed as the host started: one a
 	// fenced command swapped for its own later reads as closed by then.
@@ -172,6 +180,8 @@ export class SessionHost implements Host {
 		viewed?: (sessionId: string) => boolean;
 		/** Whether a conversation's screen is at rest, as the host's screens say. */
 		rests?: (sessionId: string) => boolean;
+		/** The variables a launcher's provider reads its key from, as the host's settings name them; none names none. */
+		keyVariables?: readonly string[];
 	}) {
 		if (
 			!options.key ||
@@ -181,6 +191,7 @@ export class SessionHost implements Host {
 			throw new Error("Host requires a key and a process owner");
 		this.key = options.key;
 		this.owner = Object.freeze({ ...options.owner });
+		this.keyVariables = keyVariablesOf(options.keyVariables);
 		this.registryPath = hostRegistryPath(this.owner, options.registryDir);
 		this.closedState = options.closedState ?? join(homedir(), CLOSED_STATE);
 		const folder = dirname(this.registryPath);
@@ -194,7 +205,7 @@ export class SessionHost implements Host {
 		if (options.rests) this.restingBy = options.rests;
 		const unhost = installHost(this);
 		// Code that reads process.env directly sees its own conversation's.
-		const unview = installConversationEnv(this);
+		const unview = installConversationEnv(this, this.keyVariables);
 		this.uninstall = () => {
 			unview();
 			unhost();

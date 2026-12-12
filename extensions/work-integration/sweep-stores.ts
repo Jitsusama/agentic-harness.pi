@@ -1,8 +1,8 @@
 /**
  * What the hourly sweeper says of the stores its sweep doesn't
  * judge: what the host engine's folders hold, what each bounded pass
- * last took, and the one pass it carries itself, over the engine's
- * folders.
+ * last took, how many quests' scratch folders stand and whose, and
+ * the one pass it carries itself, over the engine's folders.
  *
  * Most passes run in whichever pi starts next, which has no journal
  * of its own: what each took stood only in its stamp. The sweeper
@@ -22,6 +22,7 @@ import {
 	engineFoldersLine,
 } from "../../lib/core/session/engine-folders.ts";
 import {
+	type EngineHold,
 	type EnginePassOptions,
 	engineFoldersStamp,
 	type NoEnginePass,
@@ -41,6 +42,10 @@ import {
 	type StampedPass,
 } from "../../lib/internal/files/pass-said.ts";
 import { stateDir } from "../../lib/internal/paths.ts";
+import {
+	countQuestScratch,
+	questScratchLine,
+} from "../../lib/internal/quest/workspace/scratch-count.ts";
 import { runsSweptStamp } from "../../lib/subagent/artifacts.ts";
 import { fleetStateDir } from "../../lib/subagent/fleet-reach.ts";
 
@@ -82,11 +87,17 @@ export function storePasses(): StampedPass[] {
 			stamp: engineFoldersStamp(),
 			counts: [
 				["taken", "folders taken"],
+				["storeless", "taken with no store"],
 				["held", "held by a roster and left"],
 				["unknown", "rosters unread and left"],
 				["recent", "written within seven days and left"],
 				["undated", "not yet seen unheld seven days and left"],
 				["odd", "not a plain folder and left"],
+				["holding", "store still holding work and left"],
+				["holdingBytes", "bytes of those still holding work"],
+				["untold", "store that can't be read and left"],
+				["untoldBytes", "bytes of those that can't be read"],
+				["queuedMore", "left for an input queued and not named"],
 			],
 		},
 	];
@@ -146,6 +157,13 @@ const NO_PASS: Record<NoEnginePass, string> = {
 	unread: "the engine's folder can't be read",
 };
 
+/** Why no folder goes under the hold, naming its file whole. */
+function heldBy(hold: EngineHold): string {
+	return hold.unread === undefined
+		? `held by ${hold.file}, until that file is removed`
+		: `whether the hold's file ${hold.file} stands can't be read (${hold.unread})`;
+}
+
 /** What a pass's line ends with where a call couldn't be asked about. */
 const CALL_UNASKED = "whether the person is on a call couldn't be asked";
 
@@ -155,7 +173,13 @@ function none(why: string): string {
 }
 
 async function enginePassSaid(asking: EnginePassAsking): Promise<string> {
-	await sightEngineFolders(asking.pass);
+	// The run goes by the hold its sighting ran under: read again, a
+	// file removed since would have the pass stamp over a key the
+	// sighting left unsighted. Said before any other reason, and
+	// before a call is asked about: under the hold the moment is not
+	// what keeps the folders.
+	const hold = await sightEngineFolders(asking.pass);
+	if (hold !== undefined) return none(heldBy(hold));
 	const why = whyNoEnginePass({
 		began: asking.began,
 		now: Date.now(),
@@ -175,26 +199,51 @@ async function enginePassSaid(asking: EnginePassAsking): Promise<string> {
 		...asking.pass,
 	});
 	if (typeof took === "string") return none(NO_PASS[took]);
+	// Laid since the sighting read none: the pass took nothing either.
+	if (!("taken" in took)) return none(heldBy(took.heldBy));
 	const seconds = ((Date.now() - from) / 1000).toFixed(1);
+	// Laid under the pass, or its name no longer to be looked at: it
+	// took what it says and stopped there.
+	const stopped =
+		took.heldBy === undefined
+			? ""
+			: took.heldBy.unread === undefined
+				? `, stopped by the hold at ${took.heldBy.file}`
+				: `, stopped, since ${heldBy(took.heldBy)}`;
 	return [
-		`engine folders: took ${took.taken}, ${took.bytes} bytes freed on the disk, in ${seconds} s${took.full ? ", stopped full" : ""}`,
+		`engine folders: took ${took.taken}, ${took.bytes} bytes freed on the disk, in ${seconds} s${took.full ? ", stopped full" : ""}${stopped}`,
+		`of those taken, with no store ${took.storeless}`,
 		`left: held by a roster ${took.held}`,
 		`rosters unread ${took.unknown}`,
 		`written within seven days ${took.recent}`,
 		`not yet seen unheld seven days ${took.undated}`,
 		`not a plain folder ${took.odd}`,
+		`store still holding work ${took.holding} (${took.holdingBytes} bytes)`,
+		`store that can't be read ${took.untold} (${took.untoldBytes} bytes)${took.untoldWhy === undefined ? "" : `, the first ${took.untoldWhy}`}`,
+		...(took.queued.length === 0
+			? []
+			: [
+					`left for an input still queued: ${took.queued.join(", ")}${took.queuedMore > 0 ? ` and ${took.queuedMore} more` : ""}`,
+				]),
 		// Said where it took through a call it had no way to see.
 		...(onCall === undefined ? [CALL_UNASKED] : []),
 	].join("; ");
 }
 
 /**
- * The lines for the journal: the engine folders' count, read until
- * `until` by the clock, and the passes' stamps. Neither rejects.
+ * The lines for the journal: the engine folders' count, the passes'
+ * stamps, and quests' scratch folders' count under `statuses`, each
+ * quest's status by its id, or nothing where the quests could not be
+ * read whole. The two counts read until `until` by the clock. None
+ * rejects.
  */
-export async function storeLines(until: number): Promise<string[]> {
+export async function storeLines(
+	until: number,
+	statuses: ReadonlyMap<string, string> | undefined,
+): Promise<string[]> {
 	return [
 		engineFoldersLine(await countEngineFolders({ until })),
 		await passesLine(storePasses()),
+		questScratchLine(await countQuestScratch({ statuses, until })),
 	];
 }

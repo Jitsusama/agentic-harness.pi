@@ -91,7 +91,7 @@ const GATE_KEYS = new Set(["command", "minutes", "base"]);
 
 /**
  * The forges whose merges go through a queue onto main's newest tip, by
- * the repo key's part before its colon: Delta, whose Merge Garden lands
+ * the repo key's part before its colon: Delta, whose merge queue lands
  * World's changes.
  */
 const QUEUED_FORGES = new Set(["delta"]);

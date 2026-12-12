@@ -6,10 +6,10 @@ import {
 } from "../../../../extensions/quest-workflow/verbs/spawn-held.ts";
 import type { Need } from "../../../../lib/mesh/placement.ts";
 
-// This machine is never equilibrius, as in the held spawn's own tests.
+// This machine is osprey, as in the held spawn's own tests.
 vi.mock("node:os", async (actual) => ({
 	...(await actual<typeof import("node:os")>()),
-	hostname: () => "optimus",
+	hostname: () => "osprey",
 }));
 
 describe("the machine a spawn starts on", () => {
@@ -24,10 +24,10 @@ describe("the machine a spawn starts on", () => {
 	}
 
 	it("is the one asked, with the node not asked, when nothing more is needed", async () => {
-		const { asked, place } = placing({ ok: true, machine: "optimus" });
-		expect(await machineFor("equilibrius", [], place)).toEqual({
+		const { asked, place } = placing({ ok: true, machine: "osprey" });
+		expect(await machineFor("kestrel", [], place)).toEqual({
 			ok: true,
-			machine: "equilibrius",
+			machine: "kestrel",
 			needs: [],
 		});
 		expect(await machineFor(undefined, [], place)).toEqual({
@@ -39,17 +39,17 @@ describe("the machine a spawn starts on", () => {
 	});
 
 	it("is where the node places what is needed, the machine asked among it", async () => {
-		const { asked, place } = placing({ ok: true, machine: "equilibrius" });
-		const chosen = await machineFor("equilibrius", ["system=macos"], place);
+		const { asked, place } = placing({ ok: true, machine: "kestrel" });
+		const chosen = await machineFor("kestrel", ["system=macos"], place);
 		expect(chosen).toEqual({
 			ok: true,
-			machine: "equilibrius",
+			machine: "kestrel",
 			needs: [{ kind: "system", value: "macos" }],
 		});
 		expect(asked).toEqual([
 			[
 				{ kind: "system", value: "macos" },
-				{ kind: "machine", value: "equilibrius" },
+				{ kind: "machine", value: "kestrel" },
 			],
 		]);
 	});
@@ -71,11 +71,11 @@ describe("the machine a spawn starts on", () => {
 	});
 
 	it("takes a machine beside a cloud need as one more need, naming no other machine", async () => {
-		const { asked, place } = placing({ ok: true, machine: "optimus" });
-		const chosen = await machineFor("optimus", ["cloud"], place);
-		expect(chosen).toMatchObject({ ok: true, machine: "optimus" });
+		const { asked, place } = placing({ ok: true, machine: "osprey" });
+		const chosen = await machineFor("osprey", ["cloud"], place);
+		expect(chosen).toMatchObject({ ok: true, machine: "osprey" });
 		expect(asked).toEqual([
-			[{ kind: "cloud" }, { kind: "machine", value: "optimus" }],
+			[{ kind: "cloud" }, { kind: "machine", value: "osprey" }],
 		]);
 	});
 
@@ -83,7 +83,7 @@ describe("the machine a spawn starts on", () => {
 		const fences: unknown[] = [];
 		const place: PlaceOnNode = async (_needs, fence) => {
 			fences.push(fence);
-			return { ok: true, machine: "optimus" };
+			return { ok: true, machine: "osprey" };
 		};
 		const fence = { kind: "strict", from: "spawn" } as const;
 		await machineFor(undefined, ["reach=home"], place, fence);
@@ -93,18 +93,18 @@ describe("the machine a spawn starts on", () => {
 	it("refuses with the node's reasons, or the words that aren't a need", async () => {
 		const { asked, place } = placing({
 			ok: false,
-			reason: "no machine takes it: optimus lacks reach=home",
+			reason: "no machine takes it: osprey lacks reach=home",
 		});
 		expect(await machineFor(undefined, ["reach=home"], place)).toEqual({
 			ok: false,
 			refusal:
-				"Nothing was started, since mycelium's node placed it nowhere: no machine takes it: optimus lacks reach=home.",
+				"Nothing was started, since mycelium's node placed it nowhere: no machine takes it: osprey lacks reach=home.",
 		});
 		const bad = await machineFor(undefined, ["home"], place);
 		expect(!bad.ok && bad.refusal).toContain('"home" is not a need');
-		const torn = await machineFor("optimus", ["machine=equilibrius"], place);
+		const torn = await machineFor("osprey", ["machine=kestrel"], place);
 		expect(!torn.ok && torn.refusal).toBe(
-			"machine names optimus but needs names machine=equilibrius, and a session starts on one machine; name it once.",
+			"machine names osprey but needs names machine=kestrel, and a session starts on one machine; name it once.",
 		);
 		expect(asked).toHaveLength(1);
 	});

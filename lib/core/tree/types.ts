@@ -58,6 +58,37 @@ export interface ReleaseTreeInput {
 	force?: boolean;
 	/** The caller giving up. A provider stops whatever it started. */
 	signal?: AbortSignal;
+	/**
+	 * Whether the work the tree was made for has ended: its quest is
+	 * being concluded or retired, or is already sealed, no session of
+	 * it stands within the tree, and no other live quest tracks it.
+	 * Said before the sealing is known to go through, which a stop may
+	 * yet take back. It is the quest record's word: a provider still
+	 * checks, by a record of its own, that the tree is one it cut.
+	 *
+	 * A provider that would refuse a tree holding uncommitted work may
+	 * then remove it, on one condition: it first keeps that work whole
+	 * somewhere of its own, reads it back, and says where with `say`.
+	 * One that can't refuses as it always did. The word is no leave to
+	 * discard anything: only `force` is, and the two are never said
+	 * together. Never said of a tree a live quest's session gives back
+	 * itself, nor to a provider other than the one the tree's record
+	 * names.
+	 */
+	ended?: boolean;
+	/**
+	 * Says a line, for the person, of what the release did beyond
+	 * removing the tree, as where it kept the tree's work. Kept in the
+	 * quest's Journey as it is said, so it stands whether the release
+	 * then succeeds or throws; said once the release has settled, it is
+	 * not heard. Only text counts, kept as one line of at most 400
+	 * characters and marked where it was cut, and at most eight lines
+	 * of one release. It throws where the Journey can't take the line,
+	 * on a ninth, and on one that is no text or says nothing: nobody
+	 * has then been told for good, so a provider leaves the tree as it
+	 * stood.
+	 */
+	say?: (line: string) => void;
 }
 
 /** A pluggable working-directory provider. */

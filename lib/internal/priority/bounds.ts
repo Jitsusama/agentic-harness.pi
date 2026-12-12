@@ -133,7 +133,7 @@ export const MOST_MEMORY_PRESSURE = 10;
 
 /**
  * The MemAvailable, in GiB, under which a walk of World's objects waits:
- * the line optimus's switch stops on. On 2 December 174 of 422 walks
+ * the line the desktop's switch stops on. On 2 December 174 of 422 walks
  * were held on the machine's pressure, 25.7 hours in all and 26 given
  * up, while MemAvailable read 16 to 18 GB and the person's programs
  * stalled not at all (WCJQSG, 85PKB2).

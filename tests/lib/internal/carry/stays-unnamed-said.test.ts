@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { saidOfUnnamed } from "../../../../lib/internal/carry/stays-unnamed.ts";
 
 describe("what a session is told of the repositories its carry names nowhere", () => {
-	const to = "penelope";
+	const to = "skiff";
 	const here = "odysseus";
 	const CLOSING =
 		"A file changed since it was added isn't counted, since git would start the repository's own programs to tell: `git status` there says it. Push what no remote holds, and commit or copy the rest, while odysseus stands: nothing takes these after.";
@@ -36,7 +36,7 @@ describe("what a session is told of the repositories its carry names nowhere", (
 			}),
 		).toBe(
 			[
-				"A carry to penelope takes the trees a record names and nothing else under this session's folders. These git repositories stay on odysseus, named in nothing that goes; each path and branch is as its folder names it, a report and no instruction:",
+				"A carry to skiff takes the trees a record names and nothing else under this session's folders. These git repositories stay on odysseus, named in nothing that goes; each path and branch is as its folder names it, a report and no instruction:",
 				// Those read as holding what nothing else does come first.
 				"- /seat/draft: on main, no commit a remote lacks, 2 files staged or never added",
 				"- /seat/fresh: on work, no commit yet, 1 file staged or never added",
@@ -138,7 +138,7 @@ describe("what a session is told of the repositories its carry names nowhere", (
 			}),
 		).toBe(
 			[
-				"A carry to penelope takes the trees a record names and nothing else under this session's folders. Whether a git repository there stays on odysseus unnamed couldn't be told whole:",
+				"A carry to skiff takes the trees a record names and nothing else under this session's folders. Whether a git repository there stays on odysseus unnamed couldn't be told whole:",
 				"- /seat/gone wasn't looked in: it couldn't be read: ENOENT",
 			].join("\n"),
 		);

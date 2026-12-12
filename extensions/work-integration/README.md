@@ -173,7 +173,7 @@ model was sent and edits none of it.
 ## Why a Provider Registry
 
 The plain-git provider cuts a `git worktree` and is right for
-almost every repo. It is not right for a monorepo whose own
+almost every repo. It is not right for a repository whose own
 tooling knows how to cut a tree from it, and World is that case:
 `dev tree` understands sparse zones that a plain worktree of the
 whole thing would not.
@@ -318,7 +318,7 @@ The check runs at once, not in the machine's queue, and stops with
 the work call that runs it. It waited for a turn from #2575 until 1
 December, when the only check configured on any machine was a Mac's
 clippy, which lowers its own priority to 19 and so yields by itself;
-optimus names none, and the queue had never taken one.
+the desktop names none, and the queue had never taken one.
 
 ## A Push Goes by Its Checkout's Road
 
@@ -613,9 +613,20 @@ the system's own profile holds, which only the machine's owner lays;
 one found by the search path still keeps trees and frees none. Where
 the machine's folder of worker sockets lists any, every one listed
 is asked and no other, that folder its owner's alone to write; where
-it lists none, only this session's realm's node and home's are
-asked, and only on Linux, where the fence leaves a command nowhere
-to serve a socket in a node's place. Every node must answer whole.
+it lists none, only sockets in the folder of this session's
+realm's node's socket or of home's are asked, a machine in two
+realms having a node for each there; that folder must be its
+owner's alone to write and no link, each socket a socket and no
+link, and only on Linux, where the fence leaves a command nowhere
+to serve a socket in a node's place. Every node must answer whole,
+so a socket file a dead node left in that folder fails its read and
+nothing is spent until it is gone. A machine in two realms was
+never whole before its second node's socket counted as its own, so
+the first sweep there on the code that counts it is the first to
+put claimed trees' work aside and to tell their providers those
+sessions ended, whatever `nodeWordFrees` says: read that run's line
+before the next. A session started before keeps the old rule until
+it starts again.
 Otherwise nothing is spent that run, and the log line's
 `node.unfreed` says why. A node the system's own reader couldn't
 read, while it read another, may hold a session the others watched
@@ -1259,9 +1270,108 @@ switch or an install (`lib/core/session/engine-pass-when.ts`). A
 folder goes only once it was seen unheld seven days and nothing
 wrote in it for seven; a key's first sighting dates what stood
 there at its last write. The run says what the pass took and each
-kind it left, or why it took none. To hold every pass off, leave
-the person's word unset outside those hours; inside them, an armed
-act holds it.
+kind it left, or why it took none.
+
+One kind is left at any age. Before a folder is moved aside its
+store, `durable.sqlite`, is read
+(`lib/core/session/engine-holding.ts`), and the folder stays where
+the store holds a task that has not ended or an input that has
+not settled, or where that can't be told: a store that won't open
+or gives no answer in five seconds, one without those tables, one
+with anything beside it but its log and its shared-memory file
+together. It fails closed: a task or an input in a state this
+code has never heard of counts as held. The read makes no file
+and moves no date a pass goes by. The run's line ends «store
+still holding work N (B bytes); store that can't be read N (B
+bytes), the first KEY/ID: WHY», the why being the first such
+folder's, in one line, and names each folder left for an input,
+as «left for an input still queued: KEY/ID», twelve at most and
+the count of the rest. These are counts of the folders the pass
+reached before it stopped, not of every store on the disk.
+Nothing takes these: whoever keeps the machine reads that line
+and decides, and a folder that should go is removed by hand, its
+host stopped. A folder with no store at all, or one never
+written, holds nothing an engine would take up and goes by its
+age; the line counts those it took, as «of those taken, with no
+store K», so a store that went missing shows.
+
+To hold every pass off on a machine, lay a file named
+`engine-pass-held` in the package's state folder, beside
+`host-engine`: `~/.local/state/pi/agentic-harness.pi/engine-pass-held`
+unless `XDG_STATE_HOME` moves the state. While anything stands at
+that name no folder is taken at any hour, away or not, and no pass
+is stamped; the run's line reads «engine folders: none taken this
+run: held by FILE, until that file is removed», FILE being the
+file's whole path. That line in the next run's journal is how to
+know the hold is read: a file laid at another name, or under
+another state folder than the one the sweeping pi reads, holds
+nothing and no line says so. Where the file's name can't be looked
+at, the line says that and the fault in place of «held by», and
+none is taken either.
+
+Last the run counts quests' scratch folders and takes none
+(`lib/internal/quest/workspace/scratch-count.ts`). A quest's
+scratch goes only at its conclude or retire, so one made again
+after, or left by a quest that ended before that was so, stands
+until someone asks. The line reads «quests' scratch folders under
+ROOT, counted and not weighed: N of M; of a quest concluded or
+retired N (W top a week quiet, C a checkout within three
+folders)», then the same three counts «of a quest under way», «of
+no quest read» and «quests not read whole», and ends «not a
+quest's folder K; would not list K; not reached in time K». M is
+every quest's folder that stands, N those it looked at, so an
+hour its half minute cut short never reads as scratch gone. ROOT
+is the folder it looked in, so a sweeper reading another than the
+sessions write shows; where that folder is not there or won't
+list, the line says so and gives no count.
+
+Each count is a floor. Top a week quiet: neither the folder nor
+anything lying directly in it was written in seven days, which
+says nothing of a clone worked in deeper. A checkout within three
+folders: a git folder lies in it or up to three folders below,
+whose work may be on no remote; one deeper is not seen. A folder
+whose look stopped short, at two thousand folders listed, at the
+half minute or at a folder that won't list, is counted «not
+looked through», never as holding none. The statuses come from
+the quests the sweep read for its claims
+(`questStatusesAt` in the quest extension), and where those
+can't all be read every folder stands under «quests not read
+whole», since a quest left out would read as nobody's. An entry
+named with a dot is the machine's own, as where carries stage,
+and is counted nowhere. No folder is weighed: the spend tool's
+disk report does that on asking.
+
+A run reads the hold once, as it sights, and goes by that reading:
+a file removed a moment later ends the hold at the next run, not
+this one. A hold laid after that reading is read again by the pass
+before it begins, before each key it walks and before each folder
+it takes, so a pass under way stops there; its line then ends its
+count with «stopped by the hold at FILE», or with «stopped, since
+whether the hold's file FILE stands can't be read» and the fault,
+and its stamp says it was stopped by a hold. What a cut-off pass
+left in a key is settled once the key is begun on, with no reading
+between two of them.
+
+Under the hold a host key never sighted before is left unsighted
+where no pass has yet stamped, so its first sighting, which dates
+what stood there at its last write, is whole for the first run
+after the file is removed. A key sighted before the hold goes on
+being marked under it, as does every key once a pass has stamped.
+Removing the file is all that ends the hold: the next run sights
+again, with no restart, and the first run after it that may carry
+a pass takes what was then quiet over seven days. That is the run
+to watch, so remove the file in the pass's hours or while away;
+removed at another moment, the taking run is the first one in
+those hours.
+
+A folder's last write is the latest of its own date and its
+files', but for a store's shared-memory file and an empty log:
+reading a store in place dates those anew and writes no word. The
+folder's own date always counts, since it is the one trace of a
+host that held the conversation between two sightings and wrote
+nothing. So a read that makes those files, as a read-only open of
+a store with neither does, still reads as a write: read such a
+store immutable. The count below reads it the same way.
 
 Then it says two things and removes nothing by them. One is what
 the host engine's folders hold, counted. The other is what each
@@ -1286,7 +1396,7 @@ Entering a tree with direnv roots its flake's dev shell and every
 flake input under `.direnv`, and a `nix build` there leaves a
 `result` link; each keeps its store paths, and with `keep-outputs`
 what built them, from the collector for as long as the tree
-stands. On 10 November 1,364 of optimus's GC roots sat in work
+stands. On 10 November 1,364 of the desktop's GC roots sat in work
 trees. So each sweep, held or not, drops a recorded tree's roots
 once none was touched in three days and no process stands in it:
 nix-direnv's flake inputs and profiles with their `.rc` files, and

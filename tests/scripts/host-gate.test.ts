@@ -39,6 +39,7 @@ import {
 import { git } from "../support/git-fixture.ts";
 import { plantParentByGraph } from "./support/commit-graph.ts";
 import { forgeAsMerged } from "./support/forged-object.ts";
+import { scriptsAtTop } from "./support/gate-folder.ts";
 // Imported only to be named, so `--changed` runs this file when a script
 // it runs changes alone; it runs them from their paths below.
 import "../../scripts/host-gate.sh";
@@ -55,7 +56,7 @@ import "../support/memory-secret-store.ts";
 
 const run = promisify(execFile);
 const ROOT = join(import.meta.dirname, "..", "..");
-const SCRIPTS = join(ROOT, "scripts");
+const SCRIPTS = scriptsAtTop();
 const GATE = join(SCRIPTS, "host-gate.sh");
 const RUNNER = join(SCRIPTS, "host-test-there.sh");
 /** The tools test:host's words name, each a program in a store folder. */
@@ -114,7 +115,7 @@ async function harness() {
 	chmodSync(join(bin, "nix-offload"), 0o755);
 	// No cloud room, where the gate would run test:host itself
 	// (gate-here.test.ts), whatever machine runs this.
-	writeFileSync(join(bin, "hostname"), "#!/bin/sh\necho optimus\n");
+	writeFileSync(join(bin, "hostname"), "#!/bin/sh\necho osprey\n");
 	chmodSync(join(bin, "hostname"), 0o755);
 	const keeper = folder(made, "keeper");
 	const generations = folder(made, "generations");

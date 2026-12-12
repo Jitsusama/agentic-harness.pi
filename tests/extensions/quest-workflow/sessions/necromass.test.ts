@@ -36,7 +36,7 @@ afterEach(() => {
 
 /** Keep lines for `hypha` in this machine's humus, one a session. */
 function humus(hypha: string, sessions: readonly string[]): void {
-	const dir = join(root, "state", "humus", "optimus");
+	const dir = join(root, "state", "humus", "osprey");
 	mkdirSync(dir, { recursive: true });
 	writeFileSync(
 		join(dir, "2026-11-29.jsonl"),

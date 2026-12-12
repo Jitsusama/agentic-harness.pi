@@ -2,9 +2,14 @@
  * The stores the hourly sweeper speaks of: each pass's stamp is read
  * where its pass writes it, and each count a real pass writes is said
  * under its store's own words.
+ *
+ * Long because the engine folders' line and its stamp are said here
+ * whole, each kind a pass leaves with a case of its own, beside the
+ * four older stores' stamps.
  */
 
 import {
+	chmodSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -27,6 +32,7 @@ import {
 	agedResultsStamp,
 	ageStoredResults,
 } from "../../../lib/core/result/aging.ts";
+import type { StoreHolds } from "../../../lib/core/session/engine-holding.ts";
 import {
 	engineFoldersStamp,
 	sightEngineFolders,
@@ -75,11 +81,23 @@ async function tookAsSaid(what: string, stamp: string): Promise<string[]> {
 	return line.split(", ").slice(3);
 }
 
-/** The counts the stamp at `stamp` holds beside its times and its bytes. */
+/**
+ * The counts the stamp at `stamp` holds beside its times, its bytes,
+ * the folders it names as left for an input queued and the why of the
+ * first whose store it couldn't tell of.
+ */
 function countsIn(stamp: string): string[] {
 	const said: unknown = JSON.parse(readFileSync(stamp, "utf8"));
 	if (typeof said !== "object" || said === null) return [];
-	const apart = ["began", "ended", "full", "bytes"];
+	const apart = [
+		"began",
+		"ended",
+		"full",
+		"bytes",
+		"heldBy",
+		"queued",
+		"untoldWhy",
+	];
 	return Object.keys(said)
 		.filter((key) => !apart.includes(key))
 		.sort();
@@ -193,10 +211,17 @@ const KEY = "work-attended";
 const A = "a0000000-0000-4000-8000-000000000001";
 
 /** Where the engine's folders and the rosters lie under the root. */
-function engineUnder(): { engine: string; rosters: string } {
+function engineUnder(): {
+	engine: string;
+	rosters: string;
+	holds: (folder: string) => Promise<StoreHolds>;
+} {
 	return {
 		engine: join(root, "host-engine"),
 		rosters: join(root, "host-rosters"),
+		// These cases' stores are filler, so each is said to hold
+		// nothing unless a case says what one holds.
+		holds: async () => ({ kind: "nothing" }),
 	};
 }
 
@@ -205,14 +230,14 @@ function engineUnder(): { engine: string; rosters: string } {
  * beside a roster that holds nothing; marked as first seen unheld
  * `marked` days ago where that is given.
  */
-function unheld(days: number, marked?: number): string {
+function unheld(days: number, marked?: number, id = A): string {
 	const { engine, rosters } = engineUnder();
 	mkdirSync(rosters, { recursive: true });
 	writeFileSync(
 		rosterPath(KEY, rosters),
 		JSON.stringify({ v: 1, key: KEY, sessions: [] }),
 	);
-	const folder = join(engine, KEY, A);
+	const folder = join(engine, KEY, id);
 	mkdirSync(folder, { recursive: true });
 	writeFileSync(join(folder, "durable.sqlite"), "x".repeat(5000));
 	const then = new Date(Date.now() - days * DAY);
@@ -220,7 +245,7 @@ function unheld(days: number, marked?: number): string {
 	utimesSync(folder, then, then);
 	if (marked !== undefined) {
 		mkdirSync(join(engine, KEY, ".unheld"), { recursive: true });
-		const mark = join(engine, KEY, ".unheld", A);
+		const mark = join(engine, KEY, ".unheld", id);
 		writeFileSync(mark, "");
 		const since = new Date(Date.now() - marked * DAY);
 		utimesSync(mark, since, since);
@@ -237,17 +262,64 @@ describe("what a real pass stamps, for the engine's folders", () => {
 		const stamp = engineFoldersStamp(engineUnder().engine);
 		expect(await tookAsSaid("engine folders", stamp)).toEqual([
 			"folders taken 1",
+			"taken with no store 0",
 			"held by a roster and left 0",
 			"rosters unread and left 0",
 			"written within seven days and left 0",
 			"not yet seen unheld seven days and left 0",
 			"not a plain folder and left 0",
+			"store still holding work and left 0",
+			"bytes of those still holding work 0",
+			"store that can't be read and left 0",
+			"bytes of those that can't be read 0",
+			"left for an input queued and not named 0",
 			expect.stringMatching(/^0\.0 MiB$/),
 		]);
 		expect(countsIn(stamp), "every count the pass wrote is one said").toEqual(
 			countsSaidFor("engine folders"),
 		);
 	});
+
+	it.each([
+		[
+			"holds work",
+			{ kind: "holding", tasks: 1, queued: 0 },
+			[
+				"store still holding work and left 1",
+				expect.stringMatching(/^bytes of those still holding work [1-9]/),
+				"store that can't be read and left 0",
+				"bytes of those that can't be read 0",
+			],
+		],
+		[
+			"can't be read",
+			{ kind: "untold", why: "not a database" },
+			[
+				"store still holding work and left 0",
+				"bytes of those still holding work 0",
+				"store that can't be read and left 1",
+				expect.stringMatching(/^bytes of those that can't be read [1-9]/),
+			],
+		],
+	] as const)(
+		"says a folder left because its store %s under that kind's own words",
+		async (_, holds, said) => {
+			unheld(8, 8);
+
+			await takeEngineFolders({
+				...engineUnder(),
+				holds: async () => holds,
+			});
+
+			const stamp = engineFoldersStamp(engineUnder().engine);
+			expect((await tookAsSaid("engine folders", stamp)).slice(7, 11)).toEqual(
+				said,
+			);
+			expect(countsIn(stamp), "every count the pass wrote is one said").toEqual(
+				countsSaidFor("engine folders"),
+			);
+		},
+	);
 });
 
 describe("enginePassLine", () => {
@@ -266,7 +338,8 @@ describe("enginePassLine", () => {
 
 	const LEFT_NONE =
 		"left: held by a roster 0; rosters unread 0; written within seven days 0; " +
-		"not yet seen unheld seven days 0; not a plain folder 0";
+		"not yet seen unheld seven days 0; not a plain folder 0; " +
+		"store still holding work 0 (0 bytes); store that can't be read 0 (0 bytes)";
 
 	it("takes what may go, and says the folders, the bytes freed and the seconds", async () => {
 		const folder = unheld(8, 8);
@@ -274,10 +347,92 @@ describe("enginePassLine", () => {
 		const line = await enginePassLine(asking());
 
 		expect(line).toMatch(
-			/^engine folders: took 1, [1-9][0-9]* bytes freed on the disk, in [0-9]+\.[0-9] s; left: /,
+			/^engine folders: took 1, [1-9][0-9]* bytes freed on the disk, in [0-9]+\.[0-9] s; of those taken, with no store 0; left: /,
 		);
 		expect(line.endsWith(LEFT_NONE), line).toBe(true);
 		expect(existsSync(folder), "the folder").toBe(false);
+	});
+
+	it("says how many of those it took held no store", async () => {
+		unheld(8, 8);
+
+		const line = await enginePassLine(
+			asking({
+				pass: {
+					...engineUnder(),
+					holds: async () => ({ kind: "nothing", storeless: true }),
+				},
+			}),
+		);
+
+		expect(line).toMatch(
+			/^engine folders: took 1, [^;]+; of those taken, with no store 1; left: /,
+		);
+	});
+
+	it("says what it left for the work its store still holds, and names one left for an input queued", async () => {
+		const folder = unheld(8, 8);
+
+		const line = await enginePassLine(
+			asking({
+				pass: {
+					...engineUnder(),
+					holds: async () => ({ kind: "holding", tasks: 0, queued: 1 }),
+				},
+			}),
+		);
+
+		expect(existsSync(folder), "the folder").toBe(true);
+		expect(line).toMatch(/^engine folders: took 0, 0 bytes freed /);
+		expect(line).toMatch(
+			/; store still holding work 1 \([1-9][0-9]* bytes\); store that can't be read 0 \(0 bytes\); left for an input still queued: work-attended\/a0000000-/,
+		);
+	});
+
+	it.each([
+		[12, ""],
+		[13, " and 1 more"],
+		[14, " and 2 more"],
+	])(
+		"names twelve of %i folders left for an input, and counts the rest",
+		async (count, rest) => {
+			const ids = Array.from(
+				{ length: count },
+				(_, n) => `a0000000-0000-4000-8000-0000000000${n + 10}`,
+			);
+			for (const [n, id] of ids.entries()) unheld(40 - n, 40 - n, id);
+
+			const line = await enginePassLine(
+				asking({
+					pass: {
+						...engineUnder(),
+						holds: async () => ({ kind: "holding", tasks: 0, queued: 1 }),
+					},
+				}),
+			);
+
+			const named = line.split("left for an input still queued: ")[1];
+			expect(named?.split(", ").length, named).toBe(12);
+			expect(named?.endsWith(`${KEY}/${ids[11]}${rest}`), named).toBe(true);
+		},
+	);
+
+	it("says what it left because its store couldn't be read, and the first with why", async () => {
+		const folder = unheld(8, 8);
+
+		const line = await enginePassLine(
+			asking({
+				pass: {
+					...engineUnder(),
+					holds: async () => ({ kind: "untold", why: "not a database" }),
+				},
+			}),
+		);
+
+		expect(existsSync(folder), "the folder").toBe(true);
+		expect(line).toMatch(
+			/; store still holding work 0 \(0 bytes\); store that can't be read 1 \([1-9][0-9]* bytes\), the first work-attended\/a0000000-0000-4000-8000-000000000001: not a database$/,
+		);
 	});
 
 	it("marks a folder it sees unheld for the first time, and takes none that run", async () => {
@@ -333,6 +488,239 @@ describe("enginePassLine", () => {
 
 		expect(line).toContain("engine folders: took 1, ");
 		expect(existsSync(folder), "the folder").toBe(false);
+	});
+
+	describe("while the hold's file stands", () => {
+		/** Lay the hold beside the engine's folder, as a person would. */
+		function held(): string {
+			const hold = join(root, "engine-pass-held");
+			writeFileSync(hold, "");
+			return hold;
+		}
+
+		it("takes none in the hours, and says the file whole and what ends the hold", async () => {
+			const folder = unheld(8, 8);
+			const hold = held();
+
+			const line = await enginePassLine(asking());
+
+			expect(line).toBe(
+				`engine folders: none taken this run: held by ${hold}, until that file is removed`,
+			);
+			expect(existsSync(folder), "the folder").toBe(true);
+		});
+
+		it("takes none at any hour while the person is away", async () => {
+			const folder = unheld(8, 8);
+			const hold = held();
+
+			const line = await enginePassLine(
+				asking({ began: Date.UTC(2026, 11, 12, 15), away: true }),
+			);
+
+			expect(line).toBe(
+				`engine folders: none taken this run: held by ${hold}, until that file is removed`,
+			);
+			expect(existsSync(folder), "the folder").toBe(true);
+		});
+
+		it("says the hold before the hours, where the hours alone would hold the run", async () => {
+			unheld(8, 8);
+			const hold = held();
+
+			const line = await enginePassLine(
+				asking({ began: Date.UTC(2026, 11, 12, 15) }),
+			);
+
+			expect(line).toContain(`held by ${hold}`);
+		});
+
+		it("asks about no call, where a run in its hours would", async () => {
+			unheld(8, 8);
+			held();
+			let asked = 0;
+			const onCall = async () => {
+				asked += 1;
+				return false;
+			};
+
+			await enginePassLine(asking({ onCall }));
+
+			expect(asked, "calls asked about").toBe(0);
+		});
+
+		it("takes none where it is laid after the run read it, as the call is asked about", async () => {
+			const folder = unheld(8, 8);
+			let hold = "";
+			const onCall = async () => {
+				hold = held();
+				return false;
+			};
+
+			const line = await enginePassLine(asking({ onCall }));
+
+			expect(line).toBe(
+				`engine folders: none taken this run: held by ${hold}, until that file is removed`,
+			);
+			expect(existsSync(folder), "the folder").toBe(true);
+		});
+
+		it.skipIf(process.getuid?.() === 0)(
+			"says so where whether the file stands can't be read",
+			async () => {
+				unheld(8, 8);
+				chmodSync(root, 0o000);
+				let line = "";
+				try {
+					line = await enginePassLine(asking());
+				} finally {
+					chmodSync(root, 0o700);
+				}
+
+				expect(line).toBe(
+					`engine folders: none taken this run: whether the hold's file ${join(root, "engine-pass-held")} stands can't be read (EACCES)`,
+				);
+			},
+		);
+
+		it("still marks what a key sighted before holds", async () => {
+			unheld(90);
+			mkdirSync(join(engineUnder().engine, KEY, ".unheld"));
+			held();
+
+			await enginePassLine(asking());
+
+			expect(
+				existsSync(join(engineUnder().engine, KEY, ".unheld", A)),
+				"the mark of the one seen unheld",
+			).toBe(true);
+		});
+
+		it("holds the whole run by the hold its sighting ran under, where the file is removed before the pass", async () => {
+			// The key is left unsighted under the hold; a pass in the
+			// same run would stamp, and spend the key's first sighting.
+			const folder = unheld(90);
+			const other = join(engineUnder().engine, "work-background");
+			mkdirSync(join(other, ".unheld"), { recursive: true });
+			mkdirSync(join(other, A));
+			const hold = held();
+			const removedAsRead = async (): Promise<"held"> => {
+				rmSync(hold, { force: true });
+				return "held";
+			};
+
+			const line = await enginePassLine(
+				asking({ pass: { ...engineUnder(), held: removedAsRead } }),
+			);
+
+			expect(line).toBe(
+				`engine folders: none taken this run: held by ${hold}, until that file is removed`,
+			);
+			expect(existsSync(hold), "the hold's file").toBe(false);
+			expect(existsSync(folder), "the folder").toBe(true);
+			expect(
+				existsSync(engineFoldersStamp(engineUnder().engine)),
+				"a pass's stamp",
+			).toBe(false);
+		});
+
+		it("says a pass it stopped midway was stopped by it, naming the file", async () => {
+			const folder = unheld(8, 8);
+			const begun = join(engineUnder().engine, KEY, `.gone-${A}`);
+			mkdirSync(begun);
+			writeFileSync(join(begun, "durable.sqlite-wal"), "x".repeat(5000));
+			let reads = 0;
+			let hold = "";
+			// Read once as the run sights and once as its pass judges:
+			// the hold is laid then, with the folder still to take.
+			const laidAsJudged = async (): Promise<"unheld"> => {
+				reads += 1;
+				if (reads === 2) hold = held();
+				return "unheld";
+			};
+
+			const line = await enginePassLine(
+				asking({ pass: { ...engineUnder(), held: laidAsJudged } }),
+			);
+
+			expect(line).toMatch(
+				/^engine folders: took 1, [1-9][0-9]* bytes freed on the disk, in [0-9.]+ s, stopped by the hold at /,
+			);
+			expect(line).toContain(
+				`, stopped by the hold at ${hold}; of those taken, with no store 0; left: `,
+			);
+			expect(existsSync(folder), "the folder still to take").toBe(true);
+		});
+
+		it.skipIf(process.getuid?.() === 0)(
+			"says a pass stopped by doubt was stopped by doubt, and names no file as standing",
+			async () => {
+				const folder = unheld(8, 8);
+				const other = join(engineUnder().engine, "work-background");
+				mkdirSync(join(other, ".unheld"), { recursive: true });
+				mkdirSync(join(other, A));
+				let reads = 0;
+				// Read once for each key as the run sights, then as its
+				// pass judges the first key: the hold's name can't be
+				// looked at from then on, as the pass finds at the second.
+				const unreadAsJudged = async (): Promise<"unheld"> => {
+					reads += 1;
+					if (reads === 3) chmodSync(root, 0o000);
+					return "unheld";
+				};
+				let line = "";
+				try {
+					line = await enginePassLine(
+						asking({ pass: { ...engineUnder(), held: unreadAsJudged } }),
+					);
+				} finally {
+					chmodSync(root, 0o700);
+				}
+
+				expect(line).toContain(
+					`, stopped, since whether the hold's file ${join(root, "engine-pass-held")} stands can't be read (EACCES); of those taken, with no store 0; left: `,
+				);
+				expect(line).not.toContain("stopped by the hold at");
+				expect(existsSync(folder), "the folder").toBe(true);
+			},
+		);
+
+		it("takes nothing at a key's first sighting of what stood quiet, and marks nothing", async () => {
+			const folder = unheld(90);
+			held();
+
+			await enginePassLine(asking());
+
+			expect(existsSync(folder), "the folder").toBe(true);
+			expect(
+				existsSync(join(engineUnder().engine, KEY, ".unheld")),
+				"the key's marks' folder",
+			).toBe(false);
+		});
+
+		it("takes what stood quiet at the first run after the file is removed", async () => {
+			const folder = unheld(90);
+			const hold = held();
+			await enginePassLine(asking());
+
+			rmSync(hold);
+			const line = await enginePassLine(asking());
+
+			expect(line).toMatch(/^engine folders: took 1, [1-9][0-9]* bytes freed /);
+			expect(existsSync(folder), "the folder").toBe(false);
+		});
+
+		it("takes the run after the file is removed, with no restart", async () => {
+			const folder = unheld(8, 8);
+			const hold = held();
+			await enginePassLine(asking());
+
+			rmSync(hold);
+			const line = await enginePassLine(asking());
+
+			expect(line).toContain("engine folders: took 1, ");
+			expect(existsSync(folder), "the folder").toBe(false);
+		});
 	});
 
 	it("takes at a key's first sighting what stood quiet over seven days", async () => {
@@ -465,19 +853,52 @@ describe("enginePassLine", () => {
 });
 
 describe("storeLines", () => {
-	it("gives the engine folders' count and then the passes' stamps, weighing nothing past its moment", async () => {
-		const lines = await storeLines(0);
+	const DONE = "QEST-20261201-AAAAAA";
+	const LOST = "QEST-20261201-BBBBBB";
+	const kept = process.env.PI_QUEST_WORKSPACES;
 
-		expect(lines.length, "the lines it gives").toBe(2);
-		expect(
-			lines[0]?.startsWith("host engine folders, counted: "),
-			`the first line, ${lines[0]}`,
-		).toBe(true);
-		expect(
-			lines[1]?.startsWith(
-				"last bounded passes, as their stamps say: review rounds: ",
-			),
-			`the second line, ${lines[1]}`,
-		).toBe(true);
+	beforeEach(() => {
+		process.env.PI_QUEST_WORKSPACES = join(root, "scratch");
+		mkdirSync(join(root, "scratch", DONE), { recursive: true });
+		mkdirSync(join(root, "scratch", LOST));
+	});
+	afterEach(() => {
+		if (kept === undefined) delete process.env.PI_QUEST_WORKSPACES;
+		else process.env.PI_QUEST_WORKSPACES = kept;
+	});
+
+	const tally = "top a week quiet, 0 a checkout within three folders)";
+	const head = () =>
+		`quests' scratch folders under ${join(root, "scratch")}, counted and not weighed: `;
+
+	it("gives the engine folders' count, the passes' stamps and then quests' scratch folders' count, under the statuses it is handed", async () => {
+		const lines = await storeLines(
+			Date.now() + 60_000,
+			new Map([[DONE, "concluded"]]),
+		);
+
+		expect(lines.length, "the lines it gives").toBe(3);
+		const engine = "host engine folders, counted: ";
+		const passes = "last bounded passes, as their stamps say: review rounds: ";
+		expect(lines[0]?.slice(0, engine.length)).toBe(engine);
+		expect(lines[1]?.slice(0, passes.length)).toBe(passes);
+		expect(lines[2]).toBe(
+			`${head()}2 of 2; of a quest concluded or retired 1 (0 ${tally}; of a quest under way 0 (0 ${tally}; of no quest read 1 (0 ${tally}; quests not read whole 0 (0 ${tally}; not a quest's folder 0; would not list 0; not reached in time 0`,
+		);
+	});
+
+	it("calls no folder a finished quest's or nobody's where it is handed no statuses", async () => {
+		const lines = await storeLines(Date.now() + 60_000, undefined);
+
+		expect(lines[2]).toBe(
+			`${head()}2 of 2; of a quest concluded or retired 0 (0 ${tally}; of a quest under way 0 (0 ${tally}; of no quest read 0 (0 ${tally}; quests not read whole 2 (0 ${tally}; not a quest's folder 0; would not list 0; not reached in time 0`,
+		);
+	});
+
+	it("reads no scratch folder past its moment", async () => {
+		const lines = await storeLines(0, new Map([[DONE, "concluded"]]));
+
+		expect(lines[2]?.slice(head().length, head().length + 7)).toBe("0 of 2;");
+		expect(lines[2]?.slice(-21)).toBe("not reached in time 2");
 	});
 });

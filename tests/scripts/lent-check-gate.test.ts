@@ -31,10 +31,10 @@ import "../../scripts/lent-check-gate.sh";
 import "../../scripts/lent-check-run.sh";
 import "../../scripts/lent-check-words.sh";
 import "../../scripts/merge-gate.sh";
+import { scriptsAtTop } from "./support/gate-folder.ts";
 
 const run = promisify(execFile);
-const ROOT = join(import.meta.dirname, "..", "..");
-const SCRIPTS = join(ROOT, "scripts");
+const SCRIPTS = scriptsAtTop();
 const GATE = join(SCRIPTS, "lent-check-gate.sh");
 /** What nix-offload exits with where the machine runs no keeper. */
 const NO_KEEPER = 69;
@@ -73,7 +73,7 @@ async function harness() {
 	chmodSync(join(bin, "nix-offload"), 0o755);
 	// No cloud room, where the gate would run the check itself
 	// (gate-here.test.ts), whatever machine runs this.
-	writeFileSync(join(bin, "hostname"), "#!/bin/sh\necho optimus\n");
+	writeFileSync(join(bin, "hostname"), "#!/bin/sh\necho osprey\n");
 	chmodSync(join(bin, "hostname"), 0o755);
 	const keeper = folder(made, "keeper");
 	const home = folder(made, "home");

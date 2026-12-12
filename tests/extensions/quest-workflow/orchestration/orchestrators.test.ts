@@ -54,11 +54,7 @@ afterEach(() => {
 
 describe("the orchestrators the desktop lists", () => {
 	it("are the open marked quests, parents first, with what it shows of each", () => {
-		quest(
-			MISSION,
-			{ orchestrator: true, short: "Optimus" },
-			"Bootstrap optimus",
-		);
+		quest(MISSION, { orchestrator: true, short: "Osprey" }, "Bootstrap osprey");
 		quest(NESTED, { orchestrator: true, parent: MISSION, rank: 2 });
 		quest(PLAIN, { parent: MISSION, rank: 1 });
 		quest(OLD, { orchestrator: true, status: "concluded" });
@@ -67,8 +63,8 @@ describe("the orchestrators the desktop lists", () => {
 			{
 				quest: MISSION,
 				address: "MISSON",
-				short: "Optimus",
-				title: "Bootstrap optimus",
+				short: "Osprey",
+				title: "Bootstrap osprey",
 			},
 			{
 				quest: NESTED,

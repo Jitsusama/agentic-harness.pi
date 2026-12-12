@@ -84,13 +84,13 @@ function writer(prefix: string): Writer {
 
 describe("the machines kept", () => {
 	it("keeps what one read names, beside what was kept", async () => {
-		await rememberMachines(file, ["optimus"]);
+		await rememberMachines(file, ["osprey"]);
 
-		expect(await rememberMachines(file, ["equilibrius"])).toEqual([
-			"optimus",
-			"equilibrius",
+		expect(await rememberMachines(file, ["kestrel"])).toEqual([
+			"osprey",
+			"kestrel",
 		]);
-		expect(kept()).toEqual(["optimus", "equilibrius"]);
+		expect(kept()).toEqual(["osprey", "kestrel"]);
 	});
 
 	it("loses none when two processes add at once", async () => {
@@ -110,37 +110,37 @@ describe("the machines kept", () => {
 	}, 60_000);
 
 	it("writes past a lock a writer that died left behind", async () => {
-		await rememberMachines(file, ["optimus"]);
+		await rememberMachines(file, ["osprey"]);
 		const lock = `${file}.lock`;
 		writeFileSync(lock, "999999\n");
 		const longAgo = new Date(Date.now() - 60_000);
 		utimesSync(lock, longAgo, longAgo);
 
-		await rememberMachines(file, ["equilibrius"]);
+		await rememberMachines(file, ["kestrel"]);
 
-		expect(kept()).toEqual(["optimus", "equilibrius"]);
+		expect(kept()).toEqual(["osprey", "kestrel"]);
 		expect(existsSync(lock), "the stale lock is gone once written").toBe(false);
 	});
 
 	it("keeps what it read before the lock, though the file was spoilt since", async () => {
-		await rememberMachines(file, ["optimus"]);
+		await rememberMachines(file, ["osprey"]);
 		const lock = `${file}.lock`;
 		// A live process other than this one holds the lock, and lets it go
 		// once the file is spoilt, before the write's first try for it.
 		writeFileSync(lock, String(process.ppid));
 
-		const writing = rememberMachines(file, ["equilibrius"]);
+		const writing = rememberMachines(file, ["kestrel"]);
 		writeFileSync(file, "spoilt");
 		rmSync(lock);
 		await writing;
 
-		expect(kept()).toEqual(["optimus", "equilibrius"]);
+		expect(kept()).toEqual(["osprey", "kestrel"]);
 	});
 
 	it("leaves no staged file behind when the write can't land", async () => {
 		mkdirSync(file, { recursive: true });
 
-		expect(await rememberMachines(file, ["optimus"])).toEqual(["optimus"]);
+		expect(await rememberMachines(file, ["osprey"])).toEqual(["osprey"]);
 		expect(readdirSync(staging), "staged files left beside the list").toEqual(
 			[],
 		);
@@ -154,13 +154,13 @@ describe("the machines kept", () => {
 		const longAgo = new Date(Date.now() - 10 * 60_000);
 		utimesSync(killed, longAgo, longAgo);
 
-		await rememberMachines(file, ["optimus"]);
+		await rememberMachines(file, ["osprey"]);
 
 		expect(existsSync(killed), "an old one is swept").toBe(false);
 		expect(existsSync(writing), "a fresh one may be another's write").toBe(
 			true,
 		);
-		expect(kept()).toEqual(["optimus"]);
+		expect(kept()).toEqual(["osprey"]);
 	});
 
 	// Root lists any folder, whatever its mode, so there it tests nothing.
@@ -170,17 +170,17 @@ describe("the machines kept", () => {
 			mkdirSync(staging, { recursive: true });
 			chmodSync(staging, 0o300);
 			try {
-				await rememberMachines(file, ["optimus"]);
+				await rememberMachines(file, ["osprey"]);
 			} finally {
 				chmodSync(staging, 0o700);
 			}
 
-			expect(kept()).toEqual(["optimus"]);
+			expect(kept()).toEqual(["osprey"]);
 		},
 	);
 
 	it("leaves no lock behind once it has written", async () => {
-		await rememberMachines(file, ["optimus"]);
+		await rememberMachines(file, ["osprey"]);
 
 		expect(existsSync(`${file}.lock`), "no lock outlives the write").toBe(
 			false,

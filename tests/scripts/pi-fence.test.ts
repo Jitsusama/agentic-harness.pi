@@ -272,7 +272,7 @@ describe("pi-fence census", () => {
 			hosted(ATTENDED, "work-attended", "none");
 			// pts/0, as Linux numbers its device.
 			alone(TERMINAL, 300, "TERM=xterm-kitty\0", 34_816);
-			// The host carries TERM with no terminal, as optimus's user manager
+			// The host carries TERM with no terminal, as the desktop's user manager
 			// hands it every service, so TERM alone can't make it a terminal's.
 			lay(100, 1, "node", { env: "TERM=linux\0" });
 			mkdirSync(join(pi(), "fence-stage"), { recursive: true });
@@ -308,7 +308,7 @@ describe("pi-fence census", () => {
 
 		it("exits 1, naming it by pid and command, for a background pi without its host's mark", async () => {
 			everyoneStage();
-			// TERM with no terminal, as optimus's user manager gives a service.
+			// TERM with no terminal, as the desktop's user manager gives a service.
 			alone(UNMARKED, 400, "TERM=linux\0");
 			const ran = await census(join(root, "proc"), "--stage");
 			expect(ran.out).toBe(

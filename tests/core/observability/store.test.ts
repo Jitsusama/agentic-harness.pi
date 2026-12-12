@@ -33,8 +33,8 @@ function sampleRun(overrides: Partial<RunRecord> = {}): RunRecord {
 		thinkingLevel: "xhigh",
 		subagentSessionIds: ["01a0cff2-4244-75ad-b91b"],
 		sessionId: "019fe2c6-b46e",
-		cwd: "/Users/j/src/github.com/Shopify/world",
-		repo: "github.com/Shopify/world",
+		cwd: "/Users/j/src/github.com/Harbour/world",
+		repo: "github.com/Harbour/world",
 		endedAt: 1_700_000_060_000,
 		...overrides,
 	};

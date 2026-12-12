@@ -106,6 +106,7 @@ import { pathToFileURL } from "node:url";
 import {
 	forgetTrees,
 	liveQuestClaims,
+	questStatusesAt,
 	whyQuestsUnread,
 } from "../extensions/quest-workflow/claims.ts";
 import { questsRootNow } from "../extensions/quest-workflow/config.ts";
@@ -175,7 +176,7 @@ interface ResolveContext {
  * there in place of pnpm's copy (core.nix, `share_neighbours`), but only
  * in a run whose config names both packages; the copy is a second
  * harness, and one node can't load, since node strips no types under
- * node_modules. On 4 December an install of joel.gerber.pi alone left
+ * node_modules. On 4 December an install of the work pi package alone left
  * the copy, and each run after passed World's provider over and failed.
  * Every other import is left to node. Shown for an `import` on the
  * sweep's own thread, which is how a provider module is loaded; what a
@@ -663,6 +664,22 @@ function restsAfterASweep(env: NodeJS.ProcessEnv): boolean {
 	return own !== undefined;
 }
 
+/**
+ * Each quest's status for the count of scratch folders, read where
+ * the sweep read its claims, or nothing where the quests can't be
+ * found or can't all be read: the count then calls no folder a
+ * finished quest's or nobody's.
+ */
+async function questStatusesNow(): Promise<
+	ReadonlyMap<string, string> | undefined
+> {
+	try {
+		return questStatusesAt(await questsRootNow());
+	} catch {
+		return undefined;
+	}
+}
+
 /** What an error says, whatever was thrown. */
 function said(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
@@ -708,7 +725,9 @@ if (import.meta.main) {
 			}),
 		);
 		const until = Date.now() + 30_000;
-		for (const line of await storeLines(until)) tell(line);
+		for (const line of await storeLines(until, await questStatusesNow())) {
+			tell(line);
+		}
 	}
 	process.exit(exitCodeOf(swept));
 }

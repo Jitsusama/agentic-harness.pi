@@ -27,8 +27,8 @@
 # host-gate.sh, which runs the whole of test:host for anything pi hosts
 # run. A refusal says what clears it.
 #
-# All of that runs on a cloud room. On any other machine, optimus and a
-# Mac among them, it judges nothing itself: gate-there.sh has a room run
+# All of that runs on a cloud room. On any other machine, the desktop and
+# a Mac among them, it judges nothing itself: gate-there.sh has a room run
 # main's copy of this gate on the commit and its answer is the gate's,
 # so no machine a person works at checks, builds or borrows a builder
 # for a merge.
@@ -54,6 +54,20 @@ fi
 
 # shellcheck source=gate-objects.sh
 source "$here/gate-objects.sh"
+# The package's top is where its tools are installed, so where the gate
+# reads the package from a folder (GATE_FOLDER) it goes there, from
+# wherever in the checkout it was started. The folder must be the
+# checkout's own still: every read of the checkout after this, origin's
+# address first, is asked from there, and a repository begun in the
+# folder would answer them in the checkout's place.
+if [[ -n $GATE_FOLDER ]]; then
+  if ! top=$(git rev-parse --show-toplevel 2> /dev/null) || ! cd "$top/$GATE_FOLDER" 2> /dev/null ||
+    [[ $(git rev-parse --show-toplevel 2> /dev/null) != "$top" ]]; then
+    echo "merge-gate: $PWD is in no checkout that holds the folder $GATE_FOLDER as its own, where the package and its installed tools are, so $sha can't be judged from it." >&2
+    echo "Run it from a checkout of the branch rebased on origin/main." >&2
+    exit 1
+  fi
+fi
 biome="$PWD/node_modules/.bin/biome"
 vitest="$PWD/node_modules/.bin/vitest"
 # The rules whose counts only fall, each with its shrink-only list and how
@@ -165,6 +179,11 @@ if ((10#${BASH_REMATCH[1]} < 2 || (10#${BASH_REMATCH[1]} == 2 && 10#${BASH_REMAT
 fi
 
 gate_objects merge-gate "$sha"
+# The commit as it was named, for a command a refusal prints, and as a
+# line says it: with the folder's own commit after it where the gate
+# reads the package from a folder.
+asked=$sha
+sha+=$(gate_as)
 # What's judged is read and merged in a repository of the gate's own, made
 # from no template and borrowing the gate's hashed objects, so nothing the
 # checkout or the person set can shape it. A merge driver, even one named
@@ -221,7 +240,7 @@ fi
 installed=$("$biome" --version | awk '{print $NF}')
 if [[ $installed != "$pinned" ]]; then
   echo "merge-gate: $PWD has Biome $installed installed, but $sha pins $(shown <<< "${pinned:-none}")." >&2
-  echo "Check out $sha there and run pnpm install --frozen-lockfile, then merge again." >&2
+  echo "Check out $asked there and run pnpm install --frozen-lockfile, then merge again." >&2
   exit 1
 fi
 
@@ -567,4 +586,4 @@ echo "merge-gate: no count that only falls has risen at $sha"
 # read another head.
 rm -rf "$scratch"
 trap - EXIT
-exec bash "$here/lent-check-gate.sh" "$head_id"
+exec bash "$here/lent-check-gate.sh" "$asked_id"
