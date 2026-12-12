@@ -639,7 +639,7 @@ describe("telling an arrived session which trees the records don't name it on", 
 		expect(steer).toMatchObject({ from: "machine", by: "pi-carry" });
 		expect(steer).not.toHaveProperty("act");
 		expect(steer?.text).toBe(
-			'This session arrived on this machine with 2 trees the work tool\'s records don\'t name it on. A carry of it onward from here leaves each such tree behind, with what is committed in it since. "/home/w/src/app": It stood here before. "/home/w/src/lib": No record was written. No later arrival writes those records, so push what is committed in such a tree before this session is carried on.',
+			'This session arrived on this machine with 2 trees the work tool\'s records don\'t name it on. A carry of it onward from here leaves each such tree behind, with what is committed in it since. "/home/w/src/app": It stood here before. "/home/w/src/lib": No record was written. No later arrival writes those records, so push what is committed in such a tree before this session is carried on. Whatever names this session on one since changes that: the `work` tool\'s `trees` action lists a tree this session holds with no «from an earlier session», and a carry onward takes such a tree.',
 		);
 	});
 
