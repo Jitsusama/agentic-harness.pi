@@ -171,15 +171,15 @@ async function askHostsAboutLooks(
  * such a look: that the session ended there, or that look said as its
  * own. And a session that left by a carry and arrived here again is
  * heard, until it says anything here, only by its closing as it left:
- * an ending here said before its newest arrival, or, where its log
- * alone says it is back, before the last message that log holds,
- * ends no look, and the machine it left saying that look still takes
- * none, since the session that answers it is starting here. The
- * carry's records are read only for a look about to go, once a
- * session each turn, and the log looked for only where the session
- * ever left by a carry; where the records can't be read they say
- * nothing either way, and the look waits for a turn that can read
- * them.
+ * an ending here said before its newest arrival ends no look, nor,
+ * where its log alone says it is back, does any but one said after
+ * the last message it took here since the carry; and the machine it
+ * left saying that look still takes none, since the session that
+ * answers it is starting here. The carry's records are read only
+ * for a look about to go, once a session each turn, and the log
+ * looked for only where they say a carry closes a session heard to
+ * end; where the records can't be read they say nothing either way,
+ * and the look waits for a turn that can read them.
  *
  * An arrival writes a look here before its session has said anything
  * here, and for that stretch all that is heard of the session is what
@@ -204,10 +204,10 @@ async function askHostsAboutLooks(
  * for as long as the folder of every quest's scratch is there and
  * can't be looked at; and each turn, for each session whose look is
  * about to go, that folder is listed and its done file looked for in
- * each quest's, once where it never left by a carry and up to four
- * times where it did, with its record here read and, where that
- * finds its log, the log's end read for each thing asked of it
- * (closed-here.ts).
+ * each quest's, once where it never left by a carry and up to three
+ * times where it did, with its record here read where a carry
+ * closes a session heard to end and, where that finds its log, the
+ * log's end read for each thing asked of it (closed-here.ts).
  */
 async function endLooksOfEndedCells(
 	dir: string,
