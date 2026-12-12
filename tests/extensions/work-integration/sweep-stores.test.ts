@@ -853,19 +853,52 @@ describe("enginePassLine", () => {
 });
 
 describe("storeLines", () => {
-	it("gives the engine folders' count and then the passes' stamps, weighing nothing past its moment", async () => {
-		const lines = await storeLines(0);
+	const DONE = "QEST-20261201-AAAAAA";
+	const LOST = "QEST-20261201-BBBBBB";
+	const kept = process.env.PI_QUEST_WORKSPACES;
 
-		expect(lines.length, "the lines it gives").toBe(2);
-		expect(
-			lines[0]?.startsWith("host engine folders, counted: "),
-			`the first line, ${lines[0]}`,
-		).toBe(true);
-		expect(
-			lines[1]?.startsWith(
-				"last bounded passes, as their stamps say: review rounds: ",
-			),
-			`the second line, ${lines[1]}`,
-		).toBe(true);
+	beforeEach(() => {
+		process.env.PI_QUEST_WORKSPACES = join(root, "scratch");
+		mkdirSync(join(root, "scratch", DONE), { recursive: true });
+		mkdirSync(join(root, "scratch", LOST));
+	});
+	afterEach(() => {
+		if (kept === undefined) delete process.env.PI_QUEST_WORKSPACES;
+		else process.env.PI_QUEST_WORKSPACES = kept;
+	});
+
+	const tally = "top a week quiet, 0 a checkout within three folders)";
+	const head = () =>
+		`quests' scratch folders under ${join(root, "scratch")}, counted and not weighed: `;
+
+	it("gives the engine folders' count, the passes' stamps and then quests' scratch folders' count, under the statuses it is handed", async () => {
+		const lines = await storeLines(
+			Date.now() + 60_000,
+			new Map([[DONE, "concluded"]]),
+		);
+
+		expect(lines.length, "the lines it gives").toBe(3);
+		const engine = "host engine folders, counted: ";
+		const passes = "last bounded passes, as their stamps say: review rounds: ";
+		expect(lines[0]?.slice(0, engine.length)).toBe(engine);
+		expect(lines[1]?.slice(0, passes.length)).toBe(passes);
+		expect(lines[2]).toBe(
+			`${head()}2 of 2; of a quest concluded or retired 1 (0 ${tally}; of a quest under way 0 (0 ${tally}; of no quest read 1 (0 ${tally}; quests not read whole 0 (0 ${tally}; not a quest's folder 0; would not list 0; not reached in time 0`,
+		);
+	});
+
+	it("calls no folder a finished quest's or nobody's where it is handed no statuses", async () => {
+		const lines = await storeLines(Date.now() + 60_000, undefined);
+
+		expect(lines[2]).toBe(
+			`${head()}2 of 2; of a quest concluded or retired 0 (0 ${tally}; of a quest under way 0 (0 ${tally}; of no quest read 0 (0 ${tally}; quests not read whole 2 (0 ${tally}; not a quest's folder 0; would not list 0; not reached in time 0`,
+		);
+	});
+
+	it("reads no scratch folder past its moment", async () => {
+		const lines = await storeLines(0, new Map([[DONE, "concluded"]]));
+
+		expect(lines[2]?.slice(head().length, head().length + 7)).toBe("0 of 2;");
+		expect(lines[2]?.slice(-21)).toBe("not reached in time 2");
 	});
 });

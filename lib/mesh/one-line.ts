@@ -24,7 +24,7 @@
  */
 
 /** A run of what may break, rearrange or hide inside a line, as one class. */
-const BREAK =
+export const BREAK =
 	"[\\s\\p{Cc}\\p{Cf}\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}\\u180B-\\u180F\\u034F\\u17B4\\u17B5\\u115F\\u1160\\u3164\\uFFA0\\u2800]";
 const BREAKS = new RegExp(`${BREAK}+`, "gu");
 

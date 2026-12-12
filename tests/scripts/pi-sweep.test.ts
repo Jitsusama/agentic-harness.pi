@@ -379,6 +379,67 @@ it(
 		expect(journal).toContain("stood down for an armed switch");
 		expect(journal).not.toContain("engine folders");
 		expect(journal).not.toContain("last bounded passes");
+		expect(journal).not.toContain("scratch folders");
+	},
+	CASE_MS,
+);
+
+it(
+	"counts quests' scratch folders by the quests it read, removing none",
+	async () => {
+		const { home } = freshHome();
+		const quests = join(
+			home,
+			"data",
+			"pi",
+			"agentic-harness.pi",
+			"quest-workflow",
+			"quests",
+		);
+		const done = "QEST-20261201-AAAAAA";
+		mkdirSync(join(quests, done));
+		writeFileSync(
+			join(quests, done, "README.md"),
+			[
+				"---",
+				`id: ${done}`,
+				"kind: quest",
+				"parent: null",
+				"status: concluded",
+				"priority: active",
+				"rank: 1",
+				"started: 2026-12-01",
+				"updated: 2026-12-01",
+				"aliases: []",
+				"sessions: []",
+				"---",
+				"",
+				"# A Quest",
+				"",
+			].join("\n"),
+		);
+		const scratch = join(home, "scratch");
+		mkdirSync(join(scratch, done, "clone", ".git"), { recursive: true });
+		mkdirSync(join(scratch, "QEST-20261201-BBBBBB"));
+		mkdirSync(join(scratch, ".carrying"));
+
+		const code = await sweepIn(home, 20_000, undefined, {
+			PI_QUEST_WORKSPACES: scratch,
+		});
+
+		expect(code, "the code it exited with").toBe(0);
+		expect(journal).toContain(
+			`pi-sweep: quests' scratch folders under ${scratch}, counted and not weighed: 2 of 2; ` +
+				"of a quest concluded or retired 1 (0 top a week quiet, 1 a checkout within three folders); " +
+				"of a quest under way 0 (0 top a week quiet, 0 a checkout within three folders); " +
+				"of no quest read 1 (0 top a week quiet, 0 a checkout within three folders); " +
+				"quests not read whole 0 (0 top a week quiet, 0 a checkout within three folders); " +
+				"not a quest's folder 0; would not list 0; not reached in time 0",
+		);
+		expect(
+			existsSync(join(scratch, done, "clone", ".git")),
+			"the finished quest's scratch still stands",
+		).toBe(true);
 	},
 	CASE_MS,
 );

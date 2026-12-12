@@ -24,6 +24,7 @@ import { linkSync, lstatSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { carryFailedWordOf } from "./carry-failed.ts";
 import { messageOf } from "./message.ts";
+import { writtenAt } from "./record-reads.ts";
 import {
 	NameSwapped,
 	type Naming,
@@ -41,7 +42,6 @@ import {
 	handed,
 	OPENED,
 	sameStamp,
-	writtenAt,
 } from "./went.ts";
 
 /**
