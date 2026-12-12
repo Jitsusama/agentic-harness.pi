@@ -21,6 +21,7 @@ import "../../scripts/gate-there-run.sh";
 import "../../scripts/lent-check.sh";
 import "../../scripts/merge-gate.sh";
 import "./gate-there-door.sh";
+import { scriptsAtTop } from "./support/gate-folder.ts";
 import {
 	answer,
 	asked,
@@ -40,7 +41,7 @@ import {
 } from "./support/gate-there.ts";
 import { ROOM } from "./support/room-gates.ts";
 
-const SCRIPTS = join(import.meta.dirname, "..", "..", "scripts");
+const SCRIPTS = scriptsAtTop();
 const GATE = join(SCRIPTS, "merge-gate.sh");
 const THERE = join(SCRIPTS, "gate-there.sh");
 const THERE_RUN = join(SCRIPTS, "gate-there-run.sh");

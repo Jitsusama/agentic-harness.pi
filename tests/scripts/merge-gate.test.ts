@@ -21,17 +21,14 @@ import {
 	copyFileSync,
 	existsSync,
 	mkdirSync,
-	mkdtempSync,
 	readdirSync,
 	readFileSync,
-	realpathSync,
 	renameSync,
 	rmSync,
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
-import { homedir, tmpdir } from "node:os";
-import { dirname, join, sep } from "node:path";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import { isRecord } from "../../lib/internal/record.ts";
@@ -44,6 +41,23 @@ import {
 import { git } from "../support/git-fixture.ts";
 import { plantParentByGraph } from "./support/commit-graph.ts";
 import { forgeAsMerged } from "./support/forged-object.ts";
+import { scriptsAtTop } from "./support/gate-folder.ts";
+import {
+	BIOME,
+	CODE_RULES,
+	CONFIG,
+	COUNT_RULES,
+	gateState,
+	judgedOnMain,
+	LONG_LIST,
+	LOOSE,
+	OLD,
+	PINNED,
+	packageJson,
+	SUPPRESSION_LIST,
+	suppressionList,
+	tooled,
+} from "./support/merge-gate-fixture.ts";
 // Imported only to be named, so `--changed` runs this file when a script
 // it runs changes alone: merge-gate.sh, from its path below, and the
 // lent-check-gate.sh and host-gate.sh it runs in turn, the words the
@@ -57,37 +71,10 @@ import "../../scripts/merge-gate.sh";
 
 const run = promisify(execFile);
 const ROOT = join(import.meta.dirname, "..", "..");
-const GATE = join(ROOT, "scripts", "merge-gate.sh");
+const SCRIPTS = scriptsAtTop();
+const GATE = join(SCRIPTS, "merge-gate.sh");
 /** The fetching and printing both gates source. */
-const OBJECTS = join(ROOT, "scripts", "gate-objects.sh");
-/** Biome's own launcher, as this checkout installed it. */
-const BIOME = realpathSync(
-	join(ROOT, "node_modules", "@biomejs", "biome", "bin", "biome"),
-);
-/** vitest's own launcher, as this checkout installed it. */
-const VITEST = realpathSync(join(ROOT, "node_modules", "vitest", "vitest.mjs"));
-/** Where the package rules on code live, here and in the fixture. */
-const CODE_RULES = "tests/package/code";
-/** The package rules whose counts only fall, which the gate runs, and what they import. */
-const COUNT_RULES = [
-	"every-long-file-says-why.test.ts",
-	"linters-stay-on.test.ts",
-	"names-stay-out.test.ts",
-	"package-files.ts",
-];
-/** The long-file rule's list on main: nothing waits. */
-const LONG_LIST = `${CODE_RULES}/long-files-waiting.txt`;
-/** The suppression rule's list, whose one line on main is OLD's. */
-const SUPPRESSION_LIST = `${CODE_RULES}/suppressions-waiting.txt`;
-/** The names rule's list on main: nothing waits. */
-const NAMES_LIST = `${CODE_RULES}/names-waiting.txt`;
-/** A script on main that turns shellcheck off once, and waits. */
-const OLD = "scripts/old.sh";
-/** A script that turns shellcheck off once. */
-const LOOSE = "#!/usr/bin/env bash\n# shellcheck disable=SC2086\necho $1\n";
-/** The suppression list holding `lines`, under its comment. */
-const suppressionList = (...lines: string[]): string =>
-	["# Waiting.", ...lines, ""].join("\n");
+const OBJECTS = join(SCRIPTS, "gate-objects.sh");
 /**
  * Each case's gate starts vitest, which takes seconds on a loaded machine,
  * so a case has longer than vitest's five-second default.
@@ -96,30 +83,8 @@ const GATE_TIMEOUT_MS = 60_000;
 /** The lines past which a code file must say why it's long. */
 const LONG_FILE_LINES = 800;
 
-/** The Biome version this harness pins. */
-const PINNED = biomePin(readFileSync(join(ROOT, "package.json"), "utf8"));
-/** A config judging as the harness does: tabs, and the recommended rules. */
-const CONFIG = `{ "formatter": { "indentStyle": "tab" } }\n`;
-
 const made: string[] = [];
 afterEach(() => removeAll(made));
-
-/** The Biome version a package.json pins. */
-function biomePin(text: string): string {
-	const parsed: unknown = JSON.parse(text);
-	if (!isRecord(parsed) || !isRecord(parsed.devDependencies)) return "";
-	const pin = parsed.devDependencies["@biomejs/biome"];
-	return typeof pin === "string" ? pin : "";
-}
-
-/** A package.json pinning Biome at `version`. */
-function packageJson(version: string): string {
-	return `${JSON.stringify(
-		{ name: "h", devDependencies: { "@biomejs/biome": version } },
-		null,
-		"\t",
-	)}\n`;
-}
 
 /**
  * A harness clone whose main holds a Biome config and pin and the count
@@ -128,36 +93,14 @@ function packageJson(version: string): string {
 async function harness(): Promise<string> {
 	const origin = await bareOrigin(made);
 	const checkout = await cloneAt(origin, join(folder(made, "clone"), "h"));
-	const files: Record<string, string> = {
-		"biome.jsonc": CONFIG,
-		"package.json": packageJson(PINNED),
-		".gitignore": "node_modules\n",
-		[LONG_LIST]: "# Nothing waits.\n",
-		[SUPPRESSION_LIST]: suppressionList(`${OLD} 1`),
-		[NAMES_LIST]: "# Nothing waits.\n",
-		[OLD]: LOOSE,
-	};
-	for (const rule of COUNT_RULES) {
-		files[`${CODE_RULES}/${rule}`] = readFileSync(
-			join(ROOT, CODE_RULES, rule),
-			"utf8",
-		);
-	}
-	for (const [file, text] of Object.entries(files)) {
+	for (const [file, text] of Object.entries(judgedOnMain())) {
 		mkdirSync(dirname(join(checkout, file)), { recursive: true });
 		writeFileSync(join(checkout, file), text);
 		await git(checkout, "add", file);
 	}
 	await git(checkout, "commit", "-q", "-m", "biome");
 	await git(checkout, "push", "-q", "origin", "HEAD:main");
-	const bin = join(checkout, "node_modules", ".bin");
-	mkdirSync(bin, { recursive: true });
-	symlinkSync(BIOME, join(bin, "biome"));
-	symlinkSync(VITEST, join(bin, "vitest"));
-	symlinkSync(
-		join(ROOT, "node_modules", "vitest"),
-		join(checkout, "node_modules", "vitest"),
-	);
+	tooled(checkout);
 	return checkout;
 }
 
@@ -286,66 +229,8 @@ function initLosingTheRace(): NodeJS.ProcessEnv {
 	return { PATH: `${standIn}:${process.env.PATH ?? ""}` };
 }
 
-/**
- * The folders Biome reads no nested config under, wherever on a path they
- * sit, as merge-gate.sh's probe names them.
- */
-const UNREAD_UNDER = [".git", ".cache", ".turbo"];
-
-/** Whether Biome reads nested configs in a copy under `path`. */
-function readsNestedUnder(path: string): boolean {
-	return !path.split(sep).some((part) => UNREAD_UNDER.includes(part));
-}
-
-/** Whether `at` is `home` or a folder holding it. */
-function homeOrAbove(at: string, home: string): boolean {
-	return home === at || home.startsWith(at.endsWith(sep) ? at : at + sep);
-}
-
-/**
- * Where a state folder may go, nearest first: the temp folder, then each
- * folder holding it below the home folder, so none litters the home, then
- * the runtime folder and /tmp, as a pi session's temp folder is under
- * ~/.cache, where Biome reads no nested config.
- */
-function statePlaces(): string[] {
-	const home = realpathSync(homedir());
-	const temp = realpathSync(tmpdir());
-	const places = [temp];
-	for (let at = dirname(temp); !homeOrAbove(at, home); at = dirname(at)) {
-		places.push(at);
-	}
-	const runtime = process.env.XDG_RUNTIME_DIR;
-	if (runtime) places.push(runtime);
-	places.push("/tmp");
-	return places;
-}
-
-/**
- * A state folder for the gate, which makes its copies there, in the first
- * place whose real path passes through no folder Biome reads no nested
- * config under, as ~/.local/state passes on a machine. Where none passes
- * or none can be written, it throws, naming every place it tried, rather
- * than have the gate refuse every case for its folder.
- */
-function stateHome(): string {
-	const tried: string[] = [];
-	for (const place of statePlaces()) {
-		tried.push(place);
-		try {
-			if (!readsNestedUnder(realpathSync(place))) continue;
-			const dir = realpathSync(mkdtempSync(join(place, "merge-gate-state-")));
-			made.push(dir);
-			return dir;
-		} catch {
-			// A place that isn't there or can't be written gives way to the next.
-		}
-	}
-	const places = tried.join(", ");
-	throw new Error(
-		`No state folder Biome reads nested configs under goes in ${places}.`,
-	);
-}
+/** A state folder for the gate, which goes with the case. */
+const stateHome = (): string => gateState(made);
 
 /** Where the gate makes its copies, under the state folder `state`. */
 function roomOf(state: string): string {
@@ -431,7 +316,7 @@ async function gate(
 		PI_HOST_RUNTIME: folder(made, "runtime"),
 		XDG_STATE_HOME: stateHome(),
 		HOST_TEST_PROFILES: profile,
-		LENT_CHECK_WORDS: join(ROOT, "scripts", "lent-check-words.sh"),
+		LENT_CHECK_WORDS: join(SCRIPTS, "lent-check-words.sh"),
 		...given,
 		PATH: path,
 	};

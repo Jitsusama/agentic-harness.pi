@@ -34,6 +34,7 @@ import "../../scripts/lent-check-gate.sh";
 // The check a gate runs on a room is the commit's own, which each case
 // commits a stand-in for.
 import "../../scripts/lent-check-run.sh";
+import { scriptsAtTop } from "./support/gate-folder.ts";
 import {
 	answer,
 	change,
@@ -46,7 +47,7 @@ import {
 	runs,
 } from "./support/room-gates.ts";
 
-const SCRIPTS = join(import.meta.dirname, "..", "..", "scripts");
+const SCRIPTS = scriptsAtTop();
 const LENT_GATE = join(SCRIPTS, "lent-check-gate.sh");
 const HOST_GATE = join(SCRIPTS, "host-gate.sh");
 
