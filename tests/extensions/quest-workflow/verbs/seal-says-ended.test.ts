@@ -389,7 +389,7 @@ describe("what a release is told of a tree whose work has ended", () => {
 
 		const { told, withheld } = atItsEnd(state, tree, provider, NOBODY, []);
 
-		expect(told.ended).toBe(true);
+		expect(told).toMatchObject({ ended: true });
 		expect(withheld).toBeUndefined();
 	});
 });
