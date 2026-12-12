@@ -63,7 +63,7 @@ const typedFor = (pulls: number[], text: string, changes: string[]) => {
 	return { ...made, begins, ends };
 };
 
-const handed = (pull: number) => `github.com shopify/world#${pull}`;
+const handed = (pull: number) => `github.com harbour/world#${pull}`;
 
 describe("a review typed for in the session that started this one", () => {
 	it("posts on the change their line named, saying whose word it is", async () => {
@@ -76,10 +76,10 @@ describe("a review typed for in the session that started this one", () => {
 
 		const went = await reviews(931, "approve");
 
-		expect(went).toContain(`Posted an approval on Shopify/world#931 ${TYPED}`);
+		expect(went).toContain(`Posted an approval on Harbour/world#931 ${TYPED}`);
 		expect(went).toMatch(/a line typed at \d{4}-\d\d-\d\d \d\d:\d\dZ\./u);
 		expect(posts()).toBe(1);
-		expect(told.at(-1)).toContain("Posted an approval on Shopify/world#931");
+		expect(told.at(-1)).toContain("Posted an approval on Harbour/world#931");
 	});
 
 	// A lane a session's own sprout began is handed its words on pi's
@@ -204,7 +204,7 @@ describe("a review typed for in the session that started this one", () => {
 		});
 
 		expect(waved.map((one) => one.title)).toEqual([
-			"review_say on Shopify/world#953 on the ask the person started this session with, by CELL42's reading of a line typed in its window, a cell home's node says they were joined to",
+			"review_say on Harbour/world#953 on the ask the person started this session with, by CELL42's reading of a line typed in its window, a cell home's node says they were joined to",
 		]);
 		expect(waved[0]?.body).toMatch(/^a line typed at /u);
 	});

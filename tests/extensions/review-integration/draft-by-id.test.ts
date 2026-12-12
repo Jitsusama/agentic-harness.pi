@@ -24,7 +24,7 @@ function pull(number: number, title: string) {
 			user: { login: "someone" },
 			base: { ref: "main" },
 			head: { ref: `topic-${number}`, sha: `abc123${number}` },
-			html_url: `https://github.com/Shopify/world/pull/${number}`,
+			html_url: `https://github.com/Harbour/world/pull/${number}`,
 			created_at: "2026-08-01T00:00:00Z",
 			updated_at: "2026-08-02T00:00:00Z",
 		}),
@@ -32,12 +32,12 @@ function pull(number: number, title: string) {
 }
 
 const CHANGES = {
-	"Shopify/world/pulls/7": pull(7, "Teach the widget to fly"),
-	"Shopify/world/pulls/8": pull(8, "Teach the widget to land"),
+	"Harbour/world/pulls/7": pull(7, "Teach the widget to fly"),
+	"Harbour/world/pulls/8": pull(8, "Teach the widget to land"),
 };
 
-const SEVEN = "https://github.com/Shopify/world/pull/7";
-const EIGHT = "https://github.com/Shopify/world/pull/8";
+const SEVEN = "https://github.com/Harbour/world/pull/7";
+const EIGHT = "https://github.com/Harbour/world/pull/8";
 
 type Answer = { content: { text: string }[]; details?: { id?: string } };
 

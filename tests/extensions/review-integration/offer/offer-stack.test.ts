@@ -35,7 +35,7 @@ import {
 	toolNamed,
 } from "../../support/review-extension.ts";
 
-const world: RepoLocator = { key: "meteorite:shop/world" };
+const world: RepoLocator = { key: "meteorite:quay/world" };
 
 const CAN_STACK: AuthoringCapabilities = {
 	propose: true,
@@ -108,13 +108,13 @@ function madeFrom(id: string, head: string): Change {
 			provider: "meteorite",
 			repo: world,
 			id,
-			label: `shop/world#${id}`,
+			label: `quay/world#${id}`,
 		},
 		title: head || "something",
 		body: "",
 		state: "open",
 		draft: true,
-		author: { id: "joel.gerber@shopify.com" },
+		author: { id: "dana.okafor@example.test" },
 		base: "main",
 		head: head || "topic",
 		// The second change's backend gives no URL, as some don't.
@@ -236,9 +236,9 @@ describe("proposing a stack with bodies", () => {
 		// so each keeps only the segments that point somewhere.
 		const bottom = edits.find((one) => one.id === "1")?.body ?? "";
 		const top = edits.find((one) => one.id === "2")?.body ?? "";
-		expect(bottom).toContain("shop/world#2");
+		expect(bottom).toContain("quay/world#2");
 		expect(bottom).not.toContain("\ud83d\udc48");
-		expect(top).toContain("shop/world#1");
+		expect(top).toContain("quay/world#1");
 		expect(top).not.toContain("\ud83d\udc49");
 	});
 
@@ -314,8 +314,8 @@ describe("proposing a stack with bodies", () => {
 		});
 		const text = JSON.stringify(answer);
 
-		expect(text).toContain("shop/world#1");
-		expect(text).toContain("shop/world#2");
+		expect(text).toContain("quay/world#1");
+		expect(text).toContain("quay/world#2");
 		expect(text).toMatch(/note/i);
 	});
 
@@ -377,7 +377,7 @@ describe("proposing a stack for review that no council of ours has read", () => 
 		writeFileSync(
 			packageConfigPath(),
 			JSON.stringify({
-				sections: { review: { own: ["meteorite:shop/world"] } },
+				sections: { review: { own: ["meteorite:quay/world"] } },
 			}),
 		);
 		const { provider, asked } = recordingProvider();

@@ -45,7 +45,7 @@ describe("a review tool stopped while gh hangs", () => {
 		const stop = new AbortController();
 		const seeing = see.execute(
 			"see",
-			{ action: "change", change: "https://github.com/Shopify/world/pull/9" },
+			{ action: "change", change: "https://github.com/Harbour/world/pull/9" },
 			stop.signal,
 			undefined,
 			HEADLESS,

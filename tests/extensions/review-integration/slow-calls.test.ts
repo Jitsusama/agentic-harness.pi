@@ -145,7 +145,7 @@ describe("the review commands' slow-call log", () => {
 	it("times a ledger read, even one that throws", async () => {
 		clockReads(0, SLOW_MS * 2);
 		await expect(
-			timedRead("the ledgers asked of github:shop/world", () =>
+			timedRead("the ledgers asked of github:quay/world", () =>
 				Promise.reject(new Error("torn")),
 			),
 		).rejects.toThrow("torn");
@@ -153,7 +153,7 @@ describe("the review commands' slow-call log", () => {
 		expect(lines()).toEqual([
 			{
 				at: new Date(0).toISOString(),
-				what: "the ledgers asked of github:shop/world",
+				what: "the ledgers asked of github:quay/world",
 				ms: SLOW_MS * 2,
 			},
 		]);

@@ -36,7 +36,7 @@ import {
 	toolNamed,
 } from "../../support/review-extension.ts";
 
-const world: RepoLocator = { key: "meteorite:shop/world" };
+const world: RepoLocator = { key: "meteorite:quay/world" };
 
 const CAN_AUTHOR: AuthoringCapabilities = {
 	propose: true,
@@ -81,12 +81,12 @@ function recordingProvider(
 	const proposed: { body: string; title?: string }[] = [];
 	const edited: (string | undefined)[] = [];
 	const existing: Change = {
-		ref: { provider: "meteorite", repo: world, id: "7", label: "shop/world#7" },
+		ref: { provider: "meteorite", repo: world, id: "7", label: "quay/world#7" },
 		title: "Merge Short Commit Ids",
 		body: current,
 		state: "open",
 		draft: false,
-		author: { id: "joel.gerber" },
+		author: { id: "dana.okafor" },
 		base: "main",
 		head: "topic",
 		url: "https://example.invalid/7",
@@ -100,11 +100,11 @@ function recordingProvider(
 			provider: "meteorite",
 			repo: world,
 			id: input,
-			label: `shop/world#${input}`,
+			label: `quay/world#${input}`,
 		}),
 		capabilities: { authoring: CAN_AUTHOR },
 		facets: {
-			conversation: signedInAs("joel.gerber"),
+			conversation: signedInAs("dana.okafor"),
 			changes: {
 				fetch: async () => existing,
 				diff: unused("diff a change"),

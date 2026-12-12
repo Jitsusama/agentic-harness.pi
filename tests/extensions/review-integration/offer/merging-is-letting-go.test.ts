@@ -58,9 +58,9 @@ const unused = (method: string) => async (): Promise<never> => {
 const proposal: Change = {
 	ref: {
 		provider: "meteorite",
-		repo: { key: "meteorite:shop/world" },
+		repo: { key: "meteorite:quay/world" },
 		id: "438",
-		label: "shop/world#438",
+		label: "quay/world#438",
 	},
 	title: "Make a Panel Cover What It Is Drawn Over",
 	body: "### 🌐 Situation\n\nIt did not.\n",
@@ -94,15 +94,15 @@ function backend(outcome: {
 	return stubProvider({
 		id: "meteorite",
 		priority: 50,
-		claimRepo: () => ({ key: "meteorite:shop/world" }),
+		claimRepo: () => ({ key: "meteorite:quay/world" }),
 		claimReference: (input) => ({
 			provider: "meteorite",
 			repo: {
-				key: "meteorite:shop/world",
+				key: "meteorite:quay/world",
 				...(outcome.checkout ? { localPath: outcome.checkout } : {}),
 			},
 			id: input,
-			label: `shop/world#${input}`,
+			label: `quay/world#${input}`,
 		}),
 		capabilities: { authoring: CAN_MERGE },
 		facets: {
@@ -189,7 +189,7 @@ describe("what merging does to the attachment", () => {
 	it("lets the change go once it has landed", async () => {
 		const { listed } = await attachThenMerge({ kind: "merged" });
 
-		expect(listed).not.toContain("shop/world#438");
+		expect(listed).not.toContain("quay/world#438");
 	});
 
 	it("says so, rather than letting it be discovered", async () => {
@@ -205,7 +205,7 @@ describe("what merging does to the attachment", () => {
 		// fail, so it is still the thing being watched.
 		const { listed } = await attachThenMerge({ kind: "enqueued" });
 
-		expect(listed).toContain("shop/world#438");
+		expect(listed).toContain("quay/world#438");
 	});
 });
 
@@ -371,7 +371,7 @@ describe("what merging says it landed", () => {
 			expect(landed).toEqual([]);
 			expect(queuedHere()).toEqual([
 				expect.objectContaining({
-					change: expect.objectContaining({ label: "shop/world#438" }),
+					change: expect.objectContaining({ label: "quay/world#438" }),
 					person: "Nothing to try.",
 				}),
 			]);

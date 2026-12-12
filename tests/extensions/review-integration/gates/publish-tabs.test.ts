@@ -21,7 +21,7 @@ import {
 import type { PublishPlan, Thread } from "../../../../lib/core/review/index.ts";
 import { plainTheme } from "../../../lib/ui/fake-theme.ts";
 
-const HERE = "shop/world#2000980 \u00b7 meteorite";
+const HERE = "quay/world#2000980 \u00b7 meteorite";
 
 /** A thread anchored at a line, with one remark in it. */
 function thread(id: string, line: number): Thread {
@@ -29,7 +29,7 @@ function thread(id: string, line: number): Thread {
 		id,
 		resolved: false,
 		anchor: { subject: "line", path: "pkg/policy.go", line, blob: "new" },
-		comments: [{ id: `c-${id}`, author: { id: "binks" }, body: "have a look" }],
+		comments: [{ id: `c-${id}`, author: { id: "marlo" }, body: "have a look" }],
 	} as unknown as Thread;
 }
 
@@ -110,7 +110,7 @@ describe("what the publish gate puts on screen", () => {
 			HERE,
 			undefined,
 		);
-		expect(drawn(tabs[1] as never)).toContain("shop/world#2000980");
+		expect(drawn(tabs[1] as never)).toContain("quay/world#2000980");
 	});
 
 	it("gives the review a view per remark, so all of them can be read", () => {
