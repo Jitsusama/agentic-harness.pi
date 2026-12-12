@@ -333,6 +333,20 @@ describe("a look of a session a carry closed here", () => {
 		});
 	});
 
+	it("stays beside the look of a session that ended here, which goes", async () => {
+		pointed("S2", 1);
+		pointed("S3", 2);
+		carried("S2");
+		const left = [closed("S2"), closed("S3")];
+
+		await turn(left, [], left);
+
+		expect(states()).toEqual({
+			"Notes 1": "waiting",
+			"Notes 2": "resolved, its session ended",
+		});
+	});
+
 	it("leaves once the machine it went to says that look as its own", async () => {
 		const look = pointed("S2");
 		carried("S2");

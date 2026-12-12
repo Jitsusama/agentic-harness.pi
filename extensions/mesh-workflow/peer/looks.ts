@@ -235,16 +235,10 @@ async function endLooksOfEndedCells(
 			!known.has(look.session) &&
 			Math.max(Date.parse(look.at), lastWritten(dir, look.id)) <=
 				now - UNHEARD_CELL_MS;
-		// A session whose presence here the census finds gone, with none
-		// of it found here still, is no longer here, as one with no
-		// presence here is.
-		const leftHere = (look: Look): boolean =>
-			endedHere(look) &&
-			!present.some(
-				(one) => one.session === look.session && one.machine === undefined,
-			);
+		// A session whose presence here the census finds gone is no
+		// longer here, as one with no presence here is.
 		const saidElsewhere = (look: Look): boolean =>
-			(leftHere(look) ||
+			(endedHere(look) ||
 				heard.every(
 					(one) => one.session !== look.session || one.machine !== undefined,
 				)) &&
