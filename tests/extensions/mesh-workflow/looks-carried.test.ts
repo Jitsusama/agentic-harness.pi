@@ -510,7 +510,9 @@ describe("a look of a session a carry closed here", () => {
 	it("stays where its log here holds no message since the carry left", async () => {
 		pointed("S2");
 		carried("S2");
-		logged("S2", left - 30_000, left);
+		// A second before, since a file's time reads back a hair off the
+		// millisecond it was set to.
+		logged("S2", left - 30_000, left - 1000);
 		const ended = closed("S2");
 
 		await turn([ended], [], [ended]);
@@ -527,6 +529,20 @@ describe("a look of a session a carry closed here", () => {
 		const stale = closed("S2");
 
 		await turn([stale], [], [stale]);
+
+		expect(states()).toEqual({ "Notes 1": "waiting" });
+	});
+
+	// A look of a session only carried goes on that word; one of a
+	// session its log says is back does not.
+	it("stays where its log says it is back, though the machine it left says that look still", async () => {
+		const look = pointed("S2");
+		carried("S2");
+		logged("S2", left + 90_000);
+		const stale = closed("S2");
+		const there = elsewhere("S2", [look]);
+
+		await turn([stale, there], [there], [stale]);
 
 		expect(states()).toEqual({ "Notes 1": "waiting" });
 	});

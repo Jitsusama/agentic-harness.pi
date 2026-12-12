@@ -3,9 +3,9 @@
  * asked with the session's log here
  * (lib/internal/carry/closed-here.ts): a log that holds a message
  * later than the carry left says the session ran here since, whatever
- * done file still stands, and, where the log alone says it is back,
- * one later than the ending heard says that ending is of an earlier
- * stay.
+ * done file still stands, and its ending counts where the log holds
+ * none later than that ending; a log that says it is back any other
+ * way says the ending heard is of an earlier stay.
  */
 
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -19,8 +19,10 @@ import {
 	done,
 	failed,
 	LEFT,
+	QUEST,
 	SESSION,
 	stampOf,
+	writtenAt,
 } from "./support/failed-carry.ts";
 
 let workspaces: string;
@@ -48,6 +50,21 @@ function logged(...at: number[]): string {
 	return log;
 }
 
+/** The done file a carry of the session from another machine left here at `at`. */
+function cameFrom(machine: string, at: number): string {
+	return writtenAt(
+		join(workspaces, QUEST, "handover", machine, `${SESSION}.done.json`),
+		at,
+		JSON.stringify({
+			session: SESSION,
+			quest: QUEST,
+			cwd: "~",
+			trees: [],
+			at: stampOf(at),
+		}),
+	);
+}
+
 describe("a session whose log here holds a message later than it left", () => {
 	it("ended, of an ending said after that message", () => {
 		done(workspaces, LEFT);
@@ -56,11 +73,28 @@ describe("a session whose log here holds a message later than it left", () => {
 		expect(endingHere(asked(workspaces, log), LEFT + 60_000)).toBe("ended");
 	});
 
-	it("ended, where nothing was heard of its ending", () => {
+	// With no ending heard there is nothing to weigh the log against,
+	// and a stamp alone, which another machine's clock may have
+	// written, lets no look go.
+	it("is one its carry still closes, where nothing was heard of its ending", () => {
 		done(workspaces, LEFT);
 		const log = logged(LEFT + 30_000);
 
-		expect(endingHere(asked(workspaces, log))).toBe("ended");
+		expect(endingHere(asked(workspaces, log))).toBe("carried");
+	});
+
+	// An arrival that didn't come whole places the log all the same
+	// and starts no pi: the session waits to be brought again.
+	it("is one its carry still closes, where an arrival not whole placed that log and nothing was heard", () => {
+		done(workspaces, LEFT);
+		writtenAt(
+			join(workspaces, QUEST, "arrivals", `${SESSION}.json`),
+			LEFT + 120_000,
+			JSON.stringify({ whole: false }),
+		);
+		const log = logged(LEFT + 90_000);
+
+		expect(endingHere(asked(workspaces, log))).toBe("carried");
 	});
 
 	// An arrival whose record couldn't be written starts pi all the
@@ -93,6 +127,59 @@ describe("a session whose log here holds a message later than it left", () => {
 
 		expect(endingHere(asked(workspaces, log), LEFT + 60_000)).toBe("ended");
 	});
+
+	it("is back, of an ending said before a message since a carry that failed", () => {
+		done(workspaces, LEFT);
+		failed(workspaces, LEFT);
+		const log = logged(LEFT + 90_000);
+
+		expect(endingHere(asked(workspaces, log), LEFT + 60_000)).toBe("back");
+	});
+
+	it("ended, of an ending said in that message's own tick", () => {
+		done(workspaces, LEFT);
+		const log = logged(LEFT + 60_000);
+
+		expect(endingHere(asked(workspaces, log), LEFT + 60_000)).toBe("ended");
+	});
+});
+
+// An arrival places the log as a new file, since another machine's
+// done file for the session came here. Its pi is starting, and all
+// this machine has heard of it is its closing as it left.
+describe("a session whose log an arrival placed, holding no message since it left", () => {
+	const CAME = LEFT + 9 * 60_000;
+	/** Asked with the log made at `born`, or on a machine that doesn't say. */
+	const placed = (log: string, born: number | undefined) => ({
+		...asked(workspaces, log),
+		born: () => born,
+	});
+
+	it("is back, of the ending heard as it left", () => {
+		done(workspaces, LEFT);
+		cameFrom("kestrel", CAME);
+		const log = logged(LEFT - 30_000);
+
+		expect(endingHere(placed(log, CAME + 1000), LEFT + 60_000)).toBe("back");
+	});
+
+	it("is back on a machine that doesn't say when the log was made", () => {
+		done(workspaces, LEFT);
+		cameFrom("kestrel", CAME);
+		const log = logged(LEFT - 30_000);
+
+		expect(endingHere(placed(log, undefined), LEFT + 60_000)).toBe("back");
+	});
+
+	it("is one its carry still closes, where the log was made before that done file came", () => {
+		done(workspaces, LEFT);
+		cameFrom("kestrel", CAME);
+		const log = logged(LEFT - 30_000);
+
+		expect(endingHere(placed(log, LEFT - 60_000), LEFT + 60_000)).toBe(
+			"carried",
+		);
+	});
 });
 
 describe("a session asked of with no log in hand", () => {
@@ -115,6 +202,31 @@ describe("a session asked of with no log in hand", () => {
 		expect(endingHere(asked(workspaces), LEFT + 60_000, () => undefined)).toBe(
 			"carried",
 		);
+	});
+
+	it("has no log asked for where nothing was heard of its ending", () => {
+		done(workspaces, LEFT);
+		let times = 0;
+		const found = () => {
+			times += 1;
+			return undefined;
+		};
+
+		expect(endingHere(asked(workspaces), undefined, found)).toBe("carried");
+		expect(times).toBe(0);
+	});
+
+	it("has no log asked for where a record says it came back", () => {
+		done(workspaces, LEFT);
+		arrived(workspaces, LEFT + 30_000);
+		let times = 0;
+		const found = () => {
+			times += 1;
+			return undefined;
+		};
+
+		expect(endingHere(asked(workspaces), LEFT + 60_000, found)).toBe("ended");
+		expect(times).toBe(0);
 	});
 
 	it("has no log asked for where it never left by a carry", () => {
