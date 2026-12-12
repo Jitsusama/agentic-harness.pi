@@ -28,11 +28,17 @@ export const UNREAD_NAME = "ledger-unread.json";
 /** How long the table's top row must stand still before it goes. */
 export const UNREAD_QUIET_MS = 24 * 60 * 60_000;
 
+/**
+ * The most one look adds to the time the top row was watched standing
+ * still: two keeper's passes, which come half an hour apart.
+ */
+export const UNREAD_LOOK_MOST_MS = 60 * 60_000;
+
 /** What a pass did about the table. */
 export type UnreadSettled =
 	| { readonly kind: "none" }
 	| { readonly kind: "watched"; readonly top: number; readonly since: string }
-	| { readonly kind: "dropped"; readonly pagesFreed: number }
+	| { readonly kind: "dropped"; readonly pagesFreed?: number }
 	| { readonly kind: "failed"; readonly why: string };
 
 /** What the line beside the ledger holds. */
@@ -133,21 +139,34 @@ export async function settleUnread(
 	}
 }
 
+/** The keeper's pass with the table's settling after it. */
+export interface KeeperSettling {
+	pass(lost: AbortSignal): Promise<IndexOutcome>;
+	/** The pass under way, its settling included; null where none is. */
+	underWay(): Promise<unknown> | null;
+}
+
 /**
  * The keeper's pass: `index` over the store `open` gives, and then the
  * table settled, unless the pass lost its lease meanwhile. A pass
  * that lost it no longer writes alone, and the next keeper's settles.
  */
-export function settlingAfter(
+export function settlingAfter<
+	S extends Pick<TurnStore, "unreadTop" | "dropUnread">,
+>(
 	dir: () => string,
-	open: () => Promise<TurnStore>,
-	index: (store: TurnStore, lost: AbortSignal) => Promise<IndexOutcome>,
+	open: () => Promise<S>,
+	index: (store: S, lost: AbortSignal) => Promise<IndexOutcome>,
+	_ending: AbortSignal,
 	now: () => number = Date.now,
-): (lost: AbortSignal) => Promise<IndexOutcome> {
-	return async (lost) => {
-		const store = await open();
-		const outcome = await index(store, lost);
-		if (!lost.aborted) await settleUnread(dir(), store, now());
-		return outcome;
+): KeeperSettling {
+	return {
+		pass: async (lost) => {
+			const store = await open();
+			const outcome = await index(store, lost);
+			if (!lost.aborted) await settleUnread(dir(), store, now());
+			return outcome;
+		},
+		underWay: () => null,
 	};
 }

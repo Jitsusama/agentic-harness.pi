@@ -355,10 +355,13 @@ export default function spendWorkflow(pi: ExtensionAPI) {
 
 	// The keeper's pass alone takes away the table nothing reads: it
 	// writes under the lease, which the tool's pass may run without.
-	registerKeeper(
-		pi,
-		settlingAfter(() => stateDir("observability"), open, indexOnce),
+	const keeping = settlingAfter(
+		() => stateDir("observability"),
+		open,
+		indexOnce,
+		ending.signal,
 	);
+	registerKeeper(pi, keeping.pass);
 
 	// A second connection, opened read-only, so no query can write
 	// whatever it says. Opened after the store, which makes the views.
@@ -445,6 +448,7 @@ export default function spendWorkflow(pi: ExtensionAPI) {
 		ending.abort();
 		await settled(opening);
 		await settled(indexing);
+		await settled(keeping.underWay());
 		const closingReader = reader;
 		reader = null;
 		if (closingReader) {
