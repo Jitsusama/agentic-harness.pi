@@ -143,10 +143,11 @@ export interface AwayAsked {
 	readonly listed?: readonly string[];
 	/**
 	 * Set by an asker for whom no carry means something lost: a done
-	 * file from here, a word home of it, or an arrival's record asked
-	 * whether it came whole, that is there and can't be read then
-	 * fails the asking, where it otherwise reads as no carry or as one
-	 * come back (record-reads.ts). The other reads go as they do.
+	 * file from here, the word that its carry failed, a word home of
+	 * it, or an arrival's record asked whether it came whole, that is
+	 * there and can't be read then fails the asking, where it otherwise
+	 * reads as no carry or as one come back (record-reads.ts). The
+	 * other reads go as they do.
 	 */
 	readonly sure?: boolean;
 }
@@ -440,7 +441,7 @@ function carriesOf(asked: AwayAsked, every: readonly string[]): Carry[] {
 			const made = madeAt(at, stamp);
 			const started = startedSince(scratch, session, made, asked.sure);
 			// Read once: what is believed and what is doubted are one look.
-			const weighed = carryFailedWeighed(handover, session, stamp);
+			const weighed = carryFailedWeighed(handover, session, stamp, asked.sure);
 			const word =
 				weighed !== undefined && "word" in weighed ? weighed.word : undefined;
 			const doubted =
@@ -487,7 +488,7 @@ function carriesOf(asked: AwayAsked, every: readonly string[]): Carry[] {
 			});
 			return carries;
 		}
-		const word = carryFailedWordOf(handover, session, stamp);
+		const word = carryFailedWordOf(handover, session, stamp, asked.sure);
 		if (word !== undefined) {
 			carries.push({
 				quest,

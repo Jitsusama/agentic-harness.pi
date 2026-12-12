@@ -26,7 +26,6 @@ import { answerTreeClaims } from "../../../extensions/quest-workflow/claims.ts";
 import {
 	judgedProviders,
 	registerTreeSweeps,
-	seesEveryProcess,
 	sweepAndLog,
 	useSigns,
 } from "../../../extensions/work-integration/sweep.ts";
@@ -36,6 +35,7 @@ import {
 	lockHeldMessage,
 } from "../../../lib/core/internal/file-lock.ts";
 import type { TreeProvider } from "../../../lib/core/work/broker.ts";
+import { seesEveryProcess } from "../../../lib/core/work/busy-among.ts";
 import {
 	type SweptTrees,
 	type TreeClaims,
