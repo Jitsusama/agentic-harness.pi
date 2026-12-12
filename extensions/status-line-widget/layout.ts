@@ -189,6 +189,28 @@ function putOperation(
 	}
 }
 
+/** Where pi works, as the line says it at its widest or by a step. */
+export function placeText(
+	place: Told,
+	marks: Marks,
+	short: boolean,
+	nameOnly: boolean,
+): string {
+	const pieces: Piece[] = [];
+	putPath(pieces, place, marks, short, nameOnly);
+	return pieces.map((piece) => piece.text).join("");
+}
+
+/** What git is in the middle of, as the line says it at its widest; "" for nothing. */
+export function operationText(git: GitState, marks: Marks): string {
+	const pieces: Piece[] = [];
+	putOperation(pieces, git, marks, false);
+	return pieces
+		.map((piece) => piece.text)
+		.join("")
+		.trim();
+}
+
 /**
  * The statuses still drawn: none written as words once that step is
  * taken, then all but the last `shed`.
