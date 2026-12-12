@@ -80,7 +80,7 @@ async function tookAsSaid(what: string, stamp: string): Promise<string[]> {
 function countsIn(stamp: string): string[] {
 	const said: unknown = JSON.parse(readFileSync(stamp, "utf8"));
 	if (typeof said !== "object" || said === null) return [];
-	const apart = ["began", "ended", "full", "bytes"];
+	const apart = ["began", "ended", "full", "bytes", "heldBy"];
 	return Object.keys(said)
 		.filter((key) => !apart.includes(key))
 		.sort();
@@ -412,9 +412,9 @@ describe("enginePassLine", () => {
 		});
 
 		it.skipIf(process.getuid?.() === 0)(
-			"says so where whether the file stands can't be read, and takes none",
+			"says so where whether the file stands can't be read",
 			async () => {
-				const folder = unheld(8, 8);
+				unheld(8, 8);
 				chmodSync(root, 0o000);
 				let line = "";
 				try {
@@ -426,9 +426,75 @@ describe("enginePassLine", () => {
 				expect(line).toBe(
 					`engine folders: none taken this run: whether the hold's file ${join(root, "engine-pass-held")} stands can't be read (EACCES)`,
 				);
-				expect(existsSync(folder), "the folder").toBe(true);
 			},
 		);
+
+		it("still marks what a key sighted before holds, though it takes none", async () => {
+			unheld(90);
+			mkdirSync(join(engineUnder().engine, KEY, ".unheld"));
+			held();
+
+			await enginePassLine(asking());
+
+			expect(
+				existsSync(join(engineUnder().engine, KEY, ".unheld", A)),
+				"the mark of the one seen unheld",
+			).toBe(true);
+		});
+
+		it("holds the whole run by the hold its sighting ran under, where the file is removed before the pass", async () => {
+			// The key is left unsighted under the hold; a pass in the
+			// same run would stamp, and spend the key's first sighting.
+			const folder = unheld(90);
+			const other = join(engineUnder().engine, "work-background");
+			mkdirSync(join(other, ".unheld"), { recursive: true });
+			mkdirSync(join(other, A));
+			const hold = held();
+			const removedAsRead = async (): Promise<"held"> => {
+				rmSync(hold, { force: true });
+				return "held";
+			};
+
+			const line = await enginePassLine(
+				asking({ pass: { ...engineUnder(), held: removedAsRead } }),
+			);
+
+			expect(line).toBe(
+				`engine folders: none taken this run: held by ${hold}, until that file is removed`,
+			);
+			expect(existsSync(hold), "the hold's file").toBe(false);
+			expect(existsSync(folder), "the folder").toBe(true);
+			expect(
+				existsSync(engineFoldersStamp(engineUnder().engine)),
+				"a pass's stamp",
+			).toBe(false);
+		});
+
+		it("says a pass it stopped midway was stopped by it, naming the file", async () => {
+			const folder = unheld(8, 8);
+			const begun = join(engineUnder().engine, KEY, `.gone-${A}`);
+			mkdirSync(begun);
+			writeFileSync(join(begun, "durable.sqlite-wal"), "x".repeat(5000));
+			let reads = 0;
+			let hold = "";
+			// Read once as the run sights and once as its pass judges:
+			// the hold is laid then, with the folder still to take.
+			const laidAsJudged = async (): Promise<"unheld"> => {
+				reads += 1;
+				if (reads === 2) hold = held();
+				return "unheld";
+			};
+
+			const line = await enginePassLine(
+				asking({ pass: { ...engineUnder(), held: laidAsJudged } }),
+			);
+
+			expect(line).toMatch(
+				/^engine folders: took 1, [1-9][0-9]* bytes freed on the disk, in [0-9.]+ s, stopped by the hold at /,
+			);
+			expect(line).toContain(`, stopped by the hold at ${hold}; left: `);
+			expect(existsSync(folder), "the folder still to take").toBe(true);
+		});
 
 		it("takes nothing at a key's first sighting of what stood quiet, and marks nothing", async () => {
 			const folder = unheld(90);
