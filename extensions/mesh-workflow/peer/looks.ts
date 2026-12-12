@@ -202,8 +202,9 @@ async function askHostsAboutLooks(
  * never hears, or whose failed carry nobody opens again, stays until
  * he clears it, as does every look that would go on an ending here
  * for as long as the folder of every quest's scratch is there and
- * can't be looked at or listed, or one quest's handover in it
- * can't be searched, or a record of that session's own carry is
+ * can't be looked at or listed, or one name in it, a quest's or
+ * not, or the handover below one can't be searched, or a record
+ * of that session's own carry is
  * there and can't be read, none of which is said anywhere
  * (closed-here.ts); and each turn, for each session
  * whose look is about to go, that folder is listed once and its

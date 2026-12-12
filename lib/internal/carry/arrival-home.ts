@@ -42,9 +42,10 @@ import {
 	type ArrivalRecord,
 	leftOf,
 } from "./arrival-record.ts";
-import { codeOf, isMissing, namesAFile } from "./beside-record.ts";
+import { isMissing, namesAFile } from "./beside-record.ts";
 import { sameMachine } from "./carried-join.ts";
 import { doneFileOf, HANDOVER, handoverOf } from "./handover.ts";
+import { noneThere } from "./record-reads.ts";
 import { OUTBOX, TAKEN_FROM } from "./runs-outbox.ts";
 import { handoverMade } from "./stage.ts";
 
@@ -260,8 +261,7 @@ function recordIn(
 	try {
 		file = openSync(path, READ_AS_FILE);
 	} catch (error) {
-		const plain = isMissing(error) || codeOf(error) === "ELOOP";
-		if (sure && !plain) throw error;
+		if (sure && !noneThere(error)) throw error;
 		// Not there, or a link.
 		return undefined;
 	}

@@ -19,7 +19,18 @@
  */
 
 import { lstatSync, readdirSync } from "node:fs";
-import { isMissing } from "./beside-record.ts";
+import { codeOf, isMissing } from "./beside-record.ts";
+
+/**
+ * Whether a failed look, listing or open says no record can be
+ * there, which a `sure` asker reads as none: nothing is, the path is
+ * longer than any name a disk takes, or a link above it leads back to
+ * itself.
+ */
+export function noneThere(error: unknown): boolean {
+	const code = codeOf(error);
+	return isMissing(error) || code === "ENAMETOOLONG" || code === "ELOOP";
+}
 
 /**
  * When the plain file at `path` was last written, or nothing where
@@ -31,7 +42,7 @@ export function writtenAt(path: string, sure = false): number | undefined {
 		const stats = lstatSync(path);
 		return stats.isFile() ? stats.mtimeMs : undefined;
 	} catch (error) {
-		if (sure && !isMissing(error)) throw error;
+		if (sure && !noneThere(error)) throw error;
 		// No such file, or one its asker reads as none.
 		return undefined;
 	}
@@ -46,7 +57,7 @@ export function namesIn(path: string, sure = false): string[] {
 	try {
 		return readdirSync(path).sort();
 	} catch (error) {
-		if (sure && !isMissing(error)) throw error;
+		if (sure && !noneThere(error)) throw error;
 		// No such folder, or one its asker reads as empty.
 		return [];
 	}

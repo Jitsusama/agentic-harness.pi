@@ -2,10 +2,12 @@
  * What asking a carry's records of a session heard to end does where
  * a record below the scratch root is there and can't be read
  * (lib/internal/carry/closed-here.ts): the asking fails, since a done
- * file, an arrival's record, a machine's word home or a handover
- * folder that can't be read says nothing either way, and read as not
- * there it would have a session its carry closes, or one that came
- * back, read as ended. Every other asker reads as it did.
+ * file, the word that its carry failed, an arrival's record, a
+ * machine's word home or a handover folder that can't be read says
+ * nothing either way, and read as not there it would have a session
+ * its carry closes, or one that came back, read as ended. A failure
+ * that says no record can be there is none. Every other asker reads
+ * as it did.
  */
 
 import {

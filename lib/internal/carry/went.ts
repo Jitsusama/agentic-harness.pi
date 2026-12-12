@@ -440,7 +440,7 @@ function carriesOf(asked: AwayAsked, every: readonly string[]): Carry[] {
 			const made = madeAt(at, stamp);
 			const started = startedSince(scratch, session, made, asked.sure);
 			// Read once: what is believed and what is doubted are one look.
-			const weighed = carryFailedWeighed(handover, session, stamp);
+			const weighed = carryFailedWeighed(handover, session, stamp, asked.sure);
 			const word =
 				weighed !== undefined && "word" in weighed ? weighed.word : undefined;
 			const doubted =
@@ -487,7 +487,7 @@ function carriesOf(asked: AwayAsked, every: readonly string[]): Carry[] {
 			});
 			return carries;
 		}
-		const word = carryFailedWordOf(handover, session, stamp);
+		const word = carryFailedWordOf(handover, session, stamp, asked.sure);
 		if (word !== undefined) {
 			carries.push({
 				quest,
