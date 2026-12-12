@@ -337,7 +337,7 @@ describe("watchHeads", () => {
 });
 
 describe("missedMove", () => {
-	// On 14 November a quest's TMPDIR on optimus was a link, and the host
+	// On 14 November a quest's TMPDIR was a link on one machine, and the host
 	// tests' installs under it never followed their link: node names the
 	// running code by its real path, while the settings name it as written.
 	it("says the move of an install reached through a linked folder", async () => {
