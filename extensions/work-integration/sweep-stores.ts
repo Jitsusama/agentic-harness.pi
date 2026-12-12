@@ -22,6 +22,7 @@ import {
 	engineFoldersLine,
 } from "../../lib/core/session/engine-folders.ts";
 import {
+	type EngineHold,
 	type EnginePassOptions,
 	engineFoldersStamp,
 	enginePassHeldBy,
@@ -148,9 +149,11 @@ const NO_PASS: Record<Exclude<NoEnginePass, "held-by-file">, string> = {
 	unread: "the engine's folder can't be read",
 };
 
-/** Why no folder goes while the hold's file stands, naming it whole. */
-function heldBy(hold: string): string {
-	return `held by ${hold}, until that file is removed`;
+/** Why no folder goes under the hold, naming its file whole. */
+function heldBy(hold: EngineHold): string {
+	return hold.unread === undefined
+		? `held by ${hold.file}, until that file is removed`
+		: `whether the hold's file ${hold.file} stands can't be read (${hold.unread})`;
 }
 
 /** What a pass's line ends with where a call couldn't be asked about. */
@@ -186,8 +189,11 @@ async function enginePassSaid(asking: EnginePassAsking): Promise<string> {
 		...asking.pass,
 	});
 	// Laid since it was read above: the pass took nothing either.
-	if (took === "held-by-file")
-		return none(heldBy(enginePassHold(asking.pass?.engine)));
+	if (took === "held-by-file") {
+		const engine = asking.pass?.engine;
+		const laid = await enginePassHeldBy(engine);
+		return none(heldBy(laid ?? { file: enginePassHold(engine) }));
+	}
 	if (typeof took === "string") return none(NO_PASS[took]);
 	const seconds = ((Date.now() - from) / 1000).toFixed(1);
 	return [

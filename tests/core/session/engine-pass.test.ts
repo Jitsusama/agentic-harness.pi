@@ -291,7 +291,9 @@ describe("the file that holds every pass", () => {
 			undefined,
 		);
 		const hold = await held();
-		expect(await enginePassHeldBy(from.engine), "while it stands").toBe(hold);
+		expect(await enginePassHeldBy(from.engine), "while it stands").toEqual({
+			file: hold,
+		});
 
 		await rm(hold);
 
@@ -300,15 +302,15 @@ describe("the file that holds every pass", () => {
 
 	it("holds by anything at its name: a folder, or a link that leads nowhere", async () => {
 		await mkdir(enginePassHold(from.engine), { recursive: true });
-		expect(await enginePassHeldBy(from.engine), "a folder").toBe(
-			enginePassHold(from.engine),
-		);
+		expect(await enginePassHeldBy(from.engine), "a folder").toEqual({
+			file: enginePassHold(from.engine),
+		});
 		await rm(enginePassHold(from.engine), { recursive: true });
 
 		await symlink(join(root, "nowhere"), enginePassHold(from.engine));
-		expect(await enginePassHeldBy(from.engine), "a link").toBe(
-			enginePassHold(from.engine),
-		);
+		expect(await enginePassHeldBy(from.engine), "a link").toEqual({
+			file: enginePassHold(from.engine),
+		});
 	});
 
 	it.skipIf(process.getuid?.() === 0)(
@@ -317,9 +319,10 @@ describe("the file that holds every pass", () => {
 			await mkdir(from.engine, { recursive: true });
 			await chmod(root, 0o000);
 			try {
-				expect(await enginePassHeldBy(from.engine)).toBe(
-					enginePassHold(from.engine),
-				);
+				expect(await enginePassHeldBy(from.engine)).toEqual({
+					file: enginePassHold(from.engine),
+					unread: "EACCES",
+				});
 			} finally {
 				await chmod(root, 0o700);
 			}
@@ -373,6 +376,26 @@ describe("the file that holds every pass", () => {
 		);
 	});
 
+	it("stops a pass it is laid under before the pass's next folder", async () => {
+		await roster();
+		await ready(A, 9);
+		await ready(B, 8);
+		let reads = 0;
+		// Read twice as the pass judges, then once more as it takes the
+		// first: the hold is laid then, with the second still to go.
+		const laidMidway = async (): Promise<HeldStatus> => {
+			reads += 1;
+			if (reads === 3) await held();
+			return "unheld";
+		};
+
+		const took = await takeEngineFolders({ ...from, held: laidMidway });
+
+		expect(took).toMatchObject({ taken: 1 });
+		expect(existsSync(at(A)), "the one being taken as it was laid").toBe(false);
+		expect(existsSync(at(B)), "the next").toBe(true);
+	});
+
 	it("goes on marking a key sighted before it was laid, and takes a mark away as ever", async () => {
 		await roster([B]);
 		await folder(A, DAY);
@@ -390,6 +413,10 @@ describe("the file that holds every pass", () => {
 		await roster();
 		await folder(A, 9 * DAY);
 		await folder(B, 9 * DAY, OTHER);
+		await writeFile(
+			rosterPath(OTHER, from.rosters),
+			JSON.stringify({ v: 1, key: OTHER, sessions: [] }),
+		);
 		await sighted(OTHER);
 		await held();
 

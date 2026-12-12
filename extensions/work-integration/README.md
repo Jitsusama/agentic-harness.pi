@@ -1267,11 +1267,18 @@ To hold every pass off on a machine, lay a file named
 taken at any hour, away or not, and no pass is stamped; the run's
 line reads «engine folders: none taken this run: held by FILE,
 until that file is removed», FILE being the file's whole path.
-Sightings go on under it, and a key's first sighting under it dates
-at the moment and not at a folder's last write, so a machine held
-until its first pass can be watched takes then only what was seen
-unheld a week. Removing the file is all that ends the hold: the
-next run takes again, with no restart.
+A hold laid while a pass takes stops it before its next folder.
+Where the file's name can't be looked at, the line says that and
+the fault in place of «held by», and none is taken either.
+
+Nothing new is marked under the hold: a host key never sighted
+before it is left unsighted, so its first sighting, which dates
+what stood there at its last write, is whole for the first run
+after the file is removed. That run takes what was then quiet over
+seven days, so it is the one to watch. A key sighted before the
+hold goes on being marked under it. Removing the file is all that
+ends the hold: the next run sights and takes again, with no
+restart.
 
 Then it says two things and removes nothing by them. One is what
 the host engine's folders hold, counted. The other is what each

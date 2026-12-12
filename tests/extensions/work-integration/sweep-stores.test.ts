@@ -5,6 +5,7 @@
  */
 
 import {
+	chmodSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -369,24 +370,65 @@ describe("enginePassLine", () => {
 			expect(existsSync(folder), "the folder").toBe(true);
 		});
 
-		it("says the hold before any other reason, and asks about no call", async () => {
+		it("says the hold before the hours, where the hours alone would hold the run", async () => {
 			unheld(8, 8);
 			const hold = held();
-			let asked = 0;
 
 			const line = await enginePassLine(
-				asking({
-					began: Date.UTC(2026, 11, 12, 15),
-					onCall: async () => {
-						asked += 1;
-						return true;
-					},
-				}),
+				asking({ began: Date.UTC(2026, 11, 12, 15) }),
 			);
 
 			expect(line).toContain(`held by ${hold}`);
+		});
+
+		it("asks about no call, where a run in its hours would", async () => {
+			unheld(8, 8);
+			held();
+			let asked = 0;
+			const onCall = async () => {
+				asked += 1;
+				return false;
+			};
+
+			await enginePassLine(asking({ onCall }));
+
 			expect(asked, "calls asked about").toBe(0);
 		});
+
+		it("takes none where it is laid after the run read it, as the call is asked about", async () => {
+			const folder = unheld(8, 8);
+			let hold = "";
+			const onCall = async () => {
+				hold = held();
+				return false;
+			};
+
+			const line = await enginePassLine(asking({ onCall }));
+
+			expect(line).toBe(
+				`engine folders: none taken this run: held by ${hold}, until that file is removed`,
+			);
+			expect(existsSync(folder), "the folder").toBe(true);
+		});
+
+		it.skipIf(process.getuid?.() === 0)(
+			"says so where whether the file stands can't be read, and takes none",
+			async () => {
+				const folder = unheld(8, 8);
+				chmodSync(root, 0o000);
+				let line = "";
+				try {
+					line = await enginePassLine(asking());
+				} finally {
+					chmodSync(root, 0o700);
+				}
+
+				expect(line).toBe(
+					`engine folders: none taken this run: whether the hold's file ${join(root, "engine-pass-held")} stands can't be read (EACCES)`,
+				);
+				expect(existsSync(folder), "the folder").toBe(true);
+			},
+		);
 
 		it("takes nothing at a key's first sighting of what stood quiet, and marks nothing", async () => {
 			const folder = unheld(90);
