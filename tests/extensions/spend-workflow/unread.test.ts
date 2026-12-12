@@ -240,6 +240,55 @@ describe("the table nothing reads, at a keeper's pass", () => {
 			table: "sightings",
 			dropped: at(UNREAD_QUIET_MS),
 			pagesFreed: 9000,
+			droppedAgain: at(3 * UNREAD_QUIET_MS),
+		});
+	});
+
+	it("leaves the line another pass wrote of its drop, where the table was gone by the time this one asked", async () => {
+		const { store } = ledger(40);
+		const droppedElsewhere = {
+			unreadTop: store.unreadTop,
+			dropUnread: async (): Promise<number | undefined> => {
+				writeFileSync(
+					join(dir, UNREAD_NAME),
+					JSON.stringify({
+						table: "sightings",
+						dropped: at(7),
+						pagesFreed: 600_000,
+					}),
+				);
+				return undefined;
+			},
+		};
+
+		await watchedThrough(droppedElsewhere, NOON, NOON + UNREAD_QUIET_MS);
+
+		expect(said()).toEqual({
+			table: "sightings",
+			dropped: at(7),
+			pagesFreed: 600_000,
+		});
+	});
+
+	it("keeps the first drop's time and pages where a table made again is dropped later", async () => {
+		// The first drop freed what older code had gathered; the drop
+		// of a table made again, empty, frees a page or two.
+		const { state, store } = ledger(40, 9000);
+		await watchedThrough(store, NOON, NOON + UNREAD_QUIET_MS);
+		state.top = 0;
+
+		const did = await watchedThrough(
+			store,
+			NOON + 2 * UNREAD_QUIET_MS,
+			NOON + 3 * UNREAD_QUIET_MS,
+		);
+
+		expect(did).toEqual({ kind: "dropped", pagesFreed: 9000 });
+		expect(said()).toEqual({
+			table: "sightings",
+			dropped: at(UNREAD_QUIET_MS),
+			pagesFreed: 9000,
+			droppedAgain: at(3 * UNREAD_QUIET_MS),
 		});
 	});
 

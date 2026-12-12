@@ -89,9 +89,26 @@ describe("a ledger older code opened", () => {
 		expect(await tables()).not.toContain("sightings");
 	});
 
-	it("frees the pages without writing over what they held", async () => {
+	it("fails the next write of a connection older code still holds, in words that name the table", async () => {
+		await madeByOlderCode(3);
+		const older = await openDb(path);
+		const store = await openTurnStore(path);
+
+		await store.dropUnread();
+
+		await expect(
+			older.run("INSERT OR IGNORE INTO sightings VALUES (?, ?)", ["d", "s"]),
+		).rejects.toThrow(/no such table: sightings/);
+		await older.close();
+		await store.close();
+	});
+
+	it("leaves on the disk what the freed pages held", async () => {
 		// A drop that wipes each page writes the whole table again, which
 		// at home was gigabytes: the bytes still there say none was wiped.
+		// On a build of SQLite that wipes by default this fails without
+		// the drop's own setting; on one that doesn't, it holds only
+		// that the drop itself writes over nothing.
 		await madeByOlderCode(40);
 		const store = await openTurnStore(path);
 

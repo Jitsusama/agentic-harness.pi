@@ -353,8 +353,9 @@ export default function spendWorkflow(pi: ExtensionAPI) {
 		}
 	};
 
-	// The keeper's pass alone takes away the table nothing reads: it
-	// writes under the lease, which the tool's pass may run without.
+	// The keeper's pass alone takes away the table nothing reads: it is
+	// the one pass every machine runs unasked, and it is told when its
+	// own lease is lost.
 	const keeping = settlingAfter(
 		() => stateDir("observability"),
 		open,

@@ -225,20 +225,33 @@ eight hours old as if they were current. So a pi also keeps it:
 - The rows nothing read stood in a table of their own, `sightings`,
   which a ledger opened by code before 11 December 2026 still holds;
   at home it was gigabytes. The keeper's pass takes it away
-  ([`unread.ts`](unread.ts)), and no other pass does, since only the
-  keeper's always writes under the lease. A session still on the
-  older code writes to the table until it ends, so the keeper notes
-  the table's top row in `ledger-unread.json` beside the ledger, as
-  `top` and `since`, and drops the table only once that row has stood
-  still a day. The drop frees the table's pages as they are, without
-  writing over them first, and the ledger's file stays its size: the
-  pages are used again as it grows. The line then reads `dropped`,
-  when, and `pagesFreed`; a drop that failed says `failed` with why
-  and is tried at the next pass. A session on the older code that had
-  the ledger open and wrote nothing for that day fails its next pass
-  with `no such table: sightings` until it is reloaded; one that
-  opens the ledger afterwards makes the table again, empty, and the
-  keeper watches and drops that one the same way.
+  ([`unread.ts`](unread.ts)), and no other pass does: the keeper's is
+  the one pass every machine runs unasked, and it is told when its
+  own lease is lost. A session still on the older code writes to the
+  table until it ends, so the keeper notes the table's top row in
+  `ledger-unread.json` beside the ledger, as `top` and `since`, with
+  `seen`, when it last looked, and `stillMs`, the time it has watched
+  that row stand still. Each look adds the time since the one
+  before, an hour at most, so the days a machine slept count for an
+  hour; the table is dropped once `stillMs` is a day. The drop frees
+  the table's pages as they are, without writing over them first,
+  and the ledger's file stays its size: the pages are used again as
+  it grows. The line then reads `dropped`, when, and `pagesFreed`,
+  which stay as the first drop said them; a later drop of a table
+  made again adds `droppedAgain`. A look or a drop that failed says
+  `failed` with why, and a drop is tried again at the next pass.
+- A still row is a sign and no proof. A session on the older code
+  that ran no pass in the watched day, or met only rows it had
+  written before, reads as gone. Once the table is dropped its next
+  pass fails with `no such table: sightings`, and where it holds
+  the lease that pass's stamp reads `ok: false`: reload or restart
+  that pi, which the stamp's `pid` names. One that opens the ledger
+  afterwards makes the table again, empty, and the keeper watches
+  and drops that one the same way. The drop is one statement that
+  holds the ledger's write lock while it walks the table: a pass
+  elsewhere that waits past its five seconds fails once and runs
+  again at its next turn. No drop of a gigabytes table has been
+  timed.
 - The stamp holds the last pass alone, so each pass is also kept as a
   line of `ledger-passes.jsonl` beside it, newest last, held to
   256 KiB by dropping the oldest lines, by which a day of passes and

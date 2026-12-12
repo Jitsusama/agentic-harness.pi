@@ -608,15 +608,23 @@ class SqliteTurnStore implements TurnStore {
 			)[0]?.freelist_count ?? 0;
 		const before = await free();
 		// A build that wipes what it frees writes every page of the
-		// table once more: off for this one statement, then as it was.
+		// table once more: off for this one statement, then back to
+		// what it read, by name, since a number is read back as on or
+		// off alone. Where it read nothing it turns nothing off.
 		const wipes = (
 			await this.db.all<{ secure_delete: number }>("PRAGMA secure_delete")
 		)[0]?.secure_delete;
-		await this.db.exec("PRAGMA secure_delete = OFF");
+		const back = wipes === 1 ? "ON" : wipes === 2 ? "FAST" : undefined;
+		if (back !== undefined) await this.db.exec("PRAGMA secure_delete = OFF");
 		try {
 			await this.db.exec(`DROP TABLE ${UNREAD_TABLE}`);
 		} finally {
-			await this.db.exec(`PRAGMA secure_delete = ${wipes ?? 1}`);
+			// A setting that won't go back wipes nothing for this
+			// connection's life, and says nothing of the drop.
+			if (back !== undefined)
+				await this.db
+					.exec(`PRAGMA secure_delete = ${back}`)
+					.catch(() => undefined);
 		}
 		return (await free()) - before;
 	}
