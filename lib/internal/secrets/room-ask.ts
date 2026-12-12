@@ -39,6 +39,7 @@ import {
 import {
 	answerOf,
 	asksAnswered,
+	isHisNo,
 	LONGEST_MINUTES,
 	namesAMachine,
 	putAsk,
@@ -271,8 +272,10 @@ export async function fileRoomAsk(
 			// Kept before the ask is taken back, so no re-ask finds neither.
 			// One that couldn't be kept is left lying, where it says Joel's
 			// no for the hour itself (room-ask-bounds.ts), and the answer is
-			// still his: the other machine holds itself to it too.
-			if (answer.state === "refused") {
+			// still his: the other machine holds itself to it too. A refusal
+			// the daemon made before he saw a line is no no of his: nothing
+			// is kept for it, and the next ask reaches him.
+			if (isHisNo(answer)) {
 				left = !(await keepNo(bounded, what));
 				if (left) at.says?.(NO_UNKEPT);
 			}
