@@ -53,7 +53,7 @@ import {
 import { HAND_LEASES, handBoard } from "../../lib/mesh/worker-held-leases.ts";
 import { workerSocket } from "../../lib/mesh/worker-socket.ts";
 import { keptByAnother } from "../../lib/mesh/worker-tidies.ts";
-import { NOTED } from "./delivery.ts";
+import { inItsWords, NOTED } from "./delivery.ts";
 import { type MeshPaths, machinePaths, registerHands } from "./index.ts";
 import {
 	createCallNotes,
@@ -306,14 +306,14 @@ export function meshHand(
 
 /** A hold that reaches this hand's parent, as the hand is told of it. */
 function holdBegun({ hold }: StandingHold): string {
-	return `Mesh hold [${shortId(hold)}] (hold) from ${hold.from} at ${clock(hold)}, which reaches the session that started you:\n\n${hold.text}\n\nDo not start what it names until it is over; you will be told when it is. If your task cannot go on without it, stop and say so in your answer. You cannot answer on the mesh; the session that started you can.`;
+	return `Mesh hold [${shortId(hold)}] (hold) from ${hold.from} at ${clock(hold)}, which reaches the session that started you:\n\n${inItsWords(hold.text)}\n\nDo not start what it names until it is over; you will be told when it is. If your task cannot go on without it, stop and say so in your answer. You cannot answer on the mesh; the session that started you can.`;
 }
 
 /** Why a heavy command waits, once, while holds stand. */
 function heldBack(holds: readonly StandingHold[], work: string): string {
 	const each = holds.map(
 		({ hold, lease }) =>
-			`${hold.from} holds [${shortId(hold)}] since ${clock(hold)}, until ${clock({ at: lease.until })} at the latest: "${hold.text}"`,
+			`${hold.from} holds [${shortId(hold)}] since ${clock(hold)}, until ${clock({ at: lease.until })} at the latest: "${inItsWords(hold.text)}"`,
 	);
 	return `Not run yet: this runs ${heavySaid(work)}, and ${each.join("; and ")}. If a hold names this, leave it and say in your answer that it waits on the hold. Running it again goes ahead anyway.`;
 }
