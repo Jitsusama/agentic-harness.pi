@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 import {
 	chmodSync,
+	chownSync,
 	existsSync,
 	linkSync,
 	mkdirSync,
@@ -176,6 +177,24 @@ describe("a look's file within a quest that only its owner may read", () => {
 
 		expect(statSync(at).mode & 0o777).toBe(0o600);
 	});
+
+	/** A group this account is in beside its own, where it has one. */
+	const other = process
+		.getgroups?.()
+		.find((group) => group !== process.getgid?.());
+
+	it.skipIf(other === undefined)(
+		"is left as it is where its group is not its quest's folder's",
+		() => {
+			chmodSync(quest, 0o750);
+			const at = ownersAlone();
+			chownSync(at, -1, other ?? -1);
+
+			keptCopy(at, keeping());
+
+			expect(statSync(at).mode & 0o777).toBe(0o600);
+		},
+	);
 
 	it("gains nothing but the group's read", () => {
 		chmodSync(quest, 0o770);

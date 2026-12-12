@@ -2,10 +2,12 @@
  * The whole file of a look, kept in its session's quest's record, for
  * a look that crosses to a machine the file is not on (see
  * lib/mesh/looks/copy.ts). A file that already lies within a quest's
- * folder is said where it lies. Any other is copied whole into the
- * session's own quest, under `attachments/looks/`, where it is text or
- * a picture an attachment may be; what can't be kept is said with why,
- * so its session knows the person gets the look's words and no more.
+ * folder is said where it lies, and let be read by the group that
+ * folder lets in, which is who carries a record. Any other is copied
+ * whole into the session's own quest, under `attachments/looks/`,
+ * where it is text or a picture an attachment may be; what can't be
+ * kept is said with why, so its session knows the person gets the
+ * look's words and no more.
  *
  * The read and the write are pi's own, outside the fence its session's
  * commands and file tools are held to, and the copy lands where fenced
@@ -26,12 +28,14 @@ import {
 	closeSync,
 	constants,
 	existsSync,
+	fchmodSync,
 	fstatSync,
 	lstatSync,
 	mkdirSync,
 	openSync,
 	readSync,
 	realpathSync,
+	statSync,
 } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import {
@@ -175,7 +179,11 @@ export function keptCopy(target: string, keeping: Keeping): Kept {
 	const lies = questRecordPath(root, source);
 	if (lies !== undefined && !hidden(lies.rel) && inRecord(lies, whole)) {
 		const copy = copyFrom({ quest: lies.quest, path: lies.rel, sha256 });
-		if (copy !== undefined) return { copy };
+		if (copy !== undefined) {
+			if (keeping.mayCopy(given) && keeping.mayCopy(source))
+				letGroupRead(source, join(root, lies.quest));
+			return { copy };
+		}
 	}
 	if (keeping.quest === undefined) {
 		return { none: "this session is on no quest whose record could keep it" };
@@ -232,6 +240,39 @@ export function keptCopy(target: string, keeping: Keeping): Kept {
 		return { none: `its copy could not be written (${reasonOf(error)})` };
 	}
 	return { copy };
+}
+
+/**
+ * Let the group of a quest's `folder` read `file`, which lies in its
+ * record, where the folder lets that group in. A record is carried to
+ * other machines by a node that reads it as the folder's group, and a
+ * file written for its owner alone, as a screenshot is, stayed behind
+ * unsaid, so the person's row opened nothing (12 December 2026). Only
+ * a plain file of this account's with one name, in the folder's own
+ * group, and nothing but that group's read is added. Never throws: a
+ * file left as it was is carried or not as before.
+ */
+function letGroupRead(file: string, folder: string): void {
+	let opened: number | undefined;
+	try {
+		const quest = statSync(folder);
+		if ((quest.mode & 0o050) !== 0o050) return;
+		opened = openSync(
+			file,
+			constants.O_RDONLY |
+				constants.O_NONBLOCK |
+				constants.O_NOCTTY |
+				constants.O_NOFOLLOW,
+		);
+		const at = fstatSync(opened);
+		const ours = at.uid === process.getuid?.() && at.gid === quest.gid;
+		if (!at.isFile() || !ours || at.nlink !== 1) return;
+		if ((at.mode & 0o040) === 0) fchmodSync(opened, (at.mode & 0o7777) | 0o040);
+	} catch {
+		// Left as it was.
+	} finally {
+		if (opened !== undefined) closeSync(opened);
+	}
 }
 
 /** Whether any part of `path` is a hidden name, as machinery's are. */

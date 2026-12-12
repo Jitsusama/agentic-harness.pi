@@ -19,10 +19,22 @@
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { Exec } from "../../../lib/core/exec/index.ts";
-import { sharesFromHere } from "../../../lib/internal/quest/share-asked.ts";
+import { isId, prefixOf } from "../../../lib/internal/quest/creation/id.ts";
+import {
+	askShare,
+	quotedShare,
+	SHARE_ASK_MS,
+	shareAsker,
+	sharesFromHere,
+	takenHome,
+} from "../../../lib/internal/quest/share-asked.ts";
 import type { LookCopy } from "../../../lib/mesh/looks/copy.ts";
 import type { Look } from "../../../lib/mesh/looks/looks.ts";
 import { raisedBy } from "../look-want.ts";
+
+/** Who to ask where asking again answers the same, after its article. */
+const NEED =
+	' send to need about the quest share (mesh_send to: need, about: "quest share") finds who holds it.';
 
 /** How a look's share is asked, each left out for the real thing. */
 export interface SharingLook {
@@ -44,7 +56,29 @@ export async function sharedSaid(
 	how: SharingLook = {},
 ): Promise<string> {
 	if (copy === undefined || !sharesFromHere(how.env ?? process.env)) return "";
-	return "";
+	const quest = copy.quest;
+	// It goes to the command as an argument.
+	if (!isId(quest) || prefixOf(quest) !== "QEST") return "";
+	const asked = await askShare(how.asking ?? shareAsker(), quest);
+	const again = ` \`mycelium share ${quest}\` asks again; where it answers the same, a${NEED}`;
+	const unknown =
+		" Whether that quest is shared with the person's machine is not known: ";
+	switch (asked.kind) {
+		case "shared":
+			return takenHome(asked.said)
+				? ` Asked now, this room's node says that quest is shared with the machine that made the room: ${quotedShare(asked.said)}.`
+				: ` Asked now, this room's node shared that quest only within this account, so the person's machine does not hold it: ${quotedShare(asked.said)}.${again}`;
+		case "not-yet":
+			return ` That quest is not shared with the person's machine: this room's mycelium is from before a session could ask its node. A${NEED}`;
+		case "silent":
+			return `${unknown}this room's node gave no answer in ${SHARE_ASK_MS / 1000} s.${again}`;
+		case "stopped":
+			return `${unknown}the ask was stopped.${again}`;
+		case "unread":
+			return `${unknown}the node's answer could not be read.${again}`;
+		case "refused":
+			return ` That quest is not shared with the person's machine; this room's node refused: ${quotedShare(asked.why)}.${again}`;
+	}
 }
 
 /**
@@ -59,5 +93,10 @@ export async function raisedShared(
 	kept: (copy: LookCopy) => void,
 	how: SharingLook = {},
 ): Promise<string> {
-	return (how.raise ?? raisedBy)(look, tell, ctx, quest, kept);
+	let lies: LookCopy | undefined;
+	const where = (how.raise ?? raisedBy)(look, tell, ctx, quest, (copy) => {
+		lies = copy;
+		kept(copy);
+	});
+	return `${where}${await sharedSaid(lies, how)}`;
 }

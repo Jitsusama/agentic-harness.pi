@@ -55,7 +55,6 @@ import {
 	LOOK_PICKED,
 	looksCross,
 	lowerLook,
-	raisedBy,
 	targetSaid,
 	tellLooksThrough,
 	whereSaid,
@@ -101,6 +100,7 @@ import {
 	takeUpWait,
 } from "./tools/sense.ts";
 import { SENSE_SAYS } from "./tools/sense-words.ts";
+import { raisedShared } from "./tools/shared-look.ts";
 import { type SproutParams, seatOf, sproutFrom } from "./tools/sprout.ts";
 import { stop } from "./tools/stop.ts";
 import { waitOnPerson } from "./wait.ts";
@@ -603,7 +603,7 @@ export function registerTools(
 			const told = await lookTold(at, look, again, now);
 			// A look to read can wait beneath what the session asks of him.
 			const where = looksCross()
-				? raisedBy(look, tellPick, ctx, quest, (copy) =>
+				? await raisedShared(look, tellPick, ctx, quest, (copy) =>
 						sayLookCopy(at.peer, dir, pointer, look, copy),
 					)
 				: whereSaid(look.title, true);
