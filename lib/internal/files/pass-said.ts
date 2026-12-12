@@ -58,7 +58,7 @@ async function passSaid({ stamp, counts }: StampedPass): Promise<string> {
 	if (found === "none") return "no stamp";
 	if (found === "unread" || !isRecord(found.held)) return "stamp unread";
 	const read = found.held;
-	const { began, ended, full, bytes } = read;
+	const { began, ended, full, bytes, heldBy } = read;
 	// A moment before 1970 or past the year 9999 is no pass's, and a
 	// date says the later ones in a longer form.
 	if (typeof began !== "number" || !(began >= 0 && began <= DATE_MOST_MS))
@@ -76,5 +76,8 @@ async function passSaid({ stamp, counts }: StampedPass): Promise<string> {
 		),
 		...(whole(bytes) ? [`${(bytes / MIB).toFixed(1)} MiB`] : []),
 		...(full === true ? ["stopped full"] : []),
+		// Only that one stopped it: what the stamp names is a file's
+		// words, and this line is a journal's.
+		...(isRecord(heldBy) ? ["stopped by a hold"] : []),
 	].join(", ");
 }

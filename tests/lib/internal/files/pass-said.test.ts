@@ -60,6 +60,39 @@ describe("passesLine", () => {
 		);
 	});
 
+	it("says a pass a hold stopped was stopped by it, and none of what the stamp names as the hold", async () => {
+		const folders = stamp("folders.json", {
+			began: BEGAN,
+			ended: BEGAN + 2_000,
+			removed: 1,
+			heldBy: { file: "/state/a-hold; and a line of its own" },
+		});
+
+		expect(
+			await passesLine([
+				{ what: "engine folders", stamp: folders, counts: RUNS },
+			]),
+		).toBe(
+			"last bounded passes, as their stamps say: " +
+				"engine folders: began 2026-12-10T13:48:40Z, ended 2 s on, " +
+				"rounds removed 1, stopped by a hold",
+		);
+	});
+
+	it("says nothing of a hold where the stamp names none a pass could have written", async () => {
+		const said: string[] = [];
+		for (const heldBy of ["a file", true, 1, null, ["/state/a-hold"]]) {
+			const folders = stamp("folders.json", { began: BEGAN, heldBy });
+			said.push(
+				await passesLine([
+					{ what: "engine folders", stamp: folders, counts: RUNS },
+				]),
+			);
+		}
+
+		expect(said.filter((line) => line.includes("hold"))).toEqual([]);
+	});
+
 	it("says each store in the order given, each count under its store's own words", async () => {
 		const results = stamp("results.json", {
 			began: BEGAN,

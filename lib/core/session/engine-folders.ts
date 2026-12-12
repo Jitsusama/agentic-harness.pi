@@ -14,7 +14,8 @@
  * opens no store and changes nothing.
  *
  * Quiet is the time since anything in the folder was last written,
- * which is not the time since a host let the conversation go: one
+ * as the rule that removes them reads it ({@link madeByRead}), which
+ * is not the time since a host let the conversation go: one
  * held idle for forty days and closed today reads as thirty days
  * quiet at once. A rule that removes by these ages must also keep
  * what was let go lately. And a count cut off by its caller's clock
@@ -177,10 +178,24 @@ async function foldersIn(dir: string): Promise<string[] | undefined> {
 }
 
 /**
+ * Whether a file of this name and size is one whose own date says
+ * nothing of a word written: a store's shared-memory file (`-shm`),
+ * which any read of the store dates anew, or a log holding nothing
+ * (`-wal`, empty). The folder's own date is another matter and
+ * always counts: a read that makes such a file moves it, as does a
+ * host that held the conversation between two sightings and wrote
+ * nothing, of which it is the one trace.
+ */
+export function madeByRead(name: string, size: number): boolean {
+	return name.endsWith("-shm") || (name.endsWith("-wal") && size === 0);
+}
+
+/**
  * The bytes the files in `folder` hold and when it was last written
- * in, by its own date and each entry's, following no link; undefined
- * where it won't list. A folder inside it counts as one entry: a
- * conversation's folder is flat.
+ * in, following no link; undefined where it won't list. Written in
+ * is the latest of the folder's own date and each entry's, but for
+ * the files whose date a read moves ({@link madeByRead}). A folder
+ * inside it counts as one entry: a conversation's folder is flat.
  */
 async function weightOf(
 	folder: string,
@@ -191,6 +206,7 @@ async function weightOf(
 		for (const name of await readdir(folder)) {
 			const entry = await lstat(join(folder, name));
 			if (entry.isFile()) bytes += entry.size;
+			if (entry.isFile() && madeByRead(name, entry.size)) continue;
 			newest = Math.max(newest, entry.mtimeMs);
 		}
 		return { bytes, newest };
