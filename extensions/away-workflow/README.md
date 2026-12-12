@@ -258,11 +258,30 @@ What counts as asking you, away or not (`here.ts`):
     dated from when it first did, so a launcher that knows an ask
     by its start rings nothing new. On 12 December a session took
     back a question ninety minutes old and asked it again twelve
-    minutes on, as new. The two are one where their words are the
-    same, case and marks aside, or open the same through forty
-    characters, or through the whole of the shorter where that is
-    sixteen at least. A word of yours between ends the memory, and
-    so does a restart of its process or a roll onto a fresh log.
+    minutes on, as new. A run that ends `Done:` or `Waiting:`
+    takes a question back as `Needs you: nothing` does, and is
+    remembered the same way.
+  - The two are one where their words are the same, case and
+    marks aside; or where they open with the same whole words,
+    through forty characters or through the whole of the shorter
+    where that is sixteen at least, and half the longer's words
+    at least are in the shorter. The opening alone would join two
+    asks that begin with one formula and ask different things.
+    Two asks in the very same words within the hour are still
+    one, whatever each was about.
+  - The ask taken back is kept in the session's file beside what
+    stands, so it is known through a park as through a reload. It
+    is remembered for an hour, and an ask keeps its first start
+    for a day at most, however often it is taken back: past
+    either, the ask is new. A word of yours between ends the
+    memory, and so does any other question the session asks, or
+    a roll onto a fresh log.
+  - An ask taken for the one before is said in the session's log
+    (`away-ask-asked-again`), with both lines and both times, so
+    a launcher that stayed quiet can be explained afterwards.
+  - Words of yours written while nothing stood, and taken after
+    the ask was asked again, answer nothing: an ask asked again
+    is answered only by what you write after that.
 
   The model is taught, in a line of its own, that an ask stands
   through replies that end unmarked, to write the line only once

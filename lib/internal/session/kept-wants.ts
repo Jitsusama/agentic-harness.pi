@@ -189,9 +189,8 @@ export function readTaken(
 	session: string,
 	dir = keptWantsDir(),
 ): TakenAsk | undefined {
-	// Not built yet: the tests beside this say what it is to do.
-	void keptOf(session, dir);
-	return undefined;
+	const kept = keptOf(session, dir);
+	return typeof kept === "string" ? undefined : kept.taken;
 }
 
 /**
@@ -207,8 +206,7 @@ export function writeKept(
 ): void {
 	writeWhole(
 		fileOf(dir, session),
-		// Not built yet: `taken` is not written.
-		`${JSON.stringify({ wants, ...(taken ? {} : {}) })}\n`,
+		`${JSON.stringify({ wants, ...(taken ? { taken } : {}) })}\n`,
 		{ mode: 0o600 },
 	);
 }
