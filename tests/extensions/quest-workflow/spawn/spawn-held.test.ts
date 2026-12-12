@@ -17,8 +17,8 @@ import type { NodeStart } from "../../../../lib/mesh/node.ts";
 import type { Need } from "../../../../lib/mesh/placement.ts";
 import { fakeDriver } from "../../../lib/terminal/fakes.ts";
 
-// This machine is never kestrel, the machine each spawn is sent to,
-// even on the work Mac, whose name it is.
+// This machine is osprey, the one the cases call here, whatever the
+// machine running them is named: a spawn sent to kestrel goes elsewhere.
 vi.mock("node:os", async (actual) => ({
 	...(await actual<typeof import("node:os")>()),
 	hostname: () => "osprey",

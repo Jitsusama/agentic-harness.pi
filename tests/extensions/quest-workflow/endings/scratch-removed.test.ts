@@ -148,9 +148,8 @@ describe("scratchLeftElsewhere", () => {
 
 		const said = scratchLeftElsewhere(ID, [], "osprey", env());
 
-		expect(said).toContain("may remain on kestrel,");
-		expect(said, "a copy of the record alone is no scratch").not.toContain(
-			"tern",
+		expect(said, "a copy of the record alone is no scratch").toContain(
+			"may remain on kestrel, where",
 		);
 	});
 

@@ -1,9 +1,9 @@
 /**
  * A cell only the node can reach is started by the same verb as a
- * session on a desktop: Joel asked on 15 November for such cells "as simple to create
- * ... as on our bare metal" (WCJQSG [9a83b3bc]). So `quest spawn` with a
- * need of reach=cistern asks the node to place it, starts it on the
- * machine placed, and passes on in plain words any refusal the node
+ * session on a desktop: Joel asked on 15 November for such cells "as
+ * simple to create ... as on our bare metal" (WCJQSG [9a83b3bc]). So
+ * `quest spawn` with a need of that reach asks the node to place it,
+ * starts it on the machine placed, and passes on in plain words any refusal the node
  * gives, such as a credentialed cell that may never be kept or forked.
  */
 import { describe, expect, it } from "vitest";
@@ -20,7 +20,7 @@ import { fakeDriver } from "../../../lib/terminal/fakes.ts";
 const CISTERN = "basin-1";
 const REACH: Need = { kind: "reach", value: "cistern" };
 
-/** A node that places work needing Cistern on it, and nothing else. */
+/** A node that places work needing that reach on it, and nothing else. */
 function placing() {
 	const asked: (readonly Need[])[] = [];
 	const place: PlaceOnNode = async (needs) => {
@@ -75,7 +75,7 @@ function spawnOnCistern() {
 	} as const;
 }
 
-describe("a spawn needing Cistern", () => {
+describe("a spawn needing a reach only the node has", () => {
 	it("is placed by the node with the need as it was said", async () => {
 		const { asked, place } = placing();
 		const chosen = await machineFor(undefined, ["reach=cistern"], place);

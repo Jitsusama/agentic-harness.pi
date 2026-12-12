@@ -102,8 +102,8 @@ describe("whether the node's word may free a tree on this machine", () => {
 	// The fence keeps the home folder's entry, not where a link in it
 	// leads: a command may write a folder the settings are linked from.
 	it("is off where the home folder's settings are a link to another folder", async () => {
-		switchedOnUnder(join(home, ".settings", "config"));
-		symlinkSync(join(home, ".settings", "config"), join(home, ".config"));
+		switchedOnUnder(join(home, ".elsewhere", "config"));
+		symlinkSync(join(home, ".elsewhere", "config"), join(home, ".config"));
 
 		expect(await nodeWordFreesOn(home), "linked settings leave it off").toBe(
 			false,
@@ -111,7 +111,7 @@ describe("whether the node's word may free a tree on this machine", () => {
 	});
 
 	it("is off where the config is a link to a file outside the home folder's settings", async () => {
-		const kept = join(home, ".settings", "config.json");
+		const kept = join(home, ".elsewhere", "config.json");
 		configAt(kept, { nodeWordFrees: true });
 		mkdirSync(dirname(nodeWordFreesFile(home)), { recursive: true });
 		symlinkSync(kept, nodeWordFreesFile(home));

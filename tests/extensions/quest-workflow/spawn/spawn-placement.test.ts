@@ -6,7 +6,7 @@ import {
 } from "../../../../extensions/quest-workflow/verbs/spawn-held.ts";
 import type { Need } from "../../../../lib/mesh/placement.ts";
 
-// This machine is never kestrel, as in the held spawn's own tests.
+// This machine is osprey, as in the held spawn's own tests.
 vi.mock("node:os", async (actual) => ({
 	...(await actual<typeof import("node:os")>()),
 	hostname: () => "osprey",

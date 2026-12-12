@@ -565,19 +565,19 @@ describe("requesting reviewers", () => {
 		const { exec, calls } = fakeExec(
 			reviewerAnswers({
 				users: [{ login: "wren" }],
-				teams: [{ slug: "acheloians" }],
+				teams: [{ slug: "wharfinger" }],
 			}),
 		);
 
 		await githubAuthoring(exec).requestReviewers?.(ref, [
 			"@wren",
-			"O/acheloians",
+			"O/wharfinger",
 		]);
 
 		const sent = JSON.parse(calls[0]?.input ?? "{}") as Record<string, unknown>;
 		expect(sent).toEqual({
 			reviewers: ["wren"],
-			team_reviewers: ["acheloians"],
+			team_reviewers: ["wharfinger"],
 		});
 	});
 
@@ -588,11 +588,11 @@ describe("requesting reviewers", () => {
 
 		const asking = githubAuthoring(exec).requestReviewers?.(ref, [
 			"wren",
-			"o/acheloians",
+			"o/wharfinger",
 		]);
 
 		await expect(asking).rejects.toThrow(
-			/^asked wren; o\/r doesn't list o\/acheloians as requested/,
+			/^asked wren; o\/r doesn't list o\/wharfinger as requested/,
 		);
 	});
 
@@ -605,14 +605,14 @@ describe("requesting reviewers", () => {
 				{
 					number: 7,
 					requested_reviewers: [{ login: "wren" }],
-					requested_teams: [{ slug: "Acheloians" }],
+					requested_teams: [{ slug: "Wharfinger" }],
 				},
 			),
 		);
 
 		await githubAuthoring(exec).requestReviewers?.(ref, [
 			"wren",
-			"o/acheloians",
+			"o/wharfinger",
 		]);
 
 		expect(calls).toHaveLength(1);
@@ -634,12 +634,12 @@ describe("requesting reviewers", () => {
 
 		const asking = githubAuthoring(exec).requestReviewers?.(ref, [
 			"wren",
-			"o/acheloians",
+			"o/wharfinger",
 			"finch",
 		]);
 
 		await expect(asking).rejects.toThrow(
-			"asked wren; o/r lists heron, whom this request didn't name, and not o/acheloians: a team that assigns its reviews to members reads so once it has, and a team without access to the repository reads so too; o/r doesn't list finch as requested",
+			"asked wren; o/r lists heron, whom this request didn't name, and not o/wharfinger: a team that assigns its reviews to members reads so once it has, and a team without access to the repository reads so too; o/r doesn't list finch as requested",
 		);
 	});
 
@@ -738,12 +738,12 @@ describe("requesting reviewers", () => {
 			},
 			{
 				when: ["requested_reviewers"],
-				stdout: JSON.stringify({ users: [], teams: [{ slug: "acheloians" }] }),
+				stdout: JSON.stringify({ users: [], teams: [{ slug: "wharfinger" }] }),
 			},
 		]);
 
 		await expect(
-			githubAuthoring(exec).requestReviewers?.(ref, ["o/acheloians"]),
+			githubAuthoring(exec).requestReviewers?.(ref, ["o/wharfinger"]),
 		).rejects.toThrow(/Reviews may only be requested from collaborators/);
 		expect(calls).toHaveLength(1);
 	});
