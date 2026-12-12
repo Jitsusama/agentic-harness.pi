@@ -35,8 +35,9 @@ describe("gatewayKey", () => {
 				env: {
 					PI_PROXY_API_KEY: " legacy ",
 					PI_PROXY_AUTH_HEADER: "Bearer bearer",
-					SHOPIFY_PROXY_KEY: "canonical",
+					LAUNCHER_KEY: "canonical",
 				},
+				keyVariables: ["LAUNCHER_KEY"],
 				resolve,
 				stampFile,
 			});
@@ -46,23 +47,66 @@ describe("gatewayKey", () => {
 			expect(issued).toEqual([]);
 		});
 
+		it("takes a usable bearer above a variable it was told", async () => {
+			const key = gatewayKey({
+				env: {
+					PI_PROXY_AUTH_HEADER: "Bearer bearer",
+					LAUNCHER_KEY: "canonical",
+				},
+				keyVariables: ["LAUNCHER_KEY"],
+				resolve,
+				stampFile,
+			});
+			expect(
+				await key.current(),
+				"a told variable was read ahead of the header's bearer",
+			).toBe("bearer");
+		});
+
 		it("skips blank and bang values as the launcher does", async () => {
 			const key = gatewayKey({
 				env: {
 					PI_PROXY_API_KEY: "  ",
 					PI_PROXY_AUTH_HEADER: "Bearer !op://vault/key",
-					SHOPIFY_PROXY_KEY: "canonical",
+					LAUNCHER_KEY: "canonical",
 				},
+				keyVariables: ["LAUNCHER_KEY"],
 				resolve,
 				stampFile,
 			});
 			expect(await key.current()).toBe("canonical");
 		});
 
+		it("takes the first usable of the variables it was told, in their order", async () => {
+			const key = gatewayKey({
+				env: { LAUNCHER_KEY: " ", OTHER_KEY: "other", LAST_KEY: "last" },
+				keyVariables: ["LAUNCHER_KEY", "OTHER_KEY", "LAST_KEY"],
+				resolve,
+				stampFile,
+			});
+			expect(await key.current()).toBe("other");
+		});
+
+		it("reads no variable it wasn't told of", async () => {
+			await stamp("2026-11-10T07:00:00-05:00");
+			const key = gatewayKey({
+				env: { LAUNCHER_KEY: "canonical" },
+				resolve,
+				stampFile,
+				now: () => NOON,
+			});
+			expect(await key.current()).toBe("key-1");
+			expect(
+				key.inherited,
+				"a variable it wasn't told of is not inherited",
+			).toBe(false);
+		});
+
 		it("resolves the personal key when nothing usable is inherited", async () => {
 			await stamp("2026-11-10T07:00:00-05:00");
 			const key = gatewayKey({
-				env: { SHOPIFY_PROXY_KEY: "!unset" },
+				env: { LAUNCHER_KEY: "!unset" },
+				keyVariables: ["LAUNCHER_KEY"],
 				resolve,
 				stampFile,
 				now: () => NOON,

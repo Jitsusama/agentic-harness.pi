@@ -42,8 +42,20 @@ function prCommand(action: "create" | "edit" = "create"): PrCommand {
 	};
 }
 
-/** A pi/ctx pair with no UI, remembering what signatures were stored. */
-function context(stored: string[] = []): {
+/** The origin of a checkout whose changes GitHub cannot see. */
+const ELSEWHERE = "git@longshore.harbour.test:quay/world.git";
+
+/** The origin of a checkout GitHub hosts. */
+const ON_GITHUB = "git@github.com:Jitsusama/agentic-harness.pi.git";
+
+/**
+ * A pi/ctx pair with no UI, in a checkout of the origin given,
+ * remembering what signatures were stored.
+ */
+function context(
+	stored: string[] = [],
+	origin = ELSEWHERE,
+): {
 	pi: ExtensionAPI;
 	ctx: ExtensionContext;
 	stored: string[];
@@ -56,7 +68,7 @@ function context(stored: string[] = []): {
 		},
 		exec: async () => ({
 			code: 0,
-			stdout: "git@gitstream.shopify.io:shop/world.git",
+			stdout: origin,
 			stderr: "",
 		}),
 	} as unknown as ExtensionAPI;
@@ -75,12 +87,15 @@ function context(stored: string[] = []): {
 	return { pi, ctx, stored };
 }
 
-/** A provider that claims this checkout and can open changes. */
+/** A provider that claims a checkout of its own host's and can open changes. */
 function hostingProvider() {
 	return stubProvider({
 		id: "meteorite",
 		priority: 50,
-		claimRepo: () => ({ key: "meteorite:shop/world" }),
+		claimRepo: (probe) =>
+			probe.remoteUrls?.includes(ELSEWHERE)
+				? { key: "meteorite:quay/world" }
+				: null,
 		capabilities: {
 			authoring: {
 				propose: true,
@@ -142,7 +157,10 @@ describe("redirecting gh pr create to the review tools", () => {
 			stubProvider({
 				id: "github",
 				priority: 10,
-				claimRepo: () => ({ key: "github:Jitsusama/agentic-harness.pi" }),
+				claimRepo: (probe) =>
+					probe.remoteUrls?.includes(ON_GITHUB)
+						? { key: "github:Jitsusama/agentic-harness.pi" }
+						: null,
 				capabilities: {
 					authoring: {
 						propose: true,
@@ -162,7 +180,7 @@ describe("redirecting gh pr create to the review tools", () => {
 				},
 			}),
 		);
-		const { pi, ctx } = context();
+		const { pi, ctx } = context([], ON_GITHUB);
 
 		const result = await createPrGuardian(pi).review(prCommand(), ctx);
 

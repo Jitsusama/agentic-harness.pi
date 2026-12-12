@@ -61,14 +61,10 @@ import type {
 import { conversationBuilds, type Live } from "./conversation-build.ts";
 import { leaveToStart, restGivenUp } from "./given-up.ts";
 import type { StandingOpen } from "./gone-folder.ts";
-import {
-	HARNESS_SETTINGS_VARIABLE,
-	type HarnessRequest,
-	harnessSettings,
-} from "./harness-settings.ts";
+import { type HarnessRequest, launchSettings } from "./harness-settings.ts";
 import { heldLogs } from "./held-logs.ts";
 import { loadHostPi } from "./host-pi.ts";
-import { KEY_VARIABLES, keptRequests } from "./kept-requests.ts";
+import { keptRequests } from "./kept-requests.ts";
 import { parkPresence, pausedAsParked } from "./park-presence.ts";
 import { parking } from "./parking.ts";
 import { piLibrary } from "./pi-library.ts";
@@ -127,7 +123,7 @@ export async function createEngine(
 	const { countLeftOut } = await import("./kept-history-session.ts");
 	// Before any conversation's extensions load, so the first subagent finds it.
 	pinSubagentInstall(hostedSubagentInstall(pi));
-	if (options.key) pinSubagentKey(options.key, KEY_VARIABLES);
+	if (options.key) pinSubagentKey(options.key, options.host.keyVariables);
 	const sessions = piSessions(pi.modules);
 	const builtIns = piBuiltInExtensions(pi.modules);
 	const trust = projectTrust(pi.modules);
@@ -390,8 +386,9 @@ export async function createEngine(
 			env: {
 				...options.env,
 				...launch,
-				[HARNESS_SETTINGS_VARIABLE]: harnessSettings(
-					options.env[HARNESS_SETTINGS_VARIABLE],
+				...launchSettings(
+					options.launchSettingsVariable,
+					options.env,
 					{ attended: traits.attended },
 					request,
 					{ version: pi.version },

@@ -434,7 +434,7 @@ function writeAgentFolder(api: string): void {
 				[PROVIDER]: {
 					baseUrl: "http://faux.invalid",
 					api,
-					apiKey: "$SHOPIFY_PROXY_KEY",
+					apiKey: "$PI_PROXY_API_KEY",
 					models: [
 						[MODEL, "Faux"],
 						[OTHER_MODEL, "Faux Two"],

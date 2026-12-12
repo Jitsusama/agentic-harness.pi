@@ -4,8 +4,8 @@
  * `itOnlyOn` (tests/host/end-to-end/support/only-on.mts) skips a case on
  * every platform but the one it names, and `pnpm test:host`'s reporter
  * and the proof's judge let such a skip by only for a case Linux runs,
- * skipped on a Mac (LINUX_ONLY_ON_A_MAC). Optimus, on Linux, is the only
- * platform whose run clears a merge, and every case must run there, so a
+ * skipped on a Mac (LINUX_ONLY_ON_A_MAC). Only a Linux run clears a
+ * merge, and every case must run there, so a
  * case written `itOnlyOn("darwin", ...)` would fail that gate; it is
  * refused here first, saying the file and line, so whoever is turning
  * test:host green is told before the gate tells them. `onlyOnBody`, the
@@ -115,7 +115,7 @@ describe("host cases marked as one platform's", () => {
 			);
 		expect(
 			others,
-			`these mark a host case as only another platform's than ${LINUX_ONLY_ON_A_MAC.onlyOn}, which optimus's gate refuses, since every case must run on the Linux run that clears a merge: make the case run on ${LINUX_ONLY_ON_A_MAC.onlyOn}, or mark it itOnlyOn("${LINUX_ONLY_ON_A_MAC.onlyOn}", why) if only ${LINUX_ONLY_ON_A_MAC.onlyOn} can run it`,
+			`these mark a host case as only another platform's than ${LINUX_ONLY_ON_A_MAC.onlyOn}, which the host gate refuses, since every case must run on the Linux run that clears a merge: make the case run on ${LINUX_ONLY_ON_A_MAC.onlyOn}, or mark it itOnlyOn("${LINUX_ONLY_ON_A_MAC.onlyOn}", why) if only ${LINUX_ONLY_ON_A_MAC.onlyOn} can run it`,
 		).toEqual([]);
 	});
 });
