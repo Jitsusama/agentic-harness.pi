@@ -39,6 +39,9 @@ const PASTED_VARIABLE = "PI_PASTED_DIR";
 /** The file in a session's folder that says which process holds it. */
 const HELD = ".held";
 
+/** What a pasted picture's file is named, as pi's own paste names one. */
+const PASTED = /^pi-clipboard-[A-Za-z0-9._-]+$/;
+
 /** How long a folder nobody holds is left after its last write. */
 export const UNHELD_MS = 60 * 60_000;
 
@@ -92,10 +95,11 @@ export function holdPasted(
 }
 
 /**
- * Remove the folder of `session` under `root` and each file in it, and
- * answer how many files went. A link is removed as itself and never
- * followed, and a folder within is left, with the folder that holds
- * it: nothing pasted makes one. Never throws.
+ * Remove the folder of `session` under `root` and each pasted picture
+ * in it, and answer how many pictures went. A link is removed as itself
+ * and never followed. A file of any other name and a folder within are
+ * left, with the folder that holds them: nothing pasted makes one.
+ * Never throws.
  */
 export function dropPasted(root: string, session: string): number {
 	const folder = pastedFolder(root, session);
@@ -106,6 +110,9 @@ export function dropPasted(root: string, session: string): number {
 		// In one order on every machine, so what is left is the same.
 		for (const name of readdirSync(folder).sort()) {
 			const path = join(folder, name);
+			// Only what a paste made, and the mark: a root named by mistake
+			// holds other folders, whose files are nobody's to remove here.
+			if (name !== HELD && !PASTED.test(name)) continue;
 			if (isFolder(path)) continue;
 			unlinkSync(path);
 			if (name !== HELD) gone += 1;

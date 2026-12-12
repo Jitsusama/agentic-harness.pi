@@ -78,10 +78,13 @@ The widget gives that folder its life, on every platform
   nobody holds: one whose process has gone, or that names none, an
   hour after anything was last written in it.
 
-A link in the folder is removed as itself and never followed, and a
-folder standing within it is left. In a host every conversation shares
-the host's process, so a conversation that ended without its end being
-run keeps its folder until the host itself goes.
+Only a file named as a paste names one (`pi-clipboard-` and what
+follows) is removed, with the folder's mark. A link so named is
+removed as itself and never followed; a file of any other name, and a
+folder standing within, are left with the folder holding them. In a
+host every conversation shares the host's process, so a conversation
+that ended without its end being run keeps its folder until the host
+itself goes.
 
 Known limits: a picture pasted and not yet read is gone if its session
 ends before the model opens it; every session of one account on a
