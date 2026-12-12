@@ -196,6 +196,30 @@ describe("storeHolds", () => {
 		expect((await storeHolds(join(root, "gone"))).kind).toBe("untold");
 	});
 
+	it("closes the store it opened, read or not", async () => {
+		const closes: string[] = [];
+		const watched: typeof openDb = async (path, options) => {
+			const db = await openDb(path, options);
+			return {
+				...db,
+				all: (sql, params) => db.all(sql, params),
+				close: async () => {
+					closes.push(path);
+					await db.close();
+				},
+			};
+		};
+		const read = await closed("read", { tasks: ["running"] });
+		const bare = join(root, "bare");
+		await mkdir(bare);
+		await (await openDb(join(bare, STORE))).close();
+
+		expect((await storeHolds(read, watched)).kind).toBe("holding");
+		expect((await storeHolds(bare, watched)).kind).toBe("untold");
+
+		expect(closes).toEqual([join(read, STORE), join(bare, STORE)]);
+	});
+
 	it("says its why in one line", async () => {
 		const folder = join(root, "filler");
 		await mkdir(folder);

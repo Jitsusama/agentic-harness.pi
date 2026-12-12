@@ -81,9 +81,13 @@ function opening(
  * input queued or placed; what it holds where it holds either; and
  * untold, with why, where the folder or the store can't be read or
  * what stands beside the store is no shape read here. Never rejects,
- * makes no file and moves no date.
+ * makes no file and moves no date, and closes what it opened through
+ * `open`, the package's own opener unless a case hands in another.
  */
-export async function storeHolds(folder: string): Promise<StoreHolds> {
+export async function storeHolds(
+	folder: string,
+	open: typeof openDb = openDb,
+): Promise<StoreHolds> {
 	let beside: string[];
 	try {
 		const names = await fs.readdir(folder);
@@ -97,7 +101,7 @@ export async function storeHolds(folder: string): Promise<StoreHolds> {
 		return untold(`beside its store stand ${beside.sort().join(", ")}`);
 	let db: Db;
 	try {
-		db = await openDb(join(folder, STORE), how);
+		db = await open(join(folder, STORE), how);
 	} catch (error) {
 		return untold(error);
 	}

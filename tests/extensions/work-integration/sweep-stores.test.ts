@@ -217,14 +217,14 @@ function engineUnder(): {
  * beside a roster that holds nothing; marked as first seen unheld
  * `marked` days ago where that is given.
  */
-function unheld(days: number, marked?: number): string {
+function unheld(days: number, marked?: number, id = A): string {
 	const { engine, rosters } = engineUnder();
 	mkdirSync(rosters, { recursive: true });
 	writeFileSync(
 		rosterPath(KEY, rosters),
 		JSON.stringify({ v: 1, key: KEY, sessions: [] }),
 	);
-	const folder = join(engine, KEY, A);
+	const folder = join(engine, KEY, id);
 	mkdirSync(folder, { recursive: true });
 	writeFileSync(join(folder, "durable.sqlite"), "x".repeat(5000));
 	const then = new Date(Date.now() - days * DAY);
@@ -232,7 +232,7 @@ function unheld(days: number, marked?: number): string {
 	utimesSync(folder, then, then);
 	if (marked !== undefined) {
 		mkdirSync(join(engine, KEY, ".unheld"), { recursive: true });
-		const mark = join(engine, KEY, ".unheld", A);
+		const mark = join(engine, KEY, ".unheld", id);
 		writeFileSync(mark, "");
 		const since = new Date(Date.now() - marked * DAY);
 		utimesSync(mark, since, since);
@@ -314,6 +314,27 @@ describe("enginePassLine", () => {
 		expect(line).toMatch(
 			/; store still holding work 1 \([1-9][0-9]* bytes\); store that can't be read 0 \(0 bytes\); left for an input still queued: work-attended\/a0000000-/,
 		);
+	});
+
+	it("names twelve of the folders left for an input, and counts the rest", async () => {
+		const ids = Array.from(
+			{ length: 14 },
+			(_, n) => `a0000000-0000-4000-8000-0000000000${n + 10}`,
+		);
+		for (const id of ids) unheld(8, 8, id);
+
+		const line = await enginePassLine(
+			asking({
+				pass: {
+					...engineUnder(),
+					holds: async () => ({ kind: "holding", tasks: 0, queued: 1 }),
+				},
+			}),
+		);
+
+		const named = line.split("left for an input still queued: ")[1];
+		expect(named?.split(", ").length, named).toBe(12);
+		expect(named?.endsWith(`${KEY}/${ids[11]} and 2 more`), named).toBe(true);
 	});
 
 	it("says what it left because its store couldn't be read, and names none", async () => {
