@@ -590,7 +590,7 @@ describe("saying a run parked", () => {
 });
 
 describe("a park the machine's boot outlived", () => {
-	// 11-07 19:15: optimus rebooted, and all 11 markers still stood, each
+	// 11-07 19:15: the machine rebooted, and all 11 markers still stood, each
 	// naming a wake file whose holder the boot took.
 	const parkedAt = new Date("2026-11-07T22:37:54.000Z");
 	const booted = () => Date.parse("2026-11-08T00:15:37.000Z");

@@ -11,7 +11,7 @@ import {
 	RATE_LIMIT,
 } from "../../../../lib/internal/spend/claude-plan.ts";
 
-/** As the provider wrote it on optimus, 2026-10-25. */
+/** As the provider wrote it, 2026-10-25. */
 function said(over: Record<string, unknown> = {}, windows?: unknown) {
 	return {
 		type: RATE_LIMIT,

@@ -55,7 +55,7 @@ describe("parking", () => {
 
 	it("parks what a name is part of: a repository, a folder or a quest", () => {
 		expect(parkedBy([stop("named:checkout")])).toEqual(["named:checkout"]);
-		expect(parkedBy([stop("named:aquifer")])).toEqual([]);
+		expect(parkedBy([stop("named:cistern")])).toEqual([]);
 	});
 
 	it("parks nobody for one change, which the write guard holds alone", () => {
@@ -79,7 +79,7 @@ describe("asksRepos", () => {
 		expect({
 			wider: asksRepos([stop("quest:QEST-A"), stop("everything")]),
 			repo: asksRepos([stop("repo:example/shop")]),
-			named: asksRepos([stop("named:aquifer")]),
+			named: asksRepos([stop("named:cistern")]),
 		}).toEqual({ wider: false, repo: true, named: true });
 	});
 });
