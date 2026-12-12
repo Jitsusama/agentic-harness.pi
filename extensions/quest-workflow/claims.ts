@@ -265,8 +265,14 @@ export function whyQuestsUnread(questsRoot: string): string | undefined {
 export function questStatusesAt(
 	questsRoot: string,
 ): Map<string, string> | undefined {
-	// Not yet read: the cases beside this say what it must.
-	return questsRoot === "" ? new Map() : undefined;
+	if (whyQuestsUnread(questsRoot) !== undefined) return undefined;
+	const statuses = new Map<string, string>();
+	for (const store of storesOf(questsRoot)) {
+		for (const [id, quest] of discoverQuests(store).index.quests) {
+			if (!statuses.has(id)) statuses.set(id, quest.doc.frontMatter.status);
+		}
+	}
+	return statuses;
 }
 
 /**

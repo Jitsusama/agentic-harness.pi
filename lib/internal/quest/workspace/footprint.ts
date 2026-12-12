@@ -36,6 +36,7 @@ import { existsSync } from "node:fs";
 import { join, sep } from "node:path";
 import { type Exec, spawnExec } from "../../../core/exec/index.ts";
 import type { QuestTree } from "../../../quest/types.ts";
+import { isSealedStatus } from "../status.ts";
 
 /** How much a path holds. */
 export interface Size {
@@ -79,14 +80,6 @@ export interface Holdings {
 /** Whether `path` is `root` or lies under it. */
 function under(path: string, root: string): boolean {
 	return path === root || path.startsWith(root + sep);
-}
-
-/** Statuses after which a quest needs nothing it made. */
-const FINISHED: ReadonlySet<string> = new Set(["concluded", "retired"]);
-
-/** Whether a quest of this status is finished: concluded or retired. */
-export function isFinishedStatus(status: string): boolean {
-	return FINISHED.has(status);
 }
 
 /**
@@ -294,7 +287,7 @@ export async function measureHoldings(
 			id: quest.id,
 			...(quest.title !== undefined ? { title: quest.title } : {}),
 			status: quest.status,
-			finished: isFinishedStatus(quest.status),
+			finished: isSealedStatus(quest.status),
 			...(workspace ? { workspace } : {}),
 			made,
 			adopted,
