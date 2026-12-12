@@ -301,9 +301,19 @@ export function proposedOnThisMachine(dir: string, url: string): boolean {
 	);
 }
 
+/**
+ * The calls that review a session's own change, in the order they are
+ * made, as a refusal ends on them: said in plain letters, as each is
+ * sent, so a session refused is not left to find which tool and action.
+ * The council's tool is one a session may not have listed, so the words
+ * say what loads it; reviewers are asked only where the repository has
+ * readers besides the person, who is never asked to read his own.
+ */
+const REVIEW_IT =
+	"call review_ask, which tool_search loads where it isn't listed, with action council and the change, fix what holds, then call review_offer with action ready and, where others read this repository's changes, again with action reviewers and who should read it.";
+
 /** What to do instead of pointing the person at a change his sessions put up. */
-const OWN_CHANGE_INSTEAD =
-	"The person reviews no change his sessions put up (Joel, 24 November: review it yourself, take it out of draft and ask for review when you are comfortable with it). Have a council read it, fix what holds, mark it ready and ask its reviewers with review_offer; what only he can decide goes to him as a question, through mesh_send to person, saying what to decide in words rather than asking anyone to put the change on his look list.";
+const OWN_CHANGE_INSTEAD = `The person reviews no change his sessions put up (Joel, 24 November: review it yourself, take it out of draft and ask for review when you are comfortable with it). What only he can decide goes to him in words, never as the change on his look list: call mesh_send with intent question, to person, saying what to decide. For the change itself, ${REVIEW_IT}`;
 
 /** An owner's folder that is a quest's, rather than a session's. */
 const QUEST_FOLDER = /^QEST-\d{8}-[A-Z0-9]+$/;
@@ -336,11 +346,11 @@ export const OWN_CHANGE_REFUSED = `This session or its quest proposed that chang
 
 /**
  * What to do with a change nobody could say the author of: it may be
- * his sessions' or a colleague's, so both ways on are named, and the
- * second still reaches him, in words rather than on the look list.
+ * his sessions' or a colleague's, so both ways on are named: the
+ * session's own road first, as the likelier, and then the one that
+ * still reaches him, in words rather than on the look list.
  */
-const UNSURE_INSTEAD =
-	"If one of his sessions wrote it, review it yourself: have a council read it, fix what holds, mark it ready and ask its reviewers with review_offer. If someone else wrote it, tell him through mesh_send to person, with its link, what it is and why he should look.";
+const UNSURE_INSTEAD = `If one of his sessions wrote it, review it yourself: ${REVIEW_IT} If someone else wrote it, call mesh_send with intent question, to person, giving its link, what it is and why he should look.`;
 
 /** A compared key's path names a pull request, or a tab, file or diff of one. */
 const PULL_REQUEST_PATH = /^https:\/\/[^/]+\/[^/]+\/[^/]+\/pull\/\d+(?:\/|$)/;
@@ -361,7 +371,9 @@ export function authoredRefusal(
 ): string | undefined {
 	switch (authored.by) {
 		case "signed-in":
-			return `${authored.author} wrote that change, the account every one of the person's sessions proposes under. ${OWN_CHANGE_INSTEAD}`;
+			// The rule before the name: the harness log keeps a refusal by
+			// its first clause, which is then the same whoever is signed in.
+			return `The account every one of the person's sessions proposes under wrote that change (${authored.author}). ${OWN_CHANGE_INSTEAD}`;
 		case "unknown":
 			return `Its host couldn't say who wrote that change (${authored.why}), and a change his own account wrote never goes on his look list. ${UNSURE_INSTEAD}`;
 		case "unanswered":
