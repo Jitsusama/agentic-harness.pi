@@ -43,6 +43,11 @@ export interface OpenOptions {
 	 * statement that would change it fails in the driver.
 	 */
 	readonly readOnly?: boolean;
+	/**
+	 * Open as a file nothing changes while it is read: without write
+	 * access, taking no lock and making no file beside it.
+	 */
+	readonly immutable?: boolean;
 }
 
 /** Open a SQLite database at the given path (`:memory:` for tests). */

@@ -71,6 +71,7 @@ import {
 } from "../../internal/files/pass.ts";
 import { stateDir } from "../../internal/paths.ts";
 import { madeByRead } from "./engine-folders.ts";
+import type { StoreHolds } from "./engine-holding.ts";
 import {
 	type HeldStatus,
 	heldSessionStatus,
@@ -125,6 +126,11 @@ export interface EnginePassOptions {
 	 * between a pass's two reads.
 	 */
 	readonly held?: (id: string, hostKey: string) => Promise<HeldStatus>;
+	/**
+	 * How what a folder's store still holds is read; from the store
+	 * itself unless a test says.
+	 */
+	readonly holds?: (folder: string) => Promise<StoreHolds>;
 }
 
 /**
@@ -194,6 +200,16 @@ export interface EnginePass {
 	undated: number;
 	/** Left: not a plain folder of plain files. */
 	odd: number;
+	/** Left: its store still holds work for its engine. */
+	holding: number;
+	/** The bytes those hold on the disk. */
+	holdingBytes: number;
+	/** Of those, each left for an input still queued, as its key and id. */
+	queued: string[];
+	/** Left: what its store holds can't be told. */
+	untold: number;
+	/** The bytes those hold on the disk. */
+	untoldBytes: number;
 	/** Said where it stopped at the most a pass frees, more left or not. */
 	full?: true;
 	/** The hold laid under it, where one stopped it before it ran dry. */
@@ -389,6 +405,11 @@ async function passed(
 		recent: 0,
 		undated: 0,
 		odd: 0,
+		holding: 0,
+		holdingBytes: 0,
+		queued: [],
+		untold: 0,
+		untoldBytes: 0,
 	};
 	const before = began - KEPT_MS;
 	const ready: Ready[] = [];

@@ -20,6 +20,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { StoreHolds } from "../../../lib/core/session/engine-holding.ts";
 import {
 	engineFoldersStamp,
 	enginePassHeldBy,
@@ -41,16 +42,35 @@ const DAY = 24 * 60 * 60 * 1000;
 const HOUR = 60 * 60 * 1000;
 /** The moment every case's pass begins at. */
 const NOW = Date.UTC(2026, 11, 12, 7, 0, 0);
-const LEFT = { held: 0, unknown: 0, recent: 0, undated: 0, odd: 0 };
+const LEFT = {
+	held: 0,
+	unknown: 0,
+	recent: 0,
+	undated: 0,
+	odd: 0,
+	holding: 0,
+	holdingBytes: 0,
+	queued: [],
+	untold: 0,
+	untoldBytes: 0,
+};
 
 let root: string;
-let from: { engine: string; rosters: string; now: () => number };
+let from: {
+	engine: string;
+	rosters: string;
+	now: () => number;
+	holds: (folder: string) => Promise<StoreHolds>;
+};
 beforeEach(async () => {
 	root = await mkdtemp(join(tmpdir(), "engine-pass-"));
 	from = {
 		engine: join(root, "host-engine"),
 		rosters: join(root, "host-rosters"),
 		now: () => NOW,
+		// These cases' stores are filler, so each is said to hold
+		// nothing: what a store holds has its own cases beside these.
+		holds: async () => ({ kind: "nothing" }),
 	};
 });
 afterEach(async () => {

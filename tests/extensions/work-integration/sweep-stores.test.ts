@@ -28,6 +28,7 @@ import {
 	agedResultsStamp,
 	ageStoredResults,
 } from "../../../lib/core/result/aging.ts";
+import type { StoreHolds } from "../../../lib/core/session/engine-holding.ts";
 import {
 	engineFoldersStamp,
 	sightEngineFolders,
@@ -76,11 +77,14 @@ async function tookAsSaid(what: string, stamp: string): Promise<string[]> {
 	return line.split(", ").slice(3);
 }
 
-/** The counts the stamp at `stamp` holds beside its times and its bytes. */
+/**
+ * The counts the stamp at `stamp` holds beside its times, its bytes
+ * and the folders it names as left for an input queued.
+ */
 function countsIn(stamp: string): string[] {
 	const said: unknown = JSON.parse(readFileSync(stamp, "utf8"));
 	if (typeof said !== "object" || said === null) return [];
-	const apart = ["began", "ended", "full", "bytes", "heldBy"];
+	const apart = ["began", "ended", "full", "bytes", "heldBy", "queued"];
 	return Object.keys(said)
 		.filter((key) => !apart.includes(key))
 		.sort();
@@ -194,10 +198,17 @@ const KEY = "work-attended";
 const A = "a0000000-0000-4000-8000-000000000001";
 
 /** Where the engine's folders and the rosters lie under the root. */
-function engineUnder(): { engine: string; rosters: string } {
+function engineUnder(): {
+	engine: string;
+	rosters: string;
+	holds: (folder: string) => Promise<StoreHolds>;
+} {
 	return {
 		engine: join(root, "host-engine"),
 		rosters: join(root, "host-rosters"),
+		// These cases' stores are filler, so each is said to hold
+		// nothing unless a case says what one holds.
+		holds: async () => ({ kind: "nothing" }),
 	};
 }
 
@@ -243,6 +254,10 @@ describe("what a real pass stamps, for the engine's folders", () => {
 			"written within seven days and left 0",
 			"not yet seen unheld seven days and left 0",
 			"not a plain folder and left 0",
+			"store still holding work and left 0",
+			"their bytes 0",
+			"store that can't be read and left 0",
+			"their bytes 0",
 			expect.stringMatching(/^0\.0 MiB$/),
 		]);
 		expect(countsIn(stamp), "every count the pass wrote is one said").toEqual(
@@ -267,7 +282,8 @@ describe("enginePassLine", () => {
 
 	const LEFT_NONE =
 		"left: held by a roster 0; rosters unread 0; written within seven days 0; " +
-		"not yet seen unheld seven days 0; not a plain folder 0";
+		"not yet seen unheld seven days 0; not a plain folder 0; " +
+		"store still holding work 0 (0 bytes); store that can't be read 0 (0 bytes)";
 
 	it("takes what may go, and says the folders, the bytes freed and the seconds", async () => {
 		const folder = unheld(8, 8);
@@ -279,6 +295,43 @@ describe("enginePassLine", () => {
 		);
 		expect(line.endsWith(LEFT_NONE), line).toBe(true);
 		expect(existsSync(folder), "the folder").toBe(false);
+	});
+
+	it("says what it left for the work its store still holds, and names one left for an input queued", async () => {
+		const folder = unheld(8, 8);
+
+		const line = await enginePassLine(
+			asking({
+				pass: {
+					...engineUnder(),
+					holds: async () => ({ kind: "holding", tasks: 0, queued: 1 }),
+				},
+			}),
+		);
+
+		expect(existsSync(folder), "the folder").toBe(true);
+		expect(line).toMatch(/^engine folders: took 0, 0 bytes freed /);
+		expect(line).toMatch(
+			/; store still holding work 1 \([1-9][0-9]* bytes\); store that can't be read 0 \(0 bytes\); left for an input still queued: work-attended\/a0000000-/,
+		);
+	});
+
+	it("says what it left because its store couldn't be read, and names none", async () => {
+		const folder = unheld(8, 8);
+
+		const line = await enginePassLine(
+			asking({
+				pass: {
+					...engineUnder(),
+					holds: async () => ({ kind: "untold", why: "not a database" }),
+				},
+			}),
+		);
+
+		expect(existsSync(folder), "the folder").toBe(true);
+		expect(line).toMatch(
+			/; store still holding work 0 \(0 bytes\); store that can't be read 1 \([1-9][0-9]* bytes\)$/,
+		);
 	});
 
 	it("marks a folder it sees unheld for the first time, and takes none that run", async () => {
