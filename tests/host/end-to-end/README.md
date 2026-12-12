@@ -110,7 +110,11 @@ both, a steer to the old address reaches it and its query of the old
 handle answers. Neither is ever started twice, with the host dead or
 back: the next boot's restore file marks both hosted, so the launcher's
 Reopen Them All opens only a viewer of each, giving it its window back
-with no second pi, and `quest reopen-sessions` names neither.
+with no second pi, and `quest reopen-sessions` names neither. E34, in
+the same file, removes a held conversation's engine folder while its
+host is dead, as the sweep's pass over engine folders removes one
+nothing has held for a week: the new host resumes it idle on its log,
+makes its store anew, and the handle cited before still answers.
 
 rollback.test.ts is E5, the rollback drill: one conversation is closed
 in the host and its log opened in a plain `pi --session`, which

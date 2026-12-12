@@ -1,11 +1,13 @@
 /**
- * What the host engine's folders hold, counted and never removed.
+ * What the host engine's folders hold, counted here and never
+ * removed here.
  *
  * A host keeps a folder for each conversation under its key's engine
- * folder, with the conversation's durable store in it, and nothing
+ * folder, with the conversation's durable store in it, and no host
  * removes one: a close only closes the store. This reads how many
  * stand and what they weigh, by what could be said of each from the
- * disk alone, so a rule for removing them can be chosen from numbers.
+ * disk alone: the numbers the rule that removes them was chosen
+ * from (engine-pass.ts), and what shows what that rule leaves.
  * The unheld and quiet are counted again by how long they have been
  * so, past seven days and past thirty, since a rule that keeps what
  * was written lately needs to know what lies beyond its line. It
@@ -273,7 +275,7 @@ async function readLogIds(
 }
 
 /**
- * One line for a journal: every tally, and that nothing was removed.
+ * One line for a journal: every tally, as the folders stand.
  * The parts before the ages add up to the whole; the ages are said in
  * one part, as counts within the unheld and a day quiet, the thirty
  * days' within the seven days'.
@@ -293,7 +295,7 @@ export function engineFoldersLine(count: EngineFolders): string {
 		bytes: all.reduce((sum, tally) => sum + tally.bytes, 0),
 	};
 	return [
-		`host engine folders, counted and none removed: ${said(whole)}`,
+		`host engine folders, counted: ${said(whole)}`,
 		`held by a roster ${said(count.held)}`,
 		`rosters unread ${said(count.unknown)}`,
 		`unheld and written within a day ${said(count.recent)}`,

@@ -168,8 +168,12 @@ A reaper deletes only on unheld.
 
 engine-folders.ts counts what the host engine keeps for each
 conversation, `host-engine/<key>/<id>` in the package state folder,
-and removes none of it: nothing removes such a folder, and one holds
-its conversation's durable store. countEngineFolders() tallies folders
+and removes none of it; one holds its conversation's durable store.
+engine-pass.ts is what removes them: sightEngineFolders() marks a
+folder the first time no roster holds it, takeEngineFolders()
+removes, up to two gibibytes a pass, those seen unheld and unwritten
+for seven days, and engine-pass-when.ts says at which moments a
+pass may ride. countEngineFolders() tallies folders
 and the bytes of their files under the one thing the disk says of
 each: held by a roster; rosters unread; unheld and written within a
 day; unheld, a day quiet, its session log gone; the same with its log

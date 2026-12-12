@@ -72,12 +72,15 @@ const CODE_RULES = "tests/package/code";
 const COUNT_RULES = [
 	"every-long-file-says-why.test.ts",
 	"linters-stay-on.test.ts",
+	"names-stay-out.test.ts",
 	"package-files.ts",
 ];
 /** The long-file rule's list on main: nothing waits. */
 const LONG_LIST = `${CODE_RULES}/long-files-waiting.txt`;
 /** The suppression rule's list, whose one line on main is OLD's. */
 const SUPPRESSION_LIST = `${CODE_RULES}/suppressions-waiting.txt`;
+/** The names rule's list on main: nothing waits. */
+const NAMES_LIST = `${CODE_RULES}/names-waiting.txt`;
 /** A script on main that turns shellcheck off once, and waits. */
 const OLD = "scripts/old.sh";
 /** A script that turns shellcheck off once. */
@@ -131,6 +134,7 @@ async function harness(): Promise<string> {
 		".gitignore": "node_modules\n",
 		[LONG_LIST]: "# Nothing waits.\n",
 		[SUPPRESSION_LIST]: suppressionList(`${OLD} 1`),
+		[NAMES_LIST]: "# Nothing waits.\n",
 		[OLD]: LOOSE,
 	};
 	for (const rule of COUNT_RULES) {
@@ -2488,6 +2492,19 @@ describe("merge-gate.sh", { timeout: GATE_TIMEOUT_MS }, () => {
 		expect(answered.code).toBe(1);
 		expect(answered.said).toContain("no vitest installed");
 		expect(answered.said).toContain("pnpm install --frozen-lockfile");
+	});
+
+	// A rule the gate's list leaves out runs only under a whole pnpm test,
+	// as the first two did until 23 November.
+	it("names each count rule this fixture holds in its own list", () => {
+		const script = readFileSync(join(ROOT, "scripts/merge-gate.sh"), "utf8");
+		for (const rule of COUNT_RULES.filter((file) =>
+			file.endsWith(".test.ts"),
+		)) {
+			expect(script, `the gate's rules should name ${rule}`).toContain(
+				`"$code/${rule} `,
+			);
+		}
 	});
 
 	// A test's own limit wins over the config's, so a rule setting a shorter
