@@ -171,6 +171,43 @@ describe("tidy", () => {
 		expect(answer.details).toMatchObject({ reclaimable: 0 });
 	});
 
+	it("begins its next asking with the trees the last one didn't reach", async () => {
+		const trees: string[] = [];
+		for (const name of ["first", "second", "third"]) {
+			const path = join(scratchDir(), name);
+			await git(checkout(), "worktree", "add", "-q", "-b", name, path);
+			trees.push(path);
+		}
+		// A clock that moves on 100 s each time the survey reads it, and
+		// for no other reader: its two minutes reach one tree.
+		const asking = async (): Promise<string> => {
+			const began = Date.now();
+			let reads = 0;
+			vi.spyOn(Date, "now").mockImplementation(() => {
+				if (new Error("who reads").stack?.includes("tools/survey.ts")) {
+					reads += 1;
+				}
+				return began + Math.max(0, reads - 1) * 100_000;
+			});
+			try {
+				return (await work({ action: "tidy", tree: checkout() })).text;
+			} finally {
+				vi.restoreAllMocks();
+			}
+		};
+		const reached = (text: string): string[] =>
+			trees.filter((path) =>
+				text.includes(`${displayPath(path)}, a tree nothing holds`),
+			);
+
+		const once = await asking();
+		const again = await asking();
+
+		expect(reached(once)).toEqual([trees[0]]);
+		expect(once).toContain("2 trees weren't asked");
+		expect(reached(again)).toEqual([trees[1]]);
+	});
+
 	it("names a tree nothing holds, and sends the reader to reclaim", async () => {
 		const spare = await spareTree();
 		const answer = await work({ action: "tidy", tree: checkout() });
@@ -384,6 +421,36 @@ describe("reclaim", () => {
 		);
 		expect(reclaim.details).toEqual({ ok: true, reclaimed: 0, setAside: 0 });
 		expect(existsSync(inside), "it stays where it was").toBe(true);
+	});
+
+	// Who holds what is read before the trees are asked, and asking
+	// takes up to two minutes: a tree taken up meanwhile is not spare.
+	it("keeps a tree a quest took up while the trees were asked", async () => {
+		const spare = await spareTree();
+		const now = Date.now;
+		let taken = false;
+		// The survey's first reading of the clock is after it has read
+		// who holds what, and before it asks any tree.
+		vi.spyOn(Date, "now").mockImplementation(() => {
+			if (!taken && new Error("who reads").stack?.includes("tools/survey.ts")) {
+				taken = true;
+				claim(spare);
+			}
+			return now();
+		});
+		let answer: Awaited<ReturnType<typeof work>>;
+		try {
+			answer = await work({ action: "reclaim", tree: checkout() });
+		} finally {
+			vi.restoreAllMocks();
+		}
+
+		expect(taken, "the survey read its clock").toBe(true);
+		expect(existsSync(spare), "the tree stands").toBe(true);
+		expect(answer.details).toMatchObject({ reclaimed: 0 });
+		expect(answer.text).toContain(
+			`${displayPath(spare)}: something took it up while the trees were asked, so it stays`,
+		);
 	});
 
 	it("takes back a tree nothing holds and keeps its branch", async () => {
