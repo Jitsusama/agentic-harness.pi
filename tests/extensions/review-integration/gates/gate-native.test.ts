@@ -65,10 +65,10 @@ describe("a gate that looks like its neighbours", () => {
 		// address and a quote is deliberately muted context.
 		const shown = drawn({
 			destination: HERE,
-			context: [{ who: "binks", body: "have a look" }],
+			context: [{ who: "marlo", body: "have a look" }],
 			payload: { as: "replying", body: "done" },
 		});
-		expect(shown).not.toContain("<md:>quay/world");
+		expect(shown).not.toMatch(/<md:\d*>.*quay\/world/);
 		expect(shown.match(/<md:/g)).toHaveLength(1);
 	});
 

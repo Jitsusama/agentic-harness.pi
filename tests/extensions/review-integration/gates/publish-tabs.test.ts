@@ -29,7 +29,7 @@ function thread(id: string, line: number): Thread {
 		id,
 		resolved: false,
 		anchor: { subject: "line", path: "pkg/policy.go", line, blob: "new" },
-		comments: [{ id: `c-${id}`, author: { id: "binks" }, body: "have a look" }],
+		comments: [{ id: `c-${id}`, author: { id: "marlo" }, body: "have a look" }],
 	} as unknown as Thread;
 }
 

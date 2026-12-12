@@ -53,7 +53,7 @@ describe("the payload of a write gate", () => {
 	it("keeps quoted context inset, since quoting is the point there", () => {
 		const drawn = lines({
 			destination: "quay/world#2000980 · meteorite",
-			context: [{ who: "C4 binks", body: "Why not a plain mutex?" }],
+			context: [{ who: "C4 marlo", body: "Why not a plain mutex?" }],
 			payload: { body: "Fixed in 0671cb0." },
 		});
 

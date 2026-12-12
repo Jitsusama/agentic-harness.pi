@@ -9,7 +9,8 @@
  * does not have it.
  *
  * Found by driving: with a Meteorite change attached and a public checkout in
- * front of me, `propose` would have offered the local branch to quay/world,
+ * front of me, `propose` would have offered the local branch to the
+ * attached change's repository,
  * and the gate named a head and a base and never a repo.
  */
 

@@ -1,10 +1,11 @@
 /**
  * A council another machine ran counts as our own review first.
  *
- * Kestrel runs rounds while osprey's memory holds councils back,
+ * One machine runs rounds while another's memory holds councils back,
  * and its ledger is mirrored under runs-from/<node>. Before the gate
  * read the mirror, every such council was invisible here, so each
- * change waited for a last round on osprey (1JQPPC, 21 Nov).
+ * change waited for a last round on the machine that could run none
+ * (1JQPPC, 21 Nov).
  */
 
 import { execFile } from "node:child_process";

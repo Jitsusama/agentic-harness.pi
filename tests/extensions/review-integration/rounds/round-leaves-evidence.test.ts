@@ -40,7 +40,7 @@ import {
 } from "../../../../lib/core/review/index.ts";
 import type { RunReviewerResult } from "../../../../lib/subagent/index.ts";
 
-/** The seven that were asked, named as that round named them. */
+/** The seven that were asked, under made-up names shaped as that round's were. */
 const SEVEN = [
 	"longshore-code",
 	"longshore-test",

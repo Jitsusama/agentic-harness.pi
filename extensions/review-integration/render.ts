@@ -140,7 +140,7 @@ export function readSaysLine(says: {
 
 /** One remark quoted into a gate, so a person sees what is being answered. */
 export interface GateQuote {
-	/** Who said it, with their address where it has one: "C4 binks". */
+	/** Who said it, with their address where it has one: "C4 marlo". */
 	who: string;
 	/** What they said. Clipped: the outgoing text matters more than this. */
 	body: string;

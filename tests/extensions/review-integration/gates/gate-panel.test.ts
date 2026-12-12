@@ -75,7 +75,7 @@ describe("drawing a write gate", () => {
 		const text = drawn({
 			destination: "quay/world#2000980 · meteorite",
 			where: "policy.go:166 · open",
-			context: [{ who: "binks", body: "the parser ignores unknown fields" }],
+			context: [{ who: "marlo", body: "the parser ignores unknown fields" }],
 			payload: { as: "replying as dana.okafor", body: "Fixed in 0671cb0." },
 			consequence: ["then resolves the thread"],
 		});
@@ -97,7 +97,7 @@ describe("drawing a write gate", () => {
 	it("clips a quoted remark, and says it clipped it", () => {
 		const text = drawn({
 			destination: "quay/world#2000980",
-			context: [{ who: "binks", body: longBody(40) }],
+			context: [{ who: "marlo", body: longBody(40) }],
 		});
 		expect(text).toContain("line 1");
 		expect(text).not.toContain("line 40");
@@ -108,18 +108,18 @@ describe("drawing a write gate", () => {
 		const text = drawn({
 			destination: "quay/world#2000980",
 			context: [
-				{ who: "binks", body: longBody(40) },
-				{ who: "evan.lee", body: "fixed in 0671cb0" },
+				{ who: "marlo", body: longBody(40) },
+				{ who: "nia.shaw", body: "fixed in 0671cb0" },
 			],
 		});
-		expect(text).toContain("evan.lee");
+		expect(text).toContain("nia.shaw");
 		expect(text).toContain("fixed in 0671cb0");
 	});
 
 	it("clips the context and not the payload when both are long", () => {
 		const text = drawn({
 			destination: "quay/world#2000980",
-			context: [{ who: "binks", body: longBody(40, "quoted") }],
+			context: [{ who: "marlo", body: longBody(40, "quoted") }],
 			payload: { body: longBody(40, "sending") },
 		});
 		expect(text).toContain("quoted 1");
@@ -147,12 +147,12 @@ describe("drawing a write gate", () => {
 			destination: "quay/world#2000980",
 			where: "policy.go:166 · open",
 			context: [
-				{ who: "binks", body: "the parser ignores unknown fields" },
-				{ who: "evan.lee", body: "fixed in 0671cb0" },
+				{ who: "marlo", body: "the parser ignores unknown fields" },
+				{ who: "nia.shaw", body: "fixed in 0671cb0" },
 			],
 		});
-		expect(text).toContain("binks");
-		expect(text).toContain("evan.lee");
+		expect(text).toContain("marlo");
+		expect(text).toContain("nia.shaw");
 		expect(text).not.toContain("\u21b3");
 	});
 
@@ -160,7 +160,7 @@ describe("drawing a write gate", () => {
 		const panel: GatePanel = {
 			destination: "quay/world#2000980 · meteorite",
 			where: "policy.go:166 · open",
-			context: [{ who: "binks", body: "the parser ignores unknown fields" }],
+			context: [{ who: "marlo", body: "the parser ignores unknown fields" }],
 			payload: { as: "replying as dana.okafor", body: "Fixed in 0671cb0." },
 			consequence: ["then resolves the thread"],
 		};
@@ -186,7 +186,7 @@ describe("drawing a write gate", () => {
 		// lay out inside it, so the words still break in the same places.
 		const panel: GatePanel = {
 			destination: "quay/world#2000980",
-			context: [{ who: "binks", body: "unknown fields" }],
+			context: [{ who: "marlo", body: "unknown fields" }],
 			payload: { body: "Fixed." },
 		};
 		const plain = gateText(panel, WIDTH);
@@ -206,14 +206,14 @@ describe("drawing a write gate", () => {
 		const panel: GatePanel = {
 			destination: "quay/world#2000980",
 			context: [
-				{ who: "C1 binks", body: longBody(12) },
+				{ who: "C1 marlo", body: longBody(12) },
 				{ who: "C2 joel", body: "agreed" },
 			],
 		};
 		const rows = gateLines(panel, fakeTheme(), 60);
 		const said = rows.filter((row) => row.includes("<text>"));
 		expect(said).toEqual([
-			expect.stringMatching(/^ <text> {3}C1 binks:<\/text><muted> /),
+			expect.stringMatching(/^ <text> {3}C1 marlo:<\/text><muted> /),
 			" <text>   C2 joel:</text><muted> agreed</muted>",
 		]);
 		expect(

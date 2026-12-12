@@ -60,7 +60,7 @@ const THREADS = [1, 2, 3].map(
 		({
 			id: `t${n}`,
 			resolved: false,
-			comments: [{ id: `c${n}`, author: { id: "binks" }, body: "have a look" }],
+			comments: [{ id: `c${n}`, author: { id: "marlo" }, body: "have a look" }],
 		}) as unknown as Thread,
 );
 
