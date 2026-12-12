@@ -9,3 +9,10 @@ node_modules
 extensions/*/package-lock.json
 package-lock.json
 coverage/
+# The package is to be a folder of core.nix, whose ignore file names
+# these at any depth for what nix and cargo leave behind. Here they are
+# folders the package keeps (lib/core/result, lib/core/web/target and
+# their like), so they are said kept; alone, these lines change nothing.
+!result
+!result-*
+!target/
