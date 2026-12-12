@@ -96,6 +96,49 @@ describe("a handover", () => {
 
 		expect(readHandover(linked), "a link").toBeUndefined();
 		expect(readHandover(pipe), "a pipe, at once").toBeUndefined();
+		expect(readHandover(linked, true), "a link, asked sure").toBeUndefined();
+	});
+
+	// A file shut to its owner can't be had as root; the builders and
+	// CI run it as a user.
+	it.skipIf(process.getuid?.() === 0)(
+		"reads one that can't be opened as none, and throws for an asker that is sure",
+		() => {
+			const dir = mkdtempSync(join(tmpdir(), "handover-"));
+			const file = writeHandover(dir, handover);
+			chmodSync(file, 0o000);
+
+			try {
+				expect(readHandover(file)).toBeUndefined();
+				expect(() => readHandover(file, true)).toThrow(
+					`${file} can't be read: EACCES`,
+				);
+			} finally {
+				chmodSync(file, 0o600);
+			}
+		},
+	);
+
+	it("reads none where no file is there, sure or not", () => {
+		const dir = mkdtempSync(join(tmpdir(), "handover-"));
+		const gone = join(dir, "s-1.done.json");
+
+		expect(readHandover(gone)).toBeUndefined();
+		expect(readHandover(gone, true)).toBeUndefined();
+	});
+
+	it("reads none where what is there is no done file, sure or not", () => {
+		const dir = mkdtempSync(join(tmpdir(), "handover-"));
+		const file = join(dir, "s-1.done.json");
+		writeFileSync(file, "not json");
+
+		expect(readHandover(file)).toBeUndefined();
+		expect(readHandover(file, true)).toBeUndefined();
+		expect(readHandover(dir, true), "a folder").toBeUndefined();
+		expect(
+			readHandover(join(file, "below"), true),
+			"below what is no folder",
+		).toBeUndefined();
 	});
 
 	it("reads back the fence it ran under and its quest's notes", () => {

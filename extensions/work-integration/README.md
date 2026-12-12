@@ -613,9 +613,20 @@ the system's own profile holds, which only the machine's owner lays;
 one found by the search path still keeps trees and frees none. Where
 the machine's folder of worker sockets lists any, every one listed
 is asked and no other, that folder its owner's alone to write; where
-it lists none, only this session's realm's node and home's are
-asked, and only on Linux, where the fence leaves a command nowhere
-to serve a socket in a node's place. Every node must answer whole.
+it lists none, only sockets in the folder of this session's
+realm's node's socket or of home's are asked, a machine in two
+realms having a node for each there; that folder must be its
+owner's alone to write and no link, each socket a socket and no
+link, and only on Linux, where the fence leaves a command nowhere
+to serve a socket in a node's place. Every node must answer whole,
+so a socket file a dead node left in that folder fails its read and
+nothing is spent until it is gone. A machine in two realms was
+never whole before its second node's socket counted as its own, so
+the first sweep there on the code that counts it is the first to
+put claimed trees' work aside and to tell their providers those
+sessions ended, whatever `nodeWordFrees` says: read that run's line
+before the next. A session started before keeps the old rule until
+it starts again.
 Otherwise nothing is spent that run, and the log line's
 `node.unfreed` says why. A node the system's own reader couldn't
 read, while it read another, may hold a session the others watched
