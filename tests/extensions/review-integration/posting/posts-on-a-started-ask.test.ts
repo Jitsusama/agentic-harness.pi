@@ -80,7 +80,7 @@ describe("a review asked for where the session was started", () => {
 		begins();
 
 		expect(await reviews(281, "approve")).toContain(
-			`Posted an approval on Shopify/world#281 ${STARTED}: "heavily review ${message}".`,
+			`Posted an approval on Harbour/world#281 ${STARTED}: "heavily review ${message}".`,
 		);
 		expect(posts()).toBe(1);
 	});
@@ -94,7 +94,7 @@ describe("a review asked for where the session was started", () => {
 		expect(went).toContain(
 			`Say to the person now what went, with ${link(282)}`,
 		);
-		expect(told.at(-1)).toContain("Posted a review on Shopify/world#282");
+		expect(told.at(-1)).toContain("Posted a review on Harbour/world#282");
 	});
 
 	it("posts on each change read in that run, and again on one it has reviewed", async () => {
@@ -271,7 +271,7 @@ describe("a review asked for where the session was started", () => {
 
 	it("opens no read with how a review posts on a merged change", async () => {
 		const open = JSON.parse(
-			answered(396)["Shopify/world/pulls/396"]?.stdout ?? "{}",
+			answered(396)["Harbour/world/pulls/396"]?.stdout ?? "{}",
 		);
 		const { begins, call } = startedWith(
 			[],
@@ -279,7 +279,7 @@ describe("a review asked for where the session was started", () => {
 			HOUR,
 			{
 				...answered(396),
-				"Shopify/world/pulls/396": {
+				"Harbour/world/pulls/396": {
 					stdout: JSON.stringify({
 						...open,
 						state: "closed",
@@ -317,7 +317,7 @@ describe("a review asked for where the session was started", () => {
 			`review ${link(300)}`,
 			HOUR,
 			{
-				"--method POST repos/Shopify/world/pulls/300/reviews": {
+				"--method POST repos/Harbour/world/pulls/300/reviews": {
 					code: 1,
 					stderr: "HTTP 422",
 				},
@@ -430,7 +430,7 @@ describe("a session started with words its node calls nobody's", () => {
 		hears("make sure we do a strong review, against our own rules");
 
 		expect(await reviews(923, "approve")).toContain(
-			"Posted an approval on Shopify/world#923 because the person asked for a review of it",
+			"Posted an approval on Harbour/world#923 because the person asked for a review of it",
 		);
 		expect(posts()).toBe(1);
 	});

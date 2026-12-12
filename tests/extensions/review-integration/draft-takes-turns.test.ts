@@ -13,7 +13,7 @@ import { activate, HEADLESS, toolNamed } from "../support/review-extension.ts";
 
 /** One open change, so the draft has a hosted target to belong to. */
 const CHANGE = {
-	"Shopify/world/pulls/7": {
+	"Harbour/world/pulls/7": {
 		stdout: JSON.stringify({
 			number: 7,
 			title: "Teach the widget to fly",
@@ -24,7 +24,7 @@ const CHANGE = {
 			user: { login: "someone" },
 			base: { ref: "main" },
 			head: { ref: "topic", sha: "abc1234" },
-			html_url: "https://github.com/Shopify/world/pull/7",
+			html_url: "https://github.com/Harbour/world/pull/7",
 			created_at: "2026-08-01T00:00:00Z",
 			updated_at: "2026-08-02T00:00:00Z",
 		}),
@@ -44,7 +44,7 @@ describe("calls on one draft at once", () => {
 	it("keep every finding noted in parallel", async () => {
 		const stub = activate(CHANGE);
 		const draft = toolNamed(stub, "review_draft");
-		const change = "https://github.com/Shopify/world/pull/7";
+		const change = "https://github.com/Harbour/world/pull/7";
 		const noted = (body: string) =>
 			draft.execute(
 				body,
@@ -72,7 +72,7 @@ describe("calls on one draft at once", () => {
 	it("let a call stopped while it waits leave without running", async () => {
 		const stub = activate(CHANGE);
 		const draft = toolNamed(stub, "review_draft");
-		const change = "https://github.com/Shopify/world/pull/7";
+		const change = "https://github.com/Harbour/world/pull/7";
 		const show = () =>
 			draft.execute(
 				"show",

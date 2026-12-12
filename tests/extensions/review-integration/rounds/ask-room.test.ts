@@ -89,7 +89,7 @@ describe("the room a round's reviewers run on", () => {
 	it("is none for a repository no room keeps, or another owner's", async () => {
 		const path = await config({ room: { machine: "room-1" } });
 
-		for (const key of ["github:shop/world", "github:someone/core.nix"]) {
+		for (const key of ["github:quay/world", "github:someone/core.nix"]) {
 			expect(
 				await roomFor(change(key), head, harness, path, found),
 			).toBeUndefined();

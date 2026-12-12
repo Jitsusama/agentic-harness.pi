@@ -29,11 +29,11 @@ import {
 	toolNamed,
 } from "../../support/review-extension.ts";
 
-const link = (pull: number) => `https://github.com/Shopify/world/pull/${pull}`;
+const link = (pull: number) => `https://github.com/Harbour/world/pull/${pull}`;
 
 /** One open change by morgan, as its host answers it, its head at `sha`. */
 const answered = (pull: number, sha = "abc1234") => ({
-	[`Shopify/world/pulls/${pull}`]: {
+	[`Harbour/world/pulls/${pull}`]: {
 		stdout: JSON.stringify({
 			number: pull,
 			title: "Teach the widget to swim",
@@ -164,7 +164,7 @@ describe("his line saying to post, typed in the run that shows the draft", () =>
 		await shows(911);
 
 		expect(await publishes(911)).toContain(
-			'Posted a review on Shopify/world#911, as shown, because the person typed: "post it"',
+			'Posted a review on Harbour/world#911, as shown, because the person typed: "post it"',
 		);
 		expect(posts()).toBe(1);
 	});
@@ -177,7 +177,7 @@ describe("his line saying to post, typed in the run that shows the draft", () =>
 		await shows(917);
 
 		expect(await publishes(917)).toContain(
-			"Posted an approval on Shopify/world#917, as shown",
+			"Posted an approval on Harbour/world#917, as shown",
 		);
 		expect(posts()).toBe(1);
 	});
@@ -252,7 +252,7 @@ describe("a draft shown to him, and then his line saying to post", () => {
 
 		expect(first).not.toMatch(/^⊘/);
 		expect(first).toContain(
-			'Posted a review on Shopify/world#41, as shown, because the person typed: "post them"',
+			'Posted a review on Harbour/world#41, as shown, because the person typed: "post them"',
 		);
 		expect(second).toMatch(REFUSED);
 		expect(posts()).toBe(1);
@@ -288,7 +288,7 @@ describe("a draft shown to him, and then his line saying to post", () => {
 			hears("post them");
 
 			expect(await publishes(43)).toContain(
-				`Posted ${said} on Shopify/world#43, as shown, because the person typed`,
+				`Posted ${said} on Harbour/world#43, as shown, because the person typed`,
 			);
 			expect(posts()).toBe(1);
 		},
@@ -317,7 +317,7 @@ describe("a draft shown to him, and then his line saying to post", () => {
 		await publishes(44);
 
 		expect(told).toEqual([
-			'Posting an approval on Shopify/world#44, as shown, because you typed: "yes post it"',
+			'Posting an approval on Harbour/world#44, as shown, because you typed: "yes post it"',
 		]);
 	});
 
@@ -429,7 +429,7 @@ describe("what his line does not reach", () => {
 			"The draft has changed since the person was shown it: show it again with review_draft render, and it goes once they then say yes to it.",
 		);
 		expect(reshown).toContain("the person has typed nothing since");
-		expect(posted).toContain("Posted an approval on Shopify/world#72");
+		expect(posted).toContain("Posted an approval on Harbour/world#72");
 		expect(posts()).toBe(1);
 	});
 
@@ -698,7 +698,7 @@ describe("words that are not his own typing", () => {
 describe("how far his word goes", () => {
 	it("is used by a send that failed, since it may have landed, and says so", async () => {
 		const { hears, drafts, shows, publishes } = session([60], {
-			"POST repos/Shopify/world/pulls/60/reviews": {
+			"POST repos/Harbour/world/pulls/60/reviews": {
 				code: 1,
 				stderr: "the host hung up",
 			},
@@ -711,7 +711,7 @@ describe("how far his word goes", () => {
 		const again = await publishes(60);
 
 		expect(failed).toContain(
-			"The line the person typed is used for Shopify/world#60, though nothing is known to have landed",
+			"The line the person typed is used for Harbour/world#60, though nothing is known to have landed",
 		);
 		expect(again).toMatch(REFUSED);
 	});

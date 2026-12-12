@@ -44,7 +44,7 @@ describe("a review the person asked for, typed in the session's window", () => {
 		const posted = await reviews(200, "request-changes");
 
 		expect(posted).toContain(
-			`Posted a request for changes on Shopify/world#200 ${ASKED}: "leave a quality review on ${link(200)}".`,
+			`Posted a request for changes on Harbour/world#200 ${ASKED}: "leave a quality review on ${link(200)}".`,
 		);
 		expect(posts()).toBe(1);
 	});
@@ -56,8 +56,8 @@ describe("a review the person asked for, typed in the session's window", () => {
 		await reviews(201, "request-changes");
 
 		expect(told).toEqual([
-			`Posting a request for changes on Shopify/world#201, because you asked for a review of it: "review ${link(201)} for me"`,
-			`Posted a request for changes on Shopify/world#201, with no remarks on its lines: ${link(201)}`,
+			`Posting a request for changes on Harbour/world#201, because you asked for a review of it: "review ${link(201)} for me"`,
+			`Posted a request for changes on Harbour/world#201, with no remarks on its lines: ${link(201)}`,
 		]);
 	});
 
@@ -66,14 +66,14 @@ describe("a review the person asked for, typed in the session's window", () => {
 		hears(`please review ${link(202)}`);
 
 		expect(await reviews(202, "approve")).toContain(
-			"Posted an approval on Shopify/world#202",
+			"Posted an approval on Harbour/world#202",
 		);
 		expect(posts()).toBe(1);
 	});
 
 	it("takes a change named as its host labels it, in any case", async () => {
 		const { hears, reviews, posts } = session([203]);
-		hears("Review shopify/WORLD#203 when you can");
+		hears("Review harbour/WORLD#203 when you can");
 
 		expect(await reviews(203)).toContain(ASKED);
 		expect(posts()).toBe(1);
@@ -114,7 +114,7 @@ describe("a review the person asked for, typed in the session's window", () => {
 		).toEqual([
 			[
 				"review-publish",
-				"Posted a review on Shopify/world#206 on the person's own ask for a review",
+				"Posted a review on Harbour/world#206 on the person's own ask for a review",
 			],
 		]);
 	});
@@ -133,10 +133,10 @@ describe("a review the person asked for, typed in the session's window", () => {
 		const third = await publishes(207);
 
 		expect(second).toContain(
-			`Posted an approval on Shopify/world#207 ${EARLIER}: "review ${link(207)}"`,
+			`Posted an approval on Harbour/world#207 ${EARLIER}: "review ${link(207)}"`,
 		);
 		expect(third).toContain(
-			`Posted a review on Shopify/world#207 ${ASKED}: "review ${link(207)} again please"`,
+			`Posted a review on Harbour/world#207 ${ASKED}: "review ${link(207)} again please"`,
 		);
 		expect(posts()).toBe(3);
 	});
@@ -159,14 +159,14 @@ describe("a review the person asked for, typed in the session's window", () => {
 		const own = answered(213);
 		const { stub, hears, reviews, posts } = session([], {
 			...own,
-			"shopify/world/pulls/213": own["Shopify/world/pulls/213"],
+			"harbour/world/pulls/213": own["Harbour/world/pulls/213"],
 		});
 		hears(`review ${link(213)}`);
 		await reviews(213);
 		const respelled = async (tool: string, params: object) => {
 			const answer = (await toolNamed(stub, tool).execute(
 				"x",
-				{ change: "shopify/world#213", ...params },
+				{ change: "harbour/world#213", ...params },
 				undefined,
 				undefined,
 				WINDOW,
@@ -183,14 +183,14 @@ describe("a review the person asked for, typed in the session's window", () => {
 		const second = await respelled("review_draft", { action: "publish" });
 
 		expect(second).toContain(
-			`Posted an approval on shopify/world#213 ${EARLIER}`,
+			`Posted an approval on harbour/world#213 ${EARLIER}`,
 		);
 		expect(posts()).toBe(2);
 	});
 
 	it("tells their window when the send fails, so a posting said is not left standing", async () => {
 		const { hears, reviews } = session([214], {
-			"--method POST repos/Shopify/world/pulls/214/reviews": {
+			"--method POST repos/Harbour/world/pulls/214/reviews": {
 				code: 1,
 				stderr: "HTTP 422",
 			},
@@ -200,13 +200,13 @@ describe("a review the person asked for, typed in the session's window", () => {
 		await reviews(214);
 
 		expect(told.at(-1)).toBe(
-			"Nothing of the review on Shopify/world#214 is known to have posted: its send failed.",
+			"Nothing of the review on Harbour/world#214 is known to have posted: its send failed.",
 		);
 	});
 
 	it("is used by a send that failed, since it may have landed", async () => {
 		const { hears, reviews, publishes, posts } = session([215], {
-			"--method POST repos/Shopify/world/pulls/215/reviews": {
+			"--method POST repos/Harbour/world/pulls/215/reviews": {
 				code: 1,
 				stderr: "HTTP 422",
 			},
@@ -222,12 +222,12 @@ describe("a review the person asked for, typed in the session's window", () => {
 		const own = answered(216);
 		const { stub, hears, reads, drafts, publishes, posts } = session([], {
 			...own,
-			"shopify/world/pulls/216": own["Shopify/world/pulls/216"],
+			"harbour/world/pulls/216": own["Harbour/world/pulls/216"],
 		});
 		const respelled = (params: object) =>
 			toolNamed(stub, "review_draft").execute(
 				"x",
-				{ change: "shopify/world#216", ...params },
+				{ change: "harbour/world#216", ...params },
 				undefined,
 				undefined,
 				WINDOW,
@@ -250,12 +250,12 @@ describe("a review the person asked for, typed in the session's window", () => {
 		const own = answered(217);
 		const { stub, hears, reads, posts } = session([], {
 			...own,
-			"shopify/world/pulls/217": own["Shopify/world/pulls/217"],
+			"harbour/world/pulls/217": own["Harbour/world/pulls/217"],
 		});
 		const respelled = async (params: object) => {
 			const answer = (await toolNamed(stub, "review_draft").execute(
 				"x",
-				{ change: "shopify/world#217", ...params },
+				{ change: "harbour/world#217", ...params },
 				undefined,
 				undefined,
 				WINDOW,
@@ -312,8 +312,8 @@ describe("what is no ask of theirs for a review of this change", () => {
 
 	it("is a change of the same number in another repository, or on another host", async () => {
 		const { hears, reviews, posts } = session([222]);
-		hears("review Shopify/else#222");
-		hears("review https://example.test/Shopify/world/pull/222");
+		hears("review Harbour/else#222");
+		hears("review https://example.test/Harbour/world/pull/222");
 
 		expect(await reviews(222)).toMatch(REFUSED);
 		expect(posts()).toBe(0);
@@ -531,7 +531,7 @@ describe("a read of the change that the ask is held to", () => {
 
 	it("is at a head its host says: where the host says none, the ask posts nothing", async () => {
 		const own = answered(233);
-		const record = own["Shopify/world/pulls/233"] as { stdout: string };
+		const record = own["Harbour/world/pulls/233"] as { stdout: string };
 		record.stdout = JSON.stringify({
 			...JSON.parse(record.stdout),
 			head: { ref: "topic" },

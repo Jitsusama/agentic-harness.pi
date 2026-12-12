@@ -46,7 +46,7 @@ afterEach(() => {
 	vi.unstubAllEnvs();
 });
 
-const link = (pull: number) => `https://github.com/Shopify/world/pull/${pull}`;
+const link = (pull: number) => `https://github.com/Harbour/world/pull/${pull}`;
 
 /** The session's own window, where a person types and is told things. */
 const WINDOW = { ...HEADLESS, hasUI: true, ui: { notify: () => {} } };
@@ -57,7 +57,7 @@ const WINDOW = { ...HEADLESS, hasUI: true, ui: { notify: () => {} } };
  */
 const session = (pull: number) => {
 	const stub = activate({
-		[`Shopify/world/pulls/${pull}`]: {
+		[`Harbour/world/pulls/${pull}`]: {
 			stdout: JSON.stringify({
 				number: pull,
 				title: "Teach the widget to swim",
@@ -124,7 +124,7 @@ describe("his line saying to post a review, typed before it was written", () => 
 		await shows();
 
 		expect(await publishes()).toContain(
-			'Posted a review on Shopify/world#931, as shown, because the person typed: "land a new review"',
+			'Posted a review on Harbour/world#931, as shown, because the person typed: "land a new review"',
 		);
 		expect(posts()).toBe(1);
 	});

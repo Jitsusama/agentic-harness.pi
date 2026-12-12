@@ -37,7 +37,7 @@ import { freshRepo } from "../../../support/git-fixture.ts";
 const KEY = "github:Jitsusama/agentic-harness.pi";
 
 /**
- * The broker's TreeStillGoing as another copy of the work layer throws it:
+ * The broker's TreeStillGoing as another copy of lib/core/work throws it:
  * the broker reaches an extension over the event bus from the work
  * extension's own module copy, so only its name is the same class's.
  */

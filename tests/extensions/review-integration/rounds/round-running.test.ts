@@ -318,13 +318,13 @@ function claimsLeft(): string[] {
 describe("a start claimed before its round's folder", () => {
 	it("counts as a young round handing out its reviewers until its folder comes", async () => {
 		const now = Date.now();
-		await claimRosterStart(root, "shop/world#1", now - 40_000, SUPERVISOR);
+		await claimRosterStart(root, "quay/world#1", now - 40_000, SUPERVISOR);
 
 		const running = await rosterRoundsRunning(root, SUPERVISOR_LIVES, now);
 
 		expect(running).toEqual([
 			{
-				runId: "a round on shop/world#1 taking its start",
+				runId: "a round on quay/world#1 taking its start",
 				reviewersRunning: 0,
 				runningMs: 0,
 			},
@@ -337,7 +337,7 @@ describe("a start claimed before its round's folder", () => {
 		const now = Date.now();
 		await claimRosterStart(
 			root,
-			"shop/world#1",
+			"quay/world#1",
 			now - SETTLED_AFTER_MS - 30_000,
 			SUPERVISOR,
 		);
@@ -350,7 +350,7 @@ describe("a start claimed before its round's folder", () => {
 	// reading, so the claim could stop keeping its share back unseen.
 	it("keeps its share back on Linux from the next start's reading", async () => {
 		const now = Date.now();
-		await claimRosterStart(root, "shop/world#1", now - 40_000, SUPERVISOR);
+		await claimRosterStart(root, "quay/world#1", now - 40_000, SUPERVISOR);
 		const kept: unknown[] = [];
 		const room = roundRoom(
 			"linux",
@@ -367,7 +367,7 @@ describe("a start claimed before its round's folder", () => {
 		expect(kept).toEqual([
 			{
 				gib: ROUND_TAKES_BYTES / 1024 ** 3,
-				for: "a round on shop/world#1 taking its start, whose reviewers may not have loaded",
+				for: "a round on quay/world#1 taking its start, whose reviewers may not have loaded",
 			},
 		]);
 	});
@@ -376,7 +376,7 @@ describe("a start claimed before its round's folder", () => {
 		const now = Date.now();
 		const claim = await claimRosterStart(
 			root,
-			"shop/world#1",
+			"quay/world#1",
 			now - 40_000,
 			SUPERVISOR,
 		);
@@ -409,7 +409,7 @@ describe("a start claimed before its round's folder", () => {
 		const now = Date.now();
 		const claim = await claimRosterStart(
 			root,
-			"shop/world#1",
+			"quay/world#1",
 			now - 40_000,
 			SUPERVISOR,
 		);
@@ -420,7 +420,7 @@ describe("a start claimed before its round's folder", () => {
 		const running = await rosterRoundsRunning(root, SUPERVISOR_LIVES, now);
 
 		expect(running.map((round) => round.runId)).toEqual([
-			"a round on shop/world#1 taking its start",
+			"a round on quay/world#1 taking its start",
 			other,
 		]);
 		expect(claimsLeft()).toHaveLength(1);
@@ -428,14 +428,14 @@ describe("a start claimed before its round's folder", () => {
 
 	it("isn't answered by any folder while its round has named none", async () => {
 		const now = Date.now();
-		await claimRosterStart(root, "shop/world#1", now - 40_000, SUPERVISOR);
+		await claimRosterStart(root, "quay/world#1", now - 40_000, SUPERVISOR);
 		const newer = runNamed("council", now - 10_000);
 		reviewer(newer, "hawk", held(now));
 
 		const running = await rosterRoundsRunning(root, SUPERVISOR_LIVES, now);
 
 		expect(running.map((round) => round.runId)).toEqual([
-			"a round on shop/world#1 taking its start",
+			"a round on quay/world#1 taking its start",
 			newer,
 		]);
 	});

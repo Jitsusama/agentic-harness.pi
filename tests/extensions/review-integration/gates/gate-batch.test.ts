@@ -102,14 +102,14 @@ describe("approving several writes at once", () => {
 	it("abandons everything on a redirect, and carries what was said", async () => {
 		const ctx = context(
 			tabbed({
-				1: { type: "redirect", note: "answer binks first" },
+				1: { type: "redirect", note: "answer marlo first" },
 				0: { type: "action", key: SUBMIT },
 			}),
 		);
 		const decision = await confirmBatch(ctx, "Post 3 Things", items(3));
 		expect(decision).toMatchObject({ proceed: false });
 		expect(decision.accepted).toEqual([]);
-		expect(decision.redirect).toContain("answer binks first");
+		expect(decision.redirect).toContain("answer marlo first");
 	});
 
 	it("keeps a note left on a rejection, without stopping the others", async () => {

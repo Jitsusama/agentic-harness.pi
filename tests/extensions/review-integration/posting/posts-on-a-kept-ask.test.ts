@@ -118,7 +118,7 @@ describe.skipIf(!keeps)(
 			const posted = await reviews(300, "request-changes");
 
 			expect(posted).toContain(
-				`Posted a request for changes on Shopify/world#300 ${ASKED}: a line typed at `,
+				`Posted a request for changes on Harbour/world#300 ${ASKED}: a line typed at `,
 			);
 			expect(posted).toContain("Z, kept while pi started again.");
 			expect(posts()).toBe(1);
@@ -146,8 +146,8 @@ describe.skipIf(!keeps)(
 			await reviews(302);
 
 			expect(told).toEqual([
-				"Posting a review on Shopify/world#302, because you asked for a review of it: a line typed at 2026-03-04 05:06Z, kept while pi started again",
-				`Posted a review on Shopify/world#302, with no remarks on its lines: ${link(302)}`,
+				"Posting a review on Harbour/world#302, because you asked for a review of it: a line typed at 2026-03-04 05:06Z, kept while pi started again",
+				`Posted a review on Harbour/world#302, with no remarks on its lines: ${link(302)}`,
 			]);
 		});
 
@@ -200,7 +200,7 @@ describe.skipIf(!keeps)(
 			posting.mockRestore();
 
 			expect(seen, "the record as the post went").toContain(
-				'"settled":[["shopify/world#305",',
+				'"settled":[["harbour/world#305",',
 			);
 		});
 

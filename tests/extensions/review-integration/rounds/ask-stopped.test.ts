@@ -288,7 +288,7 @@ describe("the runner a round's reviewers run on", () => {
 			args: [],
 			cwd: stateDir,
 			runId: "council-20260805T181723289-000001",
-			reviewerId: "gitstream-test",
+			reviewerId: "longshore-test",
 		});
 
 		const artifacts = join(
@@ -296,7 +296,7 @@ describe("the runner a round's reviewers run on", () => {
 			"runs",
 			"council-20260805T181723289-000001",
 			"reviewers",
-			"gitstream-test",
+			"longshore-test",
 		);
 		expect(existsSync(artifacts), `${artifacts} exists`).toBe(true);
 	});
