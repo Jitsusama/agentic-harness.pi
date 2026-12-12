@@ -169,11 +169,22 @@ describe("whether a node's word may free a tree, on a machine that lays no worke
 		).toBeUndefined();
 	});
 
+	// The sweep leaves out a realm whose socket isn't on disk, so this
+	// session's own node may not be among those asked. The other frees
+	// only what it watched leave, as it does when both are asked.
+	it("may at a second realm's socket alone, this session's realm's node not standing", () => {
+		expect(
+			freesNothingFor(
+				askedAtOwn({ sockets: ["/runtime/a-node/personal.sock"] }),
+			),
+		).toBeUndefined();
+	});
+
 	it("may not where a socket in another folder was asked, though it has the name", () => {
 		const elsewhere = "/runtime/another/home.sock";
 		const under = "/runtime/a-node/under/personal.sock";
 		const why = (socket: string) =>
-			`${socket} was asked, and it is no socket in the folder of this session's realm's node's socket or of home's`;
+			`${socket} was asked, and it lies outside /runtime/a-node, where this session's realm's node's socket and home's lie`;
 
 		expect(freesNothingFor(askedAtOwn({ sockets: [OWN, elsewhere] }))).toBe(
 			why(elsewhere),
@@ -181,7 +192,32 @@ describe("whether a node's word may free a tree, on a machine that lays no worke
 		expect(freesNothingFor(askedAtOwn({ sockets: [OWN, under] }))).toBe(
 			why(under),
 		);
-		expect(freesNothingFor(askedAtOwn({ own: [] }))).toBe(why(OWN));
+	});
+
+	it("may at a socket in home's folder where that is another, and not at one in neither", () => {
+		const home = "/runtime/the-home/the-home.sock";
+		const besideHome = "/runtime/the-home/personal.sock";
+		const neither = "/runtime/a-third/personal.sock";
+
+		expect(
+			freesNothingFor(
+				askedAtOwn({ sockets: [OWN, besideHome], own: [OWN, home] }),
+			),
+		).toBeUndefined();
+		expect(
+			freesNothingFor(
+				askedAtOwn({ sockets: [OWN, besideHome, neither], own: [OWN, home] }),
+			),
+		).toBe(
+			`${neither} was asked, and it lies outside /runtime/a-node and /runtime/the-home, where this session's realm's node's socket and home's lie`,
+		);
+	});
+
+	it("may not where no socket of its own is named, so there is no folder to lie in", () => {
+		const why = `${OWN} was asked, and this session names no node's socket of its own for it to lie beside`;
+
+		expect(freesNothingFor(askedAtOwn({ own: [] }))).toBe(why);
+		expect(freesNothingFor(askedAtOwn({ own: undefined }))).toBe(why);
 	});
 
 	it("holds a second realm's socket to what its own is held to: a socket, no link", () => {
@@ -216,7 +252,9 @@ describe("whether a node's word may free a tree, on a machine that lays no worke
 					platform: "darwin",
 				}),
 			),
-		).toMatch(/^this machine lays no worker socket/);
+		).toBe(
+			"this machine lays no worker socket, and nothing shows its fence keeps a command from serving a socket in a node's place",
+		);
 	});
 
 	it("may not where the socket's folder is a link or others may write it", () => {
@@ -416,6 +454,39 @@ describe("the answers a sweep may count a claimed tree spent by", () => {
 			["free"],
 		]);
 		expect(answer.whole).toEqual(answer.answers);
+	});
+
+	// What three sweeps in a night showed: two realms' nodes in the one
+	// folder, both asked, and the word held unsound. Here the rule that
+	// judges is the real one, with only the disk said.
+	it("passes the whole word of two realms' nodes on, judged by the rule itself", async () => {
+		const second = "/runtime/a-node/personal.sock";
+		const signs = nodeSigns({
+			exec: async (_command: string, args: readonly string[]) =>
+				whole(args[3] === second ? "second.json" : "a-record.json"),
+			sockets: () => [OWN, second],
+			records: "/state/work/cut",
+			reader: () => SEALED,
+			own: () => [OWN],
+			freesNothing: (word) =>
+				freesNothingFor({
+					...word,
+					disk: sound,
+					listed: () => [],
+					platform: "linux",
+				}),
+			switchedOn: async () => true,
+			workerFolder: LAID,
+		});
+
+		const answer = await signs.nodeStands();
+
+		expect(answer.unfreed).toBeUndefined();
+		expect(answer.whole?.map((one) => one.map((line) => line.claim))).toEqual([
+			["a-record.json"],
+			["second.json"],
+		]);
+		expect(answer.answers).toEqual(answer.whole);
 	});
 
 	it("passes no whole word on where the word wasn't asked as one that may free", async () => {
