@@ -45,7 +45,7 @@ afterEach(() => {
 const SESSION = "01a19111-swapped";
 const RECORD = {
 	at: "2026-11-23T21:30:00.000Z",
-	from: "optimus",
+	from: "osprey",
 	whole: true,
 	said: [],
 };

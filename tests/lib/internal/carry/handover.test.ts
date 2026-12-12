@@ -59,8 +59,8 @@ function arrived(said: unknown): string {
 
 describe("a handover", () => {
 	it("is in the quest's scratch, in a folder named for the machine that wrote it", () => {
-		expect(handoverOf("/cache/ws", "QEST-1", "aquifer")).toBe(
-			"/cache/ws/QEST-1/handover/aquifer",
+		expect(handoverOf("/cache/ws", "QEST-1", "kestrel")).toBe(
+			"/cache/ws/QEST-1/handover/kestrel",
 		);
 		expect(doneFileOf("/h", "s-1")).toBe("/h/s-1.done.json");
 		expect(

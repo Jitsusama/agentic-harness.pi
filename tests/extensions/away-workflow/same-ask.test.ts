@@ -9,11 +9,16 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	freshCarryOn,
+	takeBackOnNothingLeft,
+} from "../../../extensions/away-workflow/carry-on.ts";
 import { hereWants } from "../../../extensions/away-workflow/here.ts";
 import { keptWants } from "../../../extensions/away-workflow/kept-wants.ts";
 import {
 	readKept,
+	readTaken,
 	writeKept,
 } from "../../../lib/internal/session/kept-wants.ts";
 import type { OwnWants } from "../../../lib/internal/session/wants.ts";
@@ -47,7 +52,8 @@ function session(id: string | null = "sess-1") {
 	const wants = keptWants(inner, {
 		session: () => id ?? undefined,
 		load: (one) => readKept(one, dir) ?? [],
-		save: (one, all) => writeKept(one, all, dir),
+		taken: (one) => readTaken(one, dir),
+		save: (one, all, taken) => writeKept(one, all, dir, taken),
 	});
 	const ctx = { sessionManager: { getSessionId: () => "sess-1" } };
 	const here = hereWants(wants, (kind) => live.has(kind));
@@ -98,6 +104,117 @@ describe("a run that ends again on the ask it last said", () => {
 		ends("A peer wrote.\n\nBlocked: the login needs his hands");
 
 		expect(said).toHaveLength(1);
+	});
+});
+
+// On 12 December a session's question had stood ninety minutes when
+// its reply to a peer ended `Needs you: nothing`; twelve minutes on it
+// asked again in near words, and the ask reached his launcher as new.
+describe("a session that takes its ask back and asks it again", () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it("asks the one ask, from when it first stood", () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(new Date("2026-12-12T06:41:36.000Z"));
+		const { ends, wants } = session();
+		const since = () => readKept("sess-1", dir)?.[0]?.since;
+
+		ends("The head is ready.\n\nNeeds you: merge it now, or hold it?");
+		const first = since();
+		vi.setSystemTime(new Date("2026-12-12T07:58:36.000Z"));
+		const unsaid = "A peer wrote.\n\nNeeds you: nothing, the peer has it.";
+		takeBackOnNothingLeft(unsaid, wants, freshCarryOn());
+		ends(unsaid);
+		expect(since(), "taken back").toBeUndefined();
+		vi.setSystemTime(new Date("2026-12-12T08:11:09.000Z"));
+		ends(
+			"Still ready.\n\nNeeds you: merge it now, or hold it for the release?",
+		);
+
+		expect(first).toBe("2026-12-12T06:41:36.000Z");
+		expect(since()).toBe(first);
+	});
+
+	/** The day's first two replies: the ask at 06:41, taken back at 07:58. */
+	function askedAndTakenBack(by = "Needs you: nothing, the peer has it.") {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(new Date("2026-12-12T06:41:36.000Z"));
+		const first = session();
+		first.ends("The head is ready.\n\nNeeds you: merge it now, or hold it?");
+		vi.setSystemTime(new Date("2026-12-12T07:58:36.000Z"));
+		const unsaid = `A peer wrote.\n\n${by}`;
+		takeBackOnNothingLeft(unsaid, first.wants, freshCarryOn());
+		first.ends(unsaid);
+		return first;
+	}
+	const AGAIN =
+		"Still ready.\n\nNeeds you: merge it now, or hold it for the release?";
+	const since = () => readKept("sess-1", dir)?.[0]?.since;
+
+	// A background conversation parks five minutes idle: the reply
+	// twelve minutes on came from another process.
+	it("asks the one ask from the process that woke it after a park", () => {
+		askedAndTakenBack();
+		vi.setSystemTime(new Date("2026-12-12T08:11:09.000Z"));
+
+		session().ends(AGAIN);
+
+		expect(since()).toBe("2026-12-12T06:41:36.000Z");
+	});
+
+	it("asks the one ask where a run's end on Waiting: took it back", () => {
+		const { ends } = askedAndTakenBack("Waiting: the gate's second line.");
+		vi.setSystemTime(new Date("2026-12-12T08:11:09.000Z"));
+
+		ends(AGAIN);
+
+		expect(since()).toBe("2026-12-12T06:41:36.000Z");
+	});
+
+	it("asks a new ask once he wrote while nothing stood", () => {
+		const { ends, here } = askedAndTakenBack();
+		vi.setSystemTime(new Date("2026-12-12T08:05:00.000Z"));
+		here.wrote(Date.now());
+		vi.setSystemTime(new Date("2026-12-12T08:11:09.000Z"));
+
+		ends(AGAIN);
+
+		expect(since()).toBe("2026-12-12T08:11:09.000Z");
+	});
+
+	it("asks a new ask where it comes hours after it was taken back", () => {
+		const { ends } = askedAndTakenBack();
+		vi.setSystemTime(new Date("2026-12-12T11:11:09.000Z"));
+
+		ends(AGAIN);
+
+		expect(since()).toBe("2026-12-12T11:11:09.000Z");
+	});
+
+	// His words from the launcher count from when they were written,
+	// and a session parked takes them late.
+	it("is not ended by words he wrote while nothing stood, taken after it was asked again", () => {
+		const { ends, here } = askedAndTakenBack();
+		vi.setSystemTime(new Date("2026-12-12T08:11:09.000Z"));
+		ends(AGAIN);
+
+		const ended = here.wrote(Date.parse("2026-12-12T08:05:00.000Z"));
+
+		expect(ended).not.toContain("question");
+		expect(since()).toBe("2026-12-12T06:41:36.000Z");
+	});
+
+	it("is ended by words he wrote after it was asked again", () => {
+		const { ends, here } = askedAndTakenBack();
+		vi.setSystemTime(new Date("2026-12-12T08:11:09.000Z"));
+		ends(AGAIN);
+
+		const ended = here.wrote(Date.parse("2026-12-12T08:12:00.000Z"));
+
+		expect(ended).toContain("question");
+		expect(since()).toBeUndefined();
 	});
 });
 

@@ -101,7 +101,11 @@ import { PERSON_TALKED, talkedAt } from "../../lib/internal/priority/typed.ts";
 import { isRecord } from "../../lib/internal/record.ts";
 import { isPersonsOwnText } from "../../lib/internal/session/driven.ts";
 import { endingOf, restingLine } from "../../lib/internal/session/ending.ts";
-import { readKept, writeKept } from "../../lib/internal/session/kept-wants.ts";
+import {
+	readKept,
+	readTaken,
+	writeKept,
+} from "../../lib/internal/session/kept-wants.ts";
 import { sessionLeft } from "../../lib/internal/session/left.ts";
 import { sayPersonWord } from "../../lib/internal/session/person-word.ts";
 import { ROLLOVER_CARRY } from "../../lib/internal/session/rollover.ts";
@@ -148,7 +152,12 @@ import {
 	settledAborted,
 	summarize,
 } from "./keep-going.ts";
-import { carriedKept, keptWants, WANTS_CARRY } from "./kept-wants.ts";
+import {
+	ASKED_AGAIN_ENTRY,
+	carriedKept,
+	keptWants,
+	WANTS_CARRY,
+} from "./kept-wants.ts";
 import { restoreAway, STATUS_KEY, saveAway, statusText } from "./lifecycle.ts";
 import { GOAL_LET_GO_ENTRY, machineVoice } from "./machine-word.ts";
 import {
@@ -239,7 +248,12 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		load: (session) =>
 			readKept(session) ??
 			(latest ? carriedKept(latest.sessionManager.getBranch()) : []),
-		save: writeKept,
+		taken: readTaken,
+		save: (session, wants, taken) =>
+			writeKept(session, wants, undefined, taken),
+		// Said in the log, so a launcher that stayed quiet for an ask
+		// can be explained afterwards.
+		askedAgain: (again) => pi.appendEntry(ASKED_AGAIN_ENTRY, again),
 	});
 	// A roll's fresh log has another name, so what stands goes in its
 	// record for the session that starts on it (kept-wants.ts).

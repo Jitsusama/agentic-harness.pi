@@ -38,7 +38,7 @@ afterEach(() => removeAll(made));
 const QUEST = "QEST-20261107-CARRY7";
 const SESSION = "01a19111-ran-here";
 /** What the machine the session comes back from goes by. */
-const AWAY = "penelope";
+const AWAY = "skiff";
 const HOUR = 60 * 60_000;
 
 /**

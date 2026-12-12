@@ -138,7 +138,7 @@ if [[ $runtime =~ ^/nix/store/[a-z0-9]{32}-[A-Za-z0-9._+-]+$ ]]; then
 fi
 # The gate keeps its store and its checkouts under pi's state folder,
 # which the fence the node runs this in keeps read-only: the first run
-# asked from optimus ended there, on 5 December. So its state is this
+# asked from the desktop ended there, on 5 December. So its state is this
 # run's own, in the folder that goes with it; nothing of it is read by
 # a later run, since a room keeps no pass.
 #

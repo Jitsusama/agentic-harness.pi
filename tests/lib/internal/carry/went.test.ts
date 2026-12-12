@@ -133,7 +133,7 @@ describe("whether a session was carried from this machine and hasn't come back",
 	it("is still away where the arrival recorded here since says it didn't come whole", () => {
 		const workspaces = folder(made, "workspaces");
 		done(workspaces, HERE, LEFT);
-		done(workspaces, "penelope", LEFT + 1);
+		done(workspaces, "skiff", LEFT + 1);
 		arrived(workspaces, LEFT + 2, QUEST, { whole: false });
 
 		expect(away(workspaces, SESSION, logWritten(LEFT - 1))?.at).toBe(LEFT);
@@ -167,7 +167,7 @@ describe("whether a session was carried from this machine and hasn't come back",
 	it("says nothing once another machine's done file for it lies here and its log was placed since", () => {
 		const workspaces = folder(made, "workspaces");
 		done(workspaces, HERE, LEFT);
-		done(workspaces, "penelope", LEFT + 1, "QEST-20261107-OTHER1");
+		done(workspaces, "skiff", LEFT + 1, "QEST-20261107-OTHER1");
 
 		expect(away(workspaces, SESSION, logWritten(LEFT + 2))).toBeUndefined();
 	});
@@ -177,7 +177,7 @@ describe("whether a session was carried from this machine and hasn't come back",
 	it("is still away while another machine's done file lies here and its log is the one from before", () => {
 		const workspaces = folder(made, "workspaces");
 		done(workspaces, HERE, LEFT);
-		done(workspaces, "penelope", LEFT + 2);
+		done(workspaces, "skiff", LEFT + 2);
 
 		expect(away(workspaces, SESSION, logWritten(LEFT - 1))?.at).toBe(LEFT);
 		expect(
@@ -189,12 +189,12 @@ describe("whether a session was carried from this machine and hasn't come back",
 
 	it("is still away where the other machine's done file is the one it first came by", () => {
 		const workspaces = folder(made, "workspaces");
-		done(workspaces, "penelope", LEFT - 1);
+		done(workspaces, "skiff", LEFT - 1);
 		done(workspaces, HERE, LEFT);
 		const log = logWritten(LEFT + 5);
 
 		expect(away(workspaces, SESSION, log)?.at).toBe(LEFT);
-		done(workspaces, "penelope", LEFT);
+		done(workspaces, "skiff", LEFT);
 		expect(away(workspaces, SESSION, log)?.at, "in the very tick").toBe(LEFT);
 	});
 
@@ -230,7 +230,7 @@ describe("whether a session was carried from this machine and hasn't come back",
 	it("takes no other machine's file that holds no handover of it for its coming back", () => {
 		const workspaces = folder(made, "workspaces");
 		done(workspaces, HERE, LEFT);
-		done(workspaces, "penelope", LEFT + 1, QUEST, {});
+		done(workspaces, "skiff", LEFT + 1, QUEST, {});
 
 		expect(away(workspaces, SESSION, logWritten(LEFT + 2))?.at).toBe(LEFT);
 	});
@@ -254,7 +254,7 @@ describe("whether a session was carried from this machine and hasn't come back",
 			workspaces,
 			QUEST,
 			"handover",
-			"penelope",
+			"skiff",
 			`${SESSION}.done.json`,
 		);
 		mkdirSync(other, { recursive: true });
@@ -501,9 +501,9 @@ describe("where a session carried from this machine went", () => {
 		const workspaces = folder(made, "workspaces");
 		done(workspaces, HERE, LEFT);
 
-		expect(
-			where(workspaces, [row("laptop", "another"), row("penelope")]),
-		).toEqual({ kind: "listed", to: "penelope" });
+		expect(where(workspaces, [row("laptop", "another"), row("skiff")])).toEqual(
+			{ kind: "listed", to: "skiff" },
+		);
 	});
 
 	it("runs on the machine whose row says how to join it, over one whose row doesn't", () => {
@@ -515,10 +515,10 @@ describe("where a session carried from this machine went", () => {
 				where(workspaces, [
 					row("laptop"),
 					row("v2s-gcp-provider-lane-1", SESSION, []),
-					row("penelope", SESSION, ["ssh", "penelope"], state),
+					row("skiff", SESSION, ["ssh", "skiff"], state),
 				]),
 				state,
-			).toEqual({ kind: "there", to: "penelope", seen: "runs" });
+			).toEqual({ kind: "there", to: "skiff", seen: "runs" });
 		}
 	});
 
@@ -530,8 +530,8 @@ describe("where a session carried from this machine went", () => {
 		said(workspaces, "v2s-gcp-provider-lane-1", { whole: true });
 
 		expect(
-			where(workspaces, [row("penelope", SESSION, ["ssh", "penelope"])]),
-		).toEqual({ kind: "there", to: "penelope", seen: "runs" });
+			where(workspaces, [row("skiff", SESSION, ["ssh", "skiff"])]),
+		).toEqual({ kind: "there", to: "skiff", seen: "runs" });
 	});
 
 	// A row of a session that ended, or on a machine the node can't
@@ -542,17 +542,13 @@ describe("where a session carried from this machine went", () => {
 
 		for (const state of ["ended", "unreachable", "unknown"] as const) {
 			expect(
-				where(workspaces, [
-					row("penelope", SESSION, ["ssh", "penelope"], state),
-				]),
+				where(workspaces, [row("skiff", SESSION, ["ssh", "skiff"], state)]),
 				state,
-			).toEqual({ kind: "listed", to: "penelope" });
+			).toEqual({ kind: "listed", to: "skiff" });
 		}
 		said(workspaces, "v2s-gcp-provider-lane-1", { whole: true });
 		expect(
-			where(workspaces, [
-				row("penelope", SESSION, ["ssh", "penelope"], "ended"),
-			]),
+			where(workspaces, [row("skiff", SESSION, ["ssh", "skiff"], "ended")]),
 			"under a worker that said it came whole",
 		).toEqual({
 			kind: "there",

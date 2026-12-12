@@ -162,7 +162,7 @@ describe("refreshing a start point before branching", () => {
 	});
 
 	it("brings it up even where the checkout's configured fetch leaves that branch out", async () => {
-		// A monorepo checkout is often set to fetch only a few branches.
+		// A large repository's checkout is often set to fetch only a few branches.
 		await git(
 			behind,
 			"config",

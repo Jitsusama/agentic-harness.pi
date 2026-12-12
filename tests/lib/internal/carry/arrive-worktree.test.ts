@@ -56,7 +56,7 @@ async function carriedFromTrees() {
 	await git(tree, "checkout", "-q", "-b", "topic");
 	const head = await commit(tree, "work.txt", "unpushed\n");
 	writeFileSync(join(tree, "README.md"), "changed, never committed\n");
-	const from = join(folder(made, "scratch"), QUEST, "handover", "aquifer");
+	const from = join(folder(made, "scratch"), QUEST, "handover", "kestrel");
 	await carryAway({
 		exec,
 		into: from,
