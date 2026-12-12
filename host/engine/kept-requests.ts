@@ -25,7 +25,6 @@ import { conversationAuthContext } from "./auth-context.ts";
 import {
 	AUTH_HEADER_VARIABLE,
 	budgetKey,
-	KEY_VARIABLES,
 	laidKeys,
 	unlistedKeys,
 } from "./budget-keys.ts";
@@ -33,6 +32,7 @@ import type { EngineOptions } from "./contract.ts";
 import {
 	type KeptProviders,
 	keptProviders,
+	keysByName,
 	readKept,
 	registerKept,
 	writeKept,
@@ -45,8 +45,6 @@ import {
 import type { ModelRuntime, PiSessions } from "./pi-session.ts";
 import type { AssistantMessage } from "./pi-types.ts";
 import { sessionEnvironment } from "./session-host.ts";
-
-export { KEY_VARIABLES } from "./budget-keys.ts";
 
 /** An answer the gateway gave a key it would not take. */
 const REFUSED_KEY = /\b401\b/;
@@ -80,6 +78,8 @@ export function keptRequests(options: {
 }): KeptRequests {
 	const { engine, sessions, report } = options;
 	const { host } = engine;
+	// The variables the key goes under, as the host was told them.
+	const { keyVariables } = host;
 	// Each conversation's agent folder, where its model runtime reads auth and models.
 	const agentDirs = new Map<string, string>();
 	// Each conversation's environment, kept past its park: its warms go once the host has let it go.
@@ -107,15 +107,18 @@ export function keptRequests(options: {
 			const header = laidKeys(values)[AUTH_HEADER_VARIABLE];
 			if (header) values[AUTH_HEADER_VARIABLE] = header;
 			else delete values[AUTH_HEADER_VARIABLE];
-			const key = budgetKey(values) ?? (await engine.key.current());
-			for (const name of KEY_VARIABLES) values[name] = key;
+			const key =
+				budgetKey(values, keyVariables) ?? (await engine.key.current());
+			for (const name of keyVariables) values[name] = key;
 		}
 		return values;
 	}
 
 	/** Whether a conversation's requests go on its budget's key, which the host can't renew. */
 	function onBudgetKey(sessionId: string): boolean {
-		return budgetKey(environmentOf(sessionId).snapshot()) !== undefined;
+		return (
+			budgetKey(environmentOf(sessionId).snapshot(), keyVariables) !== undefined
+		);
 	}
 
 	// The conversations already told their budget's key went unsent.
@@ -127,7 +130,7 @@ export function keptRequests(options: {
 		values: Readonly<Record<string, string>>,
 	): void {
 		if (toldUnlisted.has(sessionId)) return;
-		const unlisted = unlistedKeys(values);
+		const unlisted = unlistedKeys(values, keyVariables);
 		if (unlisted.length === 0) return;
 		toldUnlisted.add(sessionId);
 		report(
@@ -135,6 +138,25 @@ export function keptRequests(options: {
 				`Conversation ${sessionId} draws on budget ${values[BUDGET_VARIABLE]}, laid before budgets listed their keys in ${BUDGET_KEYS_VARIABLE}, so its ${unlisted.join(", ")} goes unsent and the host's key bills it until the budget is laid again.`,
 			),
 		);
+	}
+
+	// The variables already said to be read by a provider and unknown to the host.
+	const toldUntold = new Set<string>();
+
+	/**
+	 * Say once for each variable a kept provider reads its key from that
+	 * the host puts no key under. The host can't tell a provider with a
+	 * key of its own from one on the gateway that it wasn't told of, so it
+	 * says what each costs, where the start's line could only guess.
+	 */
+	function sayUntold(sessionId: string, kept: KeptProviders): void {
+		for (const name of keysByName(kept)) {
+			if (keyVariables.includes(name) || toldUntold.has(name)) continue;
+			toldUntold.add(name);
+			report(
+				`A provider of conversation ${sessionId} reads its key from ${name}, which isn't a variable the host puts its gateway key under (${keyVariables.join(", ")}). A provider with a key of its own needs nothing. One on the gateway sends whatever ${name} held when the host started, never renewed: name it in keyVariables in the host section of the package's config file, and restart the host.`,
+			);
+		}
 	}
 
 	/** A conversation's environment: the host's while it holds it, else the one it parked with. */
@@ -191,6 +213,7 @@ export function keptRequests(options: {
 			try {
 				const kept = keptProviders(runtime);
 				providers.set(sessionId, kept);
+				sayUntold(sessionId, kept);
 				writeKept(providersFile(sessionId), kept);
 			} catch (error) {
 				// Its park goes on: only its warms go without, failing as they say.

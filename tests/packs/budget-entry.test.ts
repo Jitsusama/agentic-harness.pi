@@ -74,7 +74,7 @@ describe("a subagent's budget entry", () => {
 	});
 
 	it("says the new budget when a resumed log ends on another", () => {
-		process.env.PI_BUDGET = "aquifer";
+		process.env.PI_BUDGET = "cistern";
 		const branch = [
 			{
 				type: "custom",
@@ -84,7 +84,7 @@ describe("a subagent's budget entry", () => {
 		];
 
 		expect(started(branch)).toEqual([
-			{ type: BUDGET_ENTRY, data: { v: 1, name: "aquifer" } },
+			{ type: BUDGET_ENTRY, data: { v: 1, name: "cistern" } },
 		]);
 	});
 

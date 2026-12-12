@@ -50,6 +50,7 @@ import {
 	keptIn,
 	keptWantsDir,
 	readKept,
+	type TakenAsk,
 	writeKept,
 } from "../../lib/internal/session/kept-wants.ts";
 import { sessionLogHeader } from "../../lib/internal/session/log-header.ts";
@@ -148,7 +149,16 @@ export interface KeptStore {
 	session(): string | undefined;
 	/** What stood when `session` last wrote, a roll's carry included. */
 	load(session: string): readonly KeptWant[];
-	save(session: string, wants: readonly KeptWant[]): void;
+	/** The question `session` took back, as its file remembers it. */
+	taken(session: string): TakenAsk | undefined;
+	/** Write what stands, and the question taken back where one is remembered. */
+	save(
+		session: string,
+		wants: readonly KeptWant[],
+		taken: TakenAsk | undefined,
+	): void;
+	/** An ask was taken for the one its session took back: for its log. */
+	askedAgain?(again: AskedAgain): void;
 }
 
 /** An owner's wants, the question and `Blocked:` among them kept on disk. */
@@ -165,6 +175,21 @@ export interface KeptWants extends OwnWants {
 	 * kept: the line compared is the one a say of it would write.
 	 */
 	says(kind: KeptKind, said: string): boolean;
+	/**
+	 * End this kind on the session's own word that nothing is left for
+	 * its person. Unlike a settle, which their word or their look
+	 * brings, it is remembered, in the session's file: the same ask
+	 * said again within {@link SAME_ASK_WITHIN_MS}, with no word of
+	 * theirs between, is the one that stood, from when it first did.
+	 */
+	takeBack(kind: "question", now?: Date): void;
+	/**
+	 * When what stands of this kind was last raised, in milliseconds:
+	 * when it first stood, or for an ask taken back and asked again,
+	 * when it was asked again. Words of its person's written before
+	 * then were written while nothing stood, and answer nothing.
+	 */
+	raised(kind: KeptKind): number | undefined;
 	/** All that stands, for a roll's record to carry. */
 	all(): readonly KeptWant[];
 	/**
@@ -177,6 +202,101 @@ export interface KeptWants extends OwnWants {
 }
 
 /**
+ * How much of two asks' openings must be the same for them to be one
+ * ask: a session asking again rewords its ask's end and keeps its
+ * start. On 12 December the two shared their first thirteen words,
+ * sixty characters, and differed after.
+ */
+const SAME_OPENING_CHARS = 40;
+
+/**
+ * The least two asks must share where the shorter is the whole of the
+ * other's opening and is under {@link SAME_OPENING_CHARS}: two that
+ * only begin with the same word or two are two asks, and reach their
+ * person as two.
+ */
+const LEAST_OPENING_CHARS = 16;
+
+/**
+ * How long after a session took its question back the same ask said
+ * again is still that one. A session asks again at its next run, which
+ * a peer's message starts within minutes; an ask in near words hours
+ * on is about something that happened since, and must reach its
+ * person as new.
+ */
+export const SAME_ASK_WITHIN_MS = 60 * 60 * 1000;
+
+/**
+ * How long an ask keeps its first start through being taken back and
+ * asked again, however often: past it the ask is raised as new, so
+ * one a session keeps unsaying and saying is heard of again each day.
+ */
+export const SAME_ASK_FOR_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * An ask's words: its letters and digits, case and marks aside. Of
+ * the whole line, not of the line as it is shown, cut: two long asks
+ * cut alike would share more of what is left than of what they ask.
+ */
+function wordsOf(line: string): string[] {
+	return line
+		.toLowerCase()
+		.split(/[^\p{L}\p{N}]+/u)
+		.filter((word) => word !== "");
+}
+
+/** How many of `short`'s words are in `long`, a word used twice counted as two. */
+function wordsShared(
+	short: readonly string[],
+	long: readonly string[],
+): number {
+	const left = new Map<string, number>();
+	for (const word of long) left.set(word, (left.get(word) ?? 0) + 1);
+	let shared = 0;
+	for (const word of short) {
+		const count = left.get(word) ?? 0;
+		if (count === 0) continue;
+		left.set(word, count - 1);
+		shared += 1;
+	}
+	return shared;
+}
+
+/**
+ * Whether two asks are one: the same words; or the same opening of
+ * whole words, through {@link SAME_OPENING_CHARS} characters or the
+ * whole of the shorter where that is {@link LEAST_OPENING_CHARS} at
+ * least, with half the longer's words at least in the shorter. The
+ * opening alone would join two asks that begin with one formula and
+ * go on to ask different things, and a second ask silenced costs its
+ * person more than one ask heard of twice.
+ */
+function sameAsk(one: string, other: string): boolean {
+	const [a, b] = [wordsOf(one), wordsOf(other)];
+	const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+	if (short.length === 0) return false;
+	let same = 0;
+	while (same < short.length && short[same] === long[same]) same += 1;
+	if (same === long.length) return true;
+	const opening = short.slice(0, same).join(" ").length;
+	const opensAlike =
+		opening >= SAME_OPENING_CHARS ||
+		(same === short.length && opening >= LEAST_OPENING_CHARS);
+	return opensAlike && wordsShared(short, long) * 2 >= long.length;
+}
+
+/** The log entry that says an ask was taken for the one its session took back. */
+export const ASKED_AGAIN_ENTRY = "away-ask-asked-again";
+
+/** What {@link ASKED_AGAIN_ENTRY} says: the ask, and the one it was taken for. */
+export interface AskedAgain {
+	/** The line asked now. */
+	readonly asked: string;
+	/** The line taken back, when it first stood and when it was taken back. */
+	readonly taken: TakenAsk;
+}
+
+/**
  * `wants` with its question and `Blocked:` written through `store` as
  * each is said, changes or ends. Nothing is written for a say that
  * repeats what is kept, nor for a settle of one that isn't. A write
@@ -185,6 +305,10 @@ export interface KeptWants extends OwnWants {
  */
 export function keptWants(wants: OwnWants, store: KeptStore): KeptWants {
 	const held = new Map<KeptKind, KeptWant>();
+	// When each was asked again after being taken back, where it was:
+	// not kept, since a start says again from its first start.
+	const again = new Map<KeptKind, number>();
+	let taken: TakenAsk | undefined;
 	let heldFor: string | undefined;
 	/** The session, its file taken up the first time it is known. */
 	const session = (): string | undefined => {
@@ -196,8 +320,11 @@ export function keptWants(wants: OwnWants, store: KeptStore): KeptWants {
 			for (const kind of held.keys()) wants.settle(kind);
 		}
 		held.clear();
+		again.clear();
+		taken = undefined;
 		try {
 			for (const kept of store.load(now)) held.set(kept.kind, kept);
+			taken = store.taken(now);
 		} catch {
 			// Unread, nothing is known to stand: what is said from here is.
 		}
@@ -208,7 +335,7 @@ export function keptWants(wants: OwnWants, store: KeptStore): KeptWants {
 		const now = session();
 		if (now === undefined) return;
 		try {
-			store.save(now, [...held.values()]);
+			store.save(now, [...held.values()], taken);
 		} catch {
 			// Unwritten, it stands until this process ends, as it always did.
 		}
@@ -246,6 +373,27 @@ export function keptWants(wants: OwnWants, store: KeptStore): KeptWants {
 		held.set(kind, next);
 		save();
 	};
+	const end = (kind: WantKind) => {
+		wants.settle(kind);
+		if (!isKept(kind)) return false;
+		again.delete(kind);
+		return held.delete(kind);
+	};
+	/** Forget the question taken back. Whether one was remembered. */
+	const forget = (): boolean => {
+		if (taken === undefined) return false;
+		taken = undefined;
+		return true;
+	};
+	/** The question this session took back, if `said` asks it again at `now`. */
+	const takenAgain = (said: string, now: Date): TakenAsk | undefined => {
+		if (taken === undefined) return undefined;
+		const since = now.getTime() - Date.parse(taken.at);
+		const stood = now.getTime() - Date.parse(taken.since);
+		if (since < 0 || since > SAME_ASK_WITHIN_MS) return undefined;
+		if (stood < 0 || stood > SAME_ASK_FOR_MS) return undefined;
+		return sameAsk(taken.said, keptLine(said)) ? taken : undefined;
+	};
 	return {
 		say(kind, said, now = new Date(), asked = undefined, heldCall = false) {
 			// An ask in the place of an answer nobody read is a want begun
@@ -256,8 +404,28 @@ export function keptWants(wants: OwnWants, store: KeptStore): KeptWants {
 				wants.settle(kind);
 				held.delete(kind);
 			}
-			wants.say(kind, said, now, asked, heldCall);
-			keep(kind, said, now, asked, false);
+			if (kind !== "question") {
+				wants.say(kind, said, now, asked, heldCall);
+				keep(kind, said, now, asked, false);
+				return;
+			}
+			// The ask this session took back, asked again: the one that
+			// stood, so it is raised from when it first did and whoever
+			// knows a want by its start hears nothing new. Any question
+			// said ends the memory, since the next take-back is of that one.
+			const before = held.has(kind) ? undefined : takenAgain(said, now);
+			const began = before ? new Date(before.since) : now;
+			const forgot = forget();
+			wants.say(kind, said, began, asked, heldCall);
+			const wrote = held.get(kind);
+			keep(kind, said, began, asked, false);
+			if (before) {
+				again.set(kind, now.getTime());
+				store.askedAgain?.({ asked: keptLine(said), taken: before });
+			}
+			// Kept as it was, the say wrote nothing, and the file would
+			// still remember what this process no longer does.
+			if (forgot && held.get(kind) === wrote) save();
 		},
 		sayAnswered(said, asked) {
 			const now = new Date();
@@ -266,8 +434,26 @@ export function keptWants(wants: OwnWants, store: KeptStore): KeptWants {
 		},
 		settle(kind) {
 			session();
-			wants.settle(kind);
-			if (isKept(kind) && held.delete(kind)) save();
+			// Their word, or their look, ended it: asked again, it is new.
+			const forgot = kind === "question" && forget();
+			if (end(kind) || forgot) save();
+		},
+		takeBack(kind, now = new Date()) {
+			const whose = session();
+			const stood = held.get(kind);
+			const ended = end(kind);
+			// With nothing standing, what an earlier line took back stays
+			// remembered; an answer nobody read was no ask of the session's.
+			if (whose !== undefined && stood !== undefined && !stood.answered) {
+				taken = { said: stood.said, since: stood.since, at: now.toISOString() };
+			}
+			if (ended) save();
+		},
+		raised(kind) {
+			session();
+			const kept = held.get(kind);
+			if (kept === undefined) return undefined;
+			return again.get(kind) ?? Date.parse(kept.since);
 		},
 		standing(kind) {
 			session();

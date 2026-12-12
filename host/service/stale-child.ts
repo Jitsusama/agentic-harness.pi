@@ -19,7 +19,7 @@
  *
  * Past the hour a child rolls neither at once nor while the machine is
  * busy. On 27 November one install move at 02:53 rolled conversations
- * together, and optimus's CPU `some avg60` went from 20.6 to 64.7 with
+ * together, and the desktop's CPU `some avg60` went from 20.6 to 64.7 with
  * 18 fresh processes starting in ten minutes (A210E4CA). So each child
  * waits a share of ten minutes of its own, drawn at random, and then
  * rolls only while the CPU's `some avg60` is under the bar a council's

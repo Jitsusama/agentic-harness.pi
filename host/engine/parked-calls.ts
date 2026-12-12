@@ -1,7 +1,7 @@
 /**
  * The bash calls a park carried, and the wake as each one ends.
  *
- * On 22 November at 05:52, 26 of optimus's 78 background conversations,
+ * On 22 November at 05:52, 26 of the desktop's 78 background conversations,
  * 8.8 GB between them, stayed awake only because a bash call was out:
  * most of them loops waiting on another run's rc, which do nothing for
  * hours but keep a whole pi in memory. A host restart already carries

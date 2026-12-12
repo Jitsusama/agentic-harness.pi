@@ -65,7 +65,7 @@ async function conversation(
 			PATH: process.env.PATH,
 			HOME: base,
 			DEV_INVOCATION_ID: `invocation-${id}`,
-			SHOPIFY_HARNESS_SETTINGS: harnessSettings(
+			LAUNCHER_SETTINGS: harnessSettings(
 				HOST_SETTINGS,
 				{ attended },
 				{ op: "open" },
@@ -149,14 +149,10 @@ it("keeps each conversation's budget, credit and attribution for code reading pr
 	expect(started.run("b", childSees)).toBe("team-b|key-b|invocation-b|b");
 	expect(started.run("a", childSees)).toBe("team-a|key-a|invocation-a|a");
 	expect(
-		started.run("b", () =>
-			JSON.parse(process.env.SHOPIFY_HARNESS_SETTINGS ?? ""),
-		),
+		started.run("b", () => JSON.parse(process.env.LAUNCHER_SETTINGS ?? "")),
 	).toMatchObject({ surface: "background", launch_mode: "fresh" });
 	expect(
-		started.run("a", () =>
-			JSON.parse(process.env.SHOPIFY_HARNESS_SETTINGS ?? ""),
-		),
+		started.run("a", () => JSON.parse(process.env.LAUNCHER_SETTINGS ?? "")),
 	).toMatchObject({ surface: "interactive", launch_mode: "fresh" });
 
 	// Each repo's commit hook, run with no env, credits that conversation's model.

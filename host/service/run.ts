@@ -154,6 +154,8 @@ export interface HostRunOptions {
 	viewed?: (sessionId: string) => boolean;
 	/** Whether a conversation's screen is at rest, as the screens say. */
 	rests?: (sessionId: string) => boolean;
+	/** The variables a launcher's provider reads its key from, as the host's settings name them. */
+	keyVariables?: readonly string[];
 	/** What a second conversation must pass; without one, every conversation is admitted. */
 	rollout?: AdmitAnother;
 	/** Where the process hears its stop signals; the process by default. */
@@ -469,6 +471,7 @@ export async function runHost(options: HostRunOptions): Promise<HostRun> {
 			...(options.viewer ? { viewer: options.viewer } : {}),
 			...(options.viewed ? { viewed: options.viewed } : {}),
 			...(options.rests ? { rests: options.rests } : {}),
+			...(options.keyVariables ? { keyVariables: options.keyVariables } : {}),
 			...(options.rollout ? { rollout: options.rollout } : {}),
 			...(child ? childPlaces(child.slot, child.life) : {}),
 			// A child shares its supervisor's key, so that key's policy would
