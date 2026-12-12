@@ -118,12 +118,15 @@ async function pruneAllTreesOnQuest(
 ): Promise<{
 	pruned: string[];
 	blocked: { path: string; reason: string }[];
+	/** What the providers said they did beyond removing a tree. */
+	said: string[];
 }> {
 	const pruned: string[] = [];
 	const blocked: { path: string; reason: string }[] = [];
-	if (!state.questDir) return { pruned, blocked };
+	const said: string[] = [];
+	if (!state.questDir) return { pruned, blocked, said };
 	const listing = listTreesOnQuest(state.questDir);
-	if (!listing.ok) return { pruned, blocked };
+	if (!listing.ok) return { pruned, blocked, said };
 	// Only this machine's: another machine's trees, seen through a
 	// shared quest, stay listed in the sealed README for that machine.
 	for (const tree of treesHere(listing.trees)) {
@@ -158,8 +161,15 @@ async function pruneAllTreesOnQuest(
 			continue;
 		}
 		try {
+			// The quest's work is ending and no session of it is in
+			// the tree, so a provider may keep what the tree holds
+			// uncommitted and remove it, and says here where.
 			await provider.release({
 				path: tree.path,
+				ended: true,
+				say: (line) => {
+					said.push(line);
+				},
 				...(signal ? { signal } : {}),
 			});
 		} catch (error) {
@@ -181,7 +191,12 @@ async function pruneAllTreesOnQuest(
 		}
 		pruned.push(tree.path);
 	}
-	return { pruned, blocked };
+	return { pruned, blocked, said };
+}
+
+/** What the providers said as the quest's trees were pruned, as one sentence, or nothing. */
+function prunesSaid(said: readonly string[]): string | undefined {
+	return said.length > 0 ? `Pruning its trees: ${said.join("; ")}.` : undefined;
 }
 
 /**
@@ -314,7 +329,8 @@ export async function sealLoadedQuest(
 	// Prune before flipping status so a prune that cannot complete
 	// leaves the quest in its prior state with the blocked trees
 	// recorded, rather than sealing a still-active quest.
-	const { pruned, blocked } = await pruneAllTreesOnQuest(state, signal);
+	const { pruned, blocked, said } = await pruneAllTreesOnQuest(state, signal);
+	const told = prunesSaid(said);
 	// Stopped mid-prune is the person taking the seal back, so the quest
 	// stays as it was. A tree already removed stays removed, and says so.
 	if (signal?.aborted) {
@@ -322,8 +338,11 @@ export async function sealLoadedQuest(
 			pruned.length > 0
 				? ` ${count(pruned.length, "tree")} already pruned: ${pruned.join(", ")}.`
 				: "";
+		// Said and kept either way: a tree's work a provider moved is
+		// where it says, whether or not the quest then sealed.
+		if (told) appendJourneyEntry(state, told);
 		return refuse(
-			`Stopped while pruning trees, so ${state.questId} was not ${action === "conclude" ? "concluded" : "retired"}.${gone}`,
+			`Stopped while pruning trees, so ${state.questId} was not ${action === "conclude" ? "concluded" : "retired"}.${gone}${told ? ` ${told}` : ""}`,
 		);
 	}
 	// Capture the pre-seal status and priority so the seal can be
@@ -402,6 +421,12 @@ export async function sealLoadedQuest(
 		message += ` Sealed ${count(sealedDocs, "document")}.`;
 	}
 	if (pruned.length > 0) message += ` Pruned ${count(pruned.length, "tree")}.`;
+	// Where a provider kept a tree's uncommitted work is for the person
+	// to read here and for whoever reads the record later.
+	if (told) {
+		appendJourneyEntry(state, told);
+		message += ` ${told}`;
+	}
 	if (audit && audit.uncited.length > 0) {
 		message += ` No document cites ${audit.uncited.join(", ")}, so the backup leaves ${audit.uncited.length === 1 ? "it" : "them"} out.`;
 	}
@@ -484,6 +509,7 @@ export async function sealLoadedQuest(
 		action,
 		prunedTrees: pruned,
 		blockedTrees: blocked,
+		prunesSaid: said,
 		...(drift ? { planDrift: drift } : {}),
 	});
 }

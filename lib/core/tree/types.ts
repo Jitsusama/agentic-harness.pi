@@ -58,6 +58,22 @@ export interface ReleaseTreeInput {
 	force?: boolean;
 	/** The caller giving up. A provider stops whatever it started. */
 	signal?: AbortSignal;
+	/**
+	 * Whether the work the tree was made for has ended for good: its
+	 * quest is being concluded or retired, and no session of it is
+	 * attached within the tree. A provider that would refuse a tree
+	 * holding uncommitted work may then keep that work somewhere of
+	 * its own and remove the tree, where a refusal would leave it
+	 * standing with nobody coming back to it. Never said beside
+	 * `force`, nor of a tree a live session gives back itself.
+	 */
+	ended?: boolean;
+	/**
+	 * Says a line, for the person, of what the release did beyond
+	 * removing the tree, as where it kept the tree's work. A line said
+	 * stands whether the release then succeeds or throws.
+	 */
+	say?: (line: string) => void;
 }
 
 /** A pluggable working-directory provider. */
