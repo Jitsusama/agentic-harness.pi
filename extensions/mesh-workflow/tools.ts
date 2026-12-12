@@ -75,7 +75,7 @@ import {
 	tiesText,
 } from "./tools/groups.ts";
 import { type Answer, answer, type Local, peers } from "./tools/local.ts";
-import { lookRefused } from "./tools/look-refused.ts";
+import { NO_LIST, NOT_TAKEN, refusalsMet } from "./tools/look-refused.ts";
 import { NEED_GRANTS_NOTHING } from "./tools/need.ts";
 import {
 	type AsksFrom,
@@ -330,6 +330,9 @@ export function registerTools(
 		execute: using(stop),
 	});
 
+	// The refusals show_person met are kept as lines once the run ends.
+	const refusals = refusalsMet();
+	atRunEnd(refusals.keep);
 	// A close of this session's own conversation waits for its turn to end;
 	// run detached, so no handler of the run it ends waits on it.
 	let atTurnEnd: (() => Promise<unknown>) | undefined;
@@ -522,11 +525,7 @@ export function registerTools(
 			),
 		}),
 		execute: using(async (at, params: ShowPersonParams, ctx) => {
-			if (!at.looks) {
-				return answer(
-					"Nothing was kept: this pi keeps no folder for the person's look list.",
-				);
-			}
+			if (!at.looks) return answer(NO_LIST);
 			const quest = at.presences.of(at.peer.session)?.quest;
 			const { kind } = params;
 			const target = targetSaid(kind, params.target, at.peer);
@@ -543,7 +542,7 @@ export function registerTools(
 				return answer(
 					took
 						? `Taken back: it's off the person's look list.${note}`
-						: "Nothing to take back: neither this session nor its quest has a look standing at that.",
+						: NOT_TAKEN,
 					{ withdrawn: took },
 				);
 			}
@@ -566,7 +565,7 @@ export function registerTools(
 			const refused =
 				refusalOf(pointing) ??
 				(looksCross() ? crossingRefusal(pointing, at.peer.session) : undefined);
-			if (refused) return lookRefused(refused, at.quests, quest);
+			if (refused) return refusals.answer(refused, at.quests, quest);
 			// Whatever kind it is said as: a page look at the change opens it
 			// all the same.
 			const proposed = [
@@ -574,7 +573,7 @@ export function registerTools(
 				...keptProposed(ownChangesBeside(at.looks), [quest, at.peer.session]),
 			];
 			if (opensOneOf(pointing.target, proposed)) {
-				return lookRefused(OWN_CHANGE_REFUSED, at.quests, quest);
+				return refusals.answer(OWN_CHANGE_REFUSED, at.quests, quest);
 			}
 			// No record of a proposal survives every compaction and rollover,
 			// so the change's host is asked too: one the person's own account
@@ -587,7 +586,7 @@ export function registerTools(
 					await askAuthored(pi.events, asked),
 					asked,
 				);
-				if (authored) return lookRefused(authored, at.quests, quest);
+				if (authored) return refusals.answer(authored, at.quests, quest);
 			}
 			const now = new Date();
 			const pointer = {

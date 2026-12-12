@@ -445,7 +445,7 @@ describe("the person's look list, from show_person", () => {
 		await show({ ...pr, target: "https://github.com/o/r/pull/9" });
 
 		expect(own?.content[0]?.text).toMatch(
-			/^⊘ Nothing was added\. Jitsusama wrote that change, the account every one of the person's sessions proposes under\. /,
+			/^⊘ Nothing was added\. The account every one of the person's sessions proposes under wrote that change \(Jitsusama\)\. /,
 		);
 		expect(asked, "the host was asked of each, as compared").toEqual([
 			pr.target.toLowerCase(),
@@ -477,7 +477,7 @@ describe("the person's look list, from show_person", () => {
 
 		expect(asked).toEqual(["https://github.com/o/r/pull/1378/files"]);
 		expect(refused?.content[0]?.text).toMatch(
-			/^⊘ Nothing was added\. Jitsusama wrote that change/,
+			/^⊘ Nothing was added\. The account every one of the person's sessions proposes under wrote that change \(Jitsusama\)/,
 		);
 		expect(looksIn(join(fixture.root, "looks"))).toEqual([]);
 	});

@@ -1,13 +1,23 @@
 /**
  * A look show_person refuses: its answer says first that nothing was
  * added and ends on the call that takes it, and the quest's harness log
- * keeps which refusal it was, with none of the look's words.
+ * keeps which refusal it was, with none of the look's words, once the
+ * run that met it ends.
  */
 
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	rmdirSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { whichRefusal } from "../../../extensions/mesh-workflow/tools/look-refused.ts";
+import {
+	refusalsMet,
+	whichRefusal,
+} from "../../../extensions/mesh-workflow/tools/look-refused.ts";
 import { looksIn } from "../../../lib/mesh/looks/looks.ts";
 import { OWN_CHANGE_REFUSED } from "../../../lib/mesh/looks/own-changes.ts";
 import { fixture, onQuest, startSession } from "./support/mesh.ts";
@@ -39,12 +49,14 @@ function logged(): string[] {
 
 /**
  * A session on the fixture's quest that keeps looks, and its
- * show_person, whose log's branch holds `branch`.
+ * show_person, whose log's branch holds `branch`; `runEnds` ends the
+ * run its calls were made in.
  */
 async function showing(branch: readonly unknown[] = []) {
 	onQuest();
 	fixture.paths = { ...fixture.paths, looks: join(fixture.root, "looks") };
-	const { tools, whoWrote } = await startSession();
+	const { tools, whoWrote, fire } = await startSession();
+	const runEnds = () => fire("agent_end");
 	const ctx = { sessionManager: { getBranch: () => branch } };
 	const show = async (params: Record<string, unknown>) => {
 		const said = await tools
@@ -52,8 +64,11 @@ async function showing(branch: readonly unknown[] = []) {
 			?.execute("call-s", params, undefined, undefined, ctx);
 		return said?.content[0]?.text;
 	};
-	return Object.assign(show, { whoWrote });
+	return Object.assign(show, { whoWrote, runEnds });
 }
+
+/** The whole of a look's happened that runs long, as it is kept. */
+const LONG = "show_person refused: A look's happened is at most 100 characters";
 
 describe("a look show_person refuses", () => {
 	it("ends its answer on the call that takes it", async () => {
@@ -73,15 +88,29 @@ describe("a look show_person refuses", () => {
 		await show({ ...pr, happened: `${"Hidden ".repeat(20)}words.` });
 		await show({ ...pr, matters: "WCJQSG wants it read." });
 		await show({ ...pr, follows: ["It stays as it is."] });
+		expect(logged(), "nothing is written while the run answers").toEqual([]);
+		await show.runEnds();
 
 		expect(logged()).toEqual([
-			"show_person refused: A look's happened is at most 100 characters",
+			LONG,
 			"show_person refused: A look names a session's address, which the person can't place",
 			"show_person refused: A look says what follows each choice",
 		]);
-		expect(logged().join("\n"), "none of the look's words").not.toMatch(
-			/Hidden|WCJQSG/,
-		);
+	});
+
+	it("keeps one line for a refusal met again in a run, with how often", async () => {
+		const show = await showing();
+		const long = { ...pr, happened: `${"a".repeat(120)}.` };
+
+		await show(long);
+		await show(long);
+		await show(long);
+		await show.runEnds();
+		await show(long);
+		await show.runEnds();
+		await show.runEnds();
+
+		expect(logged()).toEqual([`${LONG} (3 times in one run)`, LONG]);
 	});
 
 	it("keeps a refusal of a change the session proposed", async () => {
@@ -97,6 +126,7 @@ describe("a look show_person refuses", () => {
 		]);
 
 		expect(await show(pr)).toBe(`⊘ Nothing was added. ${OWN_CHANGE_REFUSED}`);
+		await show.runEnds();
 
 		expect(logged()).toEqual([
 			"show_person refused: This session or its quest proposed that change",
@@ -108,20 +138,127 @@ describe("a look show_person refuses", () => {
 		show.whoWrote(() => ({ by: "unknown", why: "its host answered 502" }));
 
 		expect(await show(pr)).toMatch(/^⊘ Nothing was added\. Its host couldn't/);
+		await show.runEnds();
 
 		expect(logged()).toEqual([
 			"show_person refused: Its host couldn't say who wrote that change",
 		]);
 	});
 
-	it("answers a refusal whose line can't be kept", async () => {
+	it("keeps a refusal of the person's own account's change without its name", async () => {
+		const show = await showing();
+		show.whoWrote(() => ({ by: "signed-in", author: "Some.One" }));
+
+		expect(await show(pr)).toMatch(
+			/^⊘ Nothing was added\. The account every one of the person's sessions proposes under wrote that change \(Some\.One\)\. /,
+		);
+		await show.runEnds();
+
+		expect(logged()).toEqual([
+			"show_person refused: The account every one of the person's sessions proposes under wrote that change",
+		]);
+	});
+
+	it("answers a refusal whose line can't be kept, ends its run and counts it no more", async () => {
 		const show = await showing();
 		// A folder where the log's file would be: it can be neither read
 		// nor written over.
-		mkdirSync(join(fixture.paths.quests, QUEST, "harness.log"));
+		const inTheWay = join(fixture.paths.quests, QUEST, "harness.log");
+		mkdirSync(inTheWay);
 
 		expect(await show({ ...pr, target: " " })).toBe(
 			"⊘ Nothing was added. A look needs what it opens. Call show_person again with target set to the pull request's URL, beginning https://.",
+		);
+		// The run's end is not failed by the keeping: this would reject.
+		await show.runEnds();
+		rmdirSync(inTheWay);
+		await show({ ...pr, target: " " });
+		await show.runEnds();
+
+		expect(
+			logged(),
+			"the run whose line was lost is not counted again",
+		).toEqual(["show_person refused: A look needs what it opens"]);
+	});
+});
+
+describe("where a refusal's line is kept", () => {
+	/** A folder beside the quests that holds a README, as a quest's does. */
+	function folderBeside(name: string): string {
+		const dir = join(fixture.root, name);
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(join(dir, "README.md"), "# Not a quest\n");
+		return dir;
+	}
+
+	it("is only a quest's own folder, by its id's shape", () => {
+		const beside = folderBeside("elsewhere");
+		const quests = join(fixture.root, "quests");
+		mkdirSync(quests, { recursive: true });
+
+		const refusals = refusalsMet();
+		refusals.answer("A look needs what it opens.", quests, "../elsewhere");
+		refusals.keep();
+
+		expect(
+			existsSync(join(beside, "harness.log")),
+			"a quest named as a path writes outside the quests",
+		).toBe(false);
+	});
+
+	it("is tried once for a quest whose log can't be written, and still kept for another", () => {
+		const quests = join(fixture.root, "quests");
+		const [heldId, freeId] = ["QEST-20261021-AAAAAA", "QEST-20261021-BBBBBB"];
+		const held = join(quests, heldId);
+		const free = join(quests, freeId);
+		const tried: string[] = [];
+		const refusals = refusalsMet((dir, line) => {
+			tried.push(`${dir === held ? "held" : "free"}: ${line}`);
+			if (dir === held) throw new Error("its lock is held");
+		});
+
+		refusals.answer("A look needs what it opens.", quests, heldId);
+		refusals.answer("A look needs what it is.", quests, heldId);
+		refusals.answer("A look needs its act.", quests, freeId);
+		refusals.keep();
+
+		expect(free, "the two are told apart").not.toBe(held);
+		expect(tried, "a held lock is waited on once a quest").toEqual([
+			"held: show_person refused: A look needs what it opens",
+			"free: show_person refused: A look needs its act",
+		]);
+	});
+
+	it("is nowhere for a session on no quest", () => {
+		const quests = folderBeside("quests");
+
+		const refusals = refusalsMet();
+		refusals.answer("A look needs what it opens.", quests, undefined);
+		refusals.keep();
+
+		expect(existsSync(join(quests, "harness.log")), "no line").toBe(false);
+	});
+});
+
+describe("a look show_person can neither keep nor take back", () => {
+	it("says who to tell where this pi keeps no look list", async () => {
+		onQuest();
+		const { tools } = await startSession();
+
+		const said = await tools.get("show_person")?.execute("call-s", pr);
+
+		expect(said?.content[0]?.text).toBe(
+			"Nothing was kept: this pi keeps no folder for the person's look list. No call puts a look up from this session, and the folder isn't the person's to make: tell your orchestrator, as a finding, that this pi keeps no look list, by calling mesh_send with intent finding, to orchestrator.",
+		);
+	});
+
+	it("says the call that takes back a look put up another way", async () => {
+		const show = await showing();
+
+		expect(
+			await show({ kind: pr.kind, target: pr.target, withdraw: true }),
+		).toBe(
+			"Nothing to take back: neither this session nor its quest has a look standing at that. One already taken back or answered owes nothing more, and one another quest put up isn't this session's to take back: tell your orchestrator, as a finding, which look should go. One of this quest's put up under another kind or target is taken back by those: call show_person again with withdraw set to true and that kind and target.",
 		);
 	});
 });
