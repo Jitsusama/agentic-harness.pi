@@ -29,8 +29,34 @@ describe("what the agent hears of an answer", () => {
 	it("says a no, and not to ask again", () => {
 		const text = answerText({ state: "refused", why: "refused by Joel" });
 
-		expect(text).toContain("Joel said no");
-		expect(text).toContain("Don't ask again");
+		expect(text).toBe(
+			"Joel said no. Don't ask again for this; say in words what you need it for, or do the work another way.",
+		);
+	});
+
+	// Until 12 December 2026 every refusal but one made on the way home
+	// was told as "Joel said no (WHY)", so the daemon's own refusal of an
+	// ask he never saw stopped work on a word he never gave.
+	it.each([
+		["an item the daemon doesn't list", "not listed"],
+		["a manager that isn't running", "1Password isn't running"],
+		["what is no ask", "not an ask: it names no item"],
+	])("says the daemon's refusal of %s as one Joel never saw", (_what, why) => {
+		const text = answerText({ state: "refused", why });
+
+		expect(text).toBe(
+			`The ask was refused before it reached Joel: ${why}. Joel saw nothing of it.`,
+		);
+		expect(text).not.toContain("said no");
+		expect(text).not.toContain("Don't ask again");
+	});
+
+	it("says a refusal with no why as one Joel never saw, and that none was given", () => {
+		const text = answerText({ state: "refused", why: "" });
+
+		expect(text).toBe(
+			"The ask was refused before it reached Joel, and what refused it said nothing of why. Joel saw nothing of it.",
+		);
 	});
 
 	it("says a refusal at home before Joel saw a line as that, not as his no", () => {

@@ -113,6 +113,23 @@ export interface SecretAnswer {
 }
 
 /**
+ * The why the asks' daemon writes for Joel's own no, letter for letter.
+ * It is the daemon's word, kept in its engine, and the two move
+ * together: a daemon that words his no another way has it read here
+ * as a refusal he never saw.
+ */
+export const HIS_NO = "refused by Joel";
+
+/**
+ * Whether `answer` is Joel's own no. Every other refusal was made
+ * before a line reached him, by the daemon or on the way to it, and
+ * is never told as his word.
+ */
+export function isHisNo(answer: SecretAnswer): boolean {
+	return answer.state === "refused";
+}
+
+/**
  * Whether a variable's name may carry a value: capitals, digits and
  * underscores, not starting with a digit, at most 64 characters, and none
  * a command's start reads.
