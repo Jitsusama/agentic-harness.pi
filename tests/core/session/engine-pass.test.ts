@@ -15,6 +15,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	engineFoldersStamp,
+	enginePassHeldBy,
+	enginePassHold,
 	sightEngineFolders,
 	takeEngineFolders,
 } from "../../../lib/core/session/engine-pass.ts";
@@ -266,6 +268,189 @@ describe("sightEngineFolders", () => {
 			lstatSync(join(from.engine, KEY, ".unheld")).isSymbolicLink(),
 			"the link stands as it was laid",
 		).toBe(true);
+	});
+});
+
+describe("the file that holds every pass", () => {
+	/** Lay the hold beside the engine's folder. */
+	async function held(): Promise<string> {
+		await mkdir(root, { recursive: true });
+		await writeFile(enginePassHold(from.engine), "");
+		return enginePassHold(from.engine);
+	}
+
+	it("is named engine-pass-held, beside the engine's folder", () => {
+		expect(enginePassHold(from.engine)).toBe(join(root, "engine-pass-held"));
+		expect(enginePassHold("/state/pi/host-engine")).toBe(
+			"/state/pi/engine-pass-held",
+		);
+	});
+
+	it("holds while it stands, and no longer once it is removed", async () => {
+		expect(await enginePassHeldBy(from.engine), "before it is laid").toBe(
+			undefined,
+		);
+		const hold = await held();
+		expect(await enginePassHeldBy(from.engine), "while it stands").toEqual({
+			file: hold,
+		});
+
+		await rm(hold);
+
+		expect(await enginePassHeldBy(from.engine), "once removed").toBe(undefined);
+	});
+
+	it("holds by anything at its name: a folder, or a link that leads nowhere", async () => {
+		await mkdir(enginePassHold(from.engine), { recursive: true });
+		expect(await enginePassHeldBy(from.engine), "a folder").toEqual({
+			file: enginePassHold(from.engine),
+		});
+		await rm(enginePassHold(from.engine), { recursive: true });
+
+		await symlink(join(root, "nowhere"), enginePassHold(from.engine));
+		expect(await enginePassHeldBy(from.engine), "a link").toEqual({
+			file: enginePassHold(from.engine),
+		});
+	});
+
+	it.skipIf(process.getuid?.() === 0)(
+		"holds where its name can't be looked at: doubt takes nothing",
+		async () => {
+			await mkdir(from.engine, { recursive: true });
+			await chmod(root, 0o000);
+			try {
+				expect(await enginePassHeldBy(from.engine)).toEqual({
+					file: enginePassHold(from.engine),
+					unread: "EACCES",
+				});
+			} finally {
+				await chmod(root, 0o700);
+			}
+		},
+	);
+
+	it("holds nothing where its own folder is a plain file: nothing can stand there", async () => {
+		await writeFile(join(root, "in-the-way"), "no folder");
+
+		expect(
+			await enginePassHeldBy(join(root, "in-the-way", "host-engine")),
+		).toBe(undefined);
+	});
+
+	it("takes nothing that may go while it stands, and stamps no pass", async () => {
+		await roster();
+		await ready(A);
+		await held();
+
+		expect(await takeEngineFolders(from)).toBe("held-by-file");
+
+		expect(existsSync(at(A)), "the folder").toBe(true);
+		expect(existsSync(markOf(A)), "its mark").toBe(true);
+		expect(existsSync(engineFoldersStamp(from.engine)), "a stamp").toBe(false);
+	});
+
+	it("takes again the run after it is removed, with nothing else done", async () => {
+		await roster();
+		await ready(A);
+		const hold = await held();
+		await takeEngineFolders(from);
+
+		await rm(hold);
+
+		expect(await takeEngineFolders(from)).toEqual({
+			...LEFT,
+			taken: 1,
+			bytes: expect.any(Number),
+		});
+		expect(existsSync(at(A)), "the folder").toBe(false);
+	});
+
+	it("is read before whether a pass began lately, so a held run says the hold", async () => {
+		await roster();
+		await ready(A);
+		await takeEngineFolders(from);
+		await held();
+
+		expect(await takeEngineFolders({ ...from, now: () => NOW + 60_000 })).toBe(
+			"held-by-file",
+		);
+	});
+
+	it("stops a pass it is laid under before the pass's next folder", async () => {
+		await roster();
+		await ready(A, 9);
+		await ready(B, 8);
+		let reads = 0;
+		// Read twice as the pass judges, then once more as it takes the
+		// first: the hold is laid then, with the second still to go.
+		const laidMidway = async (): Promise<HeldStatus> => {
+			reads += 1;
+			if (reads === 3) await held();
+			return "unheld";
+		};
+
+		const took = await takeEngineFolders({ ...from, held: laidMidway });
+
+		expect(took).toMatchObject({ taken: 1 });
+		expect(existsSync(at(A)), "the one being taken as it was laid").toBe(false);
+		expect(existsSync(at(B)), "the next").toBe(true);
+	});
+
+	it("goes on marking a key sighted before it was laid, and takes a mark away as ever", async () => {
+		await roster([B]);
+		await folder(A, DAY);
+		await folder(B, DAY);
+		await marked(B, DAY);
+		await held();
+
+		await sightEngineFolders(from);
+
+		expect(since(A), "the unheld one's mark").toBe(NOW);
+		expect(existsSync(markOf(B)), "the held one's mark").toBe(false);
+	});
+
+	it("gives a key no first sighting while it stands: nothing is marked and no marks' folder is made", async () => {
+		await roster();
+		await folder(A, 9 * DAY);
+		await folder(B, 9 * DAY, OTHER);
+		await writeFile(
+			rosterPath(OTHER, from.rosters),
+			JSON.stringify({ v: 1, key: OTHER, sessions: [] }),
+		);
+		await sighted(OTHER);
+		await held();
+
+		await sightEngineFolders(from);
+
+		expect(
+			existsSync(join(from.engine, KEY, ".unheld")),
+			"the marks' folder of the key never sighted",
+		).toBe(false);
+		expect(existsSync(markOf(B, OTHER)), "the sighted key's mark").toBe(true);
+	});
+
+	it("keeps the first sighting whole for the first run after it is removed, which takes what stood quiet", async () => {
+		await roster();
+		await folder(A, 9 * DAY);
+		await folder(B, 3 * DAY);
+		const hold = await held();
+		await sightEngineFolders(from);
+		await sightEngineFolders({ ...from, now: () => NOW + HOUR });
+
+		await rm(hold);
+		const later = { ...from, now: () => NOW + 2 * HOUR };
+		await sightEngineFolders(later);
+
+		expect(since(A), "the one nine days quiet").toBe(NOW - 9 * DAY);
+		expect(since(B), "the one three days quiet").toBe(NOW - 3 * DAY);
+		expect(await takeEngineFolders(later)).toEqual({
+			...LEFT,
+			taken: 1,
+			bytes: expect.any(Number),
+			recent: 1,
+		});
+		expect(existsSync(at(A)), "the one nine days quiet").toBe(false);
+		expect(existsSync(at(B)), "the one three days quiet").toBe(true);
 	});
 });
 
