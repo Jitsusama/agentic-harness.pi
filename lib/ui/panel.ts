@@ -12,6 +12,7 @@
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Key, matchesKey, truncateToWidth } from "@earendil-works/pi-tui";
+import { isAway, typedSince } from "../internal/away/state.ts";
 import {
 	type GivenAnswer,
 	sessionWants,
@@ -19,6 +20,7 @@ import {
 	type WantAsk,
 	waitedOn,
 } from "../internal/session/wants.ts";
+import { lastSeenAt } from "./dock.ts";
 import { chord, frameRule, frameTitle } from "./frame.ts";
 import { mountPanel, type PanelFactory } from "./mount.ts";
 import { optionValue } from "./option-list.ts";
@@ -47,10 +49,35 @@ import type {
 /** The line a prompt with no title is waited on with. */
 const UNTITLED_WANT = "Waiting for your answer";
 
+/** How long after a sign of the person they count as at the session. */
+const AT_IT_MS = 60_000;
+
+/**
+ * How long a panel put up now stands before it counts as a want. The
+ * wait is for a glance: a panel its person answers as it opens says
+ * nothing to a launcher. So it is given only where somebody has been
+ * at this session within the last minute, by a key, a click, a scroll
+ * or focus arriving at its window or by a line typed to it, and while
+ * the person is away, when a call held for them answers itself. With
+ * nobody at it no glance is coming, and the panel counts at once. A
+ * sign dated ahead of the clock, as a clock set back leaves one, is
+ * none. It asks only what this session saw of its own person, never
+ * how many windows view it.
+ */
+function wantAfter(now: number = Date.now()): number {
+	if (isAway()) return WANT_AFTER_MS;
+	const seen = lastSeenAt();
+	const atWindow = seen !== undefined && seen <= now && now - seen < AT_IT_MS;
+	const since = new Date(now - AT_IT_MS).toISOString();
+	return atWindow || typedSince(since) ? WANT_AFTER_MS : 0;
+}
+
 /**
  * Show a single interactive prompt. Returns the user's decision
- * or null on cancel (Escape). Left unanswered a while, it says the
- * session wants its person (see `lib/internal/session/wants.ts`).
+ * or null on cancel (Escape). Left unanswered it says the session
+ * wants its person (see `lib/internal/session/wants.ts`): at once
+ * where nobody is at the session, after a glance's wait where
+ * somebody is.
  */
 export async function promptSingle(
 	ctx: ExtensionContext,
@@ -67,7 +94,7 @@ export async function promptSingle(
 			said,
 			showSinglePrompt(ctx, config),
 			sessionWants(),
-			WANT_AFTER_MS,
+			wantAfter(),
 			undefined,
 			asked,
 		);
@@ -98,7 +125,7 @@ async function askedElsewhereToo(
 		said,
 		shown,
 		sessionWants(),
-		WANT_AFTER_MS,
+		wantAfter(),
 		{
 			...ask,
 			take: (answer) => {
@@ -141,7 +168,7 @@ export async function promptTabbed(
 		config.want?.said ?? config.title ?? UNTITLED_WANT,
 		showTabbedPrompt(ctx, config),
 		sessionWants(),
-		WANT_AFTER_MS,
+		wantAfter(),
 		undefined,
 		config.want?.asked,
 	);

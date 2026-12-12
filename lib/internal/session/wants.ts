@@ -998,9 +998,11 @@ export function createOwnWants(wants: Wants): OwnWants {
 }
 
 /**
- * How long a panel stands unanswered before it counts as a want. A panel
- * the person answers at a glance, as they do one their own command
- * opened, then says nothing to a launcher watching for wants.
+ * How long a panel stands unanswered before it counts as a want where
+ * its person is at the session. A panel the person answers at a glance,
+ * as they do one their own command opened, then says nothing to a
+ * launcher watching for wants. One put up with nobody at the session
+ * counts at once (`lib/ui/panel.ts`).
  */
 export const WANT_AFTER_MS = 5_000;
 
