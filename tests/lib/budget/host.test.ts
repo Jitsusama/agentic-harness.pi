@@ -673,7 +673,7 @@ describe("the budget a folder's work draws on", () => {
 		const host = hostBudgets(events);
 		registerBudgetProvider(
 			events,
-			placing("company", 10, async () => "worldtree"),
+			placing("company", 10, async () => "tidewater"),
 		);
 		registerBudgetProvider(
 			events,
@@ -687,8 +687,8 @@ describe("the budget a folder's work draws on", () => {
 			name: "delta",
 			provider: "files",
 		});
-		expect(await host.budgetFor("/src/worldtree")).toEqual({
-			name: "worldtree",
+		expect(await host.budgetFor("/src/tidewater")).toEqual({
+			name: "tidewater",
 			provider: "company",
 		});
 	});
@@ -715,10 +715,10 @@ describe("the budget a folder's work draws on", () => {
 
 		registerBudgetProvider(
 			events,
-			placing("good", 3, async () => "aquifer"),
+			placing("good", 3, async () => "cistern"),
 		);
 		expect(await host.budgetFor("/anywhere")).toEqual({
-			name: "aquifer",
+			name: "cistern",
 			provider: "good",
 		});
 	});
@@ -789,10 +789,10 @@ describe("the budget a folder's work draws on", () => {
 
 		registerBudgetProvider(
 			events,
-			placing("names", 1, async () => "aquifer"),
+			placing("names", 1, async () => "cistern"),
 		);
 		expect(await host.budgetFor("/anywhere")).toEqual({
-			name: "aquifer",
+			name: "cistern",
 			provider: "names",
 		});
 	});
@@ -826,7 +826,7 @@ describe("the budget a folder's work draws on", () => {
 		);
 		registerBudgetProvider(
 			events,
-			placing("quick", 1, async () => "aquifer"),
+			placing("quick", 1, async () => "cistern"),
 		);
 
 		expect(await host.budgetFor("/anywhere")).toEqual({
@@ -1042,7 +1042,7 @@ describe("the budget some work draws on, judged from what it is", () => {
 		registerBudgetProvider(
 			events,
 			judging("unsure", 0, async () => ({
-				name: "aquifer",
+				name: "cistern",
 				why: "a guess",
 				sure: false,
 			})),
@@ -1073,12 +1073,12 @@ describe("the budget some work draws on, judged from what it is", () => {
 				// A real pause is the point: the lower precedence must answer
 				// after the other and still win.
 				await new Promise((resolve) => setTimeout(resolve, 10));
-				return { name: "aquifer", why: "", sure: true };
+				return { name: "cistern", why: "", sure: true };
 			}),
 		);
 
 		expect(await host.budgetForWork(work, noClassifier)).toMatchObject({
-			name: "aquifer",
+			name: "cistern",
 			provider: "first",
 		});
 	});
@@ -1095,7 +1095,7 @@ describe("the budget some work draws on, judged from what it is", () => {
 			events,
 			judging("after", 10, async (_work, asks) => {
 				await asks({ state: {}, questions: {} });
-				return { name: "aquifer", why: "", sure: true };
+				return { name: "cistern", why: "", sure: true };
 			}),
 		);
 		const classify: Classify = (_context, signal) => {
@@ -1122,7 +1122,7 @@ describe("the budget some work draws on, judged from what it is", () => {
 		registerBudgetProvider(
 			events,
 			judging("unsure", 10, async () => ({
-				name: "aquifer",
+				name: "cistern",
 				why: "a guess",
 				sure: false,
 			})),
@@ -1143,7 +1143,7 @@ describe("the budget some work draws on, judged from what it is", () => {
 		const host = hostBudgets(events);
 		for (const [id, precedence, name] of [
 			["later", 10, "delta"],
-			["first", 0, "aquifer"],
+			["first", 0, "cistern"],
 		] as const) {
 			registerBudgetProvider(
 				events,
@@ -1152,7 +1152,7 @@ describe("the budget some work draws on, judged from what it is", () => {
 		}
 
 		expect(await host.budgetForWork(work, noClassifier)).toMatchObject({
-			name: "aquifer",
+			name: "cistern",
 			provider: "first",
 		});
 	});
@@ -1290,7 +1290,7 @@ describe("the budget some work draws on, judged from what it is", () => {
 		registerBudgetProvider(
 			events,
 			judging("last", 9, async () => ({
-				name: "worldtree",
+				name: "tidewater",
 				why: "leafd",
 				sure: true,
 			})),
@@ -1298,7 +1298,7 @@ describe("the budget some work draws on, judged from what it is", () => {
 
 		const started = Date.now();
 		expect(await host.budgetForWork(work, noClassifier)).toMatchObject({
-			name: "worldtree",
+			name: "tidewater",
 			provider: "last",
 		});
 		expect(Date.now() - started).toBeLessThan(500);

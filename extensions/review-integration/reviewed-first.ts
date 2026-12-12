@@ -97,7 +97,7 @@
  * mirrored under runs-from, a folder a node holding the files of that
  * machine's review/runs directly (a link to such a folder counts too).
  * The mirror is filled from outside the harness and only read here, so
- * a round run on the Mac while optimus's memory holds councils back
+ * a round run on the Mac while the desktop's memory holds councils back
  * still lets the change through, and no ledger takes in another
  * machine's rounds. A refusal names the mirrors it asked, and says so
  * when they couldn't be listed.
@@ -210,7 +210,7 @@ interface Mirrors {
 /**
  * This machine's ledger, then, only on a miss, each mirrored one. A
  * council run on another machine of the realm is still our own review:
- * equilibrius runs rounds while optimus's memory holds councils back,
+ * the Mac runs rounds while the desktop's memory holds councils back,
  * and its ledger is mirrored here rather than merged into ours. The
  * mirrors are listed once for the judgement, however often it asks.
  *

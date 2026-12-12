@@ -78,7 +78,7 @@ export interface RosterPlace {
 	readonly set?: string;
 	/** The quest the session has loaded, if any. */
 	readonly quest?: string;
-	/** The repository the change belongs to, e.g. `github:Shopify/world`. */
+	/** The repository the change belongs to, e.g. `github:Harbour/world`. */
 	readonly project?: string;
 }
 

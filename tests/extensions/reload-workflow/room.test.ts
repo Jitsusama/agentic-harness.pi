@@ -1264,14 +1264,14 @@ const HOLDS: [string, (room: Room) => () => void][] = [
 	[
 		"its work is being carried",
 		() => {
-			const hold = holdForCarry(SESSION, "optimus");
+			const hold = holdForCarry(SESSION, "osprey");
 			return () => hold.release();
 		},
 	],
 	[
 		"a move of it waits",
 		() => {
-			holdForMove(SESSION, "optimus");
+			holdForMove(SESSION, "osprey");
 			return () => letMoveGo(SESSION);
 		},
 	],
@@ -1378,7 +1378,7 @@ describe("a room's seat choosing its moment", () => {
 	// its own.
 	it("goes where its carry never left, looking at its session's mark itself", async () => {
 		const room = seat({ spreadMs: MINUTE });
-		const carry = carriedNeverLeft(SESSION, "optimus");
+		const carry = carriedNeverLeft(SESSION, "osprey");
 		stops.push(carry.letGo);
 
 		room.follower?.consider(true);

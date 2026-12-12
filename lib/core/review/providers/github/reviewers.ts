@@ -2,7 +2,7 @@
  * Who a pull request's review request names, as GitHub takes it and as
  * it answers.
  *
- * On 1 December a request for the team `Shopify/acheloians` went out as a
+ * On 1 December a request for a team, named as `org/slug`, went out as a
  * user login, GitHub added nobody, and the tool said it had asked; two
  * pull requests sat a day with no reviewer. So a team goes as a team, and
  * the request is believed only for the names GitHub's answer lists.

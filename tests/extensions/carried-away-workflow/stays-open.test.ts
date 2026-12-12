@@ -23,7 +23,7 @@ import {
 
 afterEach(putBack);
 
-const LINE = "This session is being carried to penelope.";
+const LINE = "This session is being carried to skiff.";
 
 describe("a prompt given to a session turned away while it stays open here", () => {
 	it("comes to nothing, and is answered on its screen alone with what the session was turned away with", () => {

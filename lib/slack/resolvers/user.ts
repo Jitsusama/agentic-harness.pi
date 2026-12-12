@@ -13,7 +13,7 @@
  * is the only form that resolves somebody who has never posted a
  * message the searcher can see. A blocked grid answers with an
  * error, which degrades to the search rather than reaching the
- * caller. A full name is refused outright, since `from:Chao Duan`
+ * caller. A full name is refused outright, since `from:Ines Roux`
  * cannot match and spending a call to learn that helps nobody.
  */
 
@@ -49,12 +49,12 @@ export async function resolveUser(
 	if (cached) return cached;
 
 	// A display name cannot be searched for: `from:` takes a handle, so
-	// `from:Chao Duan *` matches nothing and the failure arrives after a
+	// `from:Ines Roux *` matches nothing and the failure arrives after a
 	// round trip, phrased as though the name were misspelled.
 	if (/\s/.test(name)) {
 		throw new Error(
 			`Could not resolve user "${input}": a full name cannot be looked up. ` +
-				"Use their email address, their Slack handle (as in @joel.gerber) " +
+				"Use their email address, their Slack handle (as in @dana.okafor) " +
 				"or a user ID (as in U0123ABC).",
 		);
 	}
@@ -62,7 +62,7 @@ export async function resolveUser(
 	// An email is the one form that resolves somebody who has posted
 	// nothing visible. Blocked on some grids, which is not the caller's
 	// problem: the handle before the @ is searched for instead, since
-	// `from:` takes a handle and never matches an address. On Shopify's
+	// `from:` takes a handle and never matches an address. On the work
 	// grid the lookup has never once answered: 1,031 cached people and
 	// not one by email, so every email had failed.
 	if (name.includes("@")) {

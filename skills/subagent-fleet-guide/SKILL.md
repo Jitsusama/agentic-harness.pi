@@ -378,7 +378,7 @@ subagent({
       id: "baseline-bench",
       cwd: "/tmp/run",
       systemPrompt: "You are a perf engineer establishing a baseline ...",
-      userPrompt: "Run gsperf against production, capture results.",
+      userPrompt: "Run lsperf against production, capture results.",
       tools: ["read", "write", "bash"],
       isolated: false,
       idleTimeoutMs: 15 * 60 * 1000,  // 15 min between supervisor events

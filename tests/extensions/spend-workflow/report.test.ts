@@ -23,7 +23,7 @@ describe("formatBill", () => {
 		source: "billed, the latest hours from the live meter",
 		rows: [
 			{
-				name: "Bootstrap optimus",
+				name: "Bootstrap osprey",
 				dollars: 9000,
 				shown: "$9,000",
 				estimated: false,
@@ -42,7 +42,7 @@ describe("formatBill", () => {
 
 	it("marks a row worked out rather than billed as about, and keeps the notes", () => {
 		const text = formatBill(bill);
-		expect(text).toMatch(/Bootstrap optimus +\$9,000/);
+		expect(text).toMatch(/Bootstrap osprey +\$9,000/);
 		expect(text).toMatch(/no quest +about \$28/);
 		expect(text).toContain("579 more under $13,991 together.");
 	});
@@ -51,10 +51,10 @@ describe("formatBill", () => {
 		const said = formatBill({
 			...bill,
 			rows: [
-				{ name: "aquifer", dollars: 32, shown: "about $32", estimated: true },
+				{ name: "cistern", dollars: 32, shown: "about $32", estimated: true },
 			],
 		});
-		expect(said).toMatch(/aquifer +about \$32/);
+		expect(said).toMatch(/cistern +about \$32/);
 		expect(said).not.toContain("about about");
 	});
 
@@ -69,7 +69,7 @@ describe("formatBill", () => {
 		expect(text).toContain(
 			"spend-watch has no cut by document, so this is the whole period",
 		);
-		expect(text).not.toContain("Bootstrap optimus");
+		expect(text).not.toContain("Bootstrap osprey");
 	});
 
 	it("shows the heaviest rows up to the limit and counts the rest", () => {
@@ -188,7 +188,7 @@ describe("formatSlices", () => {
 
 	it("shows cost per turn, the figure that actually varies", () => {
 		const text = formatSlices("Cost by repo", [
-			{ key: "world/system/gitstream", cost: 45_494, turns: 208_898 },
+			{ key: "quay/system/ferry", cost: 45_494, turns: 208_898 },
 		]);
 
 		expect(text).toContain("$0.218/turn");

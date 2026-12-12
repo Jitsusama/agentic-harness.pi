@@ -129,7 +129,7 @@ describe("createSpawnRunPi", () => {
 		const { spawn, calls } = finishingSpawn();
 		const runPi = createSpawnRunPi({ piInstall: INSTALL, spawn });
 		pinChildEnvironment(async () => ({
-			SHOPIFY_PROXY_KEY: "host-key",
+			HARBOUR_PROXY_KEY: "host-key",
 			PI_SANDBOX: "pinned",
 		}));
 		try {
@@ -138,7 +138,7 @@ describe("createSpawnRunPi", () => {
 			unpinChildEnvironment();
 		}
 		const env = calls[0]?.options.env;
-		expect(env?.SHOPIFY_PROXY_KEY).toBe("host-key");
+		expect(env?.HARBOUR_PROXY_KEY).toBe("host-key");
 		expect(env?.PI_SANDBOX).toBe("strict");
 	});
 

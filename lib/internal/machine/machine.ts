@@ -2,7 +2,7 @@
  * This machine, as the other machines of its realm name it: the name its
  * mycelium node recorded in `<state>/mycelium/machine`, else its
  * hostname's short form, the first label, as mycelium names a machine
- * (`penelope`, never `penelope.local`). A node goes by `--machine`,
+ * (`skiff`, never `skiff.local`). A node goes by `--machine`,
  * else that record, else the hostname (KP0L6A, mycelium #204).
  *
  * A quest's handover folder is named for the machine that wrote it,

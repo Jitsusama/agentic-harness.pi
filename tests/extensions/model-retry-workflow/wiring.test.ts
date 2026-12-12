@@ -272,7 +272,7 @@ describe("a call refused because the person's own key is over its cap", () => {
 		const pi = loaded(held, {
 			capped: async (line) => {
 				because.push(line);
-				return "worldtree";
+				return "tidewater";
 			},
 		});
 		await pi.started();
@@ -283,7 +283,7 @@ describe("a call refused because the person's own key is over its cap", () => {
 			expect.stringContaining("Personal token usage is over"),
 		]);
 		expect(held.tries).toEqual([
-			expect.stringContaining("now draws on budget worldtree"),
+			expect.stringContaining("now draws on budget tidewater"),
 		]);
 	});
 
@@ -293,7 +293,7 @@ describe("a call refused because the person's own key is over its cap", () => {
 		const pi = loaded(held, {
 			capped: async () => {
 				asked++;
-				return "worldtree";
+				return "tidewater";
 			},
 		});
 		await pi.started();
@@ -340,7 +340,7 @@ describe("a call refused because the person's own key is over its cap", () => {
 		const pi = loaded(held, {
 			capped: async () => {
 				asked++;
-				return "worldtree";
+				return "tidewater";
 			},
 		});
 		await pi.started();
@@ -366,7 +366,7 @@ describe("a call refused because the person's own key is over its cap", () => {
 		await pi.started();
 		await pi.ran(reply("error", CAPPED));
 		await pi.typed();
-		lay("worldtree");
+		lay("tidewater");
 		await passes(0);
 
 		expect(held.tries).toEqual([]);
@@ -378,7 +378,7 @@ describe("a call refused because the person's own key is over its cap", () => {
 		const pi = loaded(held, {
 			capped: async (line) => {
 				asked.push(line);
-				return "worldtree";
+				return "tidewater";
 			},
 		});
 		await pi.started();

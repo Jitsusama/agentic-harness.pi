@@ -463,7 +463,7 @@ const POINTS_TO =
 
 /**
  * Each change a line names only to point to, with the words that
- * point: at most one word between ("once both shop/world#32").
+ * point: at most one word between ("once both quay/world#32").
  */
 const POINTED_TO = new RegExp(
 	`((?<![\\w-])(?:${POINTS_TO})\\s+(?:[\\w'\u2019-]+\\s+)?)${CHANGE_NAME}(?:\\s*(?:,|and|or|&|\\+)\\s*${CHANGE_NAME})*`,

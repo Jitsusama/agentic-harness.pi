@@ -568,7 +568,7 @@ export interface PostingFacts {
 	 * as the host names them, in any case (`review.posting.own`).
 	 */
 	own?: readonly string[];
-	/** Its repository's key, such as `github:Shopify/world`. */
+	/** Its repository's key, such as `github:Harbour/world`. */
 	repo: string;
 	/**
 	 * The paths it touches, both places of a file it moves, read only
@@ -661,13 +661,13 @@ const NOT_MOST = 200;
  * its conversation: edit it, move it between draft and ready, close or
  * reopen it, run its checks again, ask reviewers, merge it, or move it
  * in a stack. On the person's own change, whatever the list says: Joel
- * gave the list for reviewing ("surma or christian in regards to
- * aquifer should be reviewed automatically", 6 December), and a merge
- * or a close is a larger act than a review, so it is not read wider
- * than he said it. On any other, only where a line the person typed
- * asks for the act, which the caller tells (asked-acts.ts) and passes
- * here only where the newest such line says not to, or spoke of one
- * change and has gone on another, as `told`, so the refusal says
+ * gave the list for reviewing ("surma or christian in regards to [a
+ * work project] should be reviewed automatically", 6 December), and a
+ * merge or a close is a larger act than a review, so it is not read
+ * wider than he said it. On any other, only where a line the person
+ * typed asks for the act, which the caller tells (asked-acts.ts) and
+ * passes here only where the newest such line says not to, or spoke of
+ * one change and has gone on another, as `told`, so the refusal says
  * which line. A host that failed to say who is signed in
  * is asked again, since its next answer mends it. No refusal leaves
  * the act to the person's hands: each says no line of theirs was found

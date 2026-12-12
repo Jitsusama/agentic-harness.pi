@@ -62,22 +62,22 @@ describe("the node the interceptor reads by default", () => {
 		const closing = (server: Server) =>
 			new Promise<void>((closed) => server.close(() => closed()));
 		const servers = await Promise.all([
-			nodeAnswering(work, "BXNMUC", "optimus"),
-			nodeAnswering(personal, "A210QS", "penelope"),
+			nodeAnswering(work, "BXNMUC", "osprey"),
+			nodeAnswering(personal, "A210QS", "skiff"),
 		]);
 		try {
 			await nodeDeps(env).machines();
 			await Promise.all(servers.splice(0).map(closing));
 
 			expect([...((await nodeDeps(env).machines()) ?? [])].sort()).toEqual([
-				"optimus",
-				"penelope",
+				"osprey",
+				"skiff",
 			]);
 
 			servers.push(await nodeAnswering(personal, "A210QS", "titan"));
 			expect([...((await nodeDeps(env).machines()) ?? [])].sort()).toEqual([
-				"optimus",
-				"penelope",
+				"osprey",
+				"skiff",
 				"titan",
 			]);
 		} finally {
@@ -98,8 +98,8 @@ describe("the node the interceptor reads by default", () => {
 		const server = await nodeAnswering(
 			join(run, "mycelium", "work.sock"),
 			"EWUL44",
-			"equilibrius",
-			["optimus"],
+			"kestrel",
+			["osprey"],
 		);
 		try {
 			await nodeDeps(env).sessions();
@@ -107,7 +107,7 @@ describe("the node the interceptor reads by default", () => {
 			await new Promise<void>((closed) => server.close(() => closed()));
 		}
 		try {
-			expect(await nodeDeps(env).machines()).toContain("equilibrius");
+			expect(await nodeDeps(env).machines()).toContain("kestrel");
 		} finally {
 			rmSync(state, { recursive: true, force: true });
 		}
@@ -168,12 +168,8 @@ describe("the node the interceptor reads by default", () => {
 		const run = join(state, "run");
 		mkdirSync(join(run, "mycelium"), { recursive: true });
 		const servers = await Promise.all([
-			nodeAnswering(join(run, "mycelium", "work.sock"), "BXNMUC", "optimus"),
-			nodeAnswering(
-				join(run, "mycelium", "personal.sock"),
-				"A210QS",
-				"penelope",
-			),
+			nodeAnswering(join(run, "mycelium", "work.sock"), "BXNMUC", "osprey"),
+			nodeAnswering(join(run, "mycelium", "personal.sock"), "A210QS", "skiff"),
 		]);
 		try {
 			const env = {
@@ -186,8 +182,8 @@ describe("the node the interceptor reads by default", () => {
 			expect(sessions, "a whole read").toBeInstanceOf(Array);
 			expect(addressesOf(sessions)).toEqual(["A210QS", "BXNMUC"]);
 			expect([...((await nodeDeps(env).machines()) ?? [])].sort()).toEqual([
-				"optimus",
-				"penelope",
+				"osprey",
+				"skiff",
 			]);
 
 			writeFileSync(join(run, "mycelium", "stale.sock"), "");
@@ -223,7 +219,7 @@ describe("the node the interceptor reads by default", () => {
 			client.on("data", () => {
 				asked++;
 				const sessions = [
-					{ id: "s1", address: "BXNMUC", machine: "optimus", state: "idle" },
+					{ id: "s1", address: "BXNMUC", machine: "osprey", state: "idle" },
 				];
 				client.write(
 					asked === 1

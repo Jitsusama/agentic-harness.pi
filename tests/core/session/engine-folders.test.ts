@@ -214,6 +214,36 @@ describe("counting the host engine's folders", () => {
 		expect(count.recent).toEqual({ folders: 1, bytes: 100 });
 	});
 
+	it("counts no read as a write: a store read in place stays as quiet as it was", async () => {
+		await roster();
+		const at = await folder(A, 100, 31);
+		await writeFile(join(at, "durable.sqlite-shm"), "x".repeat(50));
+		await writeFile(join(at, "durable.sqlite-wal"), "");
+		const quiet = new Date(Date.now() - 31 * DAY);
+		await utimes(at, quiet, quiet);
+
+		const count = await countEngineFolders(from);
+
+		expect(count.recent, "written within a day").toEqual(NONE);
+		expect(count.quietMonth, "thirty days quiet").toEqual({
+			folders: 1,
+			bytes: 150,
+		});
+	});
+
+	it("counts a log that holds anything as a write", async () => {
+		await roster();
+		const at = await folder(A, 100, 30);
+		await writeFile(join(at, "durable.sqlite-wal"), "x".repeat(50));
+		// The folder's own date put back, so the log's alone says it.
+		const quiet = new Date(Date.now() - 30 * DAY);
+		await utimes(at, quiet, quiet);
+
+		const count = await countEngineFolders(from);
+
+		expect(count.recent).toEqual({ folders: 1, bytes: 150 });
+	});
+
 	it("tells a quiet unheld folder whose log stands from one whose log is gone", async () => {
 		await roster();
 		await folder(A, 100, 2);

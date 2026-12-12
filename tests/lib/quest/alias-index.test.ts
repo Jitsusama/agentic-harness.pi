@@ -24,8 +24,8 @@ afterEach(() => {
 
 describe("aliasKey", () => {
 	it("is canonical in the type: case does not change the key", () => {
-		expect(aliasKey({ type: "GitHub-PR", value: "shop/world#1" })).toBe(
-			aliasKey({ type: "github-pr", value: "shop/world#1" }),
+		expect(aliasKey({ type: "GitHub-PR", value: "quay/world#1" })).toBe(
+			aliasKey({ type: "github-pr", value: "quay/world#1" }),
 		);
 	});
 
@@ -60,33 +60,33 @@ function writeQuest(id: string, aliases: QuestAlias[]): void {
 describe("buildAliasIndex", () => {
 	it("returns a unique hit when the alias is on exactly one quest", () => {
 		writeQuest("QEST-20260603-AAA111", [
-			{ type: "github-pr", value: "shop/world#1" },
+			{ type: "github-pr", value: "quay/world#1" },
 		]);
 		const { index } = discoverQuests(root);
 		const aliasIdx = buildAliasIndex(index);
 		expect(
-			lookupAlias(aliasIdx, { type: "github-pr", value: "shop/world#1" }),
+			lookupAlias(aliasIdx, { type: "github-pr", value: "quay/world#1" }),
 		).toBe("QEST-20260603-AAA111");
 		expect(
 			lookupAliasDetail(aliasIdx, {
 				type: "github-pr",
-				value: "shop/world#1",
+				value: "quay/world#1",
 			}),
 		).toEqual({ kind: "hit", questId: "QEST-20260603-AAA111" });
 	});
 
 	it("surfaces collisions rather than silently picking one quest", () => {
 		writeQuest("QEST-20260603-AAA111", [
-			{ type: "github-pr", value: "shop/world#1" },
+			{ type: "github-pr", value: "quay/world#1" },
 		]);
 		writeQuest("QEST-20260603-BBB222", [
-			{ type: "github-pr", value: "shop/world#1" },
+			{ type: "github-pr", value: "quay/world#1" },
 		]);
 		const { index } = discoverQuests(root);
 		const aliasIdx = buildAliasIndex(index);
 		const detail = lookupAliasDetail(aliasIdx, {
 			type: "github-pr",
-			value: "shop/world#1",
+			value: "quay/world#1",
 		});
 		expect(detail.kind).toBe("collision");
 		if (detail.kind === "collision") {
@@ -99,20 +99,20 @@ describe("buildAliasIndex", () => {
 		// callers that ignore the detail API cannot silently
 		// route to the first-write-wins quest.
 		expect(
-			lookupAlias(aliasIdx, { type: "github-pr", value: "shop/world#1" }),
+			lookupAlias(aliasIdx, { type: "github-pr", value: "quay/world#1" }),
 		).toBeUndefined();
 	});
 
 	it("returns miss for an alias that no quest carries", () => {
 		writeQuest("QEST-20260603-AAA111", [
-			{ type: "github-pr", value: "shop/world#1" },
+			{ type: "github-pr", value: "quay/world#1" },
 		]);
 		const { index } = discoverQuests(root);
 		const aliasIdx = buildAliasIndex(index);
 		expect(
 			lookupAliasDetail(aliasIdx, {
 				type: "github-pr",
-				value: "shop/world#999",
+				value: "quay/world#999",
 			}),
 		).toEqual({ kind: "miss" });
 	});
