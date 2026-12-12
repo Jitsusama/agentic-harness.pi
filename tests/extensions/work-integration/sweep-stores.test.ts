@@ -25,6 +25,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	type EnginePassAsking,
 	enginePassLine,
+	questStatuses,
 	storeLines,
 	storePasses,
 } from "../../../extensions/work-integration/sweep-stores.ts";
@@ -849,6 +850,61 @@ describe("enginePassLine", () => {
 		expect(line).toBe(
 			"engine folders: none taken this run: the engine's folder can't be read",
 		);
+	});
+});
+
+describe("questStatuses", () => {
+	/** A quest's record of this status in a realm's folder of quests. */
+	function quest(realm: string, id: string, status: string): void {
+		const dir = join(root, realm, "quests", id);
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(
+			join(dir, "README.md"),
+			[
+				"---",
+				`id: ${id}`,
+				"kind: quest",
+				"parent: null",
+				`status: ${status}`,
+				"priority: active",
+				"rank: 1",
+				"started: 2026-12-01",
+				"updated: 2026-12-01",
+				"aliases: []",
+				"sessions: []",
+				"---",
+				"",
+				"# A Quest",
+				"",
+			].join("\n"),
+		);
+	}
+
+	it("says each quest's status over every realm, the first realm to hold one saying it", () => {
+		quest("first", "QEST-20261201-AAAAAA", "concluded");
+		quest("first", "QEST-20261201-BBBBBB", "active");
+		quest("second", "QEST-20261201-BBBBBB", "retired");
+		quest("second", "QEST-20261201-CCCCCC", "paused");
+
+		const statuses = questStatuses([
+			join(root, "first"),
+			join(root, "never-made"),
+			join(root, "second"),
+		]);
+
+		expect([...(statuses ?? [])].sort()).toEqual([
+			["QEST-20261201-AAAAAA", "concluded"],
+			["QEST-20261201-BBBBBB", "active"],
+			["QEST-20261201-CCCCCC", "paused"],
+		]);
+	});
+
+	it("says none where a realm keeps quests and holds none, and nothing where no realm keeps any", () => {
+		mkdirSync(join(root, "empty", "quests"), { recursive: true });
+
+		expect(questStatuses([join(root, "empty")])?.size).toBe(0);
+		expect(questStatuses([join(root, "never-made")])).toBeUndefined();
+		expect(questStatuses([])).toBeUndefined();
 	});
 });
 

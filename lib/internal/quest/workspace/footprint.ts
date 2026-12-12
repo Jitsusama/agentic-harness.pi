@@ -84,6 +84,11 @@ function under(path: string, root: string): boolean {
 /** Statuses after which a quest needs nothing it made. */
 const FINISHED: ReadonlySet<string> = new Set(["concluded", "retired"]);
 
+/** Whether a quest of this status is finished: concluded or retired. */
+export function isFinishedStatus(status: string): boolean {
+	return FINISHED.has(status);
+}
+
 /**
  * Read `du -k -d 1 <path>` output. The line naming the path itself is
  * its total; without it, the walk was cut short and what its finished
@@ -289,7 +294,7 @@ export async function measureHoldings(
 			id: quest.id,
 			...(quest.title !== undefined ? { title: quest.title } : {}),
 			status: quest.status,
-			finished: FINISHED.has(quest.status),
+			finished: isFinishedStatus(quest.status),
 			...(workspace ? { workspace } : {}),
 			made,
 			adopted,

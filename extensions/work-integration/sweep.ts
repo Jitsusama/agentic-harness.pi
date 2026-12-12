@@ -71,6 +71,7 @@ import {
 	foldersOfSessionsNobodyClosed,
 	sessionsNobodyClosed,
 } from "../../lib/internal/quest/sessions/loaded.ts";
+import { isFinishedStatus } from "../../lib/internal/quest/workspace/footprint.ts";
 import { questWorkspacesRoot } from "../../lib/internal/quest/workspace/workspace-root.ts";
 import { unattendedExec } from "../../lib/internal/sandbox/unattended-exec.ts";
 import { rosterFolders } from "../../lib/internal/session/host-holds.ts";
@@ -631,9 +632,6 @@ export function logSweep(line: Record<string, unknown>, at = Date.now()): void {
 	}
 }
 
-/** The statuses a quest has once its work is done. */
-const FINISHED = new Set(["concluded", "retired"]);
-
 /**
  * Whether a git folder lay in the scratch folder of a quest that has
  * concluded or retired. Conclude takes the whole scratch folder, and a
@@ -647,7 +645,7 @@ function inFinishedQuest(gitDir: string): boolean {
 	for (const dir of everyRealmsDir("data", "quest-workflow")) {
 		const { index } = discoverQuests(join(dir, "quests"));
 		const status = index.quests.get(id)?.doc.frontMatter.status;
-		if (status !== undefined) return FINISHED.has(status);
+		if (status !== undefined) return isFinishedStatus(status);
 	}
 	return false;
 }

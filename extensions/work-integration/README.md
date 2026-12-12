@@ -1298,6 +1298,23 @@ nothing and no line says so. Where the file's name can't be looked
 at, the line says that and the fault in place of «held by», and
 none is taken either.
 
+Last the run counts quests' scratch folders and takes none
+(`lib/internal/quest/workspace/scratch-count.ts`). A quest's
+scratch goes only at its conclude or retire, so one made again
+after, or left by a quest that ended before that was so, stands
+until someone asks. The line reads «quests' scratch folders,
+counted and not weighed: N; of a quest concluded or retired N (W
+a week quiet, C holding a checkout)», then the same three counts
+«of a quest under way», «of no quest read» and «quests unread»,
+and ends «no quest's folder K; unread K».
+A week quiet means nothing in the folder's top was written in
+seven days. Holding a checkout means a git folder lies in it or
+within three folders below, whose work may be on no remote; a
+folder too wide to look through is counted «not looked through».
+«Quests unread» holds every folder where no realm's quests could
+be read, since none can then be called finished. No folder is
+weighed: the spend tool's disk report does that on asking.
+
 A run reads the hold once, as it sights, and goes by that reading:
 a file removed a moment later ends the hold at the next run, not
 this one. A hold laid after that reading is read again by the pass

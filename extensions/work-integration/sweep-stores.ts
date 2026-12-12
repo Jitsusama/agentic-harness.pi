@@ -1,8 +1,8 @@
 /**
  * What the hourly sweeper says of the stores its sweep doesn't
  * judge: what the host engine's folders hold, what each bounded pass
- * last took, and the one pass it carries itself, over the engine's
- * folders.
+ * last took, how many quests' scratch folders stand and whose, and
+ * the one pass it carries itself, over the engine's folders.
  *
  * Most passes run in whichever pi starts next, which has no journal
  * of its own: what each took stood only in its stamp. The sweeper
@@ -14,6 +14,8 @@
  * (engine-pass.ts, engine-pass-when.ts).
  */
 
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { agedResultsStamp } from "../../lib/core/result/aging.ts";
 import { RESULT_ROOT } from "../../lib/core/result/location.ts";
 import { roundTranscriptsDir } from "../../lib/core/review/ask/transcripts-dir.ts";
@@ -41,7 +43,12 @@ import {
 	passesLine,
 	type StampedPass,
 } from "../../lib/internal/files/pass-said.ts";
-import { stateDir } from "../../lib/internal/paths.ts";
+import { everyRealmsDir, stateDir } from "../../lib/internal/paths.ts";
+import { discoverQuests } from "../../lib/internal/quest/discovery/discovery.ts";
+import {
+	countQuestScratch,
+	questScratchLine,
+} from "../../lib/internal/quest/workspace/scratch-count.ts";
 import { runsSweptStamp } from "../../lib/subagent/artifacts.ts";
 import { fleetStateDir } from "../../lib/subagent/fleet-reach.ts";
 
@@ -227,12 +234,38 @@ async function enginePassSaid(asking: EnginePassAsking): Promise<string> {
 }
 
 /**
- * The lines for the journal: the engine folders' count, read until
- * `until` by the clock, and the passes' stamps. Neither rejects.
+ * Every quest's status by its id, over every realm's quests, the
+ * first realm to hold an id saying it; nothing where no realm has a
+ * folder of quests to read, which says nothing of whose a scratch
+ * folder is.
+ */
+export function questStatuses(
+	realms: readonly string[] = everyRealmsDir("data", "quest-workflow"),
+): Map<string, string> | undefined {
+	const statuses = new Map<string, string>();
+	let read = false;
+	for (const realm of realms) {
+		const quests = join(realm, "quests");
+		if (!existsSync(quests)) continue;
+		read = true;
+		for (const [id, quest] of discoverQuests(quests).index.quests) {
+			if (!statuses.has(id)) statuses.set(id, quest.doc.frontMatter.status);
+		}
+	}
+	return read ? statuses : undefined;
+}
+
+/**
+ * The lines for the journal: the engine folders' count, the passes'
+ * stamps, and quests' scratch folders' count, the two counts read
+ * until `until` by the clock. None rejects.
  */
 export async function storeLines(until: number): Promise<string[]> {
 	return [
 		engineFoldersLine(await countEngineFolders({ until })),
 		await passesLine(storePasses()),
+		questScratchLine(
+			await countQuestScratch({ statuses: questStatuses(), until }),
+		),
 	];
 }

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Exec } from "../../../../../lib/core/exec/index.ts";
 import {
 	duMeasure,
+	isFinishedStatus,
 	leftBehindOf,
 	MEASURE_AT_ONCE,
 	type Measure,
@@ -63,6 +64,16 @@ describe("readDu", () => {
 			bytes: 10 * 1024,
 			complete: false,
 		});
+	});
+});
+
+describe("isFinishedStatus", () => {
+	it("holds a quest concluded or retired finished, and one of any other status not", () => {
+		expect(
+			["concluded", "retired", "active", "paused", "blocked", ""].map(
+				isFinishedStatus,
+			),
+		).toEqual([true, true, false, false, false, false]);
 	});
 });
 

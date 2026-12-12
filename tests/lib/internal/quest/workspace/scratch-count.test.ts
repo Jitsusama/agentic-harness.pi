@@ -55,11 +55,8 @@ async function scratch(id: string, days = 0): Promise<string> {
 }
 
 /** Count under `root` at the cases' moment. */
-function counted(
-	statuses: ReadonlyMap<string, string> | undefined = STATUSES,
-	until?: number,
-) {
-	return countQuestScratch({ root, statuses, now: NOW, until });
+function counted(until?: number) {
+	return countQuestScratch({ root, statuses: STATUSES, now: NOW, until });
 }
 
 describe("countQuestScratch", () => {
@@ -97,7 +94,11 @@ describe("countQuestScratch", () => {
 		await scratch(DONE);
 		await scratch(LOST);
 
-		const count = await counted(undefined);
+		const count = await countQuestScratch({
+			root,
+			statuses: undefined,
+			now: NOW,
+		});
 
 		expect(count.unknown.folders).toBe(2);
 		expect(count.finished).toEqual(NONE);
@@ -124,6 +125,7 @@ describe("countQuestScratch", () => {
 		const lately = await scratch(LIVE, 30);
 		await writeFile(join(lately, "today.log"), "x");
 		await dated(join(lately, "today.log"), 1);
+		await dated(lately, 30);
 		const itself = await scratch(LOST, 30);
 		await dated(itself, 2);
 
@@ -149,13 +151,15 @@ describe("countQuestScratch", () => {
 		await mkdir(join(linked, "tree"));
 		await writeFile(join(linked, "tree", ".git"), "gitdir: /elsewhere");
 		const deeper = await scratch(LOST);
+		await writeFile(join(deeper, ".gitignore"), "made/");
+		await mkdir(join(deeper, ".github"));
 		await mkdir(join(deeper, "a", "b", "c", "d", ".git"), { recursive: true });
 
 		const count = await counted();
 
 		expect(count.finished.checkouts, "one folder down, and three").toBe(2);
 		expect(count.underWay.checkouts, "a tree's file of that name").toBe(1);
-		expect(count.questless, "four folders down").toEqual({
+		expect(count.questless, "four folders down, and names like it").toEqual({
 			...NONE,
 			folders: 1,
 		});
@@ -210,7 +214,7 @@ describe("countQuestScratch", () => {
 		await scratch(DONE);
 		await scratch(LIVE);
 
-		const late = await counted(STATUSES, 0);
+		const late = await counted(0);
 
 		expect(late.unread).toBe(2);
 		expect(late.finished).toEqual(NONE);
