@@ -186,6 +186,27 @@ describe("a session's end", () => {
 		expect(readdirSync(join(root, OWN))).toEqual(["a-folder-within"]);
 	});
 
+	it("takes only what a paste made, leaving a file of any other name", () => {
+		holdPasted(root, OWN, 4242);
+		writeFileSync(join(root, OWN, "pi-clipboard-1.png"), "png");
+		writeFileSync(join(root, OWN, "notes.txt"), "somebody's own");
+
+		expect(dropPasted(root, OWN)).toBe(1);
+		expect(readdirSync(join(root, OWN))).toEqual(["notes.txt"]);
+	});
+
+	it("empties no folder of a root named by mistake", () => {
+		const theirs = join(root, "projects");
+		mkdirSync(theirs, { recursive: true });
+		writeFileSync(join(theirs, "work.txt"), "work");
+		const long = (NOW - 2 * UNHELD_MS) / 1000;
+		utimesSync(join(theirs, "work.txt"), long, long);
+		utimesSync(theirs, long, long);
+
+		expect(dropUnheld(root, OWN, NOW, () => false)).toBe(0);
+		expect(readFileSync(join(theirs, "work.txt"), "utf8")).toBe("work");
+	});
+
 	it("answers none for a folder that was never made, or an id that names none", () => {
 		expect(dropPasted(root, OWN)).toBe(0);
 		expect(dropPasted(root, "../out")).toBe(0);
