@@ -293,16 +293,16 @@ describe("a fenced session's searches", () => {
 	});
 
 	it("grep no private key in a ~/.ssh that links elsewhere", () => {
-		mkdirSync(join(base, "dotfiles/ssh"), { recursive: true });
-		writeFileSync(join(base, "dotfiles/ssh/id_ed25519"), "private\n");
-		writeFileSync(join(base, "dotfiles/ssh/known_hosts"), "host\n");
-		symlinkSync(join(base, "dotfiles/ssh"), join(home, ".ssh"));
-		for (const path of ["~/.ssh", join(base, "dotfiles/ssh")]) {
+		mkdirSync(join(base, "settings/ssh"), { recursive: true });
+		writeFileSync(join(base, "settings/ssh/id_ed25519"), "private\n");
+		writeFileSync(join(base, "settings/ssh/known_hosts"), "host\n");
+		symlinkSync(join(base, "settings/ssh"), join(home, ".ssh"));
+		for (const path of ["~/.ssh", join(base, "settings/ssh")]) {
 			expect(search("grep", path), path).toContain(
-				join(base, "dotfiles/ssh/id_ed25519"),
+				join(base, "settings/ssh/id_ed25519"),
 			);
 		}
-		rmSync(join(base, "dotfiles/ssh/id_ed25519"));
+		rmSync(join(base, "settings/ssh/id_ed25519"));
 		expect(search("grep", "~/.ssh")).toBeUndefined();
 	});
 
@@ -350,10 +350,10 @@ describe("a fenced session's searches", () => {
 	});
 
 	it("walk none of the Mac's secrets where one of them links elsewhere", () => {
-		mkdirSync(join(base, "dotfiles/gh"), { recursive: true });
+		mkdirSync(join(base, "settings/gh"), { recursive: true });
 		mkdirSync(join(home, ".config"), { recursive: true });
-		symlinkSync(join(base, "dotfiles/gh"), join(home, ".config/gh"));
-		expect(search("grep", join(base, "dotfiles"), true)).toContain(
+		symlinkSync(join(base, "settings/gh"), join(home, ".config/gh"));
+		expect(search("grep", join(base, "settings"), true)).toContain(
 			"didn't walk it",
 		);
 	});
@@ -404,13 +404,13 @@ describe("a fenced session's file tools on a Mac", () => {
 	});
 
 	it("read none of a secret that links elsewhere, as the seatbelt closes where it leads", () => {
-		mkdirSync(join(base, "dotfiles/gh"), { recursive: true });
-		writeFileSync(join(base, "dotfiles/gh/hosts.yml"), "token\n");
+		mkdirSync(join(base, "settings/gh"), { recursive: true });
+		writeFileSync(join(base, "settings/gh/hosts.yml"), "token\n");
 		mkdirSync(join(home, ".config"), { recursive: true });
-		symlinkSync(join(base, "dotfiles/gh"), join(home, ".config/gh"));
+		symlinkSync(join(base, "settings/gh"), join(home, ".config/gh"));
 		for (const path of [
 			"~/.config/gh/hosts.yml",
-			join(base, "dotfiles/gh/hosts.yml"),
+			join(base, "settings/gh/hosts.yml"),
 		]) {
 			expect(onMac("read", { path }), path).toContain("the Mac's own secrets");
 		}
@@ -419,12 +419,12 @@ describe("a fenced session's file tools on a Mac", () => {
 	it("write none of a secret not made yet where its folder leads", () => {
 		// The seatbelt names a place that isn't there yet where its folder
 		// leads, so gh's settings are closed before gh first writes them.
-		mkdirSync(join(base, "dotfiles/config"), { recursive: true });
+		mkdirSync(join(base, "settings/config"), { recursive: true });
 		rmSync(join(home, ".config"), { recursive: true });
-		symlinkSync(join(base, "dotfiles/config"), join(home, ".config"));
+		symlinkSync(join(base, "settings/config"), join(home, ".config"));
 		expect(
 			onMac("write", {
-				path: join(base, "dotfiles/config/gh/hosts.yml"),
+				path: join(base, "settings/config/gh/hosts.yml"),
 				content: "x",
 			}),
 		).toContain("the Mac's own secrets");

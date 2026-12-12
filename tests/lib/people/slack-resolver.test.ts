@@ -66,7 +66,7 @@ afterEach(() => {
 describe("slackResolver", () => {
 	it("skips inputs without a leading @ so bare names don't trigger Slack traffic", async () => {
 		mockedHasToken.mockResolvedValue(true);
-		const result = await slackResolver.resolve("Joel Gerber");
+		const result = await slackResolver.resolve("Dana Okafor");
 		expect(result).toBeUndefined();
 		expect(mockedResolveUser).not.toHaveBeenCalled();
 	});
@@ -80,7 +80,7 @@ describe("slackResolver", () => {
 
 	it("returns undefined when no token is stored (silent skip)", async () => {
 		mockedHasToken.mockResolvedValue(false);
-		const result = await slackResolver.resolve("@joel.gerber");
+		const result = await slackResolver.resolve("@dana.okafor");
 		expect(result).toBeUndefined();
 		expect(mockedResolveUser).not.toHaveBeenCalled();
 	});
@@ -89,10 +89,10 @@ describe("slackResolver", () => {
 		mockedHasToken.mockResolvedValue(true);
 		mockedGetToken.mockResolvedValue(storedToken({ cookie: "d=abc" }));
 		mockedResolveUser.mockResolvedValue("U08ME9KASG7");
-		const result = await slackResolver.resolve("@joel.gerber");
+		const result = await slackResolver.resolve("@dana.okafor");
 		expect(result).toEqual({
-			id: "joel.gerber",
-			names: ["joel.gerber"],
+			id: "dana.okafor",
+			names: ["dana.okafor"],
 			handles: [{ type: "slack", value: "U08ME9KASG7" }],
 		});
 		expect(mockedResolveUser).toHaveBeenCalledTimes(1);
@@ -102,7 +102,7 @@ describe("slackResolver", () => {
 		mockedHasToken.mockResolvedValue(true);
 		mockedGetToken.mockResolvedValue(storedToken());
 		mockedResolveUser.mockRejectedValue(new Error("slack down"));
-		const result = await slackResolver.resolve("@joel.gerber");
+		const result = await slackResolver.resolve("@dana.okafor");
 		expect(result).toBeUndefined();
 	});
 });

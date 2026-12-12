@@ -57,12 +57,10 @@ describe("the agent's bash under the ssh guard", () => {
 
 	it("finds the stand-ins first, knowing the machines, while it refuses", async () => {
 		const said = await run(
-			{ refuse: true, machines: ["optimus", "equilibrius"], here: "optimus" },
+			{ refuse: true, machines: ["osprey", "kestrel"], here: "osprey" },
 			PRINT,
 		);
-		expect(said).toBe(
-			`${SSH_GUARD_BIN}|optimus equilibrius|${SSH_GUARD_BIN}/ssh`,
-		);
+		expect(said).toBe(`${SSH_GUARD_BIN}|osprey kestrel|${SSH_GUARD_BIN}/ssh`);
 	});
 
 	it("reads the guard anew for each command, so turning it on reaches a running session", async () => {
@@ -87,10 +85,8 @@ describe("the agent's bash under the ssh guard", () => {
 		};
 		try {
 			expect(await said()).not.toContain(SSH_GUARD_BIN);
-			guard = { refuse: true, machines: ["optimus"], here: "optimus" };
-			expect(await said()).toBe(
-				`${SSH_GUARD_BIN}|optimus|${SSH_GUARD_BIN}/ssh`,
-			);
+			guard = { refuse: true, machines: ["osprey"], here: "osprey" };
+			expect(await said()).toBe(`${SSH_GUARD_BIN}|osprey|${SSH_GUARD_BIN}/ssh`);
 		} finally {
 			bash.retire();
 		}

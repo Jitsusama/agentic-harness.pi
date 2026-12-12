@@ -233,7 +233,7 @@ it("stays, its host asked for nothing, where the carry found it inside the bar i
 it("stays and says why where a move waits", async () => {
 	const a = await start();
 	await moved(a);
-	holdForMove(ID, "penelope");
+	holdForMove(ID, "skiff");
 	const ran: number[] = [];
 
 	const answer = await ask(a, () => ran.push(1));

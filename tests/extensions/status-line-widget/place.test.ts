@@ -94,7 +94,7 @@ describe("a root that is a broker's worktree", () => {
 		const read = reading({
 			[`${tree}/.git`]: "gitdir: /h/world/git/worktrees/wt",
 			"/h/world/git/worktrees/wt/commondir": "../..",
-			"/h/world/git/config": `${ORIGIN}https://github.com/Shopify/world/\n`,
+			"/h/world/git/config": `${ORIGIN}https://github.com/Harbour/world/\n`,
 		});
 
 		expect(rootName(tree, read), "the origin's last part").toBe("world");

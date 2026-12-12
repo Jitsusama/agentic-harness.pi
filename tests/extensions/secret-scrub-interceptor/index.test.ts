@@ -77,14 +77,14 @@ describe("a credential where a file or a shell keeps it", () => {
 	it("keeps the name whatever a dump sets between it and its value", () => {
 		const value = mixed(60);
 		const lines = [
-			`\t\tSHOPIFY_PROXY${"_KEY"} => ${value}`,
+			`\t\tHARBOUR_PROXY${"_KEY"} => ${value}`,
 			`TOOL_GATEWAY${"_TOKEN"}=${value}`,
 			`"PI_PROXY_AUTH${"_HEADER"}": "${value}"`,
 			`DEPLOY_KEY: ${value}`,
 		].join("\n");
 		expect(scrubSecrets(lines, []).text).toBe(
 			[
-				"\t\tSHOPIFY_PROXY_KEY => [secret scrubbed: credential]",
+				"\t\tHARBOUR_PROXY_KEY => [secret scrubbed: credential]",
 				"TOOL_GATEWAY_TOKEN=[secret scrubbed: credential]",
 				'"PI_PROXY_AUTH_HEADER": "[secret scrubbed: credential]"',
 				"DEPLOY_KEY: [secret scrubbed: credential]",
@@ -173,8 +173,8 @@ describe("a credential the session holds in a variable", () => {
 			"PI_PROXY_API_KEY",
 			"PI_PROXY_AUTH_HEADER",
 			"GOOGLE_ID_TOKEN",
-			"CLOUDSMITH_SHOPIFY_NPM",
-			"SHOPIFY_PROXY_KEY",
+			"CLOUDSMITH_HARBOUR_NPM",
+			"HARBOUR_PROXY_KEY",
 		];
 		const known = knownSecrets(
 			Object.fromEntries(names.map((name) => [name, `${name}${value}`])),
@@ -208,7 +208,7 @@ describe("a command that prints the environment", () => {
 		"env | sort",
 		"env -0 > out",
 		"printenv",
-		"printenv SHOPIFY_PROXY_KEY",
+		"printenv HARBOUR_PROXY_KEY",
 		"export -p",
 		"declare -x",
 		"set | less",
@@ -216,7 +216,7 @@ describe("a command that prints the environment", () => {
 		"launchctl getenv SOME_NAME",
 		"launchctl print gui/501/org.example.agent | grep -A3 state",
 		"launchctl export",
-		"ssh -n equilibrius 'launchctl print gui/501/x'",
+		"ssh -n kestrel 'launchctl print gui/501/x'",
 		"cat /proc/1234/environ | tr '\\0' '\\n'",
 		"ps eww 1234",
 	];

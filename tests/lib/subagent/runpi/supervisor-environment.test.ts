@@ -194,10 +194,10 @@ describe("createSupervisorRunPi: the child's environment", () => {
 		const childPath = join(stateDir, "child.mjs");
 		await writeFile(
 			childPath,
-			`process.stdout.write(JSON.stringify({type:"message_end",message:{role:"assistant",content:[{type:"text",text:process.env.SHOPIFY_PROXY_KEY+" "+process.env.PI_SANDBOX}]}})+"\\n");`,
+			`process.stdout.write(JSON.stringify({type:"message_end",message:{role:"assistant",content:[{type:"text",text:process.env.HARBOUR_PROXY_KEY+" "+process.env.PI_SANDBOX}]}})+"\\n");`,
 		);
 		pinChildEnvironment(async () => ({
-			SHOPIFY_PROXY_KEY: "host-key",
+			HARBOUR_PROXY_KEY: "host-key",
 			PI_SANDBOX: "pinned",
 		}));
 		try {
