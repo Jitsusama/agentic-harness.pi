@@ -33,11 +33,34 @@ import type { Presence } from "../../../lib/mesh/presence.ts";
 import { looksToSay } from "../../../lib/mesh/presence-looks.ts";
 import { presence } from "../../lib/mesh/presence/support/presences.ts";
 
+/** The folder whose next listing fails, where a case names one. */
+const failing = vi.hoisted(() => ({
+	listing: undefined as string | undefined,
+}));
+
+// One folder's listing made to fail once, as a disk may for a moment.
+vi.mock("node:fs", async (importOriginal) => {
+	const real = await importOriginal<typeof import("node:fs")>();
+	return {
+		...real,
+		readdirSync: new Proxy(real.readdirSync, {
+			apply(listing, self, args) {
+				if (args[0] === failing.listing) {
+					failing.listing = undefined;
+					throw Object.assign(new Error("EIO: made up"), { code: "EIO" });
+				}
+				return Reflect.apply(listing, self, args);
+			},
+		}),
+	};
+});
+
 let dir: string;
 beforeEach(() => {
 	dir = mkdtempSync(join(tmpdir(), "looks-carried-"));
 });
 afterEach(() => {
+	failing.listing = undefined;
 	vi.unstubAllEnvs();
 	rmSync(dir, { recursive: true, force: true });
 });
@@ -568,6 +591,20 @@ describe("a look of a session a carry closed here", () => {
 
 		await turn([ended], [], [ended]);
 
+		expect(states()).toEqual({ "Notes 1": "waiting" });
+	});
+
+	// Read as an empty folder, a listing that failed for a moment would
+	// say the session was never carried, and its ending would count.
+	it("stays for a turn where the folder of every quest's scratch fails to list", async () => {
+		pointed("S2");
+		carried("S2");
+		const ended = closed("S2");
+		failing.listing = workspaces;
+
+		await turn([ended], [], [ended]);
+
+		expect(failing.listing, "its listing failed").toBeUndefined();
 		expect(states()).toEqual({ "Notes 1": "waiting" });
 	});
 

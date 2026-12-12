@@ -143,9 +143,8 @@ What that costs: a look of a session carried to a machine this
 one never hears, or whose failed carry nobody opens again, stays
 until he clears it, as every look that would go on an ending
 does while the folder of every quest's scratch is there and
-can't be looked at; and each turn lists that folder for each
-session whose look is about to go, once where it never left by a
-carry and up to three times where it did. A look just
+can't be looked at or listed; and each turn lists that folder
+once for each session whose look is about to go. A look just
 written by an arrival is ended by nothing another machine said
 before it was written, and counts as unheard only ten minutes
 after. On a machine
