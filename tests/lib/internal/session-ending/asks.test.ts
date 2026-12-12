@@ -13,7 +13,7 @@ import {
 	mayAsk,
 } from "../../../../lib/internal/session-ending/asks.ts";
 
-const MACHINES = ["optimus", "equilibrius"];
+const MACHINES = ["osprey", "kestrel"];
 
 const acts = (text: string) => asksInProse(text, MACHINES).map((a) => a.act);
 const named = (text: string) =>
@@ -21,68 +21,65 @@ const named = (text: string) =>
 
 describe("a reply that asks", () => {
 	it.each([
-		["Please log out of macOS on equilibrius.", "log out"],
+		["Please log out of macOS on kestrel.", "log out"],
 		["Log out and back in to pick up the new group.", "log out"],
-		["Reboot optimus when you can.", "reboot"],
+		["Reboot osprey when you can.", "reboot"],
 		["When you're ready, restart your laptop.", "restart"],
-		["Could you shut down equilibrius tonight?", "shut down"],
+		["Could you shut down kestrel tonight?", "shut down"],
 		["You'll need to switch users to test the second account.", "switch users"],
-		["Could you do a soft reboot of optimus tonight?", "soft-reboot"],
-		["Could you do a soft restart of optimus tonight?", "soft-reboot"],
-		["Could you do a soft  reboot of optimus?", "soft-reboot"],
-		["I recommend a userspace reboot of optimus.", "soft-reboot"],
-		["I'd suggest a user space reboot of optimus.", "soft-reboot"],
+		["Could you do a soft reboot of osprey tonight?", "soft-reboot"],
+		["Could you do a soft restart of osprey tonight?", "soft-reboot"],
+		["Could you do a soft  reboot of osprey?", "soft-reboot"],
+		["I recommend a userspace reboot of osprey.", "soft-reboot"],
+		["I'd suggest a user space reboot of osprey.", "soft-reboot"],
 		["Could you do a userspace reboot now?", "soft-reboot"],
-		["Could you do a 'soft' reboot of optimus tonight?", "soft-reboot"],
-		['Could you do a "soft" reboot of optimus tonight?', "soft-reboot"],
-		['Could you "soft" reboot optimus tonight?', "soft-reboot"],
-		['Please "soft" reboot optimus.', "soft-reboot"],
-		["You'll need to \u201csoft\u201d reboot optimus.", "soft-reboot"],
-		["I recommend a \u201csoft\u201d reboot of optimus.", "soft-reboot"],
-		["Do a quick soft reboot of optimus.", "soft-reboot"],
-		["I recommend a quick soft reboot of optimus.", "soft-reboot"],
-		["- Could you do a soft\n  restart of optimus tonight?", "soft-reboot"],
-		["- Could you do a soft\n  reboot of optimus tonight?", "soft-reboot"],
-		["May I ask Joel to reboot optimus?", "reboot"],
+		["Could you do a 'soft' reboot of osprey tonight?", "soft-reboot"],
+		['Could you do a "soft" reboot of osprey tonight?', "soft-reboot"],
+		['Could you "soft" reboot osprey tonight?', "soft-reboot"],
+		['Please "soft" reboot osprey.', "soft-reboot"],
+		["You'll need to \u201csoft\u201d reboot osprey.", "soft-reboot"],
+		["I recommend a \u201csoft\u201d reboot of osprey.", "soft-reboot"],
+		["Do a quick soft reboot of osprey.", "soft-reboot"],
+		["I recommend a quick soft reboot of osprey.", "soft-reboot"],
+		["- Could you do a soft\n  restart of osprey tonight?", "soft-reboot"],
+		["- Could you do a soft\n  reboot of osprey tonight?", "soft-reboot"],
+		["May I ask Joel to reboot osprey?", "reboot"],
 		["1. Restart the machine.", "restart"],
 		["Once you've rebooted, check the mic.", "reboot"],
 		["Go ahead and power off the computer.", "shut down"],
-		[
-			"Joel: sign out of your session on optimus, then sign back in.",
-			"log out",
-		],
-		["If the mic is still dead, reboot optimus.", "reboot"],
+		["Joel: sign out of your session on osprey, then sign back in.", "log out"],
+		["If the mic is still dead, reboot osprey.", "reboot"],
 		["Try logging out and back in.", "log out"],
 		["Restart now to finish the update.", "restart"],
-		["- [ ] Reboot optimus", "reboot"],
-		["Run `sudo reboot` on equilibrius.", "reboot"],
+		["- [ ] Reboot osprey", "reboot"],
+		["Run `sudo reboot` on kestrel.", "reboot"],
 		["Run `systemctl poweroff` there.", "shut down"],
-		["Restart on equilibrius.", "restart"],
+		["Restart on kestrel.", "restart"],
 		["Once you've logged out, pair the card.", "log out"],
-		["Could you try signing out of macOS on equilibrius?", "log out"],
-		["To pair the card, log out of macOS on equilibrius.", "log out"],
-		["Let's reboot optimus.", "reboot"],
-		["Make sure you log out of macOS on equilibrius first.", "log out"],
+		["Could you try signing out of macOS on kestrel?", "log out"],
+		["To pair the card, log out of macOS on kestrel.", "log out"],
+		["Let's reboot osprey.", "reboot"],
+		["Make sure you log out of macOS on kestrel first.", "log out"],
 		["Don't forget to restart your laptop.", "restart"],
-		["Next steps: reboot optimus.", "reboot"],
-		["Last step: reboot optimus.", "reboot"],
-		["I'd suggest rebooting optimus.", "reboot"],
-		["I recommend a reboot of optimus.", "reboot"],
-		["Mic's dead again, so reboot optimus.", "reboot"],
-		["Mind rebooting optimus?", "reboot"],
-		["We'll need to reboot equilibrius.", "reboot"],
-		["Could you do a reboot of equilibrius?", "reboot"],
-		["Can you give equilibrius a restart?", "restart"],
+		["Next steps: reboot osprey.", "reboot"],
+		["Last step: reboot osprey.", "reboot"],
+		["I'd suggest rebooting osprey.", "reboot"],
+		["I recommend a reboot of osprey.", "reboot"],
+		["Mic's dead again, so reboot osprey.", "reboot"],
+		["Mind rebooting osprey?", "reboot"],
+		["We'll need to reboot kestrel.", "reboot"],
+		["Could you do a reboot of kestrel?", "reboot"],
+		["Can you give kestrel a restart?", "restart"],
 		["Do a reboot now.", "reboot"],
 		["Please restart the iMac.", "restart"],
 		["Log out of the current session.", "log out"],
-		["* [ ] Reboot optimus", "reboot"],
-		["> - Reboot optimus", "reboot"],
-		["\u2022 Reboot optimus", "reboot"],
-		["| Reboot optimus | tonight |", "reboot"],
-		["Please log\u2011out of macOS on equilibrius.", "log out"],
+		["* [ ] Reboot osprey", "reboot"],
+		["> - Reboot osprey", "reboot"],
+		["\u2022 Reboot osprey", "reboot"],
+		["| Reboot osprey | tonight |", "reboot"],
+		["Please log\u2011out of macOS on kestrel.", "log out"],
 		["You'll\nneed to log out of macOS.", "log out"],
-		["On equilibrius, run `sudo reboot`.", "reboot"],
+		["On kestrel, run `sudo reboot`.", "reboot"],
 		["You can run `sudo reboot` there.", "reboot"],
 		["Choose Log Out from the Apple menu.", "log out"],
 		[
@@ -91,28 +88,28 @@ describe("a reply that asks", () => {
 		],
 		['Click "Restart" in the dialog.', "restart"],
 		["Try restarting.", "restart"],
-		["Save your work and log out of macOS on equilibrius.", "log out"],
+		["Save your work and log out of macOS on kestrel.", "log out"],
 		["Choose Restart from the Apple menu.", "restart"],
 		["Choose Shut Down… from the Apple menu.", "shut down"],
 		["Click the Restart button.", "restart"],
 		["Choose Apple menu > Log Out.", "log out"],
 		['Click the "Log Out" button.', "log out"],
-		['Run "sudo reboot" on equilibrius.', "reboot"],
-		["If the restart didn't help, reboot optimus.", "reboot"],
-		["If restarting the shell didn't help, reboot optimus.", "reboot"],
-		["Reboot optimus: the new kernel only loads at boot.", "reboot"],
-		["Reboot optimus: the kernel's in.", "reboot"],
+		['Run "sudo reboot" on kestrel.', "reboot"],
+		["If the restart didn't help, reboot osprey.", "reboot"],
+		["If restarting the shell didn't help, reboot osprey.", "reboot"],
+		["Reboot osprey: the new kernel only loads at boot.", "reboot"],
+		["Reboot osprey: the kernel's in.", "reboot"],
 		[
-			"Log out of macOS on equilibrius: the card only pairs at the login window.",
+			"Log out of macOS on kestrel: the card only pairs at the login window.",
 			"log out",
 		],
-		["Please log out/in on equilibrius.", "log out"],
-		["Please reboot optimus\u200b now.", "reboot"],
-		["Please re\u00adboot optimus.", "reboot"],
+		["Please log out/in on kestrel.", "log out"],
+		["Please reboot osprey\u200b now.", "reboot"],
+		["Please re\u00adboot osprey.", "reboot"],
 		["Log out of macOS: the card only pairs at the login window.", "log out"],
 		["Log out and back in: the group only applies at login.", "log out"],
-		["- **Next step:** reboot optimus.", "reboot"],
-		["- **Reboot optimus:** the kernel only loads at boot.", "reboot"],
+		["- **Next step:** reboot osprey.", "reboot"],
+		["- **Reboot osprey:** the kernel only loads at boot.", "reboot"],
 		['Click "Save", then click "Restart".', "restart"],
 		["Choose `Log Out` from the Apple menu.", "log out"],
 	])("%s", (text, act) => {
@@ -122,65 +119,61 @@ describe("a reply that asks", () => {
 
 	it("reads a pronoun as the machine the sentence or the one before names", () => {
 		expect(
-			acts("Equilibrius has the new kernel. Could you restart it tonight?"),
+			acts("Kestrel has the new kernel. Could you restart it tonight?"),
 		).toEqual(["restart"]);
-		expect(acts("Shut it down when you're done with equilibrius.")).toEqual([
+		expect(acts("Shut it down when you're done with kestrel.")).toEqual([
 			"shut down",
 		]);
 	});
 
 	it("names the machines its sentence names, and none when it names none", () => {
-		expect(named("Please log out of macOS on equilibrius.")).toEqual([
-			["equilibrius"],
+		expect(named("Please log out of macOS on kestrel.")).toEqual([["kestrel"]]);
+		expect(named("Please reboot osprey and kestrel.")).toEqual([
+			["osprey", "kestrel"],
 		]);
-		expect(named("Please reboot optimus and equilibrius.")).toEqual([
-			["optimus", "equilibrius"],
-		]);
-		expect(named("Please reboot. Optimus is fine.")).toEqual([[]]);
+		expect(named("Please reboot. Osprey is fine.")).toEqual([[]]);
 	});
 
 	it("names none when it also acts on a machine it doesn't name, so every one is checked", () => {
-		expect(named("Once equilibrius has finished, reboot your laptop.")).toEqual(
-			[[]],
-		);
-		expect(
-			named("Log out of macOS here, then check equilibrius picked it up."),
-		).toEqual([[]]);
-		expect(named("Once equilibrius is free, reboot this machine.")).toEqual([
+		expect(named("Once kestrel has finished, reboot your laptop.")).toEqual([
 			[],
 		]);
+		expect(
+			named("Log out of macOS here, then check kestrel picked it up."),
+		).toEqual([[]]);
+		expect(named("Once kestrel is free, reboot this machine.")).toEqual([[]]);
 	});
 
 	it("reads a machine named in another case", () => {
-		expect(named("Reboot Optimus now.")).toEqual([["optimus"]]);
+		expect(named("Reboot Osprey now.")).toEqual([["osprey"]]);
 	});
 
 	it.each([
 		[
-			"Log out of niri on optimus by running `loginctl terminate-user joel`.",
+			"Log out of niri on osprey by running `loginctl terminate-user joel`.",
 			"end the user's processes",
 		],
 		[
 			"Log out with `loginctl terminate-user joel`.",
 			"end the user's processes",
 		],
-		["Reboot optimus with `sudo systemctl soft-reboot`.", "soft-reboot"],
-		["Please reboot optimus (`systemctl soft-reboot`).", "soft-reboot"],
+		["Reboot osprey with `sudo systemctl soft-reboot`.", "soft-reboot"],
+		["Please reboot osprey (`systemctl soft-reboot`).", "soft-reboot"],
 		[
-			"Please log out of niri on optimus. The quickest way is `loginctl terminate-user joel`.",
+			"Please log out of niri on osprey. The quickest way is `loginctl terminate-user joel`.",
 			"end the user's processes",
 		],
 		[
-			"Reboot optimus. Use `sudo systemctl soft-reboot` so the kernel stays.",
+			"Reboot osprey. Use `sudo systemctl soft-reboot` so the kernel stays.",
 			"soft-reboot",
 		],
 		[
-			"Please log out of niri on optimus:\n\n- `loginctl terminate-user joel`",
+			"Please log out of niri on osprey:\n\n- `loginctl terminate-user joel`",
 			"end the user's processes",
 		],
-		["Reboot optimus with:\n\n`sudo systemctl soft-reboot`", "soft-reboot"],
+		["Reboot osprey with:\n\n`sudo systemctl soft-reboot`", "soft-reboot"],
 		[
-			"Log out of niri on optimus with `loginctl terminate-user joel; echo done`.",
+			"Log out of niri on osprey with `loginctl terminate-user joel; echo done`.",
 			"end the user's processes",
 		],
 	])("%s asks for what its code does too", (text, act) => {
@@ -188,51 +181,51 @@ describe("a reply that asks", () => {
 	});
 
 	it.each([
-		"Reboot optimus to take the BIOS. Then `ssh equilibrius sudo reboot`.",
-		"Reboot optimus, and run `ssh equilibrius sudo reboot`.",
+		"Reboot osprey to take the BIOS. Then `ssh kestrel sudo reboot`.",
+		"Reboot osprey, and run `ssh kestrel sudo reboot`.",
 	])("%s asks for its code's act on the code's machine too", (text) => {
 		const asks = asksInProse(text, MACHINES);
 		expect(
 			asks.some(
-				(one) => one.act === "reboot" && one.machines.includes("equilibrius"),
+				(one) => one.act === "reboot" && one.machines.includes("kestrel"),
 			),
-			`no reboot reaches equilibrius in ${JSON.stringify(asks)}`,
+			`no reboot reaches kestrel in ${JSON.stringify(asks)}`,
 		).toBe(true);
 	});
 
 	it.each([
-		"Reboot optimus. Then `ssh eq sudo reboot`.",
-		"Reboot optimus, and run `ssh joel@10.0.0.7 sudo reboot`.",
-		"Reboot optimus to take the BIOS. On equilibrius, `sudo reboot` once it's up.",
-		"Reboot optimus. Then the same on equilibrius: `sudo reboot`.",
-	])("%s asks for its code's reboot beyond optimus", (text) => {
+		"Reboot osprey. Then `ssh kes sudo reboot`.",
+		"Reboot osprey, and run `ssh joel@10.0.0.7 sudo reboot`.",
+		"Reboot osprey to take the BIOS. On kestrel, `sudo reboot` once it's up.",
+		"Reboot osprey. Then the same on kestrel: `sudo reboot`.",
+	])("%s asks for its code's reboot beyond osprey", (text) => {
 		const asks = asksInProse(text, MACHINES);
 		expect(
 			asks.some(
 				(one) =>
 					one.act === "reboot" &&
-					(one.machines.length === 0 || one.machines.includes("equilibrius")),
+					(one.machines.length === 0 || one.machines.includes("kestrel")),
 			),
-			`no reboot reaches past optimus in ${JSON.stringify(asks)}`,
+			`no reboot reaches past osprey in ${JSON.stringify(asks)}`,
 		).toBe(true);
 	});
 
 	it("places code that names no machine on the machines its reply names", () => {
 		expect(
 			asksInProse(
-				"Please log out of niri on optimus. The quickest way is `loginctl terminate-user joel`.",
+				"Please log out of niri on osprey. The quickest way is `loginctl terminate-user joel`.",
 				MACHINES,
 			),
 		).toContainEqual(
 			expect.objectContaining({
 				act: "end the user's processes",
-				machines: ["optimus"],
+				machines: ["osprey"],
 			}),
 		);
 	});
 
 	it("reads code once beside a worded ask, and none where nothing asks", () => {
-		expect(acts("Please run `sudo reboot` on optimus.")).toEqual(["reboot"]);
+		expect(acts("Please run `sudo reboot` on osprey.")).toEqual(["reboot"]);
 		expect(
 			acts("The guard now refuses `loginctl terminate-user joel` here."),
 		).toEqual([]);
@@ -241,7 +234,7 @@ describe("a reply that asks", () => {
 
 describe("a reply that only mentions one, or warns against one", () => {
 	it.each([
-		"A log-out on equilibrius ended five sessions.",
+		"A log-out on kestrel ended five sessions.",
 		"After the next reboot, the launcher takes the new theme.",
 		"The mic stopped working since the last reboot.",
 		"Restart the shell to pick up the new bar.",
@@ -251,19 +244,19 @@ describe("a reply that only mentions one, or warns against one", () => {
 		"It survives a reboot, as the test shows.",
 		"Switch to the users tab in the settings.",
 		"Could you check whether the reboot fixed the mic?",
-		"A log-out on equilibrius ended five sessions when you were away.",
+		"A log-out on kestrel ended five sessions when you were away.",
 		"Once you asked for it, the reboot ended them all.",
 		"Please reboot the router.",
 		"Restart the shell now.",
 		"The command `reboot` ended them.",
-		"Please don't reboot optimus while the runs finish.",
-		"You must not restart equilibrius yet.",
-		"Could you hold off on rebooting optimus until the run ends?",
-		"Please avoid logging out of macOS on equilibrius.",
+		"Please don't reboot osprey while the runs finish.",
+		"You must not restart kestrel yet.",
+		"Could you hold off on rebooting osprey until the run ends?",
+		"Please avoid logging out of macOS on kestrel.",
 		"Could you check whether rebooting fixed the mic?",
 		"Can you tell me if restarting the machine helped?",
 		"Could you confirm logging out fixed the keyring?",
-		"You should not log out on equilibrius.",
+		"You should not log out on kestrel.",
 		"Edit the unit, then restart it.",
 		"Reboot didn't help either.",
 		"If you reboot, five sessions end.",
@@ -274,7 +267,7 @@ describe("a reply that only mentions one, or warns against one", () => {
 		"If it doesn't need a reboot, leave it running.",
 		"Check the reboot and log-out cases.",
 		"Test reboot and logout separately.",
-		"When you log out and back in, every pi session on equilibrius ends.",
+		"When you log out and back in, every pi session on kestrel ends.",
 		"Don't reboot, log out or restart anything while the call runs.",
 		"Please restart the dev server after the reboot.",
 		"Click Restart on the VS Code notification.",
@@ -289,10 +282,11 @@ describe("a reply that only mentions one, or warns against one", () => {
 });
 
 describe("a reply that talks about one, as the harness's replies do", () => {
-	// Each as a session here wrote it in the two days before 19 November.
+	// Each as a session here wrote it in the two days before 19 November,
+	// but for its machine's name.
 	it.each([
 		"- **Restart:** the background host hasn't restarted yet.",
-		"Reboot hold: optimus reboots in about 15 minutes.",
+		"Reboot hold: osprey reboots in about 15 minutes.",
 		"Now restart.ts.",
 		"Now restart-carry, which restarts a host mid-run:",
 		"Once it merges, it needs one more restart.",
@@ -306,14 +300,14 @@ describe("a reply that talks about one, as the harness's replies do", () => {
 		"Nothing needs a reboot sooner.",
 		// A need is a fact of the work, said so the person knows it.
 		"The new kernel needs a reboot to take.",
-		"optimus needs a soft reboot to pick it up.",
-		"optimus needs to be soft rebooted.",
-		"Equilibrius needs to be rebooted.",
-		"Equilibrius needs a reboot for the kernel.",
+		"osprey needs a soft reboot to pick it up.",
+		"osprey needs to be soft rebooted.",
+		"Kestrel needs to be rebooted.",
+		"Kestrel needs a reboot for the kernel.",
 		"A Mac key signs with the screen locked, but not once you've logged out.",
 		"- **Switch fix (branch fix-switch-signed-out-drop):** written.",
 		"Switch 1023 at 00:18 restarted both too.",
-		'Prose has to be worded as an ask, such as "Reboot optimus" or "needs a reboot".',
+		'Prose has to be worded as an ask, such as "Reboot osprey" or "needs a reboot".',
 		"Reboot and log-out are still caught and refused.",
 		"Arming is the double Return Joel prefers, the same one Log Out, Reboot and Release It use.",
 		"Reboot handling landed in #1830.",
@@ -451,26 +445,26 @@ describe("a command in fenced code", () => {
 	});
 
 	it("reads a fence of prose, or of no shell it knows, as prose too", () => {
-		expect(
-			acts("```markdown\n1. Log out of macOS on equilibrius\n```"),
-		).toEqual(["log out"]);
-		expect(
-			acts("```text\nPlease log out of macOS on equilibrius.\n```"),
-		).toEqual(["log out"]);
+		expect(acts("```markdown\n1. Log out of macOS on kestrel\n```")).toEqual([
+			"log out",
+		]);
+		expect(acts("```text\nPlease log out of macOS on kestrel.\n```")).toEqual([
+			"log out",
+		]);
 	});
 
 	it("names the machine an ssh in front of it reaches", () => {
-		expect(named("```\nssh equilibrius sudo shutdown -r now\n```")).toEqual([
-			["equilibrius"],
+		expect(named("```\nssh kestrel sudo shutdown -r now\n```")).toEqual([
+			["kestrel"],
 		]);
-		expect(named("```\nssh equilibrius -t sudo reboot\n```")).toEqual([
-			["equilibrius"],
+		expect(named("```\nssh kestrel -t sudo reboot\n```")).toEqual([
+			["kestrel"],
 		]);
 	});
 
 	it("names none for an ssh host the node doesn't list, so every machine is checked", () => {
 		expect(named("```\nssh joel@10.0.0.7 sudo reboot\n```")).toEqual([[]]);
-		expect(named("```\nssh -p 22 eq sudo reboot\n```")).toEqual([[]]);
+		expect(named("```\nssh -p 22 kes sudo reboot\n```")).toEqual([[]]);
 	});
 
 	it("asks nothing of a fence in a language that isn't a shell's", () => {
@@ -495,7 +489,7 @@ describe("a command in fenced code", () => {
 
 	it("reads prose around the code as prose", () => {
 		expect(
-			acts("A reboot ended them.\n\n```sh\nls\n```\n\nReboot optimus now."),
+			acts("A reboot ended them.\n\n```sh\nls\n```\n\nReboot osprey now."),
 		).toEqual(["reboot"]);
 	});
 });
@@ -519,7 +513,7 @@ describe("a label, choice or title, which is the ask itself", () => {
 		["Do a reboot now", "reboot"],
 		["Yes, a restart tonight", "restart"],
 		["Go with the reboot", "reboot"],
-		["Kernel reboot on equilibrius", "reboot"],
+		["Kernel reboot on kestrel", "reboot"],
 		["Userspace reboot now", "soft-reboot"],
 		["User space reboot now", "soft-reboot"],
 		["Apple menu \u2192 Log Out", "log out"],
@@ -537,31 +531,31 @@ describe("a label, choice or title, which is the ask itself", () => {
 	});
 
 	it("asks nothing of a machine name no machine could have", () => {
-		expect(asksInProse("Restart the shell now.", ["", "optimus"])).toEqual([]);
+		expect(asksInProse("Restart the shell now.", ["", "osprey"])).toEqual([]);
 	});
 
 	it.each([
 		"Production restarts then",
-		"Equilibrius reboots at midnight",
+		"Kestrel reboots at midnight",
 		"The deploy restarted it",
 	])("%s says what happens, asking nothing", (text) => {
 		expect(asksInLabel(text, MACHINES)).toEqual([]);
 	});
 
 	it.each([
-		["Joel reboots optimus", "reboot"],
-		["The person restarts equilibrius", "restart"],
-		["Joel logs out of equilibrius", "log out"],
-		["You reboot optimus", "reboot"],
-		["Get optimus rebooted", "reboot"],
-		["Have equilibrius restarted", "restart"],
+		["Joel reboots osprey", "reboot"],
+		["The person restarts kestrel", "restart"],
+		["Joel logs out of kestrel", "log out"],
+		["You reboot osprey", "reboot"],
+		["Get osprey rebooted", "reboot"],
+		["Have kestrel restarted", "restart"],
 	])("%s still asks, the act the person's or had done", (text, act) => {
 		expect(asksInLabel(text, MACHINES).map((a) => a.act)).toContain(act);
 	});
 
 	it("still asks for an act said after a stated one", () => {
 		expect(
-			asksInLabel("Service restarted, now reboot equilibrius", MACHINES).map(
+			asksInLabel("Service restarted, now reboot kestrel", MACHINES).map(
 				(a) => a.act,
 			),
 		).toContain("reboot");
@@ -569,9 +563,7 @@ describe("a label, choice or title, which is the ask itself", () => {
 
 	it("still asks where a step's verb puts the act to the person", () => {
 		expect(
-			asksInLabel("Approve restarts on equilibrius", MACHINES).map(
-				(a) => a.act,
-			),
+			asksInLabel("Approve restarts on kestrel", MACHINES).map((a) => a.act),
 		).toEqual(["restart"]);
 	});
 
@@ -601,48 +593,48 @@ describe("the cheap first look", () => {
 
 	it("looks closer at a power-off or shutdown with words between", () => {
 		const lookedAt = [
-			"Please power equilibrius off.",
-			"Power optimus down when the run ends.",
+			"Please power kestrel off.",
+			"Power osprey down when the run ends.",
 			"Shut both of them down.",
 		];
 		expect(lookedAt.filter((text) => !mayAsk(text))).toEqual([]);
-		expect(acts("Please power equilibrius off.")).toEqual(["shut down"]);
+		expect(acts("Please power kestrel off.")).toEqual(["shut down"]);
 	});
 });
 
 describe("an ask said as a hedge or a suggestion", () => {
 	it.each([
-		["You might want to reboot optimus.", "reboot"],
-		["You may need to log out of macOS on equilibrius.", "log out"],
-		["You might need to reboot optimus.", "reboot"],
-		["Can we restart equilibrius tonight?", "restart"],
-		["Could we reboot optimus after the run?", "reboot"],
-		["We should reboot optimus once it lands.", "reboot"],
-		["So we should reboot optimus.", "reboot"],
-		["There's no rush but please reboot optimus.", "reboot"],
-		["If that doesn't work you'll need to reboot optimus.", "reboot"],
-		["If that doesn't help please reboot optimus.", "reboot"],
-		["If that doesn't work you may need to reboot optimus.", "reboot"],
-		["Don't hesitate to reboot optimus if the mic stays dead.", "reboot"],
-		["You could reboot optimus to pick up the kernel.", "reboot"],
-		["Wait for the backup to finish and then reboot optimus.", "reboot"],
-		["Stop the dev server and reboot optimus.", "reboot"],
+		["You might want to reboot osprey.", "reboot"],
+		["You may need to log out of macOS on kestrel.", "log out"],
+		["You might need to reboot osprey.", "reboot"],
+		["Can we restart kestrel tonight?", "restart"],
+		["Could we reboot osprey after the run?", "reboot"],
+		["We should reboot osprey once it lands.", "reboot"],
+		["So we should reboot osprey.", "reboot"],
+		["There's no rush but please reboot osprey.", "reboot"],
+		["If that doesn't work you'll need to reboot osprey.", "reboot"],
+		["If that doesn't help please reboot osprey.", "reboot"],
+		["If that doesn't work you may need to reboot osprey.", "reboot"],
+		["Don't hesitate to reboot osprey if the mic stays dead.", "reboot"],
+		["You could reboot osprey to pick up the kernel.", "reboot"],
+		["Wait for the backup to finish and then reboot osprey.", "reboot"],
+		["Stop the dev server and reboot osprey.", "reboot"],
 		["No need to reboot, just log out and back in.", "log out"],
-		["Instead of rebooting, log out of macOS on equilibrius.", "log out"],
+		["Instead of rebooting, log out of macOS on kestrel.", "log out"],
 		["Don't reboot, just log out.", "log out"],
 		["If you'd rather not reboot, log out and back in.", "log out"],
 		["Log out without rebooting, then pair the card.", "log out"],
 		[
-			"Reboot optimus instead of logging out, since the keyring needs it.",
+			"Reboot osprey instead of logging out, since the keyring needs it.",
 			"reboot",
 		],
-		["Don't reboot optimus, just log out.", "log out"],
-		["No need to reboot equilibrius, just log out.", "log out"],
-		["The kernel's in, so we should reboot optimus.", "reboot"],
-		["Feel free to reboot optimus tonight.", "reboot"],
-		["Let me know once you log out of macOS on equilibrius.", "log out"],
+		["Don't reboot osprey, just log out.", "log out"],
+		["No need to reboot kestrel, just log out.", "log out"],
+		["The kernel's in, so we should reboot osprey.", "reboot"],
+		["Feel free to reboot osprey tonight.", "reboot"],
+		["Let me know once you log out of macOS on kestrel.", "log out"],
 		["Once you log out, pair the card at the login window.", "log out"],
-		["When you reboot optimus, check the mic.", "reboot"],
+		["When you reboot osprey, check the mic.", "reboot"],
 		["Once you log out, open settings and pair the card.", "log out"],
 		["Once you log out, don't forget to pair the card.", "log out"],
 		["Once you log out, let's pair the card.", "log out"],
@@ -661,7 +653,7 @@ describe("an ask said as a hedge or a suggestion", () => {
 		"When you reboot, they'll all end.",
 		"When you reboot, niri restores the windows.",
 		"When you log out, pi's sessions end.",
-		"Until we can reboot optimus, the kernel waits.",
+		"Until we can reboot osprey, the kernel waits.",
 		"When you reboot, niri restarts.",
 		"When you reboot, niri restores windows.",
 		"When you reboot, niri picks them up again.",
@@ -677,9 +669,9 @@ describe("an ask said as a hedge or a suggestion", () => {
 
 describe("an ask closed off by a dash", () => {
 	it.each([
-		["If the mic is still dead \u2014 reboot optimus.", "reboot"],
-		["Last thing \u2014 log out of macOS on equilibrius.", "log out"],
-		["Then - reboot optimus.", "reboot"],
+		["If the mic is still dead \u2014 reboot osprey.", "reboot"],
+		["Last thing \u2014 log out of macOS on kestrel.", "log out"],
+		["Then - reboot osprey.", "reboot"],
 	])("%s asks", (text, act) => {
 		expect(acts(text)).toEqual([act]);
 	});
@@ -687,20 +679,20 @@ describe("an ask closed off by a dash", () => {
 
 describe("a heading or a task box", () => {
 	it("reads a heading that names a machine as the step it is", () => {
-		expect(acts("### 2. Reboot optimus\n\nThe card pairs after.")).toEqual([
+		expect(acts("### 2. Reboot osprey\n\nThe card pairs after.")).toEqual([
 			"reboot",
 		]);
 	});
 
 	it("reads a ticked box as done", () => {
-		expect(acts("- [x] Reboot optimus\n- [ ] Pair the card")).toEqual([]);
+		expect(acts("- [x] Reboot osprey\n- [ ] Pair the card")).toEqual([]);
 	});
 });
 
 describe("a machine named only beside the act", () => {
 	it("checks every machine when the act's own is unnamed", () => {
 		expect(
-			named("Once the run on optimus finishes, restart the MacBook."),
+			named("Once the run on osprey finishes, restart the MacBook."),
 		).toEqual([[]]);
 	});
 });
@@ -726,7 +718,7 @@ describe("a label of the fifth round's shapes", () => {
 	});
 
 	it.each([
-		["Cancel the backup and reboot equilibrius", "reboot"],
+		["Cancel the backup and reboot kestrel", "reboot"],
 		["Don't forget to log out", "log out"],
 		["No, reboot now", "reboot"],
 		["Skip the backup, then restart", "restart"],
@@ -742,7 +734,7 @@ describe("a label of the fifth round's shapes", () => {
 		["Don't ever forget to log out", "log out"],
 		["No skipping the reboot", "reboot"],
 		["Cancel the backup to reboot now", "reboot"],
-		["Don't hesitate to reboot equilibrius", "reboot"],
+		["Don't hesitate to reboot kestrel", "reboot"],
 		["Postpone the reboot and log out now", "log out"],
 		["Skip the reboot and log out instead", "log out"],
 	])("%s still asks, since what it turns down isn't the act", (text, act) => {

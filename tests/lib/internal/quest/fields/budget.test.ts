@@ -28,11 +28,11 @@ describe("the budget a quest draws on", () => {
 	it("is its nearest ancestor's when it names none", () => {
 		const read = tree({
 			TOP: { budget: "delta", parent: null },
-			MID: { budget: "aquifer", parent: "TOP" },
+			MID: { budget: "cistern", parent: "TOP" },
 			LEAF: { parent: "MID" },
 		});
 
-		expect(budgetOf("LEAF", read)).toEqual({ name: "aquifer", from: "MID" });
+		expect(budgetOf("LEAF", read)).toEqual({ name: "cistern", from: "MID" });
 	});
 
 	it("is none where a quest says none, past what is above it", () => {

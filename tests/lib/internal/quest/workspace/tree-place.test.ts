@@ -11,8 +11,8 @@ import {
 } from "../../../../../lib/internal/quest/workspace/tree-place.ts";
 import type { QuestTree } from "../../../../../lib/quest/types.ts";
 
-const onOptimus = {
-	host: "optimus",
+const onOsprey = {
+	host: "osprey",
 	exists: (path: string) => path === "/here",
 };
 const tree = (path: string, host?: string): QuestTree => ({
@@ -23,22 +23,20 @@ const tree = (path: string, host?: string): QuestTree => ({
 
 describe("where a tree is", () => {
 	it("is here when it names this machine, whether or not its folder is", () => {
-		expect(treePlace(tree("/here", "optimus"), onOptimus)).toBe("here");
-		expect(treePlace(tree("/released", "optimus"), onOptimus)).toBe("here");
+		expect(treePlace(tree("/here", "osprey"), onOsprey)).toBe("here");
+		expect(treePlace(tree("/released", "osprey"), onOsprey)).toBe("here");
 	});
 
 	it("is elsewhere when it names another machine, even at a path that is here", () => {
-		expect(treePlace(tree("/here", "equilibrius"), onOptimus)).toBe(
-			"elsewhere",
-		);
+		expect(treePlace(tree("/here", "kestrel"), onOsprey)).toBe("elsewhere");
 	});
 
 	it("is here for a tree from before machines were named, when its folder is here", () => {
-		expect(treePlace(tree("/here"), onOptimus)).toBe("here");
+		expect(treePlace(tree("/here"), onOsprey)).toBe("here");
 	});
 
 	it("can't be told for a tree that names no machine and isn't here", () => {
-		expect(treePlace(tree("/somewhere"), onOptimus)).toBe("unplaced");
+		expect(treePlace(tree("/somewhere"), onOsprey)).toBe("unplaced");
 	});
 });
 
@@ -46,11 +44,11 @@ describe("this machine's trees", () => {
 	it("are the ones here, in the order the quest lists them", () => {
 		const trees = [
 			tree("/here"),
-			tree("/a", "equilibrius"),
-			tree("/b", "optimus"),
+			tree("/a", "kestrel"),
+			tree("/b", "osprey"),
 			tree("/gone"),
 		];
-		expect(treesHere(trees, onOptimus).map((t) => t.path)).toEqual([
+		expect(treesHere(trees, onOsprey).map((t) => t.path)).toEqual([
 			"/here",
 			"/b",
 		]);
@@ -59,20 +57,20 @@ describe("this machine's trees", () => {
 
 describe("naming the machine", () => {
 	it("names this one on a tree it records", () => {
-		expect(placedHere(tree("/here"), onOptimus).host).toBe("optimus");
+		expect(placedHere(tree("/here"), onOsprey).host).toBe("osprey");
 	});
 
 	it("backfills only untagged trees whose folder is here", () => {
-		const trees = [tree("/here"), tree("/gone"), tree("/a", "equilibrius")];
-		expect(withHostsBackfilled(trees, onOptimus)).toEqual([
-			tree("/here", "optimus"),
+		const trees = [tree("/here"), tree("/gone"), tree("/a", "kestrel")];
+		expect(withHostsBackfilled(trees, onOsprey)).toEqual([
+			tree("/here", "osprey"),
 			tree("/gone"),
-			tree("/a", "equilibrius"),
+			tree("/a", "kestrel"),
 		]);
 	});
 
 	it("says nothing needed it when every tree is named or can't be placed", () => {
-		const trees = [tree("/gone"), tree("/a", "equilibrius")];
-		expect(withHostsBackfilled(trees, onOptimus)).toBeUndefined();
+		const trees = [tree("/gone"), tree("/a", "kestrel")];
+		expect(withHostsBackfilled(trees, onOsprey)).toBeUndefined();
 	});
 });

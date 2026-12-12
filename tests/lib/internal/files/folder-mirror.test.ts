@@ -76,7 +76,7 @@ const HEARD_MS = 30_000;
 
 /**
  * How long a case may take in all, past vitest's own five seconds, which
- * optimus at a load of 190 ran past in cases that wait on a watch: a wait
+ * a machine at a load of 190 ran past in cases that wait on a watch: a wait
  * of HEARD_MS, its read and its setup.
  */
 const HEARING_CASE_MS = HEARD_MS + 10_000;
@@ -938,7 +938,7 @@ describe("a host's mirror of a folder", { timeout: HEARING_CASE_MS }, () => {
 							asked(),
 							"the named read's stat of the locked file",
 						).toBeGreaterThan(before),
-					// It follows the watch's event, which optimus at a load of 190
+					// It follows the watch's event, which a machine at a load of 190
 					// heard past the test's own five seconds.
 					{ timeout: HEARD_MS },
 				);

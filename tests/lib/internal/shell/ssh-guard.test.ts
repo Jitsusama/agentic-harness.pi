@@ -20,12 +20,12 @@ import {
 
 const ON: SshGuard = {
 	refuse: true,
-	machines: ["optimus", "equilibrius"],
-	here: "optimus",
+	machines: ["osprey", "kestrel"],
+	here: "osprey",
 };
 
 const NAMED = JSON.stringify({
-	Ok: { Machines: [{ name: "optimus" }, { name: "equilibrius" }] },
+	Ok: { Machines: [{ name: "osprey" }, { name: "kestrel" }] },
 });
 
 /** Sources saying `section`, the node answering `answer`, asked how often. */
@@ -37,7 +37,7 @@ function sources(section: unknown, answer: string | undefined) {
 			asked.node += 1;
 			return answer;
 		},
-		here: "optimus",
+		here: "osprey",
 	};
 	return { said, asked };
 }
@@ -57,11 +57,11 @@ describe("reading the guard", () => {
 	it("keeps the machines read before when the node doesn't answer, and this one always", async () => {
 		const { said } = sources({ refuse: true }, undefined);
 		expect((await readSshGuard(ON, said)).machines).toEqual([
-			"optimus",
-			"equilibrius",
+			"osprey",
+			"kestrel",
 		]);
 		expect((await readSshGuard(SSH_GUARD_OFF, said)).machines).toEqual([
-			"optimus",
+			"osprey",
 		]);
 	});
 
@@ -74,11 +74,11 @@ describe("reading the guard", () => {
 			const erring: SshGuardSources = {
 				section: async () => ({ refuse: true }),
 				machines: async () => answer,
-				here: "optimus",
+				here: "osprey",
 			};
 			expect((await readSshGuard(ON, erring)).machines, answer).toEqual([
-				"optimus",
-				"equilibrius",
+				"osprey",
+				"kestrel",
 			]);
 		}
 	});
@@ -87,7 +87,7 @@ describe("reading the guard", () => {
 		const typo: SshGuardSources = {
 			section: async () => ({ refuse: "true" }),
 			machines: async () => NAMED,
-			here: "optimus",
+			here: "osprey",
 		};
 		await expect(readSshGuard(ON, typo)).rejects.toThrow(
 			'its "refuse" is "true", which is neither true nor false',
@@ -100,7 +100,7 @@ describe("reading the guard", () => {
 				throw new Error("half written");
 			},
 			machines: async () => NAMED,
-			here: "optimus",
+			here: "osprey",
 		};
 		await expect(readSshGuard(ON, unread)).rejects.toThrow("half written");
 	});
@@ -115,9 +115,9 @@ describe("the ssh guard's setting", () => {
 
 	it("reads the machines a node names, and nothing from what it can't read", () => {
 		const line = JSON.stringify({
-			Ok: { Machines: [{ name: "optimus" }, { name: "equilibrius" }, {}] },
+			Ok: { Machines: [{ name: "osprey" }, { name: "kestrel" }, {}] },
 		});
-		expect(machinesFrom(line)).toEqual(["optimus", "equilibrius"]);
+		expect(machinesFrom(line)).toEqual(["osprey", "kestrel"]);
 		expect(machinesFrom(undefined)).toEqual([]);
 		expect(machinesFrom("not json")).toEqual([]);
 		expect(
@@ -137,8 +137,8 @@ describe("a command's environment under the guard", () => {
 		const env = { PATH: `${SSH_GUARD_BIN}:/usr/bin:/bin`, HOME: "/h" };
 		const guarded = guardedEnvironment(env, ON);
 		expect(guarded.PATH).toBe(`${SSH_GUARD_BIN}:/usr/bin:/bin`);
-		expect(guarded[SSH_GUARD_MACHINES]).toBe("optimus equilibrius");
-		expect(guarded[SSH_GUARD_HERE]).toBe("optimus");
+		expect(guarded[SSH_GUARD_MACHINES]).toBe("osprey kestrel");
+		expect(guarded[SSH_GUARD_HERE]).toBe("osprey");
 		expect(guarded.HOME).toBe("/h");
 		expect(guardedEnvironment({}, ON).PATH).toBe(SSH_GUARD_BIN);
 	});

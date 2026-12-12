@@ -41,9 +41,9 @@ describe("reachOf", () => {
 			repo: "example/shop",
 		});
 		expect(reachOf("quest:qest-1")).toEqual({ kind: "quest", id: "QEST-1" });
-		expect(reachOf("named:Aquifer")).toEqual({
+		expect(reachOf("named:Cistern")).toEqual({
 			kind: "named",
-			name: "aquifer",
+			name: "cistern",
 		});
 	});
 

@@ -18,9 +18,9 @@ afterEach(() => {
 
 describe("a session turned away while it stays open here", () => {
 	it("is said to stay open, as one turned away at its start isn't", () => {
-		turnAway(SESSION, "It is being carried to penelope.", "open");
+		turnAway(SESSION, "It is being carried to skiff.", "open");
 
-		expect(turnedAway(SESSION)).toBe("It is being carried to penelope.");
+		expect(turnedAway(SESSION)).toBe("It is being carried to skiff.");
 		expect(staysOpen(SESSION), "the one being carried").toBe(true);
 		expect(staysOpen("another"), "a session nothing turned away").toBe(false);
 
@@ -33,13 +33,13 @@ describe("a session turned away while it stays open here", () => {
 	});
 
 	it("is no longer said to once it is let in, or turned away at a start", () => {
-		turnAway(SESSION, "It is being carried to penelope.", "open");
+		turnAway(SESSION, "It is being carried to skiff.", "open");
 		letIn(SESSION);
 
 		expect(staysOpen(SESSION), "once let in").toBe(false);
 
-		turnAway(SESSION, "It is being carried to penelope.", "open");
-		turnAway(SESSION, "It runs on penelope.");
+		turnAway(SESSION, "It is being carried to skiff.", "open");
+		turnAway(SESSION, "It runs on skiff.");
 
 		expect(staysOpen(SESSION), "once a start turned it away").toBe(false);
 	});
@@ -48,11 +48,11 @@ describe("a session turned away while it stays open here", () => {
 describe("a session turned away only while something holds it", () => {
 	it("is turned away while that holds, and no longer once it lets go", () => {
 		let held = true;
-		turnAway(SESSION, "It is being carried to penelope.", {
+		turnAway(SESSION, "It is being carried to skiff.", {
 			while: () => held,
 		});
 
-		expect(turnedAway(SESSION)).toBe("It is being carried to penelope.");
+		expect(turnedAway(SESSION)).toBe("It is being carried to skiff.");
 		expect(staysOpen(SESSION), "told as one that stays open").toBe(true);
 		expect(awayForNow(SESSION), "away only for now").toBe(true);
 
@@ -67,7 +67,7 @@ describe("a session turned away only while something holds it", () => {
 	// hold says nothing of the first one's mark.
 	it("stays let in though what held it holds again", () => {
 		let held = true;
-		turnAway(SESSION, "It is being carried to penelope.", {
+		turnAway(SESSION, "It is being carried to skiff.", {
 			while: () => held,
 		});
 		held = false;
@@ -82,23 +82,23 @@ describe("a session turned away only while something holds it", () => {
 	// the earlier one's done file is written all the same.
 	it("is turned away as it was before, once what held it lets go", () => {
 		let held = true;
-		turnAway(SESSION, "It was carried to penelope.", "open");
+		turnAway(SESSION, "It was carried to skiff.", "open");
 		turnAway(SESSION, "It is being carried to laptop.", {
 			while: () => held,
 		});
 
 		held = false;
 
-		expect(turnedAway(SESSION)).toBe("It was carried to penelope.");
+		expect(turnedAway(SESSION)).toBe("It was carried to skiff.");
 		expect(awayForNow(SESSION), "for good, as before").toBe(false);
 	});
 
 	it("isn't away only for now where it was turned away for good", () => {
-		turnAway(SESSION, "It was carried to penelope.", "open");
+		turnAway(SESSION, "It was carried to skiff.", "open");
 
 		expect(awayForNow(SESSION), "one that stays open").toBe(false);
 
-		turnAway(SESSION, "It runs on penelope.");
+		turnAway(SESSION, "It runs on skiff.");
 
 		expect(awayForNow(SESSION), "one turned away at its start").toBe(false);
 		expect(awayForNow("another"), "one nothing turned away").toBe(false);
@@ -107,20 +107,20 @@ describe("a session turned away only while something holds it", () => {
 
 describe("a turning away taken back", () => {
 	it("puts back what the session was turned away with before", () => {
-		turnAway(SESSION, "It was carried to penelope.", "open");
+		turnAway(SESSION, "It was carried to skiff.", "open");
 		const back = turnAway(SESSION, "It is being carried to laptop.", {
 			while: () => true,
 		});
 
 		back();
 
-		expect(turnedAway(SESSION)).toBe("It was carried to penelope.");
+		expect(turnedAway(SESSION)).toBe("It was carried to skiff.");
 		expect(staysOpen(SESSION), "as it stayed open before").toBe(true);
 		expect(awayForNow(SESSION), "as it was for good before").toBe(false);
 	});
 
 	it("lets the session in where nothing had turned it away before", () => {
-		const back = turnAway(SESSION, "It is being carried to penelope.", "open");
+		const back = turnAway(SESSION, "It is being carried to skiff.", "open");
 
 		back();
 
@@ -128,7 +128,7 @@ describe("a turning away taken back", () => {
 	});
 
 	it("changes nothing once the session was turned away again since", () => {
-		turnAway(SESSION, "It was carried to penelope.", "open");
+		turnAway(SESSION, "It was carried to skiff.", "open");
 		const back = turnAway(SESSION, "It is being carried to laptop.", "open");
 		turnAway(SESSION, "It runs on laptop.");
 
@@ -138,7 +138,7 @@ describe("a turning away taken back", () => {
 	});
 
 	it("changes nothing once the session was let in since", () => {
-		turnAway(SESSION, "It was carried to penelope.", "open");
+		turnAway(SESSION, "It was carried to skiff.", "open");
 		const back = turnAway(SESSION, "It is being carried to laptop.", "open");
 		letIn(SESSION);
 
@@ -154,21 +154,21 @@ describe("a session turned away at its start", () => {
 	});
 
 	it("answers what the session was told, and of no other session", () => {
-		turnAway(SESSION, "It runs on penelope.");
+		turnAway(SESSION, "It runs on skiff.");
 
-		expect(turnedAway(SESSION)).toBe("It runs on penelope.");
+		expect(turnedAway(SESSION)).toBe("It runs on skiff.");
 		expect(turnedAway("another")).toBeUndefined();
 	});
 
 	it("answers the latest word where it was turned away again", () => {
-		turnAway(SESSION, "It runs on penelope.");
+		turnAway(SESSION, "It runs on skiff.");
 		turnAway(SESSION, "It runs on laptop.");
 
 		expect(turnedAway(SESSION)).toBe("It runs on laptop.");
 	});
 
 	it("answers nothing once a later start of it was let in", () => {
-		turnAway(SESSION, "It runs on penelope.");
+		turnAway(SESSION, "It runs on skiff.");
 
 		letIn(SESSION);
 
@@ -177,11 +177,11 @@ describe("a session turned away at its start", () => {
 
 	// A plain pi holds one mark, and goes from session to session.
 	it("keeps a mark through the letting in of another session", () => {
-		turnAway(SESSION, "It runs on penelope.");
+		turnAway(SESSION, "It runs on skiff.");
 
 		letIn("another");
 
-		expect(turnedAway(SESSION)).toBe("It runs on penelope.");
+		expect(turnedAway(SESSION)).toBe("It runs on skiff.");
 	});
 
 	// A host runs many conversations in one process, each its own.
@@ -192,10 +192,10 @@ describe("a session turned away at its start", () => {
 			owner: { pid: process.pid, startedAt: 1 },
 		} as unknown as Host);
 		try {
-			turnAway(SESSION, "It runs on penelope.");
+			turnAway(SESSION, "It runs on skiff.");
 			turnAway("another", "It runs on laptop.");
 
-			expect(turnedAway(SESSION)).toBe("It runs on penelope.");
+			expect(turnedAway(SESSION)).toBe("It runs on skiff.");
 			expect(turnedAway("another")).toBe("It runs on laptop.");
 
 			letIn(SESSION);
@@ -211,14 +211,14 @@ describe("a session turned away at its start", () => {
 	// A reload loads every module afresh, and the session it reloads is
 	// still the one that was turned away.
 	it("still answers to a module loaded afresh, as a reload loads it", async () => {
-		turnAway(SESSION, "It runs on penelope.");
+		turnAway(SESSION, "It runs on skiff.");
 		vi.resetModules();
 
 		const afresh = await import(
 			"../../../../lib/internal/session/turned-away.ts"
 		);
 
-		expect(afresh.turnedAway(SESSION)).toBe("It runs on penelope.");
+		expect(afresh.turnedAway(SESSION)).toBe("It runs on skiff.");
 		afresh.letIn(SESSION);
 		expect(turnedAway(SESSION)).toBeUndefined();
 	});
@@ -230,14 +230,14 @@ describe("a session turned away at its start", () => {
 describe("a session turned away until something says it never left", () => {
 	it("stays open and turned away while that answers no, asked at each look", () => {
 		let looks = 0;
-		turnAway(SESSION, "It was carried to penelope.", {
+		turnAway(SESSION, "It was carried to skiff.", {
 			until: () => {
 				looks += 1;
 				return false;
 			},
 		});
 
-		expect(turnedAway(SESSION)).toBe("It was carried to penelope.");
+		expect(turnedAway(SESSION)).toBe("It was carried to skiff.");
 		expect(staysOpen(SESSION), "whoever prompts it is told").toBe(true);
 		expect(awayForNow(SESSION), "no carry under way holds it").toBe(false);
 		expect(looks, "looks asked of").toBe(3);
@@ -246,7 +246,7 @@ describe("a session turned away until something says it never left", () => {
 	it("is let in for good at the look that answers yes, and asked no more", () => {
 		let never = false;
 		let looks = 0;
-		turnAway(SESSION, "It was carried to penelope.", {
+		turnAway(SESSION, "It was carried to skiff.", {
 			until: () => {
 				looks += 1;
 				return never;
@@ -268,10 +268,10 @@ describe("a session turned away until something says it never left", () => {
 	// What it was marked with before was the carry under way, which is
 	// over: nothing of it is put back.
 	it("puts back nothing it was marked with before", () => {
-		turnAway(SESSION, "It is being carried to penelope.", {
+		turnAway(SESSION, "It is being carried to skiff.", {
 			while: () => true,
 		});
-		turnAway(SESSION, "It was carried to penelope.", { until: () => true });
+		turnAway(SESSION, "It was carried to skiff.", { until: () => true });
 
 		expect(turnedAway(SESSION)).toBeUndefined();
 		expect(awayForNow(SESSION), "the mark before it").toBe(false);
@@ -287,7 +287,7 @@ describe("a session turned away until something says it never left", () => {
 		["a start of it was turned away", undefined],
 	])("stays turned away, asked nothing, where %s", (_, earlier) => {
 		let looks = 0;
-		turnAway(SESSION, "It was carried to penelope.", earlier);
+		turnAway(SESSION, "It was carried to skiff.", earlier);
 		turnAway(SESSION, "It is being carried to kestrel.", {
 			while: () => true,
 		});
@@ -306,7 +306,7 @@ describe("a session turned away until something says it never left", () => {
 	// marks it anew: that mark is the new carry's, and stands.
 	it("leaves a mark made while it was asked", () => {
 		let marked = false;
-		turnAway(SESSION, "It was carried to penelope.", {
+		turnAway(SESSION, "It was carried to skiff.", {
 			until: () => {
 				// Once: marking looks at the mark that stands, which asks again.
 				if (!marked) {

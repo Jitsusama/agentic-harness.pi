@@ -19,15 +19,15 @@ const WINDOWED =
 
 /** A node naming `agent` for `machine`. */
 const naming =
-	(agent: string, machine = "optimus") =>
+	(agent: string, machine = "osprey") =>
 	async () =>
 		new Map([[machine, agent]]);
 
-afterEach(() => learnRestartProgram(async () => undefined, "optimus"));
+afterEach(() => learnRestartProgram(async () => undefined, "osprey"));
 
 describe("the program a holder starts a session again with", () => {
 	it("is the pi its node names by path", async () => {
-		await learnRestartProgram(naming(WINDOWED), "optimus");
+		await learnRestartProgram(naming(WINDOWED), "osprey");
 
 		expect(restartCommand("/s/a.jsonl", ["--model", "m"])).toEqual([
 			WINDOWED,
@@ -71,20 +71,20 @@ describe("the program a holder starts a session again with", () => {
 	] as const;
 
 	it.each(KEPT_PI)("is plain pi where the node names %s", async (_, agent) => {
-		await learnRestartProgram(naming(agent), "optimus");
+		await learnRestartProgram(naming(agent), "osprey");
 
 		expect(restartProgram(), agent).toBe("pi");
 	});
 
 	it("is plain pi where the node names another machine's", async () => {
-		await learnRestartProgram(naming(WINDOWED, "equilibrius"), "optimus");
+		await learnRestartProgram(naming(WINDOWED, "kestrel"), "osprey");
 
 		expect(restartProgram()).toBe("pi");
 	});
 
 	it("is plain pi where no node answers", async () => {
-		await learnRestartProgram(naming(WINDOWED), "optimus");
-		await learnRestartProgram(async () => undefined, "optimus");
+		await learnRestartProgram(naming(WINDOWED), "osprey");
+		await learnRestartProgram(async () => undefined, "osprey");
 
 		expect(restartProgram()).toBe("pi");
 	});
