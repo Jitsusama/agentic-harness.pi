@@ -126,7 +126,7 @@ export const HIS_NO = "refused by Joel";
  * is never told as his word.
  */
 export function isHisNo(answer: SecretAnswer): boolean {
-	return answer.state === "refused";
+	return answer.state === "refused" && answer.why === HIS_NO;
 }
 
 /**

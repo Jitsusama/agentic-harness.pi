@@ -44,6 +44,7 @@ import { askHome, homeAskBody } from "../../lib/internal/secrets/ask-home.ts";
 import { REFUSED_UNSEEN } from "../../lib/internal/secrets/room-ask.ts";
 import {
 	askRoute,
+	isHisNo,
 	LONGEST_MINUTES,
 	putAsk,
 	type SecretAnswer,
@@ -95,6 +96,17 @@ function said(text: string, isError = false) {
 	};
 }
 
+/**
+ * A refusal Joel never saw, as its why is told: in the words a refusal
+ * on the way to his machine already opens with, whoever made it.
+ */
+function unseen(why: string): string {
+	if (why.startsWith(REFUSED_UNSEEN)) return why;
+	return why
+		? `${REFUSED_UNSEEN}${why}`
+		: `${REFUSED_UNSEEN.slice(0, -2)}, and what refused it said nothing of why`;
+}
+
 /** What the agent hears of an answer. */
 export function answerText(answer: SecretAnswer): string {
 	if (answer.state === "ran") {
@@ -106,11 +118,13 @@ export function answerText(answer: SecretAnswer): string {
 		const cut = answer.cut ? "\n(The output was cut at its cap.)" : "";
 		return `Joel said yes and the command ran. ${ended} Its output, with the value masked:\n${output}${cut}`;
 	}
-	if (answer.state === "refused" && answer.why.startsWith(REFUSED_UNSEEN)) {
-		return `The ask was ${answer.why}. Joel saw nothing of it.`;
+	// His no only in the daemon's own word for it: any other refusal
+	// was made before a line reached him, and is never told as his.
+	if (isHisNo(answer)) {
+		return "Joel said no. Don't ask again for this; say in words what you need it for, or do the work another way.";
 	}
 	if (answer.state === "refused") {
-		return `Joel said no${answer.why ? ` (${answer.why})` : ""}. Don't ask again for this; say in words what you need it for, or do the work another way.`;
+		return `The ask was ${unseen(answer.why)}. Joel saw nothing of it.`;
 	}
 	if (answer.state === "unasked") {
 		return `The ask never reached Joel${answer.why ? `: ${answer.why}` : ""}. Nothing ran.`;
@@ -297,11 +311,8 @@ export default function secretRunWorkflow(pi: ExtensionAPI) {
 								);
 							}
 							// Only Joel's own no stands for the hour, not a refusal
-							// at home before he saw a line.
-							if (
-								waited.answer.state === "refused" &&
-								!waited.answer.why.startsWith(REFUSED_UNSEEN)
-							) {
+							// made before he saw a line.
+							if (isHisNo(waited.answer)) {
 								refusals.set(session, { what, at: Date.now() });
 							}
 							return said(
@@ -374,7 +385,8 @@ export default function secretRunWorkflow(pi: ExtensionAPI) {
 								true,
 							);
 						}
-						if (waited.answer.state === "refused") {
+						// The daemon's own refusal, unseen by him, holds nothing.
+						if (isHisNo(waited.answer)) {
 							refusals.set(session, { what, at: Date.now() });
 						}
 						return said(
