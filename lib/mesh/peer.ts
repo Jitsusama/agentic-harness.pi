@@ -38,6 +38,7 @@ import { type Doing, readDoing } from "../internal/quest/sessions/doing.ts";
 import { scrubSecrets } from "../internal/secrets/secrets.ts";
 import type { SaidCode } from "../internal/session/code.ts";
 import { recentEvents, type SessionEvent } from "../internal/session/events.ts";
+import type { SaidFooter } from "../internal/session/footer.ts";
 import {
 	type Landing,
 	standing,
@@ -302,6 +303,10 @@ export interface Peer {
 	 * (see Presence's `strip`).
 	 */
 	setStrip(strip: SaidStrip): void;
+	/**
+	 * Say its footer as it stands, at once (see Presence's `footer`).
+	 */
+	setFooter(footer: SaidFooter): void;
 	/**
 	 * Say what the person said in it of themselves, at once: that they
 	 * left or are back, since when. One out of shape leaves what stood
@@ -1290,6 +1295,8 @@ export function localPeer(at: Surroundings): Peer {
 			strip = stripToSay(next);
 			publish();
 		},
+		// Not built yet: the tests beside this say what it is to do.
+		setFooter() {},
 		setPerson(word) {
 			const next = personToSay(word);
 			if (next === undefined) return;

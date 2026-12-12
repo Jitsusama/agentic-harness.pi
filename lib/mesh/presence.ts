@@ -89,6 +89,7 @@ import { homeNodeSocket } from "./node.ts";
 import { watchSessions } from "./node-watch.ts";
 import { oneLine } from "./one-line.ts";
 import { type Code, codeSaid } from "./presence-code.ts";
+import type { Footer } from "./presence-footer.ts";
 import { looksSaid, type SaidLook } from "./presence-looks.ts";
 import { personSaid } from "./presence-person.ts";
 import { type QuestRead, refusesRoomsSaid } from "./presence-rooms.ts";
@@ -372,6 +373,8 @@ export interface Presence {
 	 * (presence-strip.ts). Missing while it says no line.
 	 */
 	readonly strip?: Strip;
+	/** Its footer (presence-footer.ts). Not said or read yet. */
+	readonly footer?: Footer;
 	/**
 	 * What the person said in it of themselves: that they left, or are
 	 * back, and since when (presence-person.ts). A dated state, kept
