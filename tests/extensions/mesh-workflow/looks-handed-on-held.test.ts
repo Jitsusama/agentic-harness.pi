@@ -3,7 +3,8 @@
  * handing on of its looks never ends, as a looks folder that never
  * reads back would have it, ends late or fails: the session is on the
  * mesh all the same, says its looks once the handing on has ended,
- * and is told what stayed only while it is still there, once.
+ * and is told what stayed, or that none could be read, only while it
+ * is still there, once.
  */
 
 import { join } from "node:path";
@@ -177,7 +178,9 @@ describe("a session whose looks are handed on after its start", () => {
 		expect(await saidLooks()).toEqual([own.id]);
 	});
 
-	it("says its looks all the same, told nothing, where the handing on fails", async () => {
+	// A folder that can't be listed hands none on, and the session
+	// can't take a look back until it can: said once, as what stayed is.
+	it("says its looks all the same, told that none could be read, where the handing on fails", async () => {
 		const branch = rolledOver();
 		const own = ownLook();
 		const { sent } = await startSession({}, {}, branch);
@@ -185,8 +188,15 @@ describe("a session whose looks are handed on after its start", () => {
 		failures[0]?.();
 
 		expect(await saidLooks()).toEqual([own.id]);
-		expect(sent.map((one) => one.message.customType)).not.toContain(
-			NOT_HANDED_ON,
+		const told = sent.filter((one) => one.message.customType === NOT_HANDED_ON);
+		expect(told.map((one) => String(one.message.content).slice(0, 78))).toEqual(
+			[
+				"The looks this session pointed at before its log rolled over could not be read",
+			],
 		);
+		expect(
+			told.map((one) => one.options),
+			"and it begins no turn",
+		).toEqual([{ triggerTurn: false }]);
 	});
 });

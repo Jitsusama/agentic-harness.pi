@@ -170,13 +170,12 @@ export function onSessionStart(
 		}
 		// Its looks are handed on off the thread, and only the first word
 		// of its looks waits on that: a folder that never reads back
-		// holds no start.
-		const handing = previous
-			? carryLooks(m, previous, session, {
-					branch,
-					header: started.sessionManager.getHeader?.(),
-				})
+		// holds no start. Its clock is given the handing on to try again.
+		const header = started.sessionManager.getHeader?.();
+		const hand = previous
+			? () => carryLooks(m, previous, session, { branch, header })
 			: undefined;
+		const handing = hand ? { first: hand(), again: hand } : undefined;
 		await f.countLive();
 		m.untellAwaited?.();
 		m.untellAwaited = tellAwaited(f.awaited);
