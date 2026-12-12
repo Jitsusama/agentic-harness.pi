@@ -29,6 +29,7 @@ import {
 import { watchKeys } from "../../../lib/ui/dock.ts";
 import { promptSingle, promptTabbed } from "../../../lib/ui/panel.ts";
 import type { AnsweredElsewhere } from "../../../lib/ui/prompt/prompt-single.ts";
+import { FOCUS_IN, FOCUS_OUT } from "../../../lib/ui/terminal-reports.ts";
 
 const { answers, shown } = vi.hoisted(() => {
 	const answers = {
@@ -296,15 +297,12 @@ describe("a prompt waited on", () => {
 		expect(heard[0]).toMatchObject({ said: "Which?", asked: WHOLE });
 	});
 
-	it("wants nothing when answered before the wait counts, by somebody at the window", async () => {
-		const { send, stop } = watched();
-		send("a");
+	it("wants nothing when answered before the wait counts", async () => {
 		const answer = promptSingle(ctx, { content, actions: [] });
 		vi.advanceTimersByTime(WANT_AFTER_MS - 1);
 		answers.resolve(null);
 		await answer;
 		vi.advanceTimersByTime(WANT_AFTER_MS);
-		stop();
 
 		expect(heard).toEqual([]);
 	});
@@ -336,19 +334,39 @@ describe("how soon a prompt counts as a want", () => {
 			want: { kind: "question", said: "Keep the bar?", ask: ASK },
 		});
 
-	it.each([
+	const ASKS = [
 		["a single prompt", single, "Open PR #1"],
 		["a tabbed prompt", tabbed, "Which?"],
 		["a prompt that says its choices", choices, "Keep the bar?"],
-	])("is at once for %s nobody is at", async (_, ask, said) => {
-		expect(await saidAfter(0, ask)).toEqual([said]);
-	});
+	] as const;
+	const CLICK = "\x1b[<0;10;5M";
 
-	it("is at once where the window is watched and no key has come", async () => {
-		const { stop } = watched();
+	it.each(ASKS)(
+		"is at once for %s whose watched window nobody is at",
+		async (_, ask, said) => {
+			const { stop } = watched();
 
-		expect(await saidAfter(0)).toEqual(["Open PR #1"]);
-		stop();
+			expect(await saidAfter(0, ask)).toEqual([said]);
+			stop();
+		},
+	);
+
+	it.each(ASKS)(
+		"waits a glance for %s with somebody at the window",
+		async (_, ask, said) => {
+			const { send, stop } = watched();
+			send("a");
+
+			expect(await saidAfter(WANT_AFTER_MS - 1, ask), "before").toEqual([]);
+			send("b");
+			expect(await saidAfter(WANT_AFTER_MS, ask), "after").toEqual([said]);
+			stop();
+		},
+	);
+
+	it("waits a glance where nothing watches the window: who is at it can't be told", async () => {
+		expect(await saidAfter(WANT_AFTER_MS - 1), "before").toEqual([]);
+		expect(await saidAfter(WANT_AFTER_MS), "after").toEqual(["Open PR #1"]);
 	});
 
 	it("waits a glance where a key came within the last minute", async () => {
@@ -356,21 +374,19 @@ describe("how soon a prompt counts as a want", () => {
 		send("a");
 		vi.advanceTimersByTime(59_000);
 
-		expect(await saidAfter(WANT_AFTER_MS - 1), "before").toEqual([]);
-		send("b");
-		expect(await saidAfter(WANT_AFTER_MS), "after").toEqual(["Open PR #1"]);
+		expect(await saidAfter(WANT_AFTER_MS - 1)).toEqual([]);
 		stop();
 	});
 
 	it("waits a glance where a click came within the last minute", async () => {
 		const { send, stop } = watched();
-		send("\x1b[<0;10;5M");
+		send(CLICK);
 
 		expect(await saidAfter(WANT_AFTER_MS - 1)).toEqual([]);
 		stop();
 	});
 
-	it("is at once where the last key is a minute old", async () => {
+	it("is at once where the last key is a minute old and the window never said it holds focus", async () => {
 		const { send, stop } = watched();
 		send("a");
 		vi.advanceTimersByTime(60_000);
@@ -379,25 +395,50 @@ describe("how soon a prompt counts as a want", () => {
 		stop();
 	});
 
-	it("waits a glance where a line was typed here within the last minute", async () => {
-		sawTyping(new Date());
-		vi.advanceTimersByTime(59_000);
+	it("waits a glance where the window holds focus and a sign came within ten minutes: somebody may be reading", async () => {
+		const { send, stop } = watched();
+		send(FOCUS_IN);
+		vi.advanceTimersByTime(599_000);
 
 		expect(await saidAfter(WANT_AFTER_MS - 1)).toEqual([]);
+		send(FOCUS_OUT);
+		stop();
 	});
 
-	it("is at once where the last line typed here is a minute old", async () => {
-		sawTyping(new Date());
+	it("is at once where the window holds focus and no sign came for ten minutes", async () => {
+		const { send, stop } = watched();
+		send(FOCUS_IN);
+		vi.advanceTimersByTime(600_000);
+
+		expect(await saidAfter(0)).toEqual(["Open PR #1"]);
+		send(FOCUS_OUT);
+		stop();
+	});
+
+	it("is at once where focus left the window more than a minute ago", async () => {
+		const { send, stop } = watched();
+		send(FOCUS_IN);
+		send(FOCUS_OUT);
 		vi.advanceTimersByTime(60_000);
 
 		expect(await saidAfter(0)).toEqual(["Open PR #1"]);
+		stop();
 	});
 
-	it("waits a glance while the person is away, when what is held answers itself", async () => {
+	it("is at once though words were said to it within the minute: they may come from a launcher", async () => {
+		const { stop } = watched();
+		sawTyping(new Date());
+
+		expect(await saidAfter(0)).toEqual(["Open PR #1"]);
+		stop();
+	});
+
+	it("is at once while the person is away and no sign has come", async () => {
+		const { stop } = watched();
 		goAway("carry on");
 
-		expect(await saidAfter(WANT_AFTER_MS - 1), "before").toEqual([]);
-		expect(await saidAfter(WANT_AFTER_MS), "after").toEqual(["Open PR #1"]);
+		expect(await saidAfter(0)).toEqual(["Open PR #1"]);
+		stop();
 	});
 
 	it("goes by no key from a clock since set back", async () => {
@@ -406,6 +447,16 @@ describe("how soon a prompt counts as a want", () => {
 		vi.setSystemTime(Date.now() - 600_000);
 
 		expect(await saidAfter(0)).toEqual(["Open PR #1"]);
+		stop();
+	});
+
+	it("goes by a click that came after the clock was set back", async () => {
+		const { send, stop } = watched();
+		send("a");
+		vi.setSystemTime(Date.now() - 600_000);
+		send(CLICK);
+
+		expect(await saidAfter(WANT_AFTER_MS - 1)).toEqual([]);
 		stop();
 	});
 });
