@@ -16,7 +16,7 @@ The service keeps the durable restart roster; this module publishes only
 live ownership at hostRegistryPath.
 
 SessionHost also puts a view in process.env's place, for code that reads
-or writes it directly, such as Shopify's proxy extension, which builds
+or writes it directly, such as a launcher's proxy extension, which builds
 each request's attribution from it. Inside withSession, for a
 conversation the host holds, every read, write, delete, key listing
 and spread is that conversation's environment, and so is a child
@@ -24,7 +24,10 @@ started with no env of its own. Outside any conversation it is the
 host's own. Work a released conversation left running reads the host's
 env, and its writes and deletes are dropped, so a late write never
 reaches what every other conversation falls back on. The proxy keys
-(SHOPIFY_PROXY_KEY, PI_PROXY_API_KEY, PI_PROXY_AUTH_HEADER) read from
+(the variables the host's settings name as `keyVariables`, then
+PI_PROXY_API_KEY, and PI_PROXY_AUTH_HEADER; SessionHost.keyVariables
+holds the first two, which the env view, the engine's requests and
+the subagents' key all take from it) read from
 the host's environment, since the engine resolves credentials per
 request, except where a conversation's budget laid one (PI_BUDGET_KEYS
 names it, budget-keys.ts): that one is the conversation's own, in its
@@ -39,8 +42,10 @@ So a command a conversation starts finds its own tools on PATH rather
 than the runtime's older ones, and judges its own terminal. Dispose
 puts process.env back.
 
-harnessSettings builds each conversation's SHOPIFY_HARNESS_SETTINGS,
-which ai-proxy-headers copies into every request's attribution. It
+launchSettings builds each conversation's value of the variable the
+host's settings name as `launchSettingsVariable`, which a launcher's
+own tools copy into every request's attribution; a host told no
+variable writes none. It
 starts from the host's own value and says the pi version running the
 conversation, its surface
 (interactive when attended, else background) and launch mode (fresh
@@ -356,7 +361,7 @@ It reads and writes each carry off the host's thread, since a carry
 holds the whole conversation and a slow disk held the loop for seconds.
 A warm's runtime loads no extensions, so kept-providers.ts keeps what
 the conversation's extensions registered of its providers as it parks
-(Shopify's proxy registers anthropic with its address, key variable and
+(a launcher's proxy registers anthropic with its address, key variable and
 headers) and registers it on each warm's runtime. It is kept in memory
 and, where it is plain data, in `providers.json` beside the
 conversation's store, for the next host's warms of one resting parked.
@@ -451,7 +456,8 @@ holds it, and a resume replays it as held. The service's says the
 request's `env`: the fence and spawner variables of the session it
 continues (`lib/internal/session/carried-environment.ts`), so a fenced
 session that moves into a host runs its commands fenced there too. Each start the engine sets
-SHOPIFY_HARNESS_SETTINGS (harness-settings.ts) from the host's value,
+the launcher's settings variable, where the host was told one
+(harness-settings.ts), from the host's value,
 the conversation's traits and the loaded pi's version, and the
 markers naming the conversation, the host's key and the host process
 (PI_HOST_CONVERSATION, PI_HOST_KEY, PI_HOST_OWNER); none is stored.

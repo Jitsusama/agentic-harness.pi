@@ -1,6 +1,9 @@
 /** Each hosted conversation says how it was launched, keeping what the host's launch checked. */
 import { expect, it } from "vitest";
-import { harnessSettings } from "../../../host/engine/harness-settings.ts";
+import {
+	harnessSettings,
+	launchSettings,
+} from "../../../host/engine/harness-settings.ts";
 
 /** What Shopify's launcher wrote for an interactive pi it resumed. */
 const HOST = JSON.stringify({
@@ -95,6 +98,34 @@ it("builds the settings from the conversation alone when the host has none", () 
 			v: "1",
 		});
 	}
+});
+
+it("says a conversation's launch under the variable the host was told, built on the host's own value there", () => {
+	const started = launchSettings(
+		"LAUNCHER_SETTINGS",
+		{ LAUNCHER_SETTINGS: HOST, OTHER_SETTINGS: "{}" },
+		{ attended: false },
+		{ op: "open" },
+		ENGINE,
+	);
+	expect(Object.keys(started)).toEqual(["LAUNCHER_SETTINGS"]);
+	expect(read(started.LAUNCHER_SETTINGS ?? "")).toMatchObject({
+		launch_mode: "fresh",
+		saved_reasoning: "high",
+		surface: "background",
+	});
+});
+
+it("writes no launch settings where the host was told no variable", () => {
+	expect(
+		launchSettings(
+			undefined,
+			{ LAUNCHER_SETTINGS: HOST },
+			{ attended: true },
+			{ op: "open" },
+			ENGINE,
+		),
+	).toEqual({});
 });
 
 it("writes its keys in order, as the launcher does", () => {

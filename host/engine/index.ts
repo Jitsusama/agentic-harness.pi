@@ -1,4 +1,5 @@
 /** The shared host's conversation ownership, the host's own pi and, later, its engine adapter. */
+export { keyVariablesOf } from "./budget-keys.ts";
 export type {
 	ConversationTraits,
 	EngineKey,
@@ -9,11 +10,11 @@ export type {
 } from "./contract.ts";
 export { createEngine } from "./engine.ts";
 export {
-	HARNESS_SETTINGS_VARIABLE,
 	type HarnessEngine,
 	type HarnessRequest,
 	type HarnessTraits,
 	harnessSettings,
+	launchSettings,
 } from "./harness-settings.ts";
 export {
 	HOST_SEAMS,
@@ -26,7 +27,6 @@ export {
 	lackingSeams,
 	loadHostPi,
 } from "./host-pi.ts";
-export { KEY_VARIABLES } from "./kept-requests.ts";
 export { type StartupDiagnostic, warmSessions } from "./pi-session.ts";
 export { HOST_READS } from "./process-env.ts";
 export { collectedPss } from "./quiet-collection.ts";

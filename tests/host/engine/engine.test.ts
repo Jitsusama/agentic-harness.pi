@@ -352,7 +352,7 @@ function sealedEnv(
  * plain one: without it pi 1.6 has no model it can use, which its print
  * mode warns of and a hosted screen leaves to its own start screen.
  */
-const PROVIDER_KEY = { SHOPIFY_PROXY_KEY: "faux-key" };
+const PROVIDER_KEY = { LAUNCHER_KEY: "faux-key" };
 
 function args(folder: string, scenario: string): string[] {
 	return ["--no-warnings", FIXTURE, packageDir, folder, scenario];

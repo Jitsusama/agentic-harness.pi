@@ -19,7 +19,7 @@ const owner = { pid: 123, startedAt: 1000, bootId: "boot", startTicks: 20 };
 const own = process.env;
 /** Stand-ins for the host's credentials, so no real key is read or shown. */
 const CREDENTIALS = {
-	SHOPIFY_PROXY_KEY: "host-key",
+	LAUNCHER_KEY: "host-key",
 	PI_PROXY_API_KEY: "host-api-key",
 	PI_PROXY_AUTH_HEADER: "host-auth-header",
 } as const;
@@ -71,7 +71,12 @@ afterEach(async () => {
 
 function start(): SessionHost {
 	dir = mkdtempSync(join(tmpdir(), "conversation-env-"));
-	host = new SessionHost({ key: "test-host", owner, registryDir: dir });
+	host = new SessionHost({
+		key: "test-host",
+		owner,
+		registryDir: dir,
+		keyVariables: ["LAUNCHER_KEY"],
+	});
 	return host;
 }
 
@@ -95,13 +100,13 @@ function twoConversations(): SessionHost {
 	started.register(
 		registration("a", {
 			DEV_INVOCATION_ID: "inv-a",
-			SHOPIFY_HARNESS_SETTINGS: '{"surface":"interactive"}',
+			LAUNCHER_SETTINGS: '{"surface":"interactive"}',
 		}),
 	);
 	started.register(
 		registration("b", {
 			DEV_INVOCATION_ID: "inv-b",
-			SHOPIFY_HARNESS_SETTINGS: '{"surface":"headless"}',
+			LAUNCHER_SETTINGS: '{"surface":"headless"}',
 		}),
 	);
 	return started;
@@ -150,12 +155,12 @@ it("lists and spreads the conversation's keys", () => {
 	// The conversation's own keys, and the host's credentials beside them.
 	expect(started.run("a", () => Object.keys(process.env).sort())).toEqual([
 		"DEV_INVOCATION_ID",
+		"LAUNCHER_KEY",
+		"LAUNCHER_SETTINGS",
 		"PATH",
 		"PI_PROXY_API_KEY",
 		"PI_PROXY_AUTH_HEADER",
 		"PI_SESSION_ID",
-		"SHOPIFY_HARNESS_SETTINGS",
-		"SHOPIFY_PROXY_KEY",
 	]);
 });
 
@@ -240,17 +245,13 @@ it("keeps a tool a conversation names for itself, and hands it on", () => {
 
 it("never serves a proxy key from a conversation's env", () => {
 	const started = start();
-	started.register(
-		registration("a", { SHOPIFY_PROXY_KEY: "conversation-key" }),
-	);
-	expect(started.run("a", () => process.env.SHOPIFY_PROXY_KEY)).toBe(
-		"host-key",
-	);
+	started.register(registration("a", { LAUNCHER_KEY: "conversation-key" }));
+	expect(started.run("a", () => process.env.LAUNCHER_KEY)).toBe("host-key");
 	expect(
 		started
 			.run("a", () => Object.keys(process.env))
-			.filter((name) => name === "SHOPIFY_PROXY_KEY"),
-	).toEqual(["SHOPIFY_PROXY_KEY"]);
+			.filter((name) => name === "LAUNCHER_KEY"),
+	).toEqual(["LAUNCHER_KEY"]);
 	started.run("a", () => {
 		process.env.PI_PROXY_API_KEY = "written-here";
 	});
@@ -263,8 +264,8 @@ it("serves a proxy key from a conversation's env where its budget laid it, and t
 	started.register(
 		registration("team", {
 			PI_BUDGET: "team",
-			PI_BUDGET_KEYS: "SHOPIFY_PROXY_KEY",
-			SHOPIFY_PROXY_KEY: "team-key",
+			PI_BUDGET_KEYS: "LAUNCHER_KEY",
+			LAUNCHER_KEY: "team-key",
 			PI_PROXY_API_KEY: "launch-key",
 		}),
 	);
@@ -272,28 +273,28 @@ it("serves a proxy key from a conversation's env where its budget laid it, and t
 		registration("keyless", {
 			PI_BUDGET: "keyless",
 			PI_BUDGET_KEYS: "",
-			SHOPIFY_PROXY_KEY: "launch-key",
+			LAUNCHER_KEY: "launch-key",
 		}),
 	);
 	expect(
 		started.run("team", () => [
-			process.env.SHOPIFY_PROXY_KEY,
+			process.env.LAUNCHER_KEY,
 			process.env.PI_PROXY_API_KEY,
 		]),
 	).toEqual(["team-key", "team-key"]);
-	expect(
-		started.run("team", () => ({ ...process.env }).SHOPIFY_PROXY_KEY),
-	).toBe("team-key");
-	expect(started.run("keyless", () => process.env.SHOPIFY_PROXY_KEY)).toBe(
+	expect(started.run("team", () => ({ ...process.env }).LAUNCHER_KEY)).toBe(
+		"team-key",
+	);
+	expect(started.run("keyless", () => process.env.LAUNCHER_KEY)).toBe(
 		"host-key",
 	);
 	// Listed for the conversation whose budget laid it, though the host holds none.
-	delete own.SHOPIFY_PROXY_KEY;
+	delete own.LAUNCHER_KEY;
 	expect(started.run("team", () => Object.keys(process.env))).toContain(
-		"SHOPIFY_PROXY_KEY",
+		"LAUNCHER_KEY",
 	);
 	expect(started.run("keyless", () => Object.keys(process.env))).not.toContain(
-		"SHOPIFY_PROXY_KEY",
+		"LAUNCHER_KEY",
 	);
 });
 
@@ -302,18 +303,18 @@ it("hands a budget conversation's subagents its budget's key, read through its v
 	started.register(
 		registration("team", {
 			PI_BUDGET: "team",
-			PI_BUDGET_KEYS: "SHOPIFY_PROXY_KEY",
-			SHOPIFY_PROXY_KEY: "team-key",
+			PI_BUDGET_KEYS: "LAUNCHER_KEY",
+			LAUNCHER_KEY: "team-key",
 		}),
 	);
 	started.register(registration("personal", {}));
-	pinSubagentKey({ current: async () => "host-key" }, ["SHOPIFY_PROXY_KEY"]);
+	pinSubagentKey({ current: async () => "host-key" }, ["LAUNCHER_KEY"]);
 	try {
 		expect(await started.run("team", pinnedChildEnvironment)).toEqual({
-			SHOPIFY_PROXY_KEY: "team-key",
+			LAUNCHER_KEY: "team-key",
 		});
 		expect(await started.run("personal", pinnedChildEnvironment)).toEqual({
-			SHOPIFY_PROXY_KEY: "host-key",
+			LAUNCHER_KEY: "host-key",
 		});
 	} finally {
 		unpinChildEnvironment();

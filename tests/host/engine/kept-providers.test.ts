@@ -62,7 +62,7 @@ function runtime(
 
 const PROXIED = {
 	baseUrl: "https://proxy.invalid/apis/anthropic",
-	apiKey: "$SHOPIFY_PROXY_KEY",
+	apiKey: "$LAUNCHER_KEY",
 	headers: { "pi-session-id": "s1" },
 };
 
@@ -120,7 +120,7 @@ describe("kept providers", () => {
 		};
 		// pi's braced form of a key's variable, its dollar apart so nothing reads it as a placeholder.
 		const dollar = "$";
-		const braced = { ...PROXIED, apiKey: `${dollar}{SHOPIFY_PROXY_KEY}` };
+		const braced = { ...PROXIED, apiKey: `${dollar}{LAUNCHER_KEY}` };
 		writeKept(
 			file,
 			keptProviders(runtime({ literal, braced, anthropic: PROXIED }).model),

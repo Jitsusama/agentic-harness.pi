@@ -1,6 +1,6 @@
 # The files with a line that says a name core.nix may not hold, and how
 # many such lines each still has, as names-stay-out.test.ts counted them
-# on 12 December 2026: 2,024 lines in 351 files. It holds every file to
+# on 12 December 2026: 1,948 lines in 337 files. It holds every file to
 # its count here, and the list only shrinks.
 data/fence-hidden.json 2
 extensions/change-read-interceptor/README.md 7
@@ -33,15 +33,11 @@ extensions/work-integration/index.ts 1
 extensions/work-integration/tools/cut.ts 1
 extensions/work-integration/tools/tree.ts 1
 host/cutover/cutover.ts 1
-host/engine/README.md 5
-host/engine/budget-keys.ts 1
-host/engine/harness-settings.ts 6
 host/engine/kept-providers.ts 1
 host/engine/parked-calls.ts 1
-host/engine/process-env.ts 2
 host/engine/recorded-calls.ts 1
 host/screen/start-profile.ts 1
-host/service/gateway-key.ts 2
+host/service/gateway-key.ts 1
 host/service/proof.ts 4
 host/service/stale-child.ts 1
 knip.jsonc 1
@@ -182,29 +178,19 @@ tests/extensions/work-integration/held-by-folder.test.ts 2
 tests/extensions/work-integration/sweep-claims.test.ts 3
 tests/extensions/work-integration/tree-git-queued.test.ts 1
 tests/host/cutover/cutover.test.ts 2
-tests/host/end-to-end/README.md 5
-tests/host/end-to-end/fixtures/screen-host.mts 1
-tests/host/end-to-end/subagent-key.test.ts 2
+tests/host/end-to-end/README.md 4
 tests/host/end-to-end/support/every-case-ran.mts 1
 tests/host/end-to-end/support/host-pi.ts 7
-tests/host/end-to-end/support/keyed-provider.ts 3
 tests/host/end-to-end/support/only-on.mts 2
-tests/host/end-to-end/support/pi-engine.ts 1
 tests/host/end-to-end/support/seal.ts 1
 tests/host/engine/README.md 3
-tests/host/engine/budget-keys.test.ts 11
-tests/host/engine/engine.test.ts 6
-tests/host/engine/fixtures/hosted-engine.mts 8
+tests/host/engine/engine.test.ts 5
+tests/host/engine/fixtures/hosted-engine.mts 4
 tests/host/engine/harness-settings.test.ts 1
-tests/host/engine/kept-providers.test.ts 2
 tests/host/engine/parking.test.ts 2
-tests/host/engine/process-env.test.ts 23
 tests/host/engine/stopping.test.ts 2
-tests/host/engine/subagent-install.test.ts 6
-tests/host/engine/two-conversations.test.ts 3
 tests/host/screen/start-profile.test.ts 1
 tests/host/service/backend.test.ts 7
-tests/host/service/gateway-key.test.ts 3
 tests/host/service/pi-resolution.test.ts 1
 tests/host/service/program.test.ts 2
 tests/host/service/proof.test.ts 5

@@ -25,7 +25,6 @@ import { conversationAuthContext } from "./auth-context.ts";
 import {
 	AUTH_HEADER_VARIABLE,
 	budgetKey,
-	KEY_VARIABLES,
 	laidKeys,
 	unlistedKeys,
 } from "./budget-keys.ts";
@@ -45,8 +44,6 @@ import {
 import type { ModelRuntime, PiSessions } from "./pi-session.ts";
 import type { AssistantMessage } from "./pi-types.ts";
 import { sessionEnvironment } from "./session-host.ts";
-
-export { KEY_VARIABLES } from "./budget-keys.ts";
 
 /** An answer the gateway gave a key it would not take. */
 const REFUSED_KEY = /\b401\b/;
@@ -80,6 +77,8 @@ export function keptRequests(options: {
 }): KeptRequests {
 	const { engine, sessions, report } = options;
 	const { host } = engine;
+	// The variables the key goes under, as the host was told them.
+	const { keyVariables } = host;
 	// Each conversation's agent folder, where its model runtime reads auth and models.
 	const agentDirs = new Map<string, string>();
 	// Each conversation's environment, kept past its park: its warms go once the host has let it go.
@@ -107,15 +106,18 @@ export function keptRequests(options: {
 			const header = laidKeys(values)[AUTH_HEADER_VARIABLE];
 			if (header) values[AUTH_HEADER_VARIABLE] = header;
 			else delete values[AUTH_HEADER_VARIABLE];
-			const key = budgetKey(values) ?? (await engine.key.current());
-			for (const name of KEY_VARIABLES) values[name] = key;
+			const key =
+				budgetKey(values, keyVariables) ?? (await engine.key.current());
+			for (const name of keyVariables) values[name] = key;
 		}
 		return values;
 	}
 
 	/** Whether a conversation's requests go on its budget's key, which the host can't renew. */
 	function onBudgetKey(sessionId: string): boolean {
-		return budgetKey(environmentOf(sessionId).snapshot()) !== undefined;
+		return (
+			budgetKey(environmentOf(sessionId).snapshot(), keyVariables) !== undefined
+		);
 	}
 
 	// The conversations already told their budget's key went unsent.
@@ -127,7 +129,7 @@ export function keptRequests(options: {
 		values: Readonly<Record<string, string>>,
 	): void {
 		if (toldUnlisted.has(sessionId)) return;
-		const unlisted = unlistedKeys(values);
+		const unlisted = unlistedKeys(values, keyVariables);
 		if (unlisted.length === 0) return;
 		toldUnlisted.add(sessionId);
 		report(

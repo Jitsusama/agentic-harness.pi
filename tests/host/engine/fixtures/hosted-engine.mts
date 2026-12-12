@@ -1474,7 +1474,7 @@ const scenarios: Record<string, Scenario> = {
 	/** A conversation's launch names a gateway key of its own, and the host has another. */
 	"own-key": {
 		responses: () => [say("hello there")],
-		launch: { SHOPIFY_PROXY_KEY: "its-own-key" },
+		launch: { LAUNCHER_KEY: "its-own-key" },
 		run: answerOnce,
 	},
 	/** The same for the proxy's key, the provider reading it. */
@@ -1501,7 +1501,7 @@ const scenarios: Record<string, Scenario> = {
 					name: "team",
 					label: "Team",
 					env: {
-						SHOPIFY_PROXY_KEY: "team-key",
+						LAUNCHER_KEY: "team-key",
 						PI_PROXY_API_KEY: "team-key",
 						PI_PROXY_AUTH_HEADER: "Bearer team-key",
 					},
@@ -1907,7 +1907,7 @@ function alive(pid: number): boolean {
 /** What of a conversation's environment the engine set: its launch, its harness settings and its marker. */
 function envOf(host: SessionHost, id: string): Record<string, unknown> {
 	const env = host.env(id).snapshot();
-	const settings = env.SHOPIFY_HARNESS_SETTINGS;
+	const settings = env.LAUNCHER_SETTINGS;
 	return {
 		openedAs: env[OPENED_AS],
 		marker: env.PI_HOST_CONVERSATION,
@@ -1976,6 +1976,8 @@ async function runHost(scenario: Scenario | undefined): Promise<void> {
 		key: `test-host-${basename(folder)}`,
 		owner: { pid: process.pid, startedAt: Date.now() },
 		registryDir: join(folder, "registry"),
+		// As a host's settings name the launcher's key variable.
+		keyVariables: ["LAUNCHER_KEY"],
 		...(scenario.viewed ? { viewed: () => true } : {}),
 	});
 	runningHost = host;
@@ -1990,6 +1992,7 @@ async function runHost(scenario: Scenario | undefined): Promise<void> {
 			return { [OPENED_AS]: request.op, ...scenario.launch };
 		},
 		resources: { extensions: [flaggedExtension] },
+		launchSettingsVariable: "LAUNCHER_SETTINGS",
 		...(scenario.oneConversation
 			? {
 					oneConversation: {
@@ -2306,7 +2309,7 @@ function linkedCopy(dir: string, word: string): void {
 function writeAgentFolder(
 	api: string,
 	packages: readonly string[],
-	keyVariable = "SHOPIFY_PROXY_KEY",
+	keyVariable = "LAUNCHER_KEY",
 ): void {
 	const provider = {
 		baseUrl: "http://faux.invalid",
