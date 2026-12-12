@@ -72,7 +72,7 @@ describe("what each line the void routed cost", () => {
 			{
 				"2026-11-12": [
 					"- 01:30 keep this thought → kept",
-					"- 03:15 deploy v3 needs a look → Deploy v3 [ab12cd34]",
+					"- 03:15 cistern needs a look → Cistern [ab12cd34]",
 				].join("\n"),
 			},
 		);
@@ -81,7 +81,7 @@ describe("what each line the void routed cost", () => {
 			"each line's turns and cost",
 		).toEqual([
 			["01:30", "kept", 2, 0.3],
-			["03:15", "Deploy v3 [ab12cd34]", 1, 0.03],
+			["03:15", "Cistern [ab12cd34]", 1, 0.03],
 		]);
 	});
 
@@ -148,7 +148,7 @@ describe("what each line the void routed cost", () => {
 				{
 					day: "2026-11-12",
 					at: "03:15",
-					went: "Deploy v3 [ab12cd34]",
+					went: "Cistern [ab12cd34]",
 					turns: 1,
 					cost: 0.03,
 				},
@@ -160,9 +160,9 @@ describe("what each line the void routed cost", () => {
 		expect(text).toContain("$0.33");
 		expect(text).toContain("$0.58");
 		expect(text).toContain(
-			"| 2026-11-12 03:15 | Deploy v3 [ab12cd34] | 1 | $0.03 |",
+			"| 2026-11-12 03:15 | Cistern [ab12cd34] | 1 | $0.03 |",
 		);
-		expect(text).not.toContain("deploy v3 needs a look");
+		expect(text).not.toContain("cistern needs a look");
 	});
 
 	it("asks the ledger for the void's own quest", () => {

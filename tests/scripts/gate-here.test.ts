@@ -353,7 +353,7 @@ describe("lent-check-gate.sh on a cloud room", () => {
 		const on = await machine();
 		const sha = await change(on, "lib/tidy.ts");
 
-		const answered = await answer(on, LENT_GATE, sha, "equilibrius");
+		const answered = await answer(on, LENT_GATE, sha, "kestrel");
 
 		expect(answered.code, answered.said).toBe(1);
 		expect(answered.said).toContain("runs no nix-offload keeper");
@@ -566,7 +566,7 @@ describe("host-gate.sh on a cloud room", () => {
 		expect(answered.code, answered.said).toBe(1);
 		expect(answered.said).toContain("names nothing");
 		expect(answered.said).toContain(
-			"A room runs no hosts, so it holds that runtime only once it is brought: nix-store -r STORE-PATH",
+			"A room runs no hosts, so it holds that runtime only once it is brought: nix-store -r STORE-PATH, with the path the desktop's hosts run, then name it in PI_HOST_RUNTIME",
 		);
 		expect(runs(on)).toBe(0);
 	});
@@ -575,7 +575,7 @@ describe("host-gate.sh on a cloud room", () => {
 		const on = await machine();
 		const sha = await change(on, "host/engine/engine.ts");
 
-		const answered = await answer(on, HOST_GATE, sha, "equilibrius");
+		const answered = await answer(on, HOST_GATE, sha, "kestrel");
 
 		expect(answered.code, answered.said).toBe(1);
 		expect(answered.said).toContain("runs no nix-offload keeper");

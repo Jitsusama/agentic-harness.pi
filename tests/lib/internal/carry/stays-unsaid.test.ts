@@ -123,7 +123,7 @@ describe("what git ignores in a tree a carry takes", () => {
 				exec,
 				trees: [tree],
 				room,
-				to: "penelope",
+				to: "skiff",
 				here: "a-room",
 				folder: tree,
 				loose: async () => 0,
@@ -144,7 +144,7 @@ describe("what git ignores in a tree a carry takes", () => {
 		const leaving = {
 			exec,
 			trees: [tree],
-			to: "penelope",
+			to: "skiff",
 			here: "a-room",
 			folder: tree,
 			loose: async () => 0,
@@ -185,7 +185,7 @@ describe("what a carry about to go leaves here unsaid", () => {
 	const leaving = (trees: readonly string[], facts: () => Promise<number>) => ({
 		exec,
 		trees,
-		to: "penelope",
+		to: "skiff",
 		here: "odysseus",
 		folder: trees[0] ?? "/",
 		loose: facts,
@@ -198,10 +198,10 @@ describe("what a carry about to go leaves here unsaid", () => {
 
 		expect(await whatStaysUnsaid(leaving([tree, bare], async () => 2))).toBe(
 			[
-				"A carry to penelope takes what git tracks or would add in each tree, and the quest's facts. These stay on odysseus, named in nothing that goes:",
+				"A carry to skiff takes what git tracks or would add in each tree, and the quest's facts. These stay on odysseus, named in nothing that goes:",
 				`- ${tree}: 1 path git ignores: .env`,
 				`- 2 facts remembered in ${tree} while no quest was loaded`,
-				"Make again on penelope whatever of these is needed, or have it copied from odysseus while that machine stands.",
+				"Make again on skiff whatever of these is needed, or have it copied from odysseus while that machine stands.",
 			].join("\n"),
 		);
 	});
@@ -319,7 +319,7 @@ describe("what a session is told its carry leaves here", () => {
 	it("names each tree's ignored paths and the facts under no quest, and what to do about them", () => {
 		expect(
 			saidOfWhatStays({
-				to: "penelope",
+				to: "skiff",
 				here: "odysseus",
 				ignored: [
 					{ tree: "/home/joel/app", names: [".env", "node_modules/"], more: 0 },
@@ -330,12 +330,12 @@ describe("what a session is told its carry leaves here", () => {
 			}),
 		).toBe(
 			[
-				"A carry to penelope takes what git tracks or would add in each tree, and the quest's facts. These stay on odysseus, named in nothing that goes:",
+				"A carry to skiff takes what git tracks or would add in each tree, and the quest's facts. These stay on odysseus, named in nothing that goes:",
 				"- /home/joel/app: 2 paths git ignores: .env, node_modules/",
 				"- /home/joel/lib: 5 paths git ignores: a.log, b.log and 3 more",
 				"- /home/joel/odd: git couldn't list what it ignores there: fatal: no index",
 				"- 2 facts remembered in /home/joel/app while no quest was loaded",
-				"Make again on penelope whatever of these is needed, or have it copied from odysseus while that machine stands.",
+				"Make again on skiff whatever of these is needed, or have it copied from odysseus while that machine stands.",
 			].join("\n"),
 		);
 	});
@@ -343,7 +343,7 @@ describe("what a session is told its carry leaves here", () => {
 	it("says one of each as one", () => {
 		expect(
 			saidOfWhatStays({
-				to: "penelope",
+				to: "skiff",
 				here: "odysseus",
 				ignored: [{ tree: "/home/joel/app", names: [".env"], more: 0 }],
 				loose: { folder: "/home/joel/app", facts: 1 },
@@ -355,11 +355,11 @@ describe("what a session is told its carry leaves here", () => {
 
 	it("says nothing where no tree holds an ignored path and no fact stays", () => {
 		expect(
-			saidOfWhatStays({ to: "penelope", here: "odysseus", ignored: [] }),
+			saidOfWhatStays({ to: "skiff", here: "odysseus", ignored: [] }),
 		).toBeUndefined();
 		expect(
 			saidOfWhatStays({
-				to: "penelope",
+				to: "skiff",
 				here: "odysseus",
 				ignored: [],
 				loose: { folder: "/home/joel/app", facts: 0 },
@@ -370,7 +370,7 @@ describe("what a session is told its carry leaves here", () => {
 	it("says why where the facts couldn't be counted", () => {
 		expect(
 			saidOfWhatStays({
-				to: "penelope",
+				to: "skiff",
 				here: "odysseus",
 				ignored: [],
 				loose: { folder: "/home/joel/app", unread: "the store is locked" },
@@ -384,7 +384,7 @@ describe("what a session is told its carry leaves here", () => {
 	it("says git's reason for an unlisted tree on the tree's one line", () => {
 		expect(
 			saidOfWhatStays({
-				to: "penelope",
+				to: "skiff",
 				here: "odysseus",
 				ignored: [
 					{
@@ -403,7 +403,7 @@ describe("what a session is told its carry leaves here", () => {
 	it("writes a break in a name as its code", () => {
 		expect(
 			saidOfWhatStays({
-				to: "penelope",
+				to: "skiff",
 				here: "odysseus",
 				ignored: [
 					{

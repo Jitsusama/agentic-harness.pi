@@ -151,10 +151,12 @@ export function hereWants(
 		wanting.says(kind, line);
 	return {
 		wrote(at) {
-			// Words written before it first stood answer nothing it asks.
+			// Words written before it stood answer nothing it asks: before
+			// it first did, or for an ask taken back and asked again,
+			// before it was asked again, when nothing stood.
 			const answers = (kind: KeptKind) => {
-				const since = wanting.standing(kind)?.since;
-				return since === undefined || Date.parse(since) <= at;
+				const raised = wanting.raised(kind);
+				return raised === undefined || raised <= at;
 			};
 			const ended = KEPT_KINDS.filter(answers);
 			for (const kind of ended) wanting.settle(kind);

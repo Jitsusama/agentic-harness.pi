@@ -77,16 +77,9 @@
  * or one to a machine the node can't see, is known only as away.
  */
 
-import {
-	closeSync,
-	fstatSync,
-	lstatSync,
-	openSync,
-	readdirSync,
-	readSync,
-} from "node:fs";
+import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { join } from "node:path";
-import { readPlain } from "../../core/work/plain-file.ts";
+import { readPlainSaying } from "../../core/work/plain-file.ts";
 import type { NodeSession } from "../../mesh/node.ts";
 import { joinableMachine } from "../session/carried-note.ts";
 import {
@@ -110,6 +103,7 @@ import {
 import { followedFor } from "./crossing.ts";
 import { doneFileOf, HANDOVER, handoverOf, readHandover } from "./handover.ts";
 import { bornAt } from "./made-at.ts";
+import { namesIn, writtenAt } from "./record-reads.ts";
 import { TAKEN_FROM } from "./runs-outbox.ts";
 
 /** A session's id as a file may be named for it: no path, no flag. */
@@ -147,6 +141,14 @@ export interface AwayAsked {
 	 * folder can't be listed, never from one that then answers none.
 	 */
 	readonly listed?: readonly string[];
+	/**
+	 * Set by an asker for whom no carry means something lost: a done
+	 * file from here, a word home of it, or an arrival's record asked
+	 * whether it came whole, that is there and can't be read then
+	 * fails the asking, where it otherwise reads as no carry or as one
+	 * come back (record-reads.ts). The other reads go as they do.
+	 */
+	readonly sure?: boolean;
 }
 
 /** A session's newest carry from this machine, not come back from. */
@@ -190,40 +192,22 @@ export interface Away {
 /** The doubt of a word that is an earlier carry's, by its own stamp. */
 const OF_ANOTHER_DONE: Doubt = "it answers another done file than this one";
 
-/** When the plain file at `path` was last written, or nothing where none is. */
-export function writtenAt(path: string): number | undefined {
-	try {
-		const stats = lstatSync(path);
-		return stats.isFile() ? stats.mtimeMs : undefined;
-	} catch {
-		// No such file.
-		return undefined;
-	}
-}
-
-/** The names in the folder at `path`, in order, or none where it can't be listed. */
-export function namesIn(path: string): string[] {
-	try {
-		return readdirSync(path).sort();
-	} catch {
-		return [];
-	}
-}
-
 /**
  * The done file at `path`, where it is believed: one that reads as a
  * handover of `session`, stamped no further ahead of `now` than clocks
  * differ. Answers when the file was written and the stamp it holds of
- * that, which only a harness that writes one left.
+ * that, which only a harness that writes one left. One that is there
+ * and can't be looked at or read throws for an asker that is `sure`.
  */
 export function handed(
 	path: string,
 	session: string,
 	now: number,
+	sure = false,
 ): { at: number; stamp: unknown } | undefined {
-	const at = writtenAt(path);
+	const at = writtenAt(path, sure);
 	if (at === undefined || at > now + CLOCKS_DIFFER_MS) return undefined;
-	const handover = readHandover(path);
+	const handover = readHandover(path, sure);
 	return handover?.session === session ? { at, stamp: handover.at } : undefined;
 }
 
@@ -240,11 +224,17 @@ function madeAt(at: number, stamp: unknown): number {
 /**
  * Whether the arrival record at `path` says the arrival didn't come
  * whole. One that can't be read says nothing against it, so an arrival
- * recorded there counts as one that came.
+ * recorded there counts as one that came; for an asker that is `sure`
+ * it throws, since that has the session's ending count.
  */
-function saysNotWhole(path: string): boolean {
+function saysNotWhole(path: string, sure = false): boolean {
+	const reading = readPlainSaying(path, RECORD_LIMIT);
+	if (reading.kind === "unread" && sure) {
+		throw new Error(`${path} can't be read: ${reading.code}`);
+	}
+	if (reading.kind !== "plain") return false;
 	try {
-		const record: unknown = JSON.parse(readPlain(path, RECORD_LIMIT) ?? "");
+		const record: unknown = JSON.parse(reading.text);
 		return (record as { whole?: unknown } | null)?.whole === false;
 	} catch {
 		// No record that can be read.
@@ -442,12 +432,13 @@ function carriesOf(asked: AwayAsked, every: readonly string[]): Carry[] {
 		const scratch = join(workspaces, quest);
 		const carries: Carry[] = [];
 		const file = doneFileOf(handover, session);
-		const standing = handed(file, session, now);
+		const standing = handed(file, session, now, asked.sure);
 		if (standing !== undefined) {
 			const { at, stamp } = standing;
 			// The word says nothing started; a machine that said home since
 			// that a pi did start there says otherwise.
-			const started = startedSince(scratch, session, madeAt(at, stamp));
+			const made = madeAt(at, stamp);
+			const started = startedSince(scratch, session, made, asked.sure);
 			// Read once: what is believed and what is doubted are one look.
 			const weighed = carryFailedWeighed(handover, session, stamp);
 			const word =
@@ -474,14 +465,14 @@ function carriesOf(asked: AwayAsked, every: readonly string[]): Carry[] {
 			});
 		}
 		const dropped = join(handover, `${session}${DROPPED}`);
-		const aside = handed(dropped, session, now);
+		const aside = handed(dropped, session, now, asked.sure);
 		if (aside === undefined) return carries;
 		const { at, stamp } = aside;
 		// Only a carry with a word was ever set aside, so a pi started
 		// since reads as that word having been wrong. The word home may
 		// answer a later carry of the quest instead, whose own done file
 		// is then the newer and the one weighed.
-		if (startedSince(scratch, session, madeAt(at, stamp))) {
+		if (startedSince(scratch, session, madeAt(at, stamp), asked.sure)) {
 			// Proved wrong as one standing is, so its file is named the same.
 			const failedSaid = failedSaidIn(handover);
 			carries.push({
@@ -606,8 +597,8 @@ export function carriedAway(
 		const scratch = join(workspaces, quest);
 		const record = arrivalRecordOf(scratch, session);
 		const arrived = writtenAt(record);
-		if (arrived !== undefined && arrived >= left && !saysNotWhole(record))
-			return true;
+		const returned = arrived !== undefined && arrived >= left;
+		if (returned && !saysNotWhole(record, asked.sure)) return true;
 		if (log === undefined || written === undefined) return false;
 		return namesIn(join(scratch, HANDOVER)).some((machine) => {
 			if (sameMachine(machine, here)) return false;

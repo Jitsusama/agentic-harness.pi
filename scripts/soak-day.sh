@@ -33,7 +33,7 @@ LONGEST=14400
 # Checkpoints in a volume run: about three minutes each, so the day's
 # weighings fill about 75 minutes of a lender's four hours.
 VOLUME_CHECKPOINTS=24
-# The week of 6 to 13 November's pace on optimus, as README.md says.
+# The week of 6 to 13 November's pace on the desktop, as README.md says.
 PACE=(--answer-ms 16007,38871 --tool-ms 541,12263 --rounds 7,55)
 # The paced run's conversations, each of PACED_TURNS turns.
 PACED_CONVERSATIONS=20

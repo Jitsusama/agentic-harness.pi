@@ -536,7 +536,7 @@ describe("a carry about to go, told of what it names nowhere", () => {
 		folders: [seat],
 		named,
 		home: folder(made, "home"),
-		to: "penelope",
+		to: "skiff",
 		here: "odysseus",
 	});
 

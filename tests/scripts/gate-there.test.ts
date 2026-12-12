@@ -47,7 +47,7 @@ const THERE = join(SCRIPTS, "gate-there.sh");
 const THERE_RUN = join(SCRIPTS, "gate-there-run.sh");
 const CHECK = join(SCRIPTS, "lent-check.sh");
 /** A machine a person works at. */
-const OPTIMUS = "optimus";
+const OSPREY = "osprey";
 /** A cloud room, as the gcp-provider names one. */
 const ROOM = "v2s-gcp-provider-pur3w9-1796380160";
 /** Where the harness is, as the gate names it to a room. */
@@ -181,7 +181,7 @@ describe("merge-gate.sh on a machine that is no cloud room", () => {
 		const on = await machine();
 		const sha = await head(on);
 
-		const answered = await answer(on, OPTIMUS, GATE, [sha], {
+		const answered = await answer(on, OSPREY, GATE, [sha], {
 			MYCELIUM_REALM: "home",
 			FAKE_SAID: passed(sha),
 		});
@@ -220,12 +220,12 @@ describe("merge-gate.sh on a machine that is no cloud room", () => {
 			const sha = await head(on);
 			const runtime = storePath() ?? "";
 
-			await answer(on, OPTIMUS, GATE, [sha], {
+			await answer(on, OSPREY, GATE, [sha], {
 				PI_HOST_RUNTIME: runtime,
 				FAKE_SAID: passed(sha),
 			});
 			const outside = await machine();
-			await answer(outside, OPTIMUS, GATE, [sha], {
+			await answer(outside, OSPREY, GATE, [sha], {
 				PI_HOST_RUNTIME: outside.state,
 				FAKE_SAID: passed(sha),
 			});
@@ -247,7 +247,7 @@ describe("merge-gate.sh on a machine that is no cloud room", () => {
 		const on = await machine();
 		const sha = await head(on);
 
-		const answered = await answer(on, OPTIMUS, GATE, [sha], {
+		const answered = await answer(on, OSPREY, GATE, [sha], {
 			FAKE_EXIT: "1",
 			FAKE_SAID: "lent-check-gate: the check run here ended 1",
 		});
@@ -266,11 +266,11 @@ describe("merge-gate.sh on a machine that is no cloud room", () => {
 		const on = await machine();
 		const sha = await head(on);
 
-		const silent = await answer(on, OPTIMUS, GATE, [sha]);
-		const other = await answer(on, OPTIMUS, GATE, [sha], {
+		const silent = await answer(on, OSPREY, GATE, [sha]);
+		const other = await answer(on, OSPREY, GATE, [sha], {
 			FAKE_SAID: passed("0".repeat(40)),
 		});
-		const asTerminal = await answer(on, OPTIMUS, GATE, [sha], {
+		const asTerminal = await answer(on, OSPREY, GATE, [sha], {
 			FAKE_SAID: `${passed(sha)}\r`,
 		});
 
@@ -285,7 +285,7 @@ describe("merge-gate.sh on a machine that is no cloud room", () => {
 	it("says no room could be asked when the node ran nothing, and where to merge", async () => {
 		const on = await machine();
 
-		const answered = await answer(on, OPTIMUS, GATE, [await head(on)], {
+		const answered = await answer(on, OSPREY, GATE, [await head(on)], {
 			FAKE_EXIT: String(COULD_NOT_RUN),
 		});
 
@@ -300,7 +300,7 @@ describe("merge-gate.sh on a machine that is no cloud room", () => {
 		const on = await machine();
 		const sha = await head(on);
 
-		const answered = await answer(on, OPTIMUS, GATE, [sha], {
+		const answered = await answer(on, OSPREY, GATE, [sha], {
 			FAKE_TURNED_AWAY: "2",
 			FAKE_SAID: passed(sha),
 		});
@@ -320,7 +320,7 @@ describe("merge-gate.sh on a machine that is no cloud room", () => {
 		const on = await machine();
 		const sha = await head(on);
 
-		const answered = await answer(on, OPTIMUS, GATE, [sha], {
+		const answered = await answer(on, OSPREY, GATE, [sha], {
 			FAKE_TURNED_AWAY: "99",
 		});
 
@@ -338,7 +338,7 @@ describe("merge-gate.sh on a machine that is no cloud room", () => {
 		const on = await machine();
 		const sha = await head(on);
 
-		const answered = await answer(on, OPTIMUS, GATE, [sha], {
+		const answered = await answer(on, OSPREY, GATE, [sha], {
 			FAKE_TURNED_AWAY: "1",
 			FAKE_SAID_AWAY: passed(sha),
 		});
@@ -353,8 +353,8 @@ describe("merge-gate.sh on a machine that is no cloud room", () => {
 		const short = await machine();
 		const odd = await machine();
 
-		const cut = await answer(short, OPTIMUS, THERE, ["abc1234"]);
-		const realm = await answer(odd, OPTIMUS, GATE, [await head(odd)], {
+		const cut = await answer(short, OSPREY, THERE, ["abc1234"]);
+		const realm = await answer(odd, OSPREY, GATE, [await head(odd)], {
 			MYCELIUM_REALM: "work; true",
 		});
 
@@ -372,9 +372,9 @@ describe("merge-gate.sh on a machine that is no cloud room", () => {
 		// Only what the script runs before it looks for mycelium, so the
 		// machine's own mycelium isn't found.
 		const tools = await only(["bash", "git", "dirname", "env"]);
-		program(tools, "hostname", `#!/bin/sh\necho ${OPTIMUS}\n`);
+		program(tools, "hostname", `#!/bin/sh\necho ${OSPREY}\n`);
 
-		const answered = await answer(on, OPTIMUS, GATE, [sha], { PATH: tools });
+		const answered = await answer(on, OSPREY, GATE, [sha], { PATH: tools });
 
 		expect(answered.code).toBe(1);
 		expect(answered.err).toContain(
@@ -386,13 +386,13 @@ describe("merge-gate.sh on a machine that is no cloud room", () => {
 		const on = await machine();
 		const sha = await head(on);
 
-		const answered = await answer(on, OPTIMUS, GATE, [sha], {
+		const answered = await answer(on, OSPREY, GATE, [sha], {
 			GATE_THERE_JUDGING: "1",
 		});
 
 		expect(answered.code).toBe(1);
 		expect(answered.err).toContain(
-			`the node ran this on ${OPTIMUS}, which is no cloud room, so nothing judged ${sha}`,
+			`the node ran this on ${OSPREY}, which is no cloud room, so nothing judged ${sha}`,
 		);
 		expect(asked(on), "no room asked").toEqual([]);
 	});
@@ -417,7 +417,7 @@ describe("lent-check.sh", () => {
 		const on = await machine();
 		const sha = await head(on);
 
-		const answered = await answer(on, OPTIMUS, CHECK, [], {
+		const answered = await answer(on, OSPREY, CHECK, [], {
 			FAKE_SAID: passed(sha),
 		});
 
@@ -429,7 +429,7 @@ describe("lent-check.sh", () => {
 		const on = await machine();
 		writeFileSync(join(on.checkout, "README.md"), "changed\n");
 
-		const answered = await answer(on, OPTIMUS, CHECK, []);
+		const answered = await answer(on, OSPREY, CHECK, []);
 
 		expect(answered.code).toBe(2);
 		expect(answered.err).toContain("commit them first");
@@ -562,7 +562,7 @@ describe("gate-there-run.sh", () => {
 		const where = said?.[2] ?? "";
 		expect(where).toMatch(/^\/tmp\/gate-there\.[^/]+\/head$/);
 		// 5 December: the fence a node runs it in keeps pi's state folder
-		// read-only, and the first run asked from optimus ended there.
+		// read-only, and the first run asked from the desktop ended there.
 		expect(
 			answered.out,
 			"the gate's state is the run's own, and it knows a room was asked",
@@ -695,11 +695,11 @@ describe("gate-there-run.sh", () => {
 		const on = await origin();
 		const sha = await pushed(on);
 
-		const answered = await judged(on, sha, { host: OPTIMUS });
+		const answered = await judged(on, sha, { host: OSPREY });
 
 		expect(answered.code).toBe(1);
 		expect(answered.err).toContain(
-			`the node ran this on ${OPTIMUS}, which is no cloud room, so nothing judged ${sha}`,
+			`the node ran this on ${OSPREY}, which is no cloud room, so nothing judged ${sha}`,
 		);
 		expect(answered.out).not.toContain("gate judged");
 		expect(existsSync(join(on.bin, "installed")), "nothing installed").toBe(

@@ -82,7 +82,7 @@ function run(
 		subagentSessionIds: ["child-session"],
 		sessionId: "parent-session",
 		cwd: "/home/joel/src/world",
-		repo: "shop/world",
+		repo: "quay/world",
 		endedAt: 2000,
 		...more,
 	};
@@ -110,7 +110,7 @@ function keep(rows: RunRecord | readonly RunRecord[], machine = "room-4") {
 }
 
 /** What the other machines keep, as `machine` reads it. */
-function elsewhere(machine = "optimus") {
+function elsewhere(machine = "osprey") {
 	return readSharedRuns({
 		quest: QUEST,
 		questDir,
@@ -163,7 +163,7 @@ describe("a machine's runs, kept beside a quest's record", () => {
 		expect(await keep(first)).toEqual(WRITTEN_WHOLE);
 		expect(await keep(second)).toEqual(WRITTEN_WHOLE);
 
-		expect(await elsewhere("optimus")).toEqual({
+		expect(await elsewhere("osprey")).toEqual({
 			from: [table("room-4", [read(first), read(second)])],
 			unread: [],
 			past: NONE_PAST,
@@ -183,7 +183,7 @@ describe("a machine's runs, kept beside a quest's record", () => {
 		expect(text).toContain('"runId":"council-1"');
 		expect(text).toContain('"total":1.5');
 		expect(text).not.toContain("/home/joel");
-		expect(text).not.toContain("shop/world");
+		expect(text).not.toContain("quay/world");
 		expect(text).not.toContain("child-session");
 		expect(text).not.toContain("subagentSessionIds");
 	});
@@ -195,7 +195,7 @@ describe("a machine's runs, kept beside a quest's record", () => {
 
 		expect(await keep(row)).toEqual(WRITTEN_WHOLE);
 
-		expect((await elsewhere("optimus")).from).toEqual([
+		expect((await elsewhere("osprey")).from).toEqual([
 			table("room-4", [read(row)]),
 		]);
 		expect(fileText()).toContain(
@@ -232,9 +232,7 @@ describe("a machine's runs, kept beside a quest's record", () => {
 			expect(wrote, JSON.stringify(change)).toEqual(WRITTEN_WHOLE);
 			expect(fileText(), JSON.stringify(change)).not.toContain('"change"');
 			expect(fileText(), JSON.stringify(change)).not.toContain("/home/joel");
-			expect((await elsewhere("optimus")).from).toEqual([
-				table("room-4", kept),
-			]);
+			expect((await elsewhere("osprey")).from).toEqual([table("room-4", kept)]);
 		}
 	});
 
@@ -354,7 +352,7 @@ describe("a machine's runs, kept beside a quest's record", () => {
 		});
 	});
 
-	it.each(["../optimus", "room 4", "", "m".repeat(MACHINE_NAME_MOST + 1)])(
+	it.each(["../osprey", "room 4", "", "m".repeat(MACHINE_NAME_MOST + 1)])(
 		"are not written under the name %j, which names no file",
 		async (name) => {
 			const kept = await keep(run("council-1", "correctness"), name);
@@ -459,7 +457,7 @@ describe("a machine's runs, kept beside a quest's record", () => {
 
 	it.each([
 		["another quest's", { quest: OTHER }],
-		["another machine's", { machine: "optimus" }],
+		["another machine's", { machine: "osprey" }],
 	])(
 		"keep nothing of a file in this machine's place that says it is %s",
 		async (_what, more) => {
@@ -642,11 +640,11 @@ describe("a machine's runs, kept beside a quest's record", () => {
 	});
 
 	it("never touch another machine's file", async () => {
-		plant("optimus", "{ theirs, whatever it is");
+		plant("osprey", "{ theirs, whatever it is");
 
 		await keep(run("council-1", "correctness"));
 
-		expect(fileText("optimus")).toBe("{ theirs, whatever it is");
+		expect(fileText("osprey")).toBe("{ theirs, whatever it is");
 	});
 
 	it("look again rather than write over a row another session kept meanwhile", async () => {
