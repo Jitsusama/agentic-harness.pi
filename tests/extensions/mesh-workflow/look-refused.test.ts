@@ -93,31 +93,48 @@ const PARTS = [
 	"thread",
 ];
 
-/** A look short or wrong in one part, for each refusal that names a call. */
-const SHORT: readonly Record<string, unknown>[] = [
-	{ target: " " },
-	{ target: "Jitsusama/agentic-harness.pi#1070" },
-	{ title: " " },
-	{ happened: " " },
-	{ matters: "" },
-	{ act: "" },
-	{ happened: `${"a".repeat(120)}.` },
-	{ happened: "Done. It works." },
-	{ matters: `${"a".repeat(200)}.` },
-	{ act: "try it" },
-	{ choices: ["Keep it", "Roll It Back"] },
-	{ follows: ["It stays as it is."] },
-	{ follows: ["It stays.", " "] },
-	{ title: "What WCJQSG asked for" },
-	{ matters: "The design is in ~/src/design.md." },
-	{
-		choices: ["Keep It", "Roll It Back", "Ask Later", "Drop It", "Wait"],
-		follows: ["It stays.", "It goes.", "I ask.", "It ends.", "It waits."],
-	},
-	{ choices: ["Keep It", " "] },
-	{ choices: ["Keep It", "Keep It"] },
-	{ choices: ["Keep It as It Is Now", "Roll It Back"] },
-	{ choices: ["Ask WCJQSG", "Drop It"] },
+/** Five choices, one more than a look offers. */
+const FIVE = ["Keep It", "Roll It Back", "Ask Later", "Drop It", "Wait"];
+
+/**
+ * A look short or wrong in a part, and the parts the call that mends
+ * it names, for the refusals that name a call.
+ */
+const SHORT: readonly (readonly [Record<string, unknown>, string])[] = [
+	[{ target: " " }, "target"],
+	[{ target: "Jitsusama/agentic-harness.pi#1070" }, "target"],
+	[{ title: " " }, "title"],
+	[{ happened: " " }, "happened"],
+	[{ matters: "" }, "matters"],
+	[{ act: "" }, "act"],
+	[{ happened: `${"a".repeat(120)}.` }, "happened matters"],
+	[{ happened: "Done. It works." }, "happened matters"],
+	[{ matters: `${"a".repeat(200)}.` }, "matters"],
+	[{ act: "try it" }, "act"],
+	[{ choices: ["Keep it", "Roll It Back"] }, "choices"],
+	[{ follows: ["It stays as it is."] }, "choices follows"],
+	[{ follows: ["It stays.", " "] }, "follows"],
+	[{ title: "What WCJQSG asked for" }, "title"],
+	[{ matters: "WCJQSG wants it read.", act: "Ask WCJQSG" }, "act matters"],
+	[{ matters: "The design is in ~/src/design.md." }, "matters"],
+	[
+		{
+			follows: ["It stays.", "It goes.", "I ask.", "It ends."],
+			choices: FIVE,
+		},
+		"choices follows",
+	],
+	[
+		{
+			follows: ["It stays.", "It goes.", "I ask.", "It ends.", "It waits."],
+			choices: FIVE,
+		},
+		"choices follows",
+	],
+	[{ choices: ["Keep It", " "] }, "choices follows"],
+	[{ choices: ["Keep It", "Keep It"] }, "choices follows"],
+	[{ choices: ["Keep It as It Is Now", "Roll It Back"] }, "choices"],
+	[{ choices: ["Ask WCJQSG", "Drop It"] }, "choices"],
 ];
 
 /** The whole of a look's happened that runs long, as it is kept. */
@@ -138,8 +155,8 @@ describe("a look show_person refuses", () => {
 	// The words are fixed text, and the tool's parts are registered
 	// elsewhere: a part renamed there would leave a call nobody can send.
 	it.each(SHORT)(
-		"names in its call only parts show_person takes: %j",
-		async (short) => {
+		"names in its call the parts to change, each one show_person takes: %j",
+		async (short, parts) => {
 			const show = await showing();
 
 			const refused = await show({ ...pr, ...short });
@@ -148,8 +165,10 @@ describe("a look show_person refuses", () => {
 			const named = call
 				.split(/[^a-z]+/)
 				.filter((word) => PARTS.includes(word));
-			expect(named.length, `a part is named in: ${refused}`).toBeGreaterThan(0);
-			expect(show.takes, refused).toEqual(expect.arrayContaining(named));
+			expect([...new Set(named)].sort().join(" "), refused).toBe(parts);
+			expect(show.takes, refused).toEqual(
+				expect.arrayContaining(parts.split(" ")),
+			);
 		},
 	);
 
