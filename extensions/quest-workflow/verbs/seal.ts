@@ -36,7 +36,7 @@ import {
 	checkboxProgress,
 	type QuestSession,
 } from "../../../lib/quest/index.ts";
-import { count, noun, verb } from "../../../lib/ui/count.ts";
+import { count, verb } from "../../../lib/ui/count.ts";
 import { wakeSealedQuestParks } from "../ends-with-quest.ts";
 import {
 	appendJourneyEntry,
@@ -64,6 +64,7 @@ import {
 	prunesSaid,
 	releaserOf,
 	sessionsWithin,
+	whyItStands,
 } from "./tree-ended.ts";
 
 /**
@@ -153,15 +154,10 @@ async function pruneAllTreesOnQuest(
 		);
 		const { attached } = within;
 		if (attached.length > 0) {
-			const names = attached.map((s) => s.name ?? s.id).join(", ");
-			const them = attached.length === 1 ? "it" : "them";
 			// Its folder isn't taken from under a session that stands in
 			// it, the sealing one included: its every next command would
 			// fail. The road said is one that works.
-			blocked.push({
-				path: tree.path,
-				reason: `attached ${noun(attached.length, "session")}: ${names}. Detach ${them} with \`session-detach\`, or seal the quest from a session outside the tree`,
-			});
+			blocked.push({ path: tree.path, reason: whyItStands(attached) });
 			continue;
 		}
 		const provider = releaserOf(tree);

@@ -14,10 +14,8 @@ import {
 	resolveTreeProvider,
 } from "../../../lib/core/tree/index.ts";
 import { thisMachine } from "../../../lib/internal/machine/machine.ts";
-import { discoverQuests } from "../../../lib/internal/quest/discovery/discovery.ts";
 import { parseQuestFrontMatter } from "../../../lib/internal/quest/documents/frontmatter.ts";
 import { sessionsRead } from "../../../lib/internal/quest/sessions/seat-sessions.ts";
-import { isSealedStatus } from "../../../lib/internal/quest/status.ts";
 import {
 	canonicalPath,
 	gitTreeRootOf,
@@ -51,9 +49,11 @@ import {
 } from "./shared.ts";
 import {
 	atItsEnd,
+	heldByAnotherQuest,
 	type PruneSaid,
 	prunesSaid,
 	sessionsWithin,
+	whyItStands,
 } from "./tree-ended.ts";
 
 /**
@@ -250,7 +250,7 @@ function adoptTreeAt(
 	// one just made, by this quest, so nobody shares it and it is adopted
 	// as any tree is: one quest got Joel woken to run `git init`.
 	if (!force) {
-		const otherQuest = pathAdoptedByAnotherQuest(state, root);
+		const otherQuest = heldByAnotherQuest(state, root);
 		if (otherQuest) {
 			return {
 				ok: false,
@@ -287,37 +287,6 @@ function adoptTreeAt(
 	// audience: nothing reads a path back out of it.
 	logHarnessEntry(state, `Adopted tree at ${displayPath(root)}.`);
 	return { ok: true, tree, added: true };
-}
-
-/**
- * The id of another quest that already tracks a tree at this path, or
- * undefined when only the loaded quest (or no quest) does. Paths are
- * canonicalized so a /var versus /private/var spelling still matches.
- */
-function pathAdoptedByAnotherQuest(
-	state: QuestState,
-	root: string,
-): string | undefined {
-	const target = canonicalPath(root);
-	const { index } = discoverQuests(state.questsRoot);
-	for (const entry of index.quests.values()) {
-		const fm = entry.doc.frontMatter;
-		if (fm.id === state.questId) continue;
-		// Only a live quest is a competing claim. The guard exists because
-		// two quests holding one checkout make a fresh session resolve to
-		// an arbitrary one, and a sealed quest cannot magnetize a session:
-		// the cwd resolver prefers a live quest over a sealed one wherever
-		// both match. Counting a finished quest's claim strands the
-		// checkout instead, because the only quest that could release it
-		// is the one that is over.
-		if (isSealedStatus(fm.status)) continue;
-		// Another machine's tree that reads as this path is no claim on
-		// the checkout here.
-		for (const tree of treesHere(fm.trees ?? [])) {
-			if (canonicalPath(tree.path) === target) return fm.id;
-		}
-	}
-	return undefined;
 }
 
 export function treeList(state: QuestState): QuestResult {
@@ -528,9 +497,8 @@ export async function treeRelease(
 	);
 	const { attached } = within;
 	if (attached.length > 0 && !force && !gone) {
-		const names = attached.map((s) => s.name ?? s.id).join(", ");
 		return refuse(
-			`Tree at ${displayPath(target.path)} has an attached ${noun(attached.length, "session")} (${names}). Detach them with \`session-detach\` before releasing it, or pass force:true after confirming with the person.`,
+			`Tree at ${displayPath(target.path)} is kept by the ${whyItStands(attached)}. Passing force:true, after confirming with the person, takes it from under them and discards what it holds.`,
 		);
 	}
 	// Prefer the provider that created the tree, recorded as its
@@ -551,10 +519,12 @@ export async function treeRelease(
 	// is the road its answer named: the tree's work has ended as it had
 	// then, so its provider is told so here too. A live quest's tree is
 	// given back by a session that may yet want its work, and force says
-	// the work is not wanted, so neither is told anything.
+	// the work is not wanted, so neither is told anything. Sealed by the
+	// read that found nobody within, not by what this session last
+	// knew: another may have reopened the quest since.
 	const said: PruneSaid[] = [];
 	const end =
-		isSealedStatus(state.questStatus ?? undefined) && !force
+		within.sealed && !force
 			? atItsEnd(state, target, provider, within, said)
 			: undefined;
 	const told = () => {
@@ -571,7 +541,7 @@ export async function treeRelease(
 	} catch (error) {
 		// The provider found nothing to remove; git forgets its own note
 		// of the worktree at its next `git worktree prune`.
-		if (gone) return forgetTree(state, target.path);
+		if (gone) return forgetTree(state, target.path, told());
 		const message = error instanceof Error ? error.message : String(error);
 		const detectedAt = new Date().toISOString();
 		setPendingPrune(state.questDir, {
@@ -637,14 +607,14 @@ function workTreeKey(path: string): string | undefined {
 }
 
 /** Drop the record of a tree whose folder is already gone. */
-function forgetTree(state: QuestState, path: string): QuestResult {
+function forgetTree(state: QuestState, path: string, also = ""): QuestResult {
 	if (!state.questDir) return refuse("Load a quest first.");
 	const removal = removeTreeFromQuest(state.questDir, path);
-	if (!removal.ok) return refuse(removal.reason);
+	if (!removal.ok) return refuse(`${removal.reason}${also}`);
 	setPendingPrune(state.questDir, null, { clearPath: path });
 	logHarnessEntry(state, `Forgot tree at ${path}, already gone.`);
 	return ok(
-		`Tree at ${displayPath(path)} was already gone, so only its record was dropped.`,
+		`Tree at ${displayPath(path)} was already gone, so only its record was dropped.${also}`,
 		{ path },
 	);
 }

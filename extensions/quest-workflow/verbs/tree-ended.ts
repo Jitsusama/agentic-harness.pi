@@ -6,13 +6,14 @@
  * A provider that hears `ended` may move a tree's uncommitted work to
  * files of its own and remove the tree, where it would otherwise
  * refuse. So the word is said only where all of this holds: the quest
- * scaffolded the tree, the provider asked is the one the tree's record
- * names, the quest's sessions were read whole, and none of them is
- * attached within the tree. Anything short of that is a release as it
- * always was, which a provider refuses where the tree holds work.
+ * scaffolded the tree, no other live quest tracks it, the provider
+ * asked is the one the tree's record names, the quest's sessions were
+ * read whole, and no session stands within the tree. Anything short of
+ * that is a release as it always was, which a provider refuses where
+ * the tree holds work.
  */
 
-import { readFileSync } from "node:fs";
+import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
 	getTreeProvider,
@@ -21,19 +22,34 @@ import {
 	type TreeProvider,
 } from "../../../lib/core/tree/index.ts";
 import { oneLine } from "../../../lib/core/work/stranded.ts";
+import { discoverQuests } from "../../../lib/internal/quest/discovery/discovery.ts";
+import { appendJourneyByPath } from "../../../lib/internal/quest/documents/append-journey.ts";
 import { parseQuestFrontMatter } from "../../../lib/internal/quest/documents/frontmatter.ts";
+import {
+	localProcessDeps,
+	probeProcess,
+} from "../../../lib/internal/quest/sessions/process-liveness.ts";
 import {
 	readSeatSessions,
 	seatKeepsSessions,
+	seatSessionsPath,
 	withSeatSessions,
 } from "../../../lib/internal/quest/sessions/seat-sessions.ts";
-import { isWithin } from "../../../lib/internal/quest/workspace/git-signals.ts";
+import { isSealedStatus } from "../../../lib/internal/quest/status.ts";
+import {
+	canonicalPath,
+	isWithin,
+} from "../../../lib/internal/quest/workspace/git-signals.ts";
+import { treesHere } from "../../../lib/internal/quest/workspace/tree-place.ts";
 import type { QuestSession, QuestTree } from "../../../lib/quest/index.ts";
-import { appendJourneyEntry } from "../lifecycle.ts";
+import { noun } from "../../../lib/ui/count.ts";
 import type { QuestState } from "../state.ts";
 
 /** The most of a provider's line the record keeps. */
 const LINE_MOST = 400;
+
+/** The most lines the record keeps of one tree's release. */
+const LINES_MOST = 8;
 
 /** What a provider said it did with one tree, beyond removing it. */
 export interface PruneSaid {
@@ -43,21 +59,60 @@ export interface PruneSaid {
 	line: string;
 }
 
+/** Whether the process a session's record names still runs on this machine. */
+export type StillRuns = (session: QuestSession) => boolean;
+
 /**
- * The loaded quest's sessions, read whole, or nothing where its
- * README, its front matter or, on a room, what this machine keeps
- * beside it can't be read: a read that failed names nobody, which is
- * not the same as nobody being there.
+ * Asks the machine itself: a record that names no process, one of
+ * another machine or another boot, and one the machine can't answer
+ * for all read as not running, since only a process seen there keeps
+ * a tree from a record that says its session left.
  */
-function sessionsReadWhole(state: QuestState): QuestSession[] | undefined {
-	if (!state.questDir) return;
+function runsHere(): StillRuns {
+	const deps = localProcessDeps();
+	return (session) =>
+		session.process !== undefined &&
+		probeProcess(session.process, deps) === "matching";
+}
+
+/** Whether something lies at `path`, a thing that can't be looked at counting as there. */
+function liesAt(path: string): boolean {
 	try {
-		const text = readFileSync(join(state.questDir, "README.md"), "utf8");
+		lstatSync(path);
+		return true;
+	} catch (error) {
+		return !(
+			error instanceof Error &&
+			"code" in error &&
+			error.code === "ENOENT"
+		);
+	}
+}
+
+/**
+ * The loaded quest's sessions and whether it is sealed, by one read
+ * of its README, or nothing where its README, its front matter or,
+ * on a room, what this machine keeps beside it can't be read: a read
+ * that failed names nobody, which is not the same as nobody being
+ * there. On a room a file that lies there and holds no record of its
+ * sessions is unread too, since a room's sessions are written nowhere
+ * else.
+ */
+function readWhole(
+	state: QuestState,
+): { sessions: QuestSession[]; sealed: boolean } | undefined {
+	const dir = state.questDir;
+	if (!dir) return;
+	try {
+		const text = readFileSync(join(dir, "README.md"), "utf8");
 		const parsed = parseQuestFrontMatter(text);
 		if (!parsed) return;
-		const readme = parsed.frontMatter.sessions;
-		if (!seatKeepsSessions()) return [...readme];
-		return withSeatSessions(readme, readSeatSessions(state.questDir));
+		const { sessions: readme, status } = parsed.frontMatter;
+		const sealed = isSealedStatus(status);
+		if (!seatKeepsSessions()) return { sessions: [...readme], sealed };
+		const seat = readSeatSessions(dir);
+		if (seat === undefined && liesAt(seatSessionsPath(dir))) return;
+		return { sessions: withSeatSessions(readme, seat), sealed };
 	} catch {
 		// Unread, so nothing is known of who is attached.
 		return undefined;
@@ -65,53 +120,107 @@ function sessionsReadWhole(state: QuestState): QuestSession[] | undefined {
 }
 
 /**
- * The sessions attached within the tree at `path`: those whose folder
- * is the tree or under it and whose record isn't detached. A detached
- * record keeps its folder, so counting it kept every tree a session
- * ever worked in from being pruned, at a sealing and at a release
- * alike, and `session-detach`, the road the refusal named, changed
- * nothing. Detached is a word a record carries and no proof its
- * process is gone: a session detached by hand that still sits in the
- * tree loses its folder.
+ * The sessions that stand within the tree at `path`: those whose
+ * folder is the tree or under it, and whose record is attached or
+ * names a process that still `runs`. A detached record keeps its
+ * folder, so counting every one kept each tree a session ever worked
+ * in from being pruned, at a sealing and at a release alike. But a
+ * record is detached with its process still standing there whenever
+ * its session loads another quest or is swapped for another, so one
+ * whose process is seen running still counts.
+ *
+ * Known wrong: where the machine can't say whether a process runs, as
+ * of a record that names none, a detached session that still sits in
+ * the tree loses its folder.
  */
-function attachedWithin(
+function standingWithin(
 	sessions: readonly QuestSession[],
 	path: string,
+	runs: StillRuns,
 ): QuestSession[] {
 	return sessions.filter(
 		(session) =>
-			session.status !== "detached" &&
 			session.cwd !== undefined &&
 			session.cwd !== "" &&
-			isWithin(session.cwd, path),
+			isWithin(session.cwd, path) &&
+			(session.status !== "detached" || runs(session)),
 	);
 }
 
-/** Who is attached within a tree, and whether that was read whole. */
+/** Who stands within a tree, and what else one read of the quest's record said. */
 export interface Within {
-	/** The sessions attached within it, as far as could be read. */
+	/** The sessions standing within it, as far as could be read. */
 	attached: QuestSession[];
 	/** Whether the quest's sessions were read whole, so nobody else is. */
 	whole: boolean;
+	/** Whether that same read found the quest sealed; never where it wasn't whole. */
+	sealed: boolean;
 }
 
 /**
- * Who of the loaded quest is attached within the tree at `path`, read
- * now. Where its sessions can't be read whole, those `otherwise` gives
- * still count, so a tree is kept by what a failed read shows, and the
- * answer says it was not whole, so nothing is concluded from who it
- * doesn't show.
+ * Who of the loaded quest stands within the tree at `path`, read now,
+ * with whether the quest is sealed by that same read, so the two are
+ * one look. Where its sessions can't be read whole, those `otherwise`
+ * gives still count, so a tree is kept by what a failed read shows,
+ * and the answer says it was not whole, so nothing is concluded from
+ * who it doesn't show.
  */
 export function sessionsWithin(
 	state: QuestState,
 	path: string,
 	otherwise: () => readonly QuestSession[],
+	runs: StillRuns = state.sessionRuns ?? runsHere(),
 ): Within {
-	const whole = sessionsReadWhole(state);
+	const read = readWhole(state);
 	return {
-		attached: attachedWithin(whole ?? otherwise(), path),
-		whole: whole !== undefined,
+		attached: standingWithin(read?.sessions ?? otherwise(), path, runs),
+		whole: read !== undefined,
+		sealed: read?.sealed === true,
 	};
+}
+
+/**
+ * Why the tree stands, said of the sessions standing `within` it,
+ * with the road that takes it: nothing takes a folder from under a
+ * session, the one asking included, so each must end first, and a
+ * record whose session is already gone is taken off by hand.
+ */
+export function whyItStands(within: readonly QuestSession[]): string {
+	const names = within.map((session) => session.name ?? session.id).join(", ");
+	const each = within.length === 1 ? "it has" : "each has";
+	return `${noun(within.length, "session")} standing within it: ${names}. Once ${each} ended, run \`tree-release\` on the tree from a session outside it; \`session-detach\` with its id takes off the record of one that is already gone`;
+}
+
+/**
+ * The id of another live quest that tracks a tree at `root` on this
+ * machine, or nothing when only the loaded quest (or no quest) does.
+ * Paths are canonicalized so a /var versus /private/var spelling
+ * still matches.
+ */
+export function heldByAnotherQuest(
+	state: QuestState,
+	root: string,
+): string | undefined {
+	const target = canonicalPath(root);
+	const { index } = discoverQuests(state.questsRoot);
+	for (const entry of index.quests.values()) {
+		const fm = entry.doc.frontMatter;
+		if (fm.id === state.questId) continue;
+		// Only a live quest is a competing claim. The guard exists because
+		// two quests holding one checkout make a fresh session resolve to
+		// an arbitrary one, and a sealed quest cannot magnetize a session:
+		// the cwd resolver prefers a live quest over a sealed one wherever
+		// both match. Counting a finished quest's claim strands the
+		// checkout instead, because the only quest that could release it
+		// is the one that is over.
+		if (isSealedStatus(fm.status)) continue;
+		// Another machine's tree that reads as this path is no claim on
+		// the checkout here.
+		for (const tree of treesHere(fm.trees ?? [])) {
+			if (canonicalPath(tree.path) === target) return fm.id;
+		}
+	}
+	return undefined;
 }
 
 /**
@@ -128,15 +237,20 @@ export function releaserOf(tree: QuestTree): TreeProvider | undefined {
 }
 
 /**
- * A provider's line as the record keeps it: text, on one line, cut at
- * a bound, its closing full stops gone; or nothing where it is no
- * text or says nothing. A provider is untyped at run time, and its
- * line may carry a name a repository chose.
+ * A provider's line as the record keeps it: text, on one line, its
+ * closing full stops gone, and cut at a bound with a mark that it
+ * was, so a path cut short doesn't read as a whole one; or nothing
+ * where it is no text or says nothing. A provider is untyped at run
+ * time, and its line may carry a name a repository chose.
  */
 function kept(line: unknown): string | undefined {
 	if (typeof line !== "string") return;
-	const flat = oneLine(line).slice(0, LINE_MOST).replace(/\.+$/, "");
-	return flat === "" ? undefined : flat;
+	// By character, so no half of a pair is left at the cut.
+	const flat = [...oneLine(line).replace(/\.+$/, "")];
+	if (flat.length === 0) return;
+	return flat.length > LINE_MOST
+		? `${flat.slice(0, LINE_MOST).join("")}... (cut)`
+		: flat.join("");
 }
 
 /** What a provider said of a tree, as a sentence naming the tree. */
@@ -152,13 +266,16 @@ export function prunesSaid(said: readonly PruneSaid[]): string | undefined {
 /**
  * What a release of `tree` by `provider` is told beside its path:
  * that its work has ended, with a way to say a line, where the header
- * above holds, and nothing otherwise. `within` is who is attached
- * within the tree, as `sessionsWithin` read it.
+ * above holds, and nothing otherwise. `within` is who stands within
+ * the tree, as `sessionsWithin` read it.
  *
- * Each line is kept in `said` and written to the quest's Journey the
- * moment it is said, so it stands whatever the release or the quest
- * then does. A line said once the release has settled is not heard:
- * `settled` closes it.
+ * Each line is kept in `said` and written to the Journey of the quest
+ * loaded as this is asked, the moment it is said, so it stands
+ * whatever the release or the session then does. Where the Journey
+ * can't take it, `say` throws, the line still in `said`: the provider
+ * has then told nobody for good. A line said again, one past the
+ * eight a tree's release may say, and one said once the release has
+ * settled are not heard: `settled` closes it.
  */
 export function atItsEnd(
 	state: QuestState,
@@ -170,24 +287,34 @@ export function atItsEnd(
 	told: Pick<ReleaseTreeInput, "ended" | "say">;
 	settled: () => void;
 } {
+	const questDir = state.questDir;
 	if (
+		!questDir ||
 		tree.origin !== "scaffolded" ||
 		tree.providerId !== provider.id ||
 		!within.whole ||
-		within.attached.length > 0
+		within.attached.length > 0 ||
+		heldByAnotherQuest(state, tree.path) !== undefined
 	) {
 		return { told: {}, settled: () => undefined };
 	}
 	let open = true;
+	const lines: string[] = [];
 	return {
 		told: {
 			ended: true,
 			say: (line) => {
 				const one = kept(line);
 				if (!open || one === undefined) return;
+				if (lines.length >= LINES_MOST || lines.at(-1) === one) return;
+				lines.push(one);
 				const heard = { path: tree.path, line: one };
 				said.push(heard);
-				appendJourneyEntry(state, pruneSaid(heard));
+				if (!appendJourneyByPath(questDir, pruneSaid(heard))) {
+					throw new Error(
+						`The Journey of the quest at ${questDir} didn't take what was said of the tree at ${tree.path}.`,
+					);
+				}
 			},
 		},
 		settled: () => {

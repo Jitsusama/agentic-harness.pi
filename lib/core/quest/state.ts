@@ -17,6 +17,7 @@ import type {
 	DocumentKind,
 	QuestKind,
 	QuestPriority,
+	QuestSession,
 	QuestStatus,
 } from "../../quest/types.ts";
 import type { WorkspaceUsers } from "../internal/quest/workspace.ts";
@@ -54,6 +55,13 @@ export interface QuestState {
 	 * second on a machine running 2,000 processes, and the hosts' rosters.
 	 */
 	readonly inUse?: WorkspaceUsers;
+
+	/**
+	 * Whether the process a session's record names still runs here, so
+	 * a tree isn't taken from under a session its record says has left.
+	 * Unset, the machine itself is asked.
+	 */
+	readonly sessionRuns?: (session: QuestSession) => boolean;
 
 	/** Absolute path to the loaded quest's directory. */
 	questDir: string | null;
@@ -162,10 +170,12 @@ export function createQuestState(opts: {
 	autoloadFromCwd?: boolean;
 	sessionRetentionDays?: number;
 	inUse?: WorkspaceUsers;
+	sessionRuns?: (session: QuestSession) => boolean;
 }): QuestState {
 	return {
 		questsRoot: opts.questsRoot,
 		...(opts.inUse ? { inUse: opts.inUse } : {}),
+		...(opts.sessionRuns ? { sessionRuns: opts.sessionRuns } : {}),
 		autoloadFromCwd: opts.autoloadFromCwd ?? true,
 		sessionRetentionDays:
 			opts.sessionRetentionDays ?? DEFAULT_SESSION_RETENTION_DAYS,

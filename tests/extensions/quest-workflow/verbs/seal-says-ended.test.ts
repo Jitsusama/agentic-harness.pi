@@ -5,19 +5,21 @@
  * the release did beyond removing the tree, which the Journey keeps
  * as it is said and the answer repeats. And which session records keep
  * a tree from being pruned at all: those still attached within it,
- * and none that is detached.
+ * and a detached one only where its process still runs.
  */
 
+import { execFileSync } from "node:child_process";
 import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createQuestState } from "../../../../extensions/quest-workflow/state.ts";
 import { handle } from "../../../../extensions/quest-workflow/transitions.ts";
 import {
@@ -30,6 +32,7 @@ import {
 	registerTreeProvider,
 	type TreeProvider,
 } from "../../../../lib/core/tree/index.ts";
+import { seatSessionsPath } from "../../../../lib/internal/quest/sessions/seat-sessions.ts";
 import { clearUrlFetchers } from "../../../../lib/quest/index.ts";
 import {
 	clearRefTypes,
@@ -47,6 +50,20 @@ import {
 let tmpRoot: string;
 const envGuard = createEnvGuard();
 
+/**
+ * The sessions whose processes still run, by id: none unless a case
+ * says so, in place of asking the machine, where every session of
+ * these cases is this one process.
+ */
+const running = new Set<string>();
+
+/** A session's own state over the cases' quests. */
+const sessionState = () =>
+	createQuestState({
+		questsRoot: join(tmpRoot, "quests"),
+		sessionRuns: (session) => running.has(session.id),
+	});
+
 beforeEach(() => {
 	envGuard.enter();
 	tmpRoot = mkdtempSync(join(tmpdir(), "seal-says-ended-"));
@@ -61,6 +78,8 @@ afterEach(() => {
 	clearRefTypes();
 	clearUrlFetchers();
 	clearTreeProviders();
+	running.clear();
+	vi.unstubAllEnvs();
 	envGuard.leave();
 });
 
@@ -92,7 +111,7 @@ async function questWithTrees(
 	releasing: Releasing = () => undefined,
 	names: readonly string[] = ["its-tree"],
 ) {
-	const state = createQuestState({ questsRoot: join(tmpRoot, "quests") });
+	const state = sessionState();
 	const asked: ReleaseTreeInput[] = [];
 	const provider: TreeProvider = {
 		id: "recording",
@@ -259,7 +278,11 @@ describe("a quest's tree as the quest is sealed", () => {
 			"kept it\nin a folder.",
 			"kept it in a folder",
 		],
-		["longer than the record keeps", "x".repeat(900), "x".repeat(400)],
+		[
+			"longer than the record keeps, marked as cut",
+			"x".repeat(900),
+			`${"x".repeat(400)}... (cut)`,
+		],
 	])("keeps a line %s as one bounded line", async (_, line, kept) => {
 		const { path, seal } = await questWithTrees((input) => input.say?.(line));
 
@@ -298,6 +321,46 @@ describe("a quest's tree as the quest is sealed", () => {
 			[join(tmpRoot, "first"), true, expect.any(Function)],
 			[join(tmpRoot, "second"), undefined, undefined],
 		]);
+	});
+
+	it("hears a line said again once, and no more than eight of one tree's release", async () => {
+		const { seal } = await questWithTrees((input) => {
+			input.say?.(KEPT);
+			input.say?.(KEPT);
+			for (let nth = 1; nth <= 9; nth += 1) input.say?.(`line ${nth}`);
+		});
+
+		const sealed = succeeded(await seal("conclude"));
+
+		expect(
+			(sealed.details as { prunesSaid: { line: string }[] }).prunesSaid.map(
+				(said) => said.line,
+			),
+		).toEqual([KEPT, ...[1, 2, 3, 4, 5, 6, 7].map((nth) => `line ${nth}`)]);
+	});
+
+	it("fails the saying, the line still in the answer, where the Journey can't take it", async () => {
+		let failure: unknown;
+		const { state, path, seal } = await questWithTrees((input) => {
+			// No README, so no Journey takes a line.
+			rmSync(join(state.questDir ?? "", "README.md"));
+			try {
+				input.say?.(KEPT);
+			} catch (error) {
+				failure = error;
+				throw error;
+			}
+		});
+
+		const unsealed = refused(await seal("conclude"));
+
+		expect(String(failure)).toContain(
+			`didn't take what was said of the tree at ${path}`,
+		);
+		expect(existsSync(path), "the tree stands").toBe(true);
+		expect(unsealed.guidance).toContain(
+			`Pruning the tree at ${path}: ${KEPT}.`,
+		);
 	});
 
 	it("hears no line said once the tree's release has settled", async () => {
@@ -353,9 +416,10 @@ describe("the session records that keep a quest's tree from being pruned", () =>
 		]);
 	});
 
-	it("leaves a tree standing at the sealing where another session is attached within it, and says a road that works", async () => {
+	it("leaves a tree standing at the sealing where another session is attached under it, and says the road that takes it", async () => {
 		const { asked, path, seal, attach } = await questWithTrees();
-		await attach("sess-inside");
+		mkdirSync(join(path, "src"));
+		await attach("sess-inside", join(path, "src"));
 
 		const sealed = succeeded(await seal("conclude"));
 
@@ -367,7 +431,7 @@ describe("the session records that keep a quest's tree from being pruned", () =>
 				{
 					path,
 					reason:
-						"attached session: sess-inside. Detach it with `session-detach`, or seal the quest from a session outside the tree",
+						"session standing within it: sess-inside. Once it has ended, run `tree-release` on the tree from a session outside it; `session-detach` with its id takes off the record of one that is already gone",
 				},
 			],
 		});
@@ -393,15 +457,122 @@ describe("the session records that keep a quest's tree from being pruned", () =>
 		expect(asked).toEqual([]);
 		expect(existsSync(path), "the tree stands").toBe(true);
 		expect(sealed.message).toContain(
-			"attached session: sess-sealer. Detach it with `session-detach`, or seal the quest from a session outside the tree",
+			"session standing within it: sess-sealer. Once it has ended, run `tree-release`",
 		);
+	});
+
+	it("gives that tree back, its work said to have ended, by the road its sealing named: the sealing session ended, and `tree-release` from a session outside", async () => {
+		const { state, asked, path, act } = await questWithTrees();
+		const inside = fakeCtx(path, "sess-sealer");
+		succeeded(
+			await handle(state, fakePi(), inside, {
+				action: "session-attach",
+				cwd: path,
+			}),
+		);
+		succeeded(
+			await handle(state, fakePi(), inside, {
+				action: "conclude",
+				id: state.questId ?? "",
+			}),
+		);
+		// Detached and still running, as one that put the quest down.
+		succeeded(
+			await act({ action: "session-detach", sessionId: "sess-sealer" }),
+		);
+		running.add("sess-sealer");
+		const held = refused(await act({ action: "tree-release", cwd: path }));
+		expect(held.guidance).toContain(
+			"is kept by the session standing within it: sess-sealer",
+		);
+
+		// Ended.
+		running.delete("sess-sealer");
+		succeeded(await act({ action: "tree-release", cwd: path }));
+
+		expect(asked.map((input) => [input.path, input.ended])).toEqual([
+			[path, true],
+		]);
+	});
+
+	it("leaves a tree standing where a session that loaded another quest, and so reads detached, still runs within it", async () => {
+		const { state, asked, path, seal } = await questWithTrees();
+		const moved = sessionState();
+		const within = fakeCtx(path, "sess-moved");
+		succeeded(
+			await handle(moved, fakePi(), within, {
+				action: "load",
+				id: state.questId ?? "",
+			}),
+		);
+		succeeded(
+			await handle(moved, fakePi(), within, {
+				action: "create",
+				title: "A Follow-Up",
+			}),
+		);
+		running.add("sess-moved");
+
+		const sealed = succeeded(await seal("conclude"));
+
+		expect(asked).toEqual([]);
+		expect(sealed.details).toMatchObject({
+			prunedTrees: [],
+			blockedTrees: [
+				{
+					path,
+					reason: expect.stringContaining(
+						"session standing within it: sess-moved",
+					),
+				},
+			],
+		});
+	});
+
+	it("prunes a tree beside which a session stands in a folder that only opens with its name", async () => {
+		const { path, seal, attach } = await questWithTrees();
+		mkdirSync(`${path}-beside`);
+		await attach("sess-beside", `${path}-beside`);
+
+		const sealed = succeeded(await seal("conclude"));
+
+		expect(sealed.details).toMatchObject({ prunedTrees: [path] });
+	});
+
+	it("releases a tree as it always was, its work not said to have ended, where another live quest tracks it too", async () => {
+		const { asked, path, seal } = await questWithTrees();
+		// Adopting asks for a git tree.
+		execFileSync("git", ["init", "--quiet", path]);
+		const other = sessionState();
+		const elsewhere = fakeCtx(tmpRoot, "sess-other");
+		succeeded(
+			await handle(other, fakePi(), elsewhere, {
+				action: "create",
+				title: "Another Quest on the Tree",
+			}),
+		);
+		succeeded(
+			await handle(other, fakePi(), elsewhere, {
+				action: "tree-adopt",
+				cwd: path,
+				force: true,
+			}),
+		);
+
+		succeeded(await seal("conclude"));
+
+		expect(asked.map((input) => [input.path, input.ended, input.say])).toEqual([
+			[path, undefined, undefined],
+		]);
 	});
 
 	it("gives a tree back at `tree-release` once the session within it is detached, as its refusal says", async () => {
 		const { asked, path, act, attach } = await questWithTrees();
 		await attach("sess-inside");
 		const held = refused(await act({ action: "tree-release", cwd: path }));
-		expect(held.guidance).toContain("session-detach");
+		expect(held.guidance).toContain(
+			"is kept by the session standing within it: sess-inside. Once it has ended, run `tree-release` on the tree from a session outside it; `session-detach` with its id takes off the record of one that is already gone. Passing force:true",
+		);
 
 		succeeded(
 			await act({ action: "session-detach", sessionId: "sess-inside" }),
@@ -463,6 +634,36 @@ describe("a quest's tree given back with `tree-release`", () => {
 		expect(held.guidance).toContain(`Pruning the tree at ${path}: ${KEPT}.`);
 	});
 
+	it("is not said to have ended where another session has reopened its quest since this one last looked", async () => {
+		const { state, asked, path, act } = await sealedWithATreeLeft();
+		const readme = join(state.questDir ?? "", "README.md");
+		const sealed = readFileSync(readme, "utf8");
+		expect(sealed).toContain("status: concluded");
+		writeFileSync(
+			readme,
+			sealed.replace("status: concluded", "status: active"),
+		);
+
+		succeeded(await act({ action: "tree-release", cwd: path }));
+
+		expect(asked.map((input) => [input.ended, input.say])).toEqual([
+			[undefined, undefined],
+		]);
+	});
+
+	it("has what its provider said in the answer where the tree's folder had gone and only its record is dropped", async () => {
+		const { path, act } = await sealedWithATreeLeft((input) => {
+			input.say?.(KEPT);
+			throw new Error("nothing there to remove");
+		});
+		rmSync(path, { recursive: true });
+
+		const dropped = succeeded(await act({ action: "tree-release", cwd: path }));
+
+		expect(dropped.message).toContain("only its record was dropped");
+		expect(dropped.message).toContain(`Pruning the tree at ${path}: ${KEPT}.`);
+	});
+
 	it("is not said to have ended beside force, though its quest is sealed", async () => {
 		const { asked, path, act } = await sealedWithATreeLeft();
 
@@ -475,8 +676,8 @@ describe("a quest's tree given back with `tree-release`", () => {
 });
 
 describe("what a release is told of a tree whose work has ended", () => {
-	/** Nobody attached within, read whole. */
-	const NOBODY = { attached: [], whole: true };
+	/** Nobody standing within, read whole, of a quest being sealed. */
+	const NOBODY = { attached: [], whole: true, sealed: false };
 
 	it.each([
 		["the quest adopted", { origin: "adopted" as const }, NOBODY],
@@ -485,12 +686,12 @@ describe("what a release is told of a tree whose work has ended", () => {
 		[
 			"a session is attached within",
 			{},
-			{ attached: [{ id: "sess-inside", cwd: "/trees/a/src" }], whole: true },
+			{ ...NOBODY, attached: [{ id: "sess-inside", cwd: "/trees/a/src" }] },
 		],
 		[
 			"nobody could be read to be within or not",
 			{},
-			{ attached: [], whole: false },
+			{ ...NOBODY, whole: false },
 		],
 	])("says nothing of a tree %s", async (_, over, within) => {
 		const { state, provider } = await questWithTrees();
@@ -520,26 +721,32 @@ describe("what a release is told of a tree whose work has ended", () => {
 	});
 });
 
-describe("who is attached within a quest's tree", () => {
-	it("is each session whose folder is the tree or under it, read whole, but for the detached", async () => {
+describe("who stands within a quest's tree", () => {
+	it("is each session whose folder is the tree or under it, read whole: the attached, and of the detached only one whose process still runs", async () => {
 		const { state, path, act, attach } = await questWithTrees();
 		await attach("sess-inside");
 		await attach("sess-gone");
-		succeeded(await act({ action: "session-detach", sessionId: "sess-gone" }));
+		await attach("sess-moved");
+		for (const sessionId of ["sess-gone", "sess-moved"]) {
+			succeeded(await act({ action: "session-detach", sessionId }));
+		}
+		running.add("sess-moved");
 
 		const within = sessionsWithin(state, path, () => []);
 
 		expect(within.attached.map((session) => session.id)).toEqual([
 			"sess-inside",
+			"sess-moved",
 		]);
 		expect(within.whole, "whether they were read whole").toBe(true);
 	});
 
-	it("is whoever a failed read still shows, said as not read whole, where the quest's record can't be read", async () => {
+	it("is whoever a failed read still shows, by the same rule, said as not read whole, where the quest's record can't be read", async () => {
 		const { state, path } = await questWithTrees();
 		writeFileSync(join(state.questDir ?? "", "README.md"), "no record\n");
 		const shown = [
 			{ id: "sess-shown", cwd: path },
+			{ id: "sess-gone", cwd: path, status: "detached" as const },
 			{ id: "sess-elsewhere", cwd: tmpRoot },
 		];
 
@@ -549,5 +756,68 @@ describe("who is attached within a quest's tree", () => {
 			"sess-shown",
 		]);
 		expect(within.whole, "whether they were read whole").toBe(false);
+		expect(within.sealed, "whether the quest reads sealed").toBe(false);
+	});
+
+	it("asks the machine whether a detached session's process runs, where nothing stands in for it: this one does", async () => {
+		const { state, path, act, attach } = await questWithTrees();
+		await attach("sess-here");
+		succeeded(await act({ action: "session-detach", sessionId: "sess-here" }));
+		const asking = createQuestState({ questsRoot: join(tmpRoot, "quests") });
+		asking.questDir = state.questDir;
+		asking.questId = state.questId;
+
+		const within = sessionsWithin(asking, path, () => []);
+
+		expect(within.attached.map((session) => session.id)).toEqual(["sess-here"]);
+	});
+});
+
+describe("a quest's tree on a room, where its sessions lie in a file beside its README", () => {
+	beforeEach(() => {
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+	});
+
+	it("is pruned, its work said to have ended, where the only session the room holds within it is detached", async () => {
+		const { asked, path, act, seal, attach } = await questWithTrees();
+		await attach("sess-gone");
+		succeeded(await act({ action: "session-detach", sessionId: "sess-gone" }));
+
+		succeeded(await seal("conclude"));
+
+		expect(asked.map((input) => [input.path, input.ended])).toEqual([
+			[path, true],
+		]);
+	});
+
+	it("stands where a session the room holds is attached within it", async () => {
+		const { asked, seal, attach } = await questWithTrees();
+		await attach("sess-inside");
+
+		succeeded(await seal("conclude"));
+
+		expect(asked).toEqual([]);
+	});
+
+	it("is pruned, its work said to have ended, where the room keeps no file of the quest's sessions at all", async () => {
+		const { state, asked, path, seal } = await questWithTrees();
+		rmSync(seatSessionsPath(state.questDir ?? ""), { force: true });
+
+		succeeded(await seal("conclude"));
+
+		expect(asked.map((input) => [input.path, input.ended])).toEqual([
+			[path, true],
+		]);
+	});
+
+	it("is released as it always was, its work not said to have ended, where the room's file lies there and holds no record of its sessions", async () => {
+		const { state, asked, path, seal } = await questWithTrees();
+		writeFileSync(seatSessionsPath(state.questDir ?? ""), "cut sho");
+
+		succeeded(await seal("conclude"));
+
+		expect(asked.map((input) => [input.path, input.ended, input.say])).toEqual([
+			[path, undefined, undefined],
+		]);
 	});
 });
