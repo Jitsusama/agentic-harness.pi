@@ -147,9 +147,9 @@ describe("wider stops", () => {
 
 	it("a bare name holds a write whose repository, branch or folder carries it", async () => {
 		expect(await held(pushOther, "named:shop")).toBe("held");
-		expect(await held(pushOther, "named:aquifer")).toBe("goes");
+		expect(await held(pushOther, "named:cistern")).toBe("goes");
 		expect(
-			await held({ ...pushOther, dir: "/trees/aquifer-demo" }, "named:aquifer"),
+			await held({ ...pushOther, dir: "/trees/cistern-demo" }, "named:cistern"),
 		).toBe("held");
 		// A push whose repository couldn't be told, as one its own settings
 		// send elsewhere, may go to one carrying the name.
@@ -160,11 +160,11 @@ describe("wider stops", () => {
 			unnamed: "every",
 			overridden: true,
 		};
-		expect(await held(overridden, "named:aquifer")).toBe("held");
+		expect(await held(overridden, "named:cistern")).toBe("held");
 		expect(
 			await held(
 				{ ...merge12, repo: undefined, pr: undefined },
-				"named:aquifer",
+				"named:cistern",
 			),
 		).toBe("goes");
 	});

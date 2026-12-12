@@ -116,7 +116,7 @@ describe("the restore file", () => {
 			],
 			"this",
 			(quest) =>
-				quest === "QEST-20261007-WCJQSG" ? "Bootstrap optimus" : undefined,
+				quest === "QEST-20261007-WCJQSG" ? "Bootstrap osprey" : undefined,
 		);
 
 		expect(file).toEqual({
@@ -133,7 +133,7 @@ describe("the restore file", () => {
 				{
 					id: "01a17858-f49a",
 					address: "WCJQSG",
-					title: "Bootstrap optimus",
+					title: "Bootstrap osprey",
 					quest: "QEST-20261007-WCJQSG",
 					cwd: "/home/me/src/01a17858-f49a",
 					lostAt: "2026-10-29T04:59:40.000Z",
@@ -407,14 +407,7 @@ describe("the restore file", () => {
 	});
 
 	it("offers a window on another machine's session by its attach, beside this machine's sessions", () => {
-		const attach = [
-			"ssh",
-			"-t",
-			"equilibrius",
-			"mycelium",
-			"attach",
-			"9f2c1a07",
-		];
+		const attach = ["ssh", "-t", "kestrel", "mycelium", "attach", "9f2c1a07"];
 		const asked: (string | undefined)[] = [];
 		const file = restoreFileOf([], "now", undefined, undefined, (lastBoot) => {
 			asked.push(lastBoot);
@@ -425,7 +418,7 @@ describe("the restore file", () => {
 						id: "01a19000-mac1",
 						address: "SAK9FZ",
 						title: "π - Steer Across Machines",
-						machine: "equilibrius",
+						machine: "kestrel",
 						attach,
 						cwd: "/home/me",
 					},
@@ -445,7 +438,7 @@ describe("the restore file", () => {
 					title: "π - Steer Across Machines",
 					cwd: "/home/me",
 					lostAt: "",
-					machine: "equilibrius",
+					machine: "kestrel",
 					attach,
 				},
 			],

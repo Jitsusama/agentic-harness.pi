@@ -33,8 +33,8 @@ const recorded = (name?: string): NodeJS.ProcessEnv => {
 
 describe("this machine's name", () => {
 	it("is its hostname's first label where no node has named it", () => {
-		expect(thisMachine(recorded(), "penelope.local")).toBe("penelope");
-		expect(thisMachine(recorded(), "aquifer")).toBe("aquifer");
+		expect(thisMachine(recorded(), "skiff.local")).toBe("skiff");
+		expect(thisMachine(recorded(), "cistern")).toBe("cistern");
 	});
 
 	// KP0L6A, mycelium #204: a node goes by --machine, else what it
@@ -60,20 +60,20 @@ describe("this machine's name", () => {
 
 		expect(await thisMachineOff(kept, env, "box-42.lan")).toBe("kestrel");
 		expect(
-			await thisMachineOff(failing("ENOENT"), env, "penelope.local"),
+			await thisMachineOff(failing("ENOENT"), env, "skiff.local"),
 			"no node has named it",
-		).toBe("penelope");
+		).toBe("skiff");
 		expect(
-			await thisMachineOff(failing("ENOTDIR"), env, "penelope.local"),
+			await thisMachineOff(failing("ENOTDIR"), env, "skiff.local"),
 			"a file where its folder goes holds no record either",
-		).toBe("penelope");
+		).toBe("skiff");
 		await expect(
-			thisMachineOff(failing("EIO"), env, "penelope.local"),
+			thisMachineOff(failing("EIO"), env, "skiff.local"),
 			"a record there but unread may name another machine",
 		).rejects.toThrow("EIO");
 		for (const said of ["", "  \n", "../osprey"]) {
 			await expect(
-				thisMachineOff(() => Promise.resolve(said), env, "penelope.local"),
+				thisMachineOff(() => Promise.resolve(said), env, "skiff.local"),
 				`a record naming no machine (${JSON.stringify(said)}) is no hostname's`,
 			).rejects.toThrow("it names no machine");
 		}
@@ -81,7 +81,7 @@ describe("this machine's name", () => {
 
 	it("fails on the thread too where the record names no machine", () => {
 		expect(
-			() => thisMachineRead(recorded("  \n"), "penelope.local"),
+			() => thisMachineRead(recorded("  \n"), "skiff.local"),
 			"half written",
 		).toThrow("it names no machine");
 		expect(() => thisMachineRead(recorded("../osprey"), "tern.local")).toThrow(
@@ -94,22 +94,22 @@ describe("this machine's name", () => {
 			"kestrel",
 		);
 		rmSync(join(state, "mycelium"), { recursive: true });
-		expect(thisMachineRead(recorded(), "penelope.local"), "none named it").toBe(
-			"penelope",
+		expect(thisMachineRead(recorded(), "skiff.local"), "none named it").toBe(
+			"skiff",
 		);
 		writeFileSync(join(state, "mycelium"), "a file where its folder goes");
-		expect(thisMachineRead(recorded(), "penelope.local")).toBe("penelope");
+		expect(thisMachineRead(recorded(), "skiff.local")).toBe("skiff");
 		rmSync(join(state, "mycelium"));
 		mkdirSync(join(state, "mycelium", "machine"), { recursive: true });
 		expect(
-			() => thisMachineRead(recorded(), "penelope.local"),
+			() => thisMachineRead(recorded(), "skiff.local"),
 			"a record there but unread may name another machine",
 		).toThrow("EISDIR");
 	});
 
 	it("takes only what can be a folder's name and a word on a command line", () => {
-		const names: unknown[] = ["penelope", "mac-mini.lan"];
-		const refused: unknown[] = ["-o", "../penelope", "..", "", 7];
+		const names: unknown[] = ["skiff", "mac-mini.lan"];
+		const refused: unknown[] = ["-o", "../skiff", "..", "", 7];
 		expect(names.filter((name) => !isMachineName(name))).toEqual([]);
 		expect(refused.filter((name) => isMachineName(name))).toEqual([]);
 	});

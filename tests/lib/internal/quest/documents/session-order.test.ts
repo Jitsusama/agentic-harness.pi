@@ -38,14 +38,14 @@ const attached: QuestSession = {
 	status: "active",
 	instanceId: "i1",
 	process: {
-		hostId: "optimus",
+		hostId: "osprey",
 		pid: 953_146,
 		startToken: "Sun Nov 22 22:02:03 2026",
 		bootToken: "34c96fb4",
 		startTicks: 12_928_447,
 		hosted: { host: "work-background", session: "s1", owner },
 	},
-	terminal: { driverId: "kitty", value: "7", hostId: "optimus", scope: "s" },
+	terminal: { driverId: "kitty", value: "7", hostId: "osprey", scope: "s" },
 };
 
 /**
@@ -59,7 +59,7 @@ const reread: QuestSession = {
 	status: "active",
 	instanceId: "i1",
 	process: {
-		hostId: "optimus",
+		hostId: "osprey",
 		pid: 953_146,
 		startToken: "Sun Nov 22 22:02:03 2026",
 		hosted: {
@@ -75,7 +75,7 @@ const reread: QuestSession = {
 		bootToken: "34c96fb4",
 		startTicks: 12_928_447,
 	},
-	terminal: { scope: "s", hostId: "optimus", value: "7", driverId: "kitty" },
+	terminal: { scope: "s", hostId: "osprey", value: "7", driverId: "kitty" },
 };
 
 describe("a session written into a shared quest README", () => {
@@ -136,7 +136,7 @@ describe("a session written into a shared quest README", () => {
 				"    status: active",
 				"    instanceId: i1",
 				"    process:",
-				"      hostId: optimus",
+				"      hostId: osprey",
 				"      pid: 953146",
 				"      startToken: Sun Nov 22 22:02:03 2026",
 				"      bootToken: 34c96fb4",
@@ -153,7 +153,7 @@ describe("a session written into a shared quest README", () => {
 				"      driverId: kitty",
 				'      value: "7"',
 				"      scope: s",
-				"      hostId: optimus",
+				"      hostId: osprey",
 				"---",
 			].join("\n"),
 		);

@@ -71,7 +71,7 @@ describe("move notes", () => {
 
 	it("reads no note that names no file, nowhere to go, or isn't one", () => {
 		expect(moveNoteFrom({ ...note(), sessionFile: "a.jsonl" })).toBeUndefined();
-		expect(moveNoteFrom({ ...note(), to: "penelope" })).toBeUndefined();
+		expect(moveNoteFrom({ ...note(), to: "skiff" })).toBeUndefined();
 		expect(moveNoteFrom({ ...note(), addresses: [7] })).toBeUndefined();
 		expect(moveNoteFrom("note")).toBeUndefined();
 		writeFileSync(join(folder, "half.json"), "{");

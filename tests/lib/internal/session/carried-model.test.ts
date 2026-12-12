@@ -43,13 +43,13 @@ describe("the model carried across a rollover", () => {
 
 describe("how a provider authenticated", () => {
 	it("keeps its registration's key, address and headers, with the variables they name", () => {
-		const env = { SHOPIFY_PROXY_KEY: "k", TAG: "t", UNUSED: "u" };
+		const env = { HARBOUR_PROXY_KEY: "k", TAG: "t", UNUSED: "u" };
 		// biome-ignore lint/suspicious/noTemplateCurlyInString: pi's braced variable reference, read as written.
 		const tag = "${TAG}-$$5";
 		expect(
 			authOf(
 				{
-					apiKey: "$SHOPIFY_PROXY_KEY",
+					apiKey: "$HARBOUR_PROXY_KEY",
 					baseUrl: "https://proxy.invalid/apis/anthropic",
 					headers: { tag, count: 3 },
 				},
@@ -57,11 +57,11 @@ describe("how a provider authenticated", () => {
 			),
 		).toEqual({
 			config: {
-				apiKey: "$SHOPIFY_PROXY_KEY",
+				apiKey: "$HARBOUR_PROXY_KEY",
 				baseUrl: "https://proxy.invalid/apis/anthropic",
 				headers: { tag },
 			},
-			variables: { SHOPIFY_PROXY_KEY: "k", TAG: "t" },
+			variables: { HARBOUR_PROXY_KEY: "k", TAG: "t" },
 		});
 	});
 
