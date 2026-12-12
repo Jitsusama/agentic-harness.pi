@@ -7,7 +7,7 @@ import {
 	LSOF_LIMIT_MS,
 	listedOpenFiles,
 	type RunProgram,
-} from "../../../extensions/work-integration/open-files.ts";
+} from "../../../lib/core/work/open-files.ts";
 
 /** The asking account and its own process. */
 const LISTER = { uid: 501, pid: 4242 };

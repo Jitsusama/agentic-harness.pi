@@ -118,7 +118,7 @@ vi.mock("../../extensions/quest-workflow/config.ts", () => ({
 	},
 }));
 
-vi.mock("../../extensions/work-integration/sweep.ts", async (original) => ({
+vi.mock("../../lib/core/work/busy-among.ts", async (original) => ({
 	...(await original<object>()),
 	seesEveryProcess: async () => seen.seesAll,
 	listsFirstProcess: async () => seen.listsFirst,

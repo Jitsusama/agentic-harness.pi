@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { treeDir } from "../../../extensions/work-integration/broker.ts";
 import { GLYPH } from "../../../extensions/work-integration/render.ts";
-import { seesEveryProcess } from "../../../extensions/work-integration/sweep.ts";
+import { seesEveryProcess } from "../../../lib/core/work/busy-among.ts";
 import { createTreeMemory } from "../../../lib/core/work/memory.ts";
 import { GUARD_WORDS, strandedDir } from "../../../lib/core/work/stranded.ts";
 import { gitRules } from "../../../lib/internal/sandbox/sandbox.ts";

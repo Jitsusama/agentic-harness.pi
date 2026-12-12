@@ -9,7 +9,7 @@ import {
 	busyAmongBy,
 	listsFirstProcess,
 	type ProcessReads,
-} from "../../../extensions/work-integration/sweep.ts";
+} from "../../../lib/core/work/busy-among.ts";
 
 /** The link the machine's own process namespace has. */
 const HOST = "pid:[4026531836]";

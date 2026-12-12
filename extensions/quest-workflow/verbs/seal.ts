@@ -59,12 +59,15 @@ import {
 	refuse,
 } from "./shared.ts";
 import {
+	askedWhoElse,
 	atItsEnd,
+	keptForAnother,
 	type PruneSaid,
 	prunesSaid,
 	releaserOf,
 	sessionsWithin,
 	unsaidEnded,
+	type Within,
 	whyItStands,
 } from "./tree-ended.ts";
 
@@ -150,25 +153,41 @@ async function pruneAllTreesOnQuest(
 		// rather than from one snapshot taken before the loop: the
 		// awaits below yield the event loop, so another session can
 		// attach into a tree we are about to prune and must be seen.
-		const within = sessionsWithin(state, tree.path, () =>
-			readSessionsFromQuest(state),
-		);
-		const { attached } = within;
-		if (attached.length > 0) {
-			// Its folder isn't taken from under a session that stands in
-			// it, the sealing one included: its every next command would
-			// fail. The road said is one that works.
+		const standing = () =>
+			sessionsWithin(state, tree.path, () => readSessionsFromQuest(state));
+		// Its folder isn't taken from under a session that stands in
+		// it, the sealing one included: its every next command would
+		// fail. The road said is one that works.
+		const keeps = (within: Within): boolean => {
+			if (within.attached.length === 0) return false;
 			blocked.push({ path: tree.path, reason: whyItStands(within) });
-			continue;
-		}
+			return true;
+		};
+		const before = standing();
+		if (keeps(before)) continue;
 		const provider = releaserOf(tree);
 		if (!provider) {
 			blocked.push({ path: tree.path, reason: "no applicable provider" });
 			continue;
 		}
+		// The machine is asked who else stands in the tree, which walks
+		// every process and yields. So the stop and the quest's own
+		// sessions are read again once it has answered, and nothing
+		// yields between that read and the prune.
+		const asked = await askedWhoElse(state, tree, provider, before);
+		if (signal?.aborted) break;
+		const within = standing();
+		if (keeps(within)) continue;
+		// Nor from under a live session of another quest that the
+		// machine named there.
+		const another = keptForAnother(asked);
+		if (another !== undefined) {
+			blocked.push({ path: tree.path, reason: another });
+			continue;
+		}
 		// The quest's work is ending, so a provider may keep what the
 		// tree holds uncommitted and remove it, and says here where.
-		const end = atItsEnd(state, tree, provider, within, said);
+		const end = atItsEnd(state, tree, provider, within, said, asked);
 		try {
 			await provider.release({
 				path: tree.path,
