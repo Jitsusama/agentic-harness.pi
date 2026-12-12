@@ -471,6 +471,32 @@ describe("a look of a session a carry closed here", () => {
 
 		expect(states()).toEqual({ "Notes 1": "waiting" });
 	});
+
+	// An ending the records don't gainsay and another machine saying
+	// the look agree: it is theirs, whoever carries on its quest here.
+	it("leaves on another machine's word where its session ended here with no carry", async () => {
+		const look = pointed("S2", 1, "Q2");
+		const sibling = presence({ session: "S7", quest: "Q2" });
+		const ended = closed("S2");
+		const there = elsewhere("S2", [look]);
+
+		await turn([sibling, ended, there], [sibling, there], [ended]);
+
+		expect(states()).toEqual({
+			"Notes 1": "resolved, its session ended",
+		});
+	});
+
+	it("stays where it arrived here again and the ending heard here says no time", async () => {
+		pointed("S2");
+		carried("S2");
+		arrived("S2", left + 90_000);
+		const stale = closed("S2", { ended: "no time" });
+
+		await turn([stale], [], [stale]);
+
+		expect(states()).toEqual({ "Notes 1": "waiting" });
+	});
 });
 
 describe("a look just written where its session arrives", () => {
