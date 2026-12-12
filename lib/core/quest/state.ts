@@ -65,6 +65,16 @@ export interface QuestState {
 	 */
 	readonly sessionRuns?: (session: QuestSession) => string | undefined;
 
+	/**
+	 * Whether anything on this machine stands within the tree at `path`
+	 * beyond the quest's own sessions, whoever's quest it is, or nothing
+	 * where the machine can't say, asked before a tree's provider is
+	 * told the tree's work has ended. Only a suite sets this: unset, the
+	 * machine itself is asked, by its processes and its live sessions'
+	 * folders.
+	 */
+	readonly standsWithin?: (path: string) => Promise<boolean | undefined>;
+
 	/** Absolute path to the loaded quest's directory. */
 	questDir: string | null;
 	/** The loaded quest's id (QEST-...). */
@@ -173,11 +183,13 @@ export function createQuestState(opts: {
 	sessionRetentionDays?: number;
 	inUse?: WorkspaceUsers;
 	sessionRuns?: (session: QuestSession) => string | undefined;
+	standsWithin?: (path: string) => Promise<boolean | undefined>;
 }): QuestState {
 	return {
 		questsRoot: opts.questsRoot,
 		...(opts.inUse ? { inUse: opts.inUse } : {}),
 		...(opts.sessionRuns ? { sessionRuns: opts.sessionRuns } : {}),
+		...(opts.standsWithin ? { standsWithin: opts.standsWithin } : {}),
 		autoloadFromCwd: opts.autoloadFromCwd ?? true,
 		sessionRetentionDays:
 			opts.sessionRetentionDays ?? DEFAULT_SESSION_RETENTION_DAYS,

@@ -8,9 +8,10 @@
  * refuse. So the word is said only where all of this holds: the quest
  * scaffolded the tree, no other live quest tracks it, the provider
  * asked is the one the tree's record names, the quest's sessions were
- * read whole, and no session of it stands within the tree. Anything
- * short of that is a release as it always was, which a provider
- * refuses where the tree holds work.
+ * read whole, no session of it stands within the tree, and the machine
+ * says nothing else does either: no process and no live session,
+ * whoever's quest it is. Anything short of that is a release as it
+ * always was, which a provider refuses where the tree holds work.
  *
  * Known wrong, each a read that fails toward the word: an entry of the
  * quest's sessions that won't parse is left out of a read that still
@@ -27,6 +28,8 @@ import {
 	resolveTreeProvider,
 	type TreeProvider,
 } from "../../../lib/core/tree/index.ts";
+import { busyAmong } from "../../../lib/core/work/busy-among.ts";
+import { resolvedPath } from "../../../lib/core/work/in-use.ts";
 import { oneLine } from "../../../lib/core/work/stranded.ts";
 import { logInUseAmong } from "../../../lib/internal/carry/log-in-use.ts";
 import {
@@ -178,9 +181,11 @@ function readWhole(
  * swapped for another or parks, so one a pi here still runs, or may,
  * still counts.
  *
- * Known wrong: only the quest's own records are asked after, so a
- * session of another quest, or of none, that stands in the tree is
- * not seen.
+ * Only the quest's own records are asked after here, so a session
+ * of another quest, or of none, that stands in the tree keeps no
+ * prune from being asked. The machine is asked of those before the
+ * tree's provider is told its work has ended (`standsHere`), so such
+ * a tree goes only as it always did, where it holds no work.
  */
 function standingWithin(
 	sessions: readonly QuestSession[],
@@ -348,8 +353,52 @@ export function prunesSaid(said: readonly PruneSaid[]): string | undefined {
 }
 
 /**
- * Why a release of `tree` by `provider` isn't told its work has ended,
- * or nothing where the header above holds.
+ * Whether anything on this machine stands within the tree at `path`,
+ * whoever's quest it is: a process that works in it, runs from it or
+ * holds a file of it open, or a live session whose folder lies in it,
+ * as the sweep asks before it takes a tree (`busyAmong`). Nothing
+ * where the machine can't say, as in a pid namespace of its own, on
+ * a room or in a fence, or where the asking fails. Asked by the
+ * tree's real path, which is what the kernel names a folder by.
+ */
+export async function standsHere(
+	path: string,
+	among: typeof busyAmong = busyAmong,
+): Promise<boolean | undefined> {
+	const real = resolvedPath(path);
+	try {
+		return (await among([real]))?.has(real);
+	} catch {
+		// A reading that failed names nobody, which is not nobody there.
+		return undefined;
+	}
+}
+
+/**
+ * Why a tree no session of the quest stands within still isn't said
+ * to have ended, by what `stands` says of it, or nothing where nothing
+ * else on the machine stands there. A cell sprouted into a tree its
+ * orchestrator's quest cut is a session of a quest of its own, which
+ * tracks nothing: told the tree's work had ended, a provider would
+ * put that cell's work aside and take its folder from under it.
+ */
+async function whyStoodIn(
+	path: string,
+	stands: NonNullable<QuestState["standsWithin"]>,
+): Promise<string | undefined> {
+	const stood = await stands(path);
+	if (stood === undefined) {
+		return "this machine couldn't say whether a process or a live session stands within it";
+	}
+	return stood
+		? "a process or a live session on this machine stands within it, whoever's quest it is"
+		: undefined;
+}
+
+/**
+ * Why a release of `tree` by `provider` isn't told its work has ended
+ * by what the quest's own record says, or nothing where that part of
+ * the header above holds.
  */
 function whyWithheld(
 	state: QuestState,
@@ -383,7 +432,9 @@ export function unsaidEnded(withheld: string | undefined): string {
  * What a release of `tree` by `provider` is told beside its path:
  * that its work has ended, with a way to say a line, where the header
  * above holds, and nothing otherwise. `within` is who stands within
- * the tree, as `sessionsWithin` read it.
+ * the tree, as `sessionsWithin` read it; the machine is asked who else
+ * does only where nothing in the quest's own record withholds the
+ * word, and last, so nothing but the release follows its answer.
  *
  * Each line is kept in `said` and written to the Journey of the quest
  * loaded as this is asked, the moment it is said, so it stands
@@ -396,26 +447,25 @@ export function unsaidEnded(withheld: string | undefined): string {
  * took of this release, and one said once the release has settled,
  * are not heard: `settled` closes it.
  */
-export function atItsEnd(
+export async function atItsEnd(
 	state: QuestState,
 	tree: QuestTree,
 	provider: TreeProvider,
 	within: Within,
 	said: PruneSaid[],
-): {
+): Promise<{
 	told: Pick<ReleaseTreeInput, "ended" | "say">;
 	settled: () => void;
 	/** Why the provider is not told the tree's work has ended, where it isn't. */
 	withheld?: string;
-} {
+}> {
 	const questDir = state.questDir;
-	const withheld = whyWithheld(state, tree, provider, within);
+	const withheld = questDir
+		? (whyWithheld(state, tree, provider, within) ??
+			(await whyStoodIn(tree.path, state.standsWithin ?? standsHere)))
+		: "no quest is loaded";
 	if (!questDir || withheld !== undefined) {
-		return {
-			told: {},
-			settled: () => undefined,
-			withheld: withheld ?? "no quest is loaded",
-		};
+		return { told: {}, settled: () => undefined, withheld };
 	}
 	let open = true;
 	const lines: string[] = [];

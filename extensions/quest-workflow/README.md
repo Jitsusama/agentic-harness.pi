@@ -204,7 +204,15 @@ shipped and tested.
   `say` throws where the Journey can't take a line, on a ninth,
   and on one that says nothing. The word goes
   only to the provider the tree's record names, of a tree no other
-  live quest tracks, with the quest's sessions read whole; a live
+  live quest tracks, with the quest's sessions read whole, and only
+  once the machine says nothing else stands within the tree: no
+  process that works in it, runs from it or holds a file of it
+  open, and no live session whose folder lies in it, whoever's
+  quest it is (`lib/core/work/busy-among.ts`, as the sweep asks
+  before it takes a tree). So a cell sprouted into a tree another
+  quest cut keeps the work it holds there in place. Where something
+  does, or the machine can't say, as on a room or in a fence, the
+  word is withheld and a release that then fails says which. A live
   quest's `tree-release` says neither, and the built-in provider
   reads neither. `tree-adopt`'s
   answer says that adopting wrote no tree record,

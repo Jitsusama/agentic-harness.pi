@@ -168,7 +168,7 @@ async function pruneAllTreesOnQuest(
 		}
 		// The quest's work is ending, so a provider may keep what the
 		// tree holds uncommitted and remove it, and says here where.
-		const end = atItsEnd(state, tree, provider, within, said);
+		const end = await atItsEnd(state, tree, provider, within, said);
 		try {
 			await provider.release({
 				path: tree.path,

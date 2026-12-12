@@ -169,15 +169,13 @@ describe("what the machine itself says of who stands within a tree", () => {
 		expect(said).toBe(stands);
 	});
 
-	it.each([
+	it.each<[string, () => Promise<undefined>]>([
 		["the machine can't say", async () => undefined],
 		[
 			"the asking fails",
-			async () => {
-				throw new Error("EMFILE: too many open files");
-			},
+			() => Promise.reject(new Error("EMFILE: too many open files")),
 		],
-	] as const)("says nothing where %s", async (_, among) => {
+	])("says nothing where %s", async (_, among) => {
 		expect(await standsHere(join(fixture.root, "tree"), among)).toBeUndefined();
 	});
 

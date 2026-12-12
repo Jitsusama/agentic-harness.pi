@@ -526,7 +526,7 @@ export async function treeRelease(
 	const said: PruneSaid[] = [];
 	const end =
 		within.sealed && !force
-			? atItsEnd(state, target, provider, within, said)
+			? await atItsEnd(state, target, provider, within, said)
 			: undefined;
 	const told = () => {
 		const lines = prunesSaid(said);
