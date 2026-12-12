@@ -978,6 +978,14 @@ rested or found another running, and it keeps, for the rest of its
 day, what an earlier sweep learnt of a tree it didn't reach, since a
 run asks for two minutes and the next begins with what it left.
 
+`tidy` and `reclaim` ask one tree at a time as well, as does every
+other reader of a repository's worktrees: on 12 December a `tidy`
+that named no tree asked seventeen trees of a very large repository
+eight at once, read 44,731 MiB from the disk, and the kernel twice
+gave up reclaiming memory. They still ask every tree no session
+holds, each for a minute at most, and remember no answer: a bound on
+how many one call asks is not built yet.
+
 An ended tree kept for holding more than a branch no remote holds, or
 for sitting at a commit no branch or tag holds, is remembered in
 `ended-kept.json`, beside the lock, at the stamp an idle tree's keep

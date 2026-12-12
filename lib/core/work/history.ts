@@ -88,12 +88,6 @@ interface WorktreeAsk {
 	 */
 	readonly statusExec?: Exec;
 	/**
-	 * How many trees are asked their status at once, so a caller running
-	 * beside the person's work can ask one at a time.
-	 * {@link STATUS_AT_ONCE} when absent.
-	 */
-	readonly atOnce?: number;
-	/**
 	 * Which of the trees asked goes first, the rest following in git's
 	 * order and round to it; the first by default.
 	 */
@@ -117,12 +111,6 @@ interface WorktreeAsk {
 	 */
 	readonly claimed?: (path: string) => boolean;
 }
-
-/**
- * How many trees are asked their status at once. A status in a World
- * tree took 0.03 s to 0.8 s at load 35, and World had 253 trees.
- */
-const STATUS_AT_ONCE = 8;
 
 /**
  * Every status read here goes without git's fsmonitor daemon. Where it
@@ -492,36 +480,29 @@ export function createGitHistory(deps: { exec: Exec }): WorkHistory {
 			const statusExec = options.statusExec ?? deps.exec;
 			const dirty = new Set<string>();
 			const unread = new Set<string>();
-			const waiting = asking[Symbol.iterator]();
-			const ask = async (): Promise<void> => {
-				for (let next = waiting.next(); !next.done; next = waiting.next()) {
-					const { path } = next.value;
-					// No optional locks, so asking leaves each tree's index as its
-					// session had it rather than rewriting thousands of them a run.
-					const state = await statusExec("git", [
-						"-C",
-						path,
-						...NO_FSMONITOR,
-						"--no-optional-locks",
-						"status",
-						"--porcelain=v1",
-						"--untracked-files=normal",
-					]);
-					if (state.code !== 0) unread.add(path);
-					else if (state.stdout.trim() !== "") dirty.add(path);
-				}
-			};
-			await Promise.all(
-				Array.from(
-					{
-						length: Math.min(
-							Math.max(1, options.atOnce ?? STATUS_AT_ONCE),
-							asking.length,
-						),
-					},
-					ask,
-				),
-			);
+			// One tree at a time, whoever asks. A status walks a tree's
+			// every folder, and several at once stand in line for the disk
+			// with the person's own work: on 25 November eight at once, in
+			// one repository's worktrees, stood seven deep while a browser
+			// waited up to 11 s on the file system, and on 12 December eight
+			// at once across seventeen trees of a very large repository read
+			// 44,731 MiB and the kernel twice gave up reclaiming memory.
+			// Nobody who asks is in that hurry.
+			for (const { path } of asking) {
+				// No optional locks, so asking leaves each tree's index as its
+				// session had it rather than rewriting thousands of them a run.
+				const state = await statusExec("git", [
+					"-C",
+					path,
+					...NO_FSMONITOR,
+					"--no-optional-locks",
+					"status",
+					"--porcelain=v1",
+					"--untracked-files=normal",
+				]);
+				if (state.code !== 0) unread.add(path);
+				else if (state.stdout.trim() !== "") dirty.add(path);
+			}
 			const kept = await held(treePath, [
 				...new Set(
 					asking

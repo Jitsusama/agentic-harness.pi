@@ -189,14 +189,6 @@ const GIT_WORKTREE = "git-worktree";
 export const PUSHED_SETTLE_MS = 24 * 60 * 60 * 1000;
 
 /**
- * How many trees a sweep asks git's status of at once. On 25 November
- * eight at once, in core.nix's worktrees, stood seven deep waiting on
- * the disk while Joel's browser waited up to 11 s on the file system's
- * commits, and a sweep is never in a hurry.
- */
-const SWEEP_STATUS_AT_ONCE = 1;
-
-/**
  * How often at most a sweep writes the idle verdicts it is making: each
  * write is the whole file, a few hundred kilobytes once a thousand trees
  * are kept, so not once a tree; and a run stopped midway, by a switch or
@@ -3011,7 +3003,6 @@ async function sweepRepository(
 			{
 				claimed: (path) => spendable.has(resolved(path)),
 				kept: (path) => !ours.has(resolved(path)) || heavy.has(resolved(path)),
-				atOnce: SWEEP_STATUS_AT_ONCE,
 				rank: held.rank,
 				statusExec,
 			},
