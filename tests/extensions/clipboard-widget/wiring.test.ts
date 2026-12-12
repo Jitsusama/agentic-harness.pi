@@ -48,6 +48,8 @@ beforeEach(() => {
 	chmodSync(wlPaste, 0o755);
 	vi.stubEnv("PATH", `${scratch}${delimiter}${process.env.PATH ?? ""}`);
 	vi.stubEnv("WAYLAND_DISPLAY", "wayland-test");
+	// Every start takes old pasted pictures away: never the machine's own.
+	vi.stubEnv("PI_PASTED_DIR", join(scratch, "pi-pasted"));
 	vi.stubEnv("TERMUX_VERSION", undefined);
 	// The runner may itself be a held pi; each test here says whether it is.
 	vi.stubEnv("MYCELIUM_HELD", undefined);

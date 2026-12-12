@@ -18,7 +18,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	KEPT_MS,
 	leavePasted,
@@ -38,6 +38,7 @@ beforeEach(() => {
 	mkdirSync(root, { mode: 0o700 });
 });
 afterEach(() => {
+	vi.restoreAllMocks();
 	chmodSync(root, 0o700);
 	rmSync(scratch, { recursive: true, force: true });
 });
@@ -239,6 +240,81 @@ describe("where it takes nothing at all", () => {
 		expect(leavePasted(root, NOW)).toEqual({ files: 0, folders: 0 });
 
 		expect(existsSync(stray), "the stray file").toBe(true);
+	});
+
+	// The writer makes each folder its owner's alone and refuses a root
+	// others may write: what others may write, others may have filled.
+	it("is a root others may write", () => {
+		const picture = file(session("s1"), "pi-clipboard-aaaa.png", OLD);
+		chmodSync(root, 0o777);
+
+		expect(leavePasted(root, NOW)).toEqual({ files: 0, folders: 0 });
+
+		expect(existsSync(picture), "the picture").toBe(true);
+	});
+
+	it("is a session's folder its group may write, which stops nothing after it", () => {
+		const shared = session("a-shared");
+		const picture = file(shared, "pi-clipboard-aaaa.png", OLD);
+		chmodSync(shared, 0o770);
+		const open = file(session("b-open"), "pi-clipboard-bbbb.png", OLD);
+
+		expect(leavePasted(root, NOW)).toEqual({ files: 1, folders: 0 });
+
+		expect(existsSync(picture), "the shared folder's picture").toBe(true);
+		expect(existsSync(open), "the one after it").toBe(false);
+	});
+
+	it("is a pieces folder others may write", () => {
+		const parts = join(session("s1"), ".parts-0b0e6a52-aaaa");
+		mkdirSync(parts, { mode: 0o700 });
+		const piece = file(parts, "0", OLD);
+		chmodSync(parts, 0o707);
+		aged(parts, OLD);
+
+		expect(leavePasted(root, NOW)).toEqual({ files: 0, folders: 0 });
+
+		expect(existsSync(piece), "the piece").toBe(true);
+	});
+
+	it("is a pieces folder that is a link", () => {
+		const real = join(scratch, "real");
+		mkdirSync(real, { mode: 0o700 });
+		const piece = file(real, "0", OLD);
+		aged(real, OLD);
+		const link = join(session("s1"), ".parts-0b0e6a52-aaaa");
+		symlinkSync(real, link);
+		lutimesSync(link, OLD / 1000, OLD / 1000);
+
+		expect(leavePasted(root, NOW)).toEqual({ files: 0, folders: 0 });
+
+		expect(existsSync(piece), "what the link leads to").toBe(true);
+	});
+
+	it("is a folder of another account", () => {
+		const picture = file(session("s1"), "pi-clipboard-aaaa.png", OLD);
+		const own = process.getuid?.() ?? 0;
+		vi.spyOn(process, "getuid").mockReturnValue(own + 1);
+
+		expect(leavePasted(root, NOW)).toEqual({ files: 0, folders: 0 });
+
+		expect(existsSync(picture), "the picture").toBe(true);
+	});
+
+	it("is a picture that can't be taken, which stops nothing after it", () => {
+		const closed = session("a-closed");
+		const held = file(closed, "pi-clipboard-aaaa.png", OLD);
+		chmodSync(closed, 0o500);
+		const open = file(session("b-open"), "pi-clipboard-bbbb.png", OLD);
+		try {
+			// Root takes from any folder, so there a closed one is no case.
+			const expected = process.getuid?.() === 0 ? 2 : 1;
+			expect(leavePasted(root, NOW).files).toBe(expected);
+			expect(existsSync(held), "the one it couldn't take").toBe(expected === 1);
+			expect(existsSync(open), "the one after it").toBe(false);
+		} finally {
+			chmodSync(closed, 0o700);
+		}
 	});
 
 	it("is a folder that can't be read, which stops nothing after it", () => {
