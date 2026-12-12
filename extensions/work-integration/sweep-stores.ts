@@ -94,6 +94,14 @@ export function storePasses(): StampedPass[] {
 /** How long a pass over the engine's folders may go on taking. */
 const ENGINE_PASS_MS = 60_000;
 
+/**
+ * The least time between two passes over the engine's folders: one
+ * an hourly run, less the minutes by which a run may begin sooner
+ * after the last than the hour, so that every second run isn't held
+ * off by the one before it.
+ */
+const ENGINE_PASS_EVERY_MS = 55 * 60_000;
+
 /** What a run's pass over the engine's folders is asked with. */
 export interface EnginePassAsking {
 	/** When the sweep this run made began. */
@@ -148,10 +156,11 @@ async function enginePassSaid(asking: EnginePassAsking): Promise<string> {
 	const from = Date.now();
 	const took = await takeEngineFolders({
 		until: from + ENGINE_PASS_MS,
+		everyMs: ENGINE_PASS_EVERY_MS,
 		...asking.pass,
 	});
 	if (took === undefined)
-		return none("a pass began within the hour, or no engine folder stands");
+		return none("a pass began within 55 minutes, or no engine folder stands");
 	const seconds = ((Date.now() - from) / 1000).toFixed(1);
 	return [
 		`engine folders: took ${took.taken}, ${took.bytes} bytes freed on the disk, in ${seconds} s${took.full ? ", stopped full" : ""}`,
