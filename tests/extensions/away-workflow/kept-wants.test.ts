@@ -27,6 +27,7 @@ import {
 	KEPT_FOR_MS,
 	type KeptWant,
 	readKept,
+	readTaken,
 	writeKept,
 } from "../../../lib/internal/session/kept-wants.ts";
 import { ROLLOVER_RECORD } from "../../../lib/internal/session/rollover.ts";
@@ -62,9 +63,10 @@ function kept(named: { session: string | undefined } = { session: "sess-1" }) {
 	const wants = keptWants(inner, {
 		session: () => named.session,
 		load: (session) => readKept(session, dir) ?? [],
-		save: (session, all) => {
+		taken: (session) => readTaken(session, dir),
+		save: (session, all, taken) => {
 			saves += 1;
-			writeKept(session, all, dir);
+			writeKept(session, all, dir, taken);
 		},
 	});
 	return {
@@ -181,6 +183,7 @@ describe("a question and a Blocked: kept on disk", () => {
 			{
 				session: () => "sess-1",
 				load: () => [],
+				taken: () => undefined,
 				save: () => {
 					throw new Error("read-only");
 				},
@@ -420,7 +423,8 @@ describe("a session that rolled onto a fresh log", () => {
 					session: () => "after",
 					load: (session) =>
 						readKept(session, dir) ?? carriedKept(branch, dir, AT.getTime()),
-					save: (session, all) => writeKept(session, all, dir),
+					taken: (session) => readTaken(session, dir),
+					save: (session, all, taken) => writeKept(session, all, dir, taken),
 				},
 			);
 			wants.restore(() => false);
