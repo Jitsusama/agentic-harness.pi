@@ -45,6 +45,9 @@ another in a circle.
 - `local.ts`: what the mesh tools see of the peer.
 - `looks.ts`: asking hosts about the person's looks, and resolving
   those whose change or quest ended.
+- `looks-again.ts`: the looks a rollover's handing on left
+  behind, tried again at each tick of the looks clock, and what
+  the session is told of them.
 - `carry-tells.ts`: how what a carry says reaches the session, as
   a note in its own conversation before that is carried.
 - `own-landed.ts`: asking hosts how the changes a quest's own
