@@ -164,6 +164,24 @@ function answered(log?: string, session = SESSION): string {
 	}
 }
 
+/** A done file from here for `session`, whose id is of any length. */
+function doneOf(session: string): string {
+	return writtenAt(
+		join(workspaces, QUEST, "handover", "desk", `${session}.done.json`),
+		LEFT,
+		JSON.stringify({
+			session,
+			quest: QUEST,
+			cwd: "~",
+			trees: [],
+			at: stampOf(LEFT),
+		}),
+	);
+}
+
+/** What the asking fails with where the failed word can't be opened. */
+const UNREAD = "failed: a carry's failed word can't be read: EACCES";
+
 /** `path` with no right to it for as long as `during` runs. */
 function shut(path: string, during: () => void): void {
 	const mode = lstatSync(path).mode & 0o7777;
@@ -367,7 +385,7 @@ describe("the word that a carry failed that is there and can't be read", () => {
 		expect(answered(log), "its carry closes it while it reads").toBe("carried");
 
 		shut(word, () => {
-			expect(answered(log)).toContain("EACCES");
+			expect(answered(log)).toBe(UNREAD);
 		});
 	});
 
@@ -382,7 +400,19 @@ describe("the word that a carry failed that is there and can't be read", () => {
 		expect(answered(), "it came back while it reads").toBe("back");
 
 		shut(word, () => {
-			expect(answered()).toContain("EACCES");
+			expect(answered()).toBe(UNREAD);
+		});
+	});
+
+	// A done file that holds no stamp is answered by no word, whatever
+	// one holds: one that can't be read changes nothing.
+	it.skipIf(ROOT)("is no matter beside a done file with no stamp", () => {
+		done(workspaces, LEFT, QUEST, undefined);
+		const word = failed(workspaces, LEFT);
+		expect(answered(), "while it reads").toBe("carried");
+
+		shut(word, () => {
+			expect(answered()).toBe("carried");
 		});
 	});
 });
@@ -410,6 +440,23 @@ describe("a record that can't be there", () => {
 		done(workspaces, LEFT);
 
 		expect(answered(undefined, "s".repeat(250))).toBe("ended");
+	});
+
+	// A done file's name is shorter than its word's or a word home's:
+	// an id can name the first and be too long for the others.
+	it("is none where the id is too long for the failed word's name", () => {
+		const long = "s".repeat(240);
+		doneOf(long);
+
+		expect(answered(undefined, long)).toBe("carried");
+	});
+
+	it("is none where the id is too long for a word home's name too", () => {
+		const long = "s".repeat(244);
+		doneOf(long);
+		mkdirSync(join(workspaces, QUEST, "outbox.from-kestrel"));
+
+		expect(answered(undefined, long)).toBe("carried");
 	});
 
 	it("is none in a quest whose handover is a link to itself", () => {
@@ -492,6 +539,16 @@ describe("an asker that isn't sure", () => {
 			const away = carriedAway(asked(workspaces));
 			expect(away?.at).toBe(LEFT);
 			expect(away?.doubted).toContain("couldn't be read (EACCES)");
+		});
+	});
+
+	it.skipIf(ROOT)("doubts one beside a done file set aside as it did", () => {
+		renameSync(done(workspaces, LEFT), asideIn(workspaces));
+		const word = failed(workspaces, LEFT);
+
+		shut(word, () => {
+			expect(carriedAway(asked(workspaces))).toBeUndefined();
+			expect(start(), "a start").toBeUndefined();
 		});
 	});
 });
