@@ -49,7 +49,7 @@ import {
 	postingOn,
 } from "../../lib/core/review/posting/posting.ts";
 import { reportGuard } from "../../lib/guardian/report.ts";
-import { noteWanted } from "../../lib/guardian/wanted.ts";
+import { leftOnItsRow, noteWanted } from "../../lib/guardian/wanted.ts";
 import { isRecord } from "../../lib/internal/record.ts";
 import { noPersonHere } from "../../lib/internal/session/no-person.ts";
 import {
@@ -57,6 +57,7 @@ import {
 	startUnasked,
 	type Unasked,
 } from "../../lib/internal/session/started-ask.ts";
+import { wantsShown } from "../../lib/internal/session/wants.ts";
 import {
 	askedGrant,
 	hasPersonsWindow,
@@ -213,13 +214,24 @@ const YES_SAYS: Record<Act, string> = {
 const ROW_COVERS =
 	"It covers anything else done to the change short of a merge, a close or a comment.";
 
+/** What a row's yes is their word for, as a refusal says it to the session. */
+const ROW_YES = {
+	own: "their yes is their word for this one act",
+	shared:
+		"their yes is their word for it, and for anything else done to the change short of a merge, a close or a comment",
+};
+
 /** What a refusal adds where the act is on a row beside the window's telling. */
-const ROW_TOO =
-	"It stands on a row in their launcher too, where their yes is their word for this one act: you are told at once, and do it then by the same call.";
+const rowToo = (yes: string) =>
+	`It stands on a row in their launcher too, where ${yes}: you are told at once, and do it then by the same call.`;
 
 /** What a refusal adds where the session has no window and the row is all. */
-const ROW_DOES =
-	"The person was told so on a row in their launcher, where their yes is their word for this one act: you are told at once, and do it then by the same call. Until then carry on with what doesn't wait on it, and don't ask them another way.";
+const rowDoes = (yes: string) =>
+	`The person was told so on a row in their launcher, where ${yes}: you are told at once, and do it then by the same call. Until then carry on with what doesn't wait on it, and don't ask them another way.`;
+
+/** What a refusal adds once the person has left the act on its row. */
+const LEFT =
+	"The person left it undone on its row, so it stays undone: don't try it again or ask them another way, and carry on with what doesn't wait on it. It is theirs to ask for, in a line of their own.";
 
 /** What a refusal adds once the person's yes, typed here, does the act. */
 const YES_DOES =
@@ -232,7 +244,10 @@ const YES_DOES =
  * refusal and was refused again. It is a row of the session's own as
  * well, which they answer wherever the session runs; where `session`
  * has no window of theirs a yes can't be typed, so none is promised
- * and the row is all. A session started with no person is laid none.
+ * and the row is all. A session started with no person is laid none,
+ * and a row is promised only where something shows the session's
+ * rows to them: a pi with no interface and no mesh says its rows to
+ * nobody. An act they left on its row is said as left.
  */
 function heldForYes(
 	session: ExtensionContext,
@@ -257,8 +272,10 @@ function heldForYes(
 			"info",
 		);
 	}
-	if (noPersonHere()) return window ? ` ${YES_DOES}` : "";
-	return window ? ` ${YES_DOES} ${ROW_TOO}` : ` ${ROW_DOES}`;
+	if (!fresh && leftOnItsRow(session, key)) return ` ${LEFT}`;
+	if (noPersonHere() || !wantsShown()) return window ? ` ${YES_DOES}` : "";
+	const yes = own ? ROW_YES.own : ROW_YES.shared;
+	return window ? ` ${YES_DOES} ${rowToo(yes)}` : ` ${rowDoes(yes)}`;
 }
 
 /**

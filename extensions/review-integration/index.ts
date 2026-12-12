@@ -29,9 +29,10 @@ import {
 	type ReviewSubstrateApi,
 	registerReviewProvider,
 } from "../../lib/core/review/index.ts";
-import { tellHeldThrough } from "../../lib/guardian/wanted.ts";
+import { rowsHoldPark, tellHeldThrough } from "../../lib/guardian/wanted.ts";
 import { PASS_MOST, TAKEN_UP_AFTER_MS } from "../../lib/internal/files/pass.ts";
 import { declareGuards, GUARDS } from "../../lib/internal/guardian/guards.ts";
+import { PARK_ASK } from "../../lib/internal/session/park.ts";
 import { firstInWindow } from "../../lib/subagent/first-in-window.ts";
 import {
 	ReviewerArtifactsStore,
@@ -399,6 +400,11 @@ export default function reviewIntegration(pi: ExtensionAPI) {
 	// what it says on this one's bus from now (engine.ts, liveBus).
 	rememberBus(pi.events);
 
+	// A session doesn't park while a row of its holds an act for the
+	// person's word: its answer would wake one that holds nothing.
+	let holdPark: ((ask: unknown) => void) | undefined;
+	pi.events.on(PARK_ASK, (data: unknown) => holdPark?.(data));
+
 	const stoppable = withToolCallSignals(pi);
 	registerReviewTool(stoppable);
 	registerSeeTool(stoppable);
@@ -466,9 +472,11 @@ export default function reviewIntegration(pi: ExtensionAPI) {
 		tellHeldThrough(ctx, (content) =>
 			pi.sendMessage(
 				{ customType: HELD_ANSWERED, content, display: true },
-				{ triggerTurn: true, deliverAs: "followUp" },
+				// Into the run under way, since their yes runs from the pick.
+				{ triggerTurn: true, deliverAs: "steer" },
 			),
 		);
+		holdPark = rowsHoldPark(ctx);
 		// Their typed asks for a review are kept while pi starts again,
 		// and taken back by the same session once it has (asked-kept.ts).
 		keepAsks(ctx, event.reason === "startup");

@@ -565,7 +565,7 @@ describe("an act held for the person's word, as a row they answer anywhere", () 
 			expect(park({}, "s-2"), "another session's park").toEqual([]);
 			expect(park({ restart: true }), "a restart").toEqual([]);
 			expect(park({ goesOn: true }), "a park its wake follows").toEqual([]);
-			expect(park("not an ask" as unknown as object)).toEqual([]);
+			expect(() => rowsHoldPark(SESSION)("not an ask")).not.toThrow();
 		});
 
 		it("lowers a row that waited half a day, and waits on it no longer", () => {
