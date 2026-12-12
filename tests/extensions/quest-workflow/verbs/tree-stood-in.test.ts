@@ -56,7 +56,7 @@ afterEach(() => {
 
 /** A process of this made-up machine, counted where it is asked from. */
 const PROCESS = {
-	hostId: "optimus",
+	hostId: "kestrel",
 	pid: 4242,
 	startToken: "t",
 	bootToken: "boot-1",
@@ -130,7 +130,7 @@ function machine(scene: Scene = {}): MachineReads {
 					: "gone",
 			parked: (session) => (scene.parked ?? []).includes(session),
 			rosters: () => ({ holds: new Map(), unread: [] }),
-			host: () => "optimus",
+			host: () => "kestrel",
 			space: () => HOST,
 			boot: () => "boot-1",
 		},
