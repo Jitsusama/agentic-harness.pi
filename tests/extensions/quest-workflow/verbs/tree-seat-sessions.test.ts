@@ -104,7 +104,7 @@ describe("on a room, where a quest's sessions lie beside its README", () => {
 		});
 
 		expect(pruned).toMatchObject({ ok: false });
-		if (!pruned.ok) expect(pruned.guidance).toMatch(/attached/);
+		if (!pruned.ok) expect(pruned.guidance).toMatch(/attached within it/);
 	});
 
 	it("leaves a tree a session is attached inside standing at a retire", async () => {
@@ -123,6 +123,6 @@ describe("on a room, where a quest's sessions lie beside its README", () => {
 		const fm = parseQuestFrontMatter(readFileSync(q.path, "utf8"))?.frontMatter;
 		expect(
 			(fm?.pendingPrune ?? []).find((e) => e.path === treePath)?.reason,
-		).toMatch(/attached session/);
+		).toMatch(/session attached within it/);
 	});
 });
