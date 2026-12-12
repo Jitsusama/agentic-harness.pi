@@ -74,9 +74,9 @@ afterEach(() => {
 
 const change = (id: string): ChangeRef => ({
 	provider: "delta",
-	repo: { key: "delta:shop/world" },
+	repo: { key: "delta:quay/world" },
 	id,
-	label: `shop/world#${id}`,
+	label: `quay/world#${id}`,
 });
 
 /** What a bus was told, by event. */
@@ -122,7 +122,7 @@ describe("a change sent to a queue", () => {
 				"2399124": {
 					state: "merged",
 					title: "Delete Unread Settings",
-					url: "https://delta.example/shop/world/pull/2399124",
+					url: "https://delta.example/quay/world/pull/2399124",
 					mergeCommit: "9c0ffee1",
 					base: "main",
 				},
@@ -137,7 +137,7 @@ describe("a change sent to a queue", () => {
 				data: expect.objectContaining({
 					ref: "world#2399124",
 					what: "Delete Unread Settings",
-					url: "https://delta.example/shop/world/pull/2399124",
+					url: "https://delta.example/quay/world/pull/2399124",
 					person: "Nothing to try.",
 					commit: "9c0ffee1",
 					onto: "main",
@@ -250,12 +250,12 @@ describe("what sends a change to the queue", () => {
 				HEADLESS,
 			);
 
-		await comment("https://delta.example/shop/world/pull/7", "/merge");
-		await comment("https://delta.example/shop/world/pull/8", "Looks good.");
+		await comment("https://delta.example/quay/world/pull/7", "/merge");
+		await comment("https://delta.example/quay/world/pull/8", "Looks good.");
 
 		expect(said).toEqual(["/merge", "Looks good."]);
 		expect(queuedHere().map((one) => one.change.label)).toEqual([
-			"shop/world#7",
+			"quay/world#7",
 		]);
 	});
 });
@@ -269,7 +269,7 @@ async function boundIn(
 	diff: string | Error,
 ): Promise<{ bound: BoundTarget; asked: string[] }> {
 	const asked: string[] = [];
-	const repo = { key: "delta:shop/world", localPath: root };
+	const repo = { key: "delta:quay/world", localPath: root };
 	registerReviewProvider(
 		stubProvider({
 			id: "delta",
@@ -285,7 +285,7 @@ async function boundIn(
 						author: { id: "someone" },
 						base: "main",
 						head: "feature",
-						url: "https://delta.example/shop/world/pull/9",
+						url: "https://delta.example/quay/world/pull/9",
 					}),
 					diff: async () => {
 						asked.push("diff");
@@ -341,7 +341,7 @@ describe("a look at a queued change", () => {
 });
 
 describe("the looks at queued changes where the node senses them", () => {
-	const unitOf = async (ref: ChangeRef) => `changes/delta/shop/world/${ref.id}`;
+	const unitOf = async (ref: ChangeRef) => `changes/delta/quay/world/${ref.id}`;
 
 	/** A tray record telling of change `id` with `fields`. */
 	function told(id: string, fields: Record<string, readonly string[]>): Sensed {
@@ -350,7 +350,7 @@ describe("the looks at queued changes where the node senses them", () => {
 			state: "taken",
 			told: [
 				{
-					unit: `changes/delta/shop/world/${id}`,
+					unit: `changes/delta/quay/world/${id}`,
 					at: "2026-11-09T06:01:00Z",
 					changed: Object.keys(fields),
 					fields,
@@ -417,7 +417,7 @@ describe("the looks at queued changes where the node senses them", () => {
 		await looks.look();
 
 		expect(asked.map((one) => one.said)).toEqual([
-			"changes/delta/shop/world/1 on=checks,state,queue",
+			"changes/delta/quay/world/1 on=checks,state,queue",
 		]);
 		expect(reads).toEqual(["1"]);
 	});

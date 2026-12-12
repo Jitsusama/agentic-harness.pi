@@ -33,7 +33,7 @@ const marked: BodyRenderer = (body, width) =>
 	body.split("\n").map((line) => `<md:${width}>${line}`);
 
 /** The address every panel here is pointed at. */
-const HERE = "shop/world#2000980 · meteorite";
+const HERE = "quay/world#2000980 · meteorite";
 
 /** The rendered panel as one string, which is how a person reads it. */
 function drawn(panel: GatePanel, width = WIDTH): string {
@@ -65,10 +65,10 @@ describe("a gate that looks like its neighbours", () => {
 		// address and a quote is deliberately muted context.
 		const shown = drawn({
 			destination: HERE,
-			context: [{ who: "binks", body: "have a look" }],
+			context: [{ who: "marlo", body: "have a look" }],
 			payload: { as: "replying", body: "done" },
 		});
-		expect(shown).not.toContain("<md:>shop/world");
+		expect(shown).not.toMatch(/<md:\d*>.*quay\/world/);
 		expect(shown.match(/<md:/g)).toHaveLength(1);
 	});
 

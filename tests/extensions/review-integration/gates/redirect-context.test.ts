@@ -77,9 +77,9 @@ describe("what a redirect hands back", () => {
 	});
 
 	it("does the same for a lone item, which is asked as a plain panel", async () => {
-		const ctx = context({ type: "redirect", note: "answer binks first" });
+		const ctx = context({ type: "redirect", note: "answer marlo first" });
 		const decision = await confirmBatch(ctx, "Post This Reply", items(1));
-		expect(decision.redirect).toContain("answer binks first");
+		expect(decision.redirect).toContain("answer marlo first");
 		expect(decision.redirect).toContain("panel 1: the body being sent");
 	});
 

@@ -48,7 +48,7 @@ function labelIndex(label: string): number {
 	return Number(label.slice(1)) - 1;
 }
 
-const CHANGE = { label: "shop/world#1", provider: "meteorite" } as never;
+const CHANGE = { label: "quay/world#1", provider: "meteorite" } as never;
 const BOUND = {
 	provider: { id: "meteorite" },
 	capabilities: { conversation: { reactions: [] } },
@@ -60,7 +60,7 @@ const THREADS = [1, 2, 3].map(
 		({
 			id: `t${n}`,
 			resolved: false,
-			comments: [{ id: `c${n}`, author: { id: "binks" }, body: "have a look" }],
+			comments: [{ id: `c${n}`, author: { id: "marlo" }, body: "have a look" }],
 		}) as unknown as Thread,
 );
 

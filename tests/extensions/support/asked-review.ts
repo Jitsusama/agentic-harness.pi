@@ -10,11 +10,11 @@ import { setGuardReportSink } from "../../../lib/guardian/report.ts";
 import { activate, HEADLESS, toolNamed } from "./review-extension.ts";
 
 export const link = (pull: number) =>
-	`https://github.com/Shopify/world/pull/${pull}`;
+	`https://github.com/Harbour/world/pull/${pull}`;
 
 /** One open change by morgan, as its host answers it, its head at `sha`. */
 export const answered = (pull: number, sha = "abc1234") => ({
-	[`Shopify/world/pulls/${pull}`]: {
+	[`Harbour/world/pulls/${pull}`]: {
 		stdout: JSON.stringify({
 			number: pull,
 			title: "Teach the widget to swim",

@@ -37,7 +37,7 @@ function conversation(failing?: "resolve" | "unresolve") {
 	};
 }
 
-const CHANGE = { label: "shop/world#1" } as never;
+const CHANGE = { label: "quay/world#1" } as never;
 const THREAD = { id: "t1" } as never;
 
 describe("settling a thread behind a reply", () => {

@@ -20,11 +20,11 @@ import {
 	toolNamed,
 } from "../../support/review-extension.ts";
 
-const URL = "https://github.com/Shopify/world/pull/31";
+const URL = "https://github.com/Harbour/world/pull/31";
 
 /** One open change by `author`, read by whoever `signedIn` names. */
 const answers = (author: string, signedIn = "joel"): ExecAnswers => ({
-	"Shopify/world/pulls/31": {
+	"Harbour/world/pulls/31": {
 		stdout: JSON.stringify({
 			number: 31,
 			title: "Teach the widget to swim",

@@ -46,8 +46,8 @@ describe("what a person decided at a write gate", () => {
 
 	it("refuses and keeps the note on a redirect, which used to approve", () => {
 		expect(
-			decisionOf({ type: "redirect", note: "answer binks first" }),
-		).toEqual({ approved: false, redirect: "answer binks first" });
+			decisionOf({ type: "redirect", note: "answer marlo first" }),
+		).toEqual({ approved: false, redirect: "answer marlo first" });
 	});
 
 	it("refuses on cancel", () => {

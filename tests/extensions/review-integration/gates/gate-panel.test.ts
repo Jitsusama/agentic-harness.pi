@@ -38,8 +38,8 @@ function longBody(count: number, tag = "line"): string {
 
 describe("drawing a write gate", () => {
 	it("names the change and the provider, so two attached changes differ", () => {
-		expect(drawn({ destination: "shop/world#2000980 · meteorite" })).toContain(
-			"shop/world#2000980 · meteorite",
+		expect(drawn({ destination: "quay/world#2000980 · meteorite" })).toContain(
+			"quay/world#2000980 · meteorite",
 		);
 	});
 
@@ -73,14 +73,14 @@ describe("drawing a write gate", () => {
 
 	it("keeps the parts in order: destination, context, payload, consequence", () => {
 		const text = drawn({
-			destination: "shop/world#2000980 · meteorite",
+			destination: "quay/world#2000980 · meteorite",
 			where: "policy.go:166 · open",
-			context: [{ who: "binks", body: "the parser ignores unknown fields" }],
-			payload: { as: "replying as joel.gerber", body: "Fixed in 0671cb0." },
+			context: [{ who: "marlo", body: "the parser ignores unknown fields" }],
+			payload: { as: "replying as dana.okafor", body: "Fixed in 0671cb0." },
 			consequence: ["then resolves the thread"],
 		});
 		const at = (needle: string) => text.indexOf(needle);
-		expect(at("shop/world#2000980")).toBeLessThan(at("policy.go:166"));
+		expect(at("quay/world#2000980")).toBeLessThan(at("policy.go:166"));
 		expect(at("policy.go:166")).toBeLessThan(at("the parser ignores"));
 		expect(at("the parser ignores")).toBeLessThan(at("Fixed in 0671cb0."));
 		expect(at("Fixed in 0671cb0.")).toBeLessThan(at("then resolves"));
@@ -88,7 +88,7 @@ describe("drawing a write gate", () => {
 
 	it("shows the payload whole, however long, since that is the point", () => {
 		const text = drawn({
-			destination: "shop/world#2000980",
+			destination: "quay/world#2000980",
 			payload: { body: longBody(40) },
 		});
 		for (let at = 1; at <= 40; at++) expect(text).toContain(`line ${at}`);
@@ -96,8 +96,8 @@ describe("drawing a write gate", () => {
 
 	it("clips a quoted remark, and says it clipped it", () => {
 		const text = drawn({
-			destination: "shop/world#2000980",
-			context: [{ who: "binks", body: longBody(40) }],
+			destination: "quay/world#2000980",
+			context: [{ who: "marlo", body: longBody(40) }],
 		});
 		expect(text).toContain("line 1");
 		expect(text).not.toContain("line 40");
@@ -106,20 +106,20 @@ describe("drawing a write gate", () => {
 
 	it("clips each remark rather than the exchange, so the last is still seen", () => {
 		const text = drawn({
-			destination: "shop/world#2000980",
+			destination: "quay/world#2000980",
 			context: [
-				{ who: "binks", body: longBody(40) },
-				{ who: "evan.lee", body: "fixed in 0671cb0" },
+				{ who: "marlo", body: longBody(40) },
+				{ who: "nia.shaw", body: "fixed in 0671cb0" },
 			],
 		});
-		expect(text).toContain("evan.lee");
+		expect(text).toContain("nia.shaw");
 		expect(text).toContain("fixed in 0671cb0");
 	});
 
 	it("clips the context and not the payload when both are long", () => {
 		const text = drawn({
-			destination: "shop/world#2000980",
-			context: [{ who: "binks", body: longBody(40, "quoted") }],
+			destination: "quay/world#2000980",
+			context: [{ who: "marlo", body: longBody(40, "quoted") }],
 			payload: { body: longBody(40, "sending") },
 		});
 		expect(text).toContain("quoted 1");
@@ -130,42 +130,42 @@ describe("drawing a write gate", () => {
 	it("attributes the payload when it is answering somebody", () => {
 		expect(
 			drawn({
-				destination: "shop/world#2000980",
-				payload: { as: "replying as joel.gerber", body: "Fixed." },
+				destination: "quay/world#2000980",
+				payload: { as: "replying as dana.okafor", body: "Fixed." },
 			}),
-		).toContain("replying as joel.gerber");
+		).toContain("replying as dana.okafor");
 	});
 
 	it("says nothing about attribution for a bare remark", () => {
 		expect(
-			drawn({ destination: "shop/world#2000980", payload: { body: "Fixed." } }),
+			drawn({ destination: "quay/world#2000980", payload: { body: "Fixed." } }),
 		).not.toContain("replying as");
 	});
 
 	it("draws a resolve panel: the exchange, and no payload at all", () => {
 		const text = drawn({
-			destination: "shop/world#2000980",
+			destination: "quay/world#2000980",
 			where: "policy.go:166 · open",
 			context: [
-				{ who: "binks", body: "the parser ignores unknown fields" },
-				{ who: "evan.lee", body: "fixed in 0671cb0" },
+				{ who: "marlo", body: "the parser ignores unknown fields" },
+				{ who: "nia.shaw", body: "fixed in 0671cb0" },
 			],
 		});
-		expect(text).toContain("binks");
-		expect(text).toContain("evan.lee");
+		expect(text).toContain("marlo");
+		expect(text).toContain("nia.shaw");
 		expect(text).not.toContain("\u21b3");
 	});
 
 	it("reads back as plain text, for the redirect to quote", () => {
 		const panel: GatePanel = {
-			destination: "shop/world#2000980 · meteorite",
+			destination: "quay/world#2000980 · meteorite",
 			where: "policy.go:166 · open",
-			context: [{ who: "binks", body: "the parser ignores unknown fields" }],
-			payload: { as: "replying as joel.gerber", body: "Fixed in 0671cb0." },
+			context: [{ who: "marlo", body: "the parser ignores unknown fields" }],
+			payload: { as: "replying as dana.okafor", body: "Fixed in 0671cb0." },
 			consequence: ["then resolves the thread"],
 		};
 		const text = gateText(panel, WIDTH);
-		expect(text).toContain("shop/world#2000980");
+		expect(text).toContain("quay/world#2000980");
 		expect(text).toContain("the parser ignores unknown fields");
 		expect(text).toContain("Fixed in 0671cb0.");
 		expect(text).toContain("then resolves the thread");
@@ -185,8 +185,8 @@ describe("drawing a write gate", () => {
 		// leaves out, so the comparison takes it off each styled row; both
 		// lay out inside it, so the words still break in the same places.
 		const panel: GatePanel = {
-			destination: "shop/world#2000980",
-			context: [{ who: "binks", body: "unknown fields" }],
+			destination: "quay/world#2000980",
+			context: [{ who: "marlo", body: "unknown fields" }],
 			payload: { body: "Fixed." },
 		};
 		const plain = gateText(panel, WIDTH);
@@ -204,16 +204,16 @@ describe("drawing a write gate", () => {
 		// name in the text's colour, its words muted, and a wrapped remark's
 		// later lines muted throughout.
 		const panel: GatePanel = {
-			destination: "shop/world#2000980",
+			destination: "quay/world#2000980",
 			context: [
-				{ who: "C1 binks", body: longBody(12) },
+				{ who: "C1 marlo", body: longBody(12) },
 				{ who: "C2 joel", body: "agreed" },
 			],
 		};
 		const rows = gateLines(panel, fakeTheme(), 60);
 		const said = rows.filter((row) => row.includes("<text>"));
 		expect(said).toEqual([
-			expect.stringMatching(/^ <text> {3}C1 binks:<\/text><muted> /),
+			expect.stringMatching(/^ <text> {3}C1 marlo:<\/text><muted> /),
 			" <text>   C2 joel:</text><muted> agreed</muted>",
 		]);
 		expect(
@@ -244,7 +244,7 @@ describe("drawing a write gate", () => {
 	it("wraps to the width it is given rather than overflowing the panel", () => {
 		const lines = gateLines(
 			{
-				destination: "shop/world#2000980",
+				destination: "quay/world#2000980",
 				payload: { body: "a ".repeat(80).trim() },
 			},
 			fakeTheme(),
