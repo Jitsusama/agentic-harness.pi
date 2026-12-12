@@ -59,7 +59,9 @@ above the session.
 
 The session says each want as it starts and ends, over the bus
 (`session:wants:v1`, see `lib/internal/session/wants.ts`): a
-panel left unanswered for five seconds, calls held while away,
+panel left unanswered (after five seconds where somebody may be
+at its window, at once where its window says nobody is), calls
+held while away,
 an away run ended blocked, or a run ending on a question. A
 want is never read back from a presence file, only heard from
 the process that raised it, so a session restarted waits on
