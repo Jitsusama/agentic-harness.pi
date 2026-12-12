@@ -351,7 +351,7 @@ function lastStamped(
 }
 
 /** Whether the log at `path` holds a message later than `left`. */
-function ranSince(path: string, left: number): boolean {
+export function ranSince(path: string, left: number): boolean {
 	const at = lastStamped(path, messageAt);
 	return at !== undefined && at > left;
 }

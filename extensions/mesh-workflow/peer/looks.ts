@@ -14,6 +14,7 @@ import {
 	type Ending,
 	endingHere,
 } from "../../../lib/internal/carry/closed-here.ts";
+import { logHere } from "../../../lib/internal/carry/log-here.ts";
 import { thisMachineRead } from "../../../lib/internal/machine/machine.ts";
 import { questWorkspacesRoot } from "../../../lib/internal/quest/workspace/workspace-root.ts";
 import { type Census, census } from "../../../lib/mesh/liveness.ts";
@@ -162,19 +163,23 @@ async function askHostsAboutLooks(
  * here: a plain pi's presence says it ended, a hosted conversation's
  * goes, and either reads as an ending. So a look whose session is
  * found gone here, or unheard, stays where a carry closed that session
- * here and nothing has started it here since
+ * here and nothing has started it here since, as far as the carry's
+ * records and the session's log here say
  * (lib/internal/carry/closed-here.ts): it runs on the machine it went
  * to, or, its carry having failed, waits to be opened here again, and
  * his answer is still owed to it. Only another machine's word takes
  * such a look: that the session ended there, or that look said as its
  * own. And a session that left by a carry and arrived here again is
  * heard, until it says anything here, only by its closing as it left:
- * an ending here said before its newest arrival ends no look, and
- * the machine it left saying that look still takes none, since the
- * session that answers it is starting here. The carry's records are read only for a look
- * about to go, once a session each turn; where they can't be read
- * they say nothing either way, and the look waits for a turn that
- * can read them.
+ * an ending here said before its newest arrival, or, where its log
+ * alone says it is back, before the last message that log holds,
+ * ends no look, and the machine it left saying that look still takes
+ * none, since the session that answers it is starting here. The
+ * carry's records are read only for a look about to go, once a
+ * session each turn, and the log looked for only where the session
+ * ever left by a carry; where the records can't be read they say
+ * nothing either way, and the look waits for a turn that can read
+ * them.
  *
  * An arrival writes a look here before its session has said anything
  * here, and for that stretch all that is heard of the session is what
@@ -199,8 +204,10 @@ async function askHostsAboutLooks(
  * for as long as the folder of every quest's scratch is there and
  * can't be looked at; and each turn, for each session whose look is
  * about to go, that folder is listed and its done file looked for in
- * each quest's, once where it never left by a carry and up to three
- * times where it did (closed-here.ts).
+ * each quest's, once where it never left by a carry and up to four
+ * times where it did, with its record here read and, where that
+ * finds its log, the log's end read for each thing asked of it
+ * (closed-here.ts).
  */
 async function endLooksOfEndedCells(
 	dir: string,
@@ -314,6 +321,7 @@ function endingsRead(
 			ending = endingHere(
 				{ workspaces: questWorkspacesRoot(), session, here, now },
 				saidHere(session),
+				() => logHere(session),
 			);
 		} catch {
 			// The carry's records can't be read now: its looks wait a turn.

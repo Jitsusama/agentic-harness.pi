@@ -3,8 +3,9 @@
  * asked with the session's log here
  * (lib/internal/carry/closed-here.ts): a log that holds a message
  * later than the carry left says the session ran here since, whatever
- * done file still stands, and one later than the ending heard says
- * that ending is of an earlier stay.
+ * done file still stands, and, where the log alone says it is back,
+ * one later than the ending heard says that ending is of an earlier
+ * stay.
  */
 
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -13,6 +14,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { endingHere } from "../../../../lib/internal/carry/closed-here.ts";
 import {
+	arrived,
 	asked,
 	done,
 	failed,
@@ -70,6 +72,17 @@ describe("a session whose log here holds a message later than it left", () => {
 		expect(endingHere(asked(workspaces, log), LEFT + 60_000)).toBe("back");
 	});
 
+	// Where a record says it came back, an ending said after that
+	// counts as it did with no log, though a message was written after
+	// the session last said anything.
+	it("ended, of an ending said after its arrival and before that message", () => {
+		done(workspaces, LEFT);
+		arrived(workspaces, LEFT + 30_000);
+		const log = logged(LEFT + 90_000);
+
+		expect(endingHere(asked(workspaces, log), LEFT + 60_000)).toBe("ended");
+	});
+
 	// A start let in on the word that its carry failed sets the done
 	// file aside; where it couldn't, the file stands and the session
 	// ran here all the same.
@@ -79,6 +92,55 @@ describe("a session whose log here holds a message later than it left", () => {
 		const log = logged(LEFT + 30_000);
 
 		expect(endingHere(asked(workspaces, log), LEFT + 60_000)).toBe("ended");
+	});
+});
+
+describe("a session asked of with no log in hand", () => {
+	it("has its log asked for once, where a carry from here stands", () => {
+		done(workspaces, LEFT);
+		const log = logged(LEFT + 90_000);
+		let times = 0;
+		const found = () => {
+			times += 1;
+			return log;
+		};
+
+		expect(endingHere(asked(workspaces), LEFT + 60_000, found)).toBe("back");
+		expect(times).toBe(1);
+	});
+
+	it("is one its carry still closes where no log of it is found", () => {
+		done(workspaces, LEFT);
+
+		expect(endingHere(asked(workspaces), LEFT + 60_000, () => undefined)).toBe(
+			"carried",
+		);
+	});
+
+	it("has no log asked for where it never left by a carry", () => {
+		let times = 0;
+		const found = () => {
+			times += 1;
+			return undefined;
+		};
+
+		expect(endingHere(asked(workspaces), LEFT + 60_000, found)).toBe("ended");
+		expect(times).toBe(0);
+	});
+
+	it("is read with the log in hand, and no other asked for", () => {
+		done(workspaces, LEFT);
+		const log = logged(LEFT - 30_000);
+		let times = 0;
+		const found = () => {
+			times += 1;
+			return undefined;
+		};
+
+		expect(endingHere(asked(workspaces, log), LEFT + 60_000, found)).toBe(
+			"carried",
+		);
+		expect(times).toBe(0);
 	});
 });
 

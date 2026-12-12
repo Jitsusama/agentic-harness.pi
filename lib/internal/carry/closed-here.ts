@@ -9,17 +9,32 @@
  *
  * Two carries close a session and leave it closed. One that stands and
  * that the session has not come back from, as far as these records
- * and the log it is asked with say (went.ts's `carriedAway`): it runs
- * on the machine it went to, or is on its way. And one its node says
- * failed before anything started there, whose done file still stands:
- * it runs nowhere, and waits to be opened here again. A start let in
- * on that word sets the done file aside, and from then the session
- * runs here, so its next ending is one.
+ * and its log here say (went.ts's `carriedAway`): it runs on the
+ * machine it went to, or is on its way. And one its node says failed
+ * before anything started there, whose done file still stands: it
+ * runs nowhere, and waits to be opened here again. A start let in on
+ * that word sets the done file aside, and from then the session runs
+ * here, so its next ending is one.
  *
- * And a session that left by a carry and arrived here again is heard,
- * until it says anything here, only by what this machine last heard
- * of it: its closing as it left. So an ending said before its newest
- * arrival here is of an earlier stay, and ends nothing.
+ * Neither closes a session whose log here holds a message later than
+ * that carry left: it ran here since, whatever done file still
+ * stands. That is all that says so of one the person's variable
+ * opened here over a standing carry, of one whose arrival couldn't
+ * write its record, and of one let in on a failed carry whose done
+ * file couldn't be set aside. A carry ends its session's run before
+ * it writes its done file and lets it take nothing after
+ * (extensions/mesh-workflow/carrying.ts), so no message later than
+ * that is the carry's own.
+ *
+ * And a session that left by a carry and came back is heard, until
+ * it says anything here, only by what this machine last heard of it:
+ * its closing as it left. So an ending said before its newest
+ * arrival here is of an earlier stay, and ends nothing. Where its log
+ * alone says it came back, an ending said before the last message
+ * that log holds is taken as of an earlier stay too. That holds the
+ * ending of one that died here with a message written after it last
+ * said anything, which reads as carried without the log; where a
+ * record says it came back, such an ending counts, as it did.
  *
  * What these records are: files in each quest's scratch, which a
  * command fenced to that quest can write. One that writes a done file
@@ -28,27 +43,43 @@
  * carried session read as ended here. Neither reaches past what the
  * asker does with the answer.
  *
- * What it doesn't see, asked with no log: a session back here with
- * no arrival's record, as one opened here over a standing carry by
- * the person's variable, one whose arrival couldn't write its record,
- * or one whose failed carry's done file couldn't be set aside, reads
- * as carried for as long as that done file stands.
+ * The log is read the same way: whoever can write it, or the record
+ * that names its folder, can have a carried session's ending count
+ * here with a message stamped later than the carry left. A message
+ * is stamped by the machine the session ran on, whose clock is its
+ * own.
+ *
+ * What it doesn't see, where no log of the session is found here: a
+ * session back here with no arrival's record reads as carried for
+ * as long as that done file stands, as it did before the log was
+ * asked for.
  *
  * What it costs to ask: the scratch root looked at and listed once
- * for a session never carried from here, which is most; listed twice,
- * with its done file read whole each time, for one a carry from here
- * stands for; and a third time, with a record looked for in each
- * quest, for one that came back. A root that is there and can't be
- * looked at fails the asking, since it says nothing either way; a
- * quest's own folder that can't be read still reads as holding no
- * carry.
+ * for a session never carried from here, which is most, and no log
+ * asked for; for one ever carried from here, its log asked for
+ * once, the root listed twice, with its done file read whole each
+ * time, and, where a log is found, its end read once for each thing
+ * asked of it and each quest's handover listed for another
+ * machine's done file; the root listed a third time, with a record
+ * looked for in each quest, for one that came back; and listed and
+ * read once more for one only its log says is back. A root that is
+ * there and can't be looked at fails the asking, since it says
+ * nothing either way; a quest's own folder that can't be read still
+ * reads as holding no carry.
  */
 
 import { accessSync, constants, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { arrivalRecordOf } from "./arrival-record.ts";
 import { isMissing } from "./beside-record.ts";
-import { type AwayAsked, carriedAway, carriesHere, writtenAt } from "./went.ts";
+import {
+	type AwayAsked,
+	type Carry,
+	carriedAway,
+	carriesHere,
+	ranSince,
+	writtenAt,
+} from "./went.ts";
 
 /** What a carry's records say of a session heard to end here. */
 export type Ending =
@@ -62,17 +93,43 @@ export type Ending =
 /**
  * What the carry's records say of `asked.session`, which this machine
  * heard end at `said`, in epoch milliseconds, where it heard that at
- * all. Throws where the scratch root is there and can't be looked at.
+ * all. Where `asked` holds no log, `logHere` is asked for the
+ * session's log here, once, and only of a session ever carried from
+ * here. Throws where the scratch root is there and can't be looked
+ * at.
  */
-export function endingHere(asked: AwayAsked, said?: number): Ending {
+export function endingHere(
+	asked: AwayAsked,
+	said?: number,
+	logHere?: () => string | undefined,
+): Ending {
 	if (!lies(asked.workspaces)) return "ended";
 	const carries = carriesHere(asked);
 	if (carries.length === 0) return "ended";
-	const closed =
-		carries.some((carry) => carry.failed !== undefined && !carry.aside) ||
-		carriedAway(asked) !== undefined;
-	if (closed) return "carried";
-	return said !== undefined && arrivedSince(asked, said) ? "back" : "ended";
+	const { log: given, ...bare } = asked;
+	const log = given ?? logHere?.();
+	if (closes(carries, bare, log)) return "carried";
+	if (said === undefined) return "ended";
+	if (arrivedSince(asked, said)) return "back";
+	if (log === undefined || !ranSince(log, said)) return "ended";
+	return closes(carries, bare, undefined) ? "back" : "ended";
+}
+
+/**
+ * Whether a carry of `carries` closes the session `bare` asks of
+ * still, read with its log at `log`, or with none.
+ */
+function closes(
+	carries: readonly Carry[],
+	bare: AwayAsked,
+	log: string | undefined,
+): boolean {
+	const ran = (since: number) => log !== undefined && ranSince(log, since);
+	const failed = carries.some(
+		(carry) => carry.failed !== undefined && !carry.aside && !ran(carry.at),
+	);
+	if (failed) return true;
+	return carriedAway(log === undefined ? bare : { ...bare, log }) !== undefined;
 }
 
 /** Whether the folder at `path` is there; throws where it can't be looked at. */
