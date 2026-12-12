@@ -230,6 +230,20 @@ const PROCESS_WORKERS = Math.min(
 	Math.max(1, Number.parseInt(process.env.PI_HOST_WORKERS ?? "", 10) || 1),
 );
 
+/**
+ * How often a failed process case is asked again: once where the host's
+ * cases must run (`PI_HOST_REQUIRED`, which `pnpm test:host` and `pnpm
+ * test:fenced` set), never otherwise. A host case starts real processes
+ * and measures the machine as much as the code: on 12 December 2026 one
+ * timing case of 248 failed off its head, and the whole gate ran again
+ * to re-ask it, 25 minutes of the one seat that gates merges. A case
+ * that passes at its second asking is named by the run's reporter
+ * (tests/host/end-to-end/support/every-case-ran.mts), never hidden. It
+ * is set here and not as a flag in package.json, which the pi hosts
+ * count as their own code and restart for.
+ */
+const HOST_CASE_RETRIES = process.env.PI_HOST_REQUIRED ? 1 : 0;
+
 // Pi's loader rewrites the @sinclair/typebox imports onto its
 // bundled `typebox` package at runtime. Mirror that mapping for
 // vitest so the same imports work in tests without a separate
@@ -309,6 +323,7 @@ export default defineConfig({
 					// exceptions (PROCESS_WORKERS).
 					fileParallelism: PROCESS_WORKERS > 1,
 					maxWorkers: PROCESS_WORKERS,
+					retry: HOST_CASE_RETRIES,
 					// Given files to run at once, the lane takes a group of its
 					// own, which never runs beside the unit lane's: vitest
 					// refuses two lanes of one group that differ in their

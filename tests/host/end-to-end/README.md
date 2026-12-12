@@ -424,7 +424,7 @@ Linux's /proc are listed as let by, and the run proves the rest. On
 Linux, where merges are gated, nothing is let by.
 
 `pnpm test:host` asks a failed case once more in the same run
-(`--retry=1`), since a timing case that failed off its head cost the
+(`HOST_CASE_RETRIES`, vitest.config.ts), since a timing case that failed off its head cost the
 whole gate run again: 25 minutes on 12 December 2026, with three
 finished heads standing behind it. A case that passes at its second
 asking fails no run and is never hidden: the reporter names each in

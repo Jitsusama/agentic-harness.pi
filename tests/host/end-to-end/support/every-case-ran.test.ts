@@ -4,7 +4,6 @@
  * by only a case whose meta names Linux as its own, on a Mac.
  */
 
-import { readFileSync } from "node:fs";
 import {
 	afterEach,
 	describe,
@@ -252,17 +251,28 @@ describe("the reporter", () => {
 		);
 	});
 
-	it("is given a second asking to name: test:host asks a failed case once more", () => {
-		const { scripts } = JSON.parse(
-			readFileSync(
-				new URL("../../../../package.json", import.meta.url),
-				"utf8",
-			),
-		) as { scripts: Record<string, string> };
+	/** How often the process lane asks a failed case again, with the variable as given. */
+	async function retries(required: string | undefined) {
+		vi.stubEnv("PI_HOST_REQUIRED", required);
+		vi.resetModules();
+		onTestFinished(() => {
+			vi.unstubAllEnvs();
+			vi.resetModules();
+		});
+		const { default: config } = await import("../../../../vitest.config.ts");
+		for (const project of config.test?.projects ?? []) {
+			if (typeof project !== "object" || !("test" in project)) continue;
+			if (project.test?.name === "process") return project.test.retry;
+		}
+		return undefined;
+	}
 
-		expect(scripts["test:host"]).toContain(
-			" vitest run --project process --retry=1 --reporter=default ",
-		);
+	it("is given a second asking to name: where host cases must run, a failed one is asked once more", async () => {
+		expect(await retries("1")).toBe(1);
+	});
+
+	it("has none to name in an ordinary run, which asks each case once", async () => {
+		expect(await retries(undefined)).toBe(0);
 	});
 
 	it("says nothing of asking twice where no case was", () => {
