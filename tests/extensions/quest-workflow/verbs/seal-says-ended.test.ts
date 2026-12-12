@@ -423,7 +423,7 @@ describe("what a release is told of a tree whose work has ended", () => {
 	it.each([
 		[
 			"what the machine said stands within it",
-			{ stoodIn: "session sess-cell stands within it" },
+			{ stoodIn: { why: "session sess-cell stands within it", live: false } },
 			"session sess-cell stands within it",
 		],
 		[
@@ -467,8 +467,10 @@ describe("what a release is told of a tree whose work has ended", () => {
 		};
 
 		expect(await askedWhoElse(state, tree, provider, NOBODY)).toEqual({
-			stoodIn:
-				"this machine couldn't say who else stands within it: EMFILE: too many open files",
+			stoodIn: {
+				why: "this machine couldn't say who else stands within it: EMFILE: too many open files",
+				live: false,
+			},
 		});
 	});
 });

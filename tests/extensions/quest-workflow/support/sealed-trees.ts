@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, vi } from "vitest";
 import { createQuestState } from "../../../../extensions/quest-workflow/state.ts";
 import { handle } from "../../../../extensions/quest-workflow/transitions.ts";
+import type { StoodIn } from "../../../../lib/core/quest/state.ts";
 import {
 	clearTreeProviders,
 	type ReleaseTreeInput,
@@ -38,15 +39,18 @@ const envGuard = createEnvGuard();
  */
 export const running = new Set<string>();
 
+/** What a case has the machine say of a tree: a reason alone is of no live session. */
+type Said = string | StoodIn | undefined;
+
 /**
  * What the machine says of a tree: why its provider isn't told its
  * work has ended, for what else stands within it or couldn't be read,
- * or nothing where nobody does. Nobody does unless a case says so, in
- * place of asking the machine, which a runner in a pid namespace of
- * its own can't answer.
+ * with whether a live session is among it, or nothing where nobody
+ * does. Nobody does unless a case says so, in place of asking the
+ * machine, which a runner in a pid namespace of its own can't answer.
  */
 export const machine: {
-	stands: (path: string) => string | undefined | Promise<string | undefined>;
+	stands: (path: string, own?: string) => Said | Promise<Said>;
 } = {
 	stands: () => undefined,
 };
@@ -55,7 +59,10 @@ export const machine: {
 export const sessionState = () =>
 	createQuestState({
 		questsRoot: join(fixture.root, "quests"),
-		standsWithin: async (path) => machine.stands(path),
+		standsWithin: async (path, own) => {
+			const said = await machine.stands(path, own);
+			return typeof said === "string" ? { why: said, live: false } : said;
+		},
 		sessionRuns: (session) =>
 			running.has(session.id) ? "a pi here runs it" : undefined,
 	});

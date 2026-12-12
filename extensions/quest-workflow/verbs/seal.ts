@@ -61,6 +61,7 @@ import {
 import {
 	askedWhoElse,
 	atItsEnd,
+	keptForAnother,
 	type PruneSaid,
 	prunesSaid,
 	releaserOf,
@@ -177,6 +178,13 @@ async function pruneAllTreesOnQuest(
 		if (signal?.aborted) break;
 		const within = standing();
 		if (keeps(within)) continue;
+		// Nor from under a live session of another quest that the
+		// machine named there.
+		const another = keptForAnother(asked);
+		if (another !== undefined) {
+			blocked.push({ path: tree.path, reason: another });
+			continue;
+		}
 		// The quest's work is ending, so a provider may keep what the
 		// tree holds uncommitted and remove it, and says here where.
 		const end = atItsEnd(state, tree, provider, within, said, asked);

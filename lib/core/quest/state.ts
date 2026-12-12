@@ -24,6 +24,20 @@ import type { WorkspaceUsers } from "../internal/quest/workspace.ts";
 import { DEFAULT_SESSION_RETENTION_DAYS } from "./config.ts";
 import type { Stage } from "./machine.ts";
 
+/** What a machine says of who else stands within a tree. */
+export interface StoodIn {
+	/**
+	 * Why the tree's provider isn't told the tree's work has ended: what
+	 * stands there and what frees it, or what couldn't be read.
+	 */
+	readonly why: string;
+	/**
+	 * Whether a live session is among what stands there, whoever's
+	 * quest it is: the tree isn't taken from under one.
+	 */
+	readonly live: boolean;
+}
+
 /** Runtime state for the loaded quest and focused document. */
 export interface QuestState {
 	/**
@@ -66,14 +80,16 @@ export interface QuestState {
 	readonly sessionRuns?: (session: QuestSession) => string | undefined;
 
 	/**
-	 * Why the provider of the tree at `path` isn't told the tree's work
-	 * has ended, for what else on this machine stands within it beyond
-	 * the quest's own sessions, or for what of the machine couldn't be
-	 * read; nothing where nobody does. Only a suite sets this: unset,
-	 * the machine itself is asked, by its sessions' records, its hosts'
-	 * rosters, the mesh and its processes.
+	 * What else on this machine stands within the tree at `path`,
+	 * beyond the quest's own sessions, or what of the machine couldn't
+	 * be read; nothing where nobody does. `own` is the quest that asks.
+	 * Only a suite sets this: unset, the machine itself is asked, by its
+	 * sessions' records, its hosts' rosters, the mesh and its processes.
 	 */
-	readonly standsWithin?: (path: string) => Promise<string | undefined>;
+	readonly standsWithin?: (
+		path: string,
+		own?: string,
+	) => Promise<StoodIn | undefined>;
 
 	/** Absolute path to the loaded quest's directory. */
 	questDir: string | null;
@@ -183,7 +199,7 @@ export function createQuestState(opts: {
 	sessionRetentionDays?: number;
 	inUse?: WorkspaceUsers;
 	sessionRuns?: (session: QuestSession) => string | undefined;
-	standsWithin?: (path: string) => Promise<string | undefined>;
+	standsWithin?: (path: string, own?: string) => Promise<StoodIn | undefined>;
 }): QuestState {
 	return {
 		questsRoot: opts.questsRoot,

@@ -206,24 +206,31 @@ shipped and tested.
   only to the provider the tree's record names, of a tree no other
   live quest tracks, with the quest's sessions read whole, and only
   once the machine says nothing else stands within the tree,
-  whoever's quest it is (`verbs/tree-stood-in.ts`): no session, of
-  any realm, whose record names a folder in it and that a pi here
-  runs, a holder keeps parked, a host keeps on its roster, was lost
-  or parked within the day, or can't be told of; none on the mesh
-  with its folder there; and no process of this account that works
-  in it, runs a program kept in it or holds a file of it open, read
-  as the sweep reads them before it takes a tree
-  (`lib/core/work/busy-among.ts`). So a cell sprouted into a tree
-  another quest cut keeps the work it holds there in place. Where
-  something does, the word is withheld and a release that then
-  fails names it, so it can be ended and the tree released again;
-  where a read fails, or the processes can't be read at all, as
-  from a room's pi or a fenced command, which count theirs in a
-  namespace of their own, the word is withheld too and the failed
-  release says which read. The asking walks every process, so the
-  quest's own record is read again once it has answered. A live
-  quest's `tree-release` says neither, and the built-in provider
-  reads neither. `tree-adopt`'s
+  whoever's quest it is (`verbs/tree-stood-in.ts`). A live session
+  there keeps the tree, as one of the quest's own does: one, of any
+  realm, whose record names a folder in it and that a pi here runs,
+  a holder keeps parked or a host keeps on its roster, or one of
+  this machine on the mesh with its folder there. So a cell
+  sprouted into a tree another quest cut keeps its folder and the
+  work it holds there, and the answer names it. The word alone is
+  withheld, and the tree goes as it always did where it holds no
+  work, for a session of another quest that has ended and that a
+  restore or a wake brings back (nobody closed it, or it was lost
+  or parked within a day of the later of that and the boot; the
+  answer says until when); for a process of this account that works
+  in the tree, runs a program kept in it or holds a file of it
+  open, read as the sweep reads them before it takes a tree
+  (`lib/core/work/busy-among.ts`); and for a read that failed, a
+  session nothing can be told of, or processes that can't be read
+  at all, as from a room's pi or a fenced command, which count
+  theirs in a namespace of their own. A release that then fails
+  says which, and what frees the tree. One session record this
+  harness doesn't read withholds the word only for a tree it names
+  a folder in, or for every tree where it doesn't say its folder,
+  until the file is mended or removed. The asking walks every
+  process, so the quest's own record and the stop are read again
+  once it has answered. A live quest's `tree-release` says neither,
+  and the built-in provider reads neither. `tree-adopt`'s
   answer says that adopting wrote no tree record,
   so unless a tree record names this session on the tree, a carry
   of the session to another machine is to be counted on leaving

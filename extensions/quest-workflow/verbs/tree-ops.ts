@@ -51,6 +51,7 @@ import {
 	askedWhoElse,
 	atItsEnd,
 	heldByAnotherQuest,
+	keptForAnother,
 	type PruneSaid,
 	prunesSaid,
 	sessionsWithin,
@@ -535,9 +536,23 @@ export async function treeRelease(
 		before.sealed && !force
 			? await askedWhoElse(state, target, provider, before)
 			: undefined;
-	const within = asked === undefined ? before : standing();
+	// A stop pressed while the machine was asked reaches no provider:
+	// one told the tree's work has ended would start on it under a
+	// signal that has already fired.
+	if (signal?.aborted) {
+		return refuse(
+			`Releasing the tree at ${displayPath(target.path)} was stopped while this machine was asked who else stands within it, so its provider was asked nothing.`,
+		);
+	}
+	const within = standing();
 	const keptSince = kept(within);
 	if (keptSince) return keptSince;
+	const another = gone ? undefined : keptForAnother(asked);
+	if (another !== undefined) {
+		return refuse(
+			`Tree at ${displayPath(target.path)} is kept: ${another}. Passing force:true, after confirming with the person, takes it from under what runs there and discards what it holds.`,
+		);
+	}
 	const end =
 		within.sealed && !force
 			? atItsEnd(state, target, provider, within, said, asked)
