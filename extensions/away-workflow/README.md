@@ -178,10 +178,11 @@ clear it.
 
 Each session also says what it is waiting on you for, so a launcher
 can mark it: calls held, a run ended `Blocked:`, a run that ended
-asking you something, or a panel left unanswered: at once where
-nobody has been at the session within the last minute (no key,
-click or focus at its window and no line typed to it), and after
-five seconds where somebody has, or while you are away.
+asking you something, or a panel left unanswered. A panel counts
+after five seconds where you may be at its window: a key, a click
+or focus came there within the last minute, or the window holds
+focus and one came within ten, or nothing watches the window, so
+it can't tell. Elsewhere it counts at once.
 They are said on the bus as `session:wants:v1`
 (`lib/internal/session/wants.ts`), and the mesh writes the one
 waiting longest into the session's presence file. Each ends when you

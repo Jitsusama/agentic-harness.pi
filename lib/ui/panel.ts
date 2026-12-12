@@ -12,7 +12,6 @@
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Key, matchesKey, truncateToWidth } from "@earendil-works/pi-tui";
-import { isAway, typedSince } from "../internal/away/state.ts";
 import {
 	type GivenAnswer,
 	sessionWants,
@@ -20,7 +19,7 @@ import {
 	type WantAsk,
 	waitedOn,
 } from "../internal/session/wants.ts";
-import { lastSeenAt } from "./dock.ts";
+import { holdsFocus, keysWatched, lastSeenAt } from "./dock.ts";
 import { chord, frameRule, frameTitle } from "./frame.ts";
 import { mountPanel, type PanelFactory } from "./mount.ts";
 import { optionValue } from "./option-list.ts";
@@ -49,35 +48,46 @@ import type {
 /** The line a prompt with no title is waited on with. */
 const UNTITLED_WANT = "Waiting for your answer";
 
-/** How long after a sign of the person they count as at the session. */
+/** How long after a sign of the person they count as at the window. */
 const AT_IT_MS = 60_000;
+
+/**
+ * How long after a sign somebody may still be reading a window that
+ * holds focus: the ten minutes after which a gate nobody answered is
+ * taken back (lib/guardian/unanswered.ts).
+ */
+const READING_MS = 600_000;
 
 /**
  * How long a panel put up now stands before it counts as a want. The
  * wait is for a glance: a panel its person answers as it opens says
- * nothing to a launcher. So it is given only where somebody has been
- * at this session within the last minute, by a key, a click, a scroll
- * or focus arriving at its window or by a line typed to it, and while
- * the person is away, when a call held for them answers itself. With
- * nobody at it no glance is coming, and the panel counts at once. A
- * sign dated ahead of the clock, as a clock set back leaves one, is
- * none. It asks only what this session saw of its own person, never
+ * nothing to a launcher, as it never has. So the wait stands wherever
+ * somebody may be at the window: where nothing watches the window,
+ * so who is at it can't be told; where a key, a click, a scroll or
+ * focus arrived within the last minute; and where the window holds
+ * focus and such a sign came within ten, since reading sends none.
+ * Elsewhere no glance is coming, and the panel counts at once. A
+ * window that reports no focus is judged by the minute alone. Words
+ * said to the session are no sign, since a launcher sends them too,
+ * and an absence changes nothing: a panel put up in one is judged as
+ * any other. It asks only what this session's window heard, never
  * how many windows view it.
  */
-function wantAfter(now: number = Date.now()): number {
-	if (isAway()) return WANT_AFTER_MS;
+function wantAfter(): number {
+	if (!keysWatched()) return WANT_AFTER_MS;
 	const seen = lastSeenAt();
-	const atWindow = seen !== undefined && seen <= now && now - seen < AT_IT_MS;
-	const since = new Date(now - AT_IT_MS).toISOString();
-	return atWindow || typedSince(since) ? WANT_AFTER_MS : 0;
+	if (seen === undefined) return 0;
+	const ago = Date.now() - seen;
+	if (ago < AT_IT_MS) return WANT_AFTER_MS;
+	return holdsFocus() === true && ago < READING_MS ? WANT_AFTER_MS : 0;
 }
 
 /**
  * Show a single interactive prompt. Returns the user's decision
  * or null on cancel (Escape). Left unanswered it says the session
- * wants its person (see `lib/internal/session/wants.ts`): at once
- * where nobody is at the session, after a glance's wait where
- * somebody is.
+ * wants its person (see `lib/internal/session/wants.ts`): after a
+ * glance's wait where somebody may be at its window, at once where
+ * its window says nobody is.
  */
 export async function promptSingle(
 	ctx: ExtensionContext,
