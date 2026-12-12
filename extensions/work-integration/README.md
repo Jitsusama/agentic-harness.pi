@@ -978,13 +978,21 @@ rested or found another running, and it keeps, for the rest of its
 day, what an earlier sweep learnt of a tree it didn't reach, since a
 run asks for two minutes and the next begins with what it left.
 
-`tidy` and `reclaim` ask one tree at a time as well, as does every
-other reader of a repository's worktrees: on 12 December a `tidy`
-that named no tree asked seventeen trees of a very large repository
-eight at once, read 44,731 MiB from the disk, and the kernel twice
-gave up reclaiming memory. They still ask every tree no session
-holds, each for a minute at most, and remember no answer: a bound on
-how many one call asks is not built yet.
+`tidy` and `reclaim` ask git one tree at a time as well, since the
+status loop is one for every caller: on 12 December a `tidy` asked
+seventeen trees of a very large repository eight at once, read
+44,731 MiB from the disk, and the kernel twice gave up reclaiming
+memory. Naming a tree only picks the repository: every tree beside
+it that no session holds is asked, each for a minute at most, for
+two minutes in all. A tree not reached is kept as not asked, the
+answer says how many, and the session's next asking begins with
+them. `reclaim` reads who holds what again before it takes any tree,
+so one taken up while the trees were asked stays. Not built yet:
+they remember no answer, where the sweep keeps a dirty one for a
+day; a `tidy` beside the sweep, or two sessions' at once, still
+stand in line together; and `tidy` still sizes the spent trees it
+names eight at once, at the lowest priority, for fifteen seconds in
+all.
 
 An ended tree kept for holding more than a branch no remote holds, or
 for sitting at a commit no branch or tag holds, is remembered in

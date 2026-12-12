@@ -488,6 +488,10 @@ export function createGitHistory(deps: { exec: Exec }): WorkHistory {
 			const statusExec = options.statusExec ?? deps.exec;
 			const dirty = new Set<string>();
 			const unread = new Set<string>();
+			const unasked = new Set<string>();
+			/** Whether git never said if the tree at `path` is clean. */
+			const unknown = (path: string): boolean =>
+				unread.has(path) || unasked.has(path);
 			// One tree at a time, whoever asks. A status walks a tree's
 			// every folder, and several at once stand in line for the disk
 			// with the person's own work: on 25 November eight at once, in
@@ -497,6 +501,12 @@ export function createGitHistory(deps: { exec: Exec }): WorkHistory {
 			// 44,731 MiB and the kernel twice gave up reclaiming memory.
 			// Nobody who asks is in that hurry.
 			for (const { path } of asking) {
+				// Its caller's time is up: this tree and every one after it
+				// is kept as not asked, which costs no walk of any.
+				if (options.stillAsking?.() === false) {
+					unasked.add(path);
+					continue;
+				}
 				// No optional locks, so asking leaves each tree's index as its
 				// session had it rather than rewriting thousands of them a run.
 				const state = await statusExec("git", [
@@ -516,7 +526,7 @@ export function createGitHistory(deps: { exec: Exec }): WorkHistory {
 					asking
 						.filter(
 							(tree) =>
-								!tree.branch && !dirty.has(tree.path) && !unread.has(tree.path),
+								!tree.branch && !dirty.has(tree.path) && !unknown(tree.path),
 						)
 						.flatMap((tree) => (tree.commit ? [tree.commit] : [])),
 				),
@@ -538,7 +548,7 @@ export function createGitHistory(deps: { exec: Exec }): WorkHistory {
 										? options.claimed?.(tree.path) === true
 										: !merged.has(tree.branch)) &&
 									!dirty.has(tree.path) &&
-									!unread.has(tree.path),
+									!unknown(tree.path),
 							)
 							.flatMap((tree) => (tree.commit ? [tree.commit] : [])),
 					),
@@ -569,7 +579,7 @@ export function createGitHistory(deps: { exec: Exec }): WorkHistory {
 				// also names every commit a rebase replaced, which no remote
 				// holds, so reading it would keep every rebased branch's tree.
 				if (tree.branch !== undefined) continue;
-				if (dirty.has(tree.path) || unread.has(tree.path)) continue;
+				if (dirty.has(tree.path) || unknown(tree.path)) continue;
 				histories.set(tree.path, await headHistory(deps.exec, tree.path));
 			}
 			const everyCommit = [
@@ -598,6 +608,7 @@ export function createGitHistory(deps: { exec: Exec }): WorkHistory {
 				...(commit ? { commit } : {}),
 				...(dirty.has(path) ? { dirty: true } : {}),
 				...(unread.has(path) ? { unread: true } : {}),
+				...(unasked.has(path) ? { unasked: true } : {}),
 				...(branch && merged.has(branch) ? { mergedIntoTrunk: true } : {}),
 				...(!branch && commit && kept.has(commit) ? { commitKept: true } : {}),
 				...(commit && pushed.has(commit) ? { pushed: true } : {}),

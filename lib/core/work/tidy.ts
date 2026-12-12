@@ -34,6 +34,13 @@ export const CLAIMED_UNHELD_BRANCH =
 export const CLAIMED_STASHED =
 	"its quest claims it and a stash was made on it, which exists nowhere else";
 
+/**
+ * Why a tree nobody asked is kept: nothing said it is clean. Its
+ * caller's time for asking ran out before its turn.
+ */
+export const KEPT_UNASKED =
+	"it wasn't asked whether it has uncommitted changes, the time for asking having run out before its turn, so ask again";
+
 /** Why a tree holding a change git knows of, or a file it doesn't, is kept. */
 export const KEPT_UNCOMMITTED =
 	"it has uncommitted changes, which exist nowhere else";
@@ -274,6 +281,11 @@ export function orphanedTrees(ask: OrphanAsk): OrphanPlan {
 			keep(
 				"git didn't say in time whether it has uncommitted changes, so ask again once the machine is quieter",
 			);
+			continue;
+		}
+		if (tree.unasked) {
+			// Beside the unread check and for its reason.
+			keep(KEPT_UNASKED);
 			continue;
 		}
 		const claimed = spendable.has(tree.path);

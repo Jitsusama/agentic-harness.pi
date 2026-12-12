@@ -11,7 +11,7 @@ import type {
 import { type Exec, spawnExec } from "../../../lib/core/exec/index.ts";
 import { citeListing } from "../../../lib/core/result/listing.ts";
 import { openSessionStore } from "../../../lib/core/result/location.ts";
-import { sessionCwd } from "../../../lib/core/session/index.ts";
+import { sessionCell, sessionCwd } from "../../../lib/core/session/index.ts";
 import type { TreeBroker } from "../../../lib/core/work/broker.ts";
 import {
 	devShellRoots,
@@ -54,6 +54,7 @@ import {
 } from "../../../lib/core/work/stranded.ts";
 import { surveyTarget } from "../../../lib/core/work/survey.ts";
 import {
+	KEPT_UNASKED,
 	type OrphanPlan,
 	orphanedTrees,
 	tidyPlan,
@@ -89,6 +90,18 @@ const TIDY_MEASURE_MS = 15_000;
  * took 733 s, which held every survey of the trees beside it.
  */
 const TIDY_STATUS_MS = 60_000;
+
+/**
+ * How long a tidy or a reclaim asks trees their status in all. Asked
+ * one at a time, slow trees take as long as their sum, and whoever
+ * asked is waiting on the answer: past this the trees not yet reached
+ * are kept as not asked, and the session's next asking begins with
+ * them.
+ */
+const TIDY_ASKING_MS = 120_000;
+
+/** Where each checkout's next asking begins, kept for the session. */
+const ASKING_FROM = "work-integration:survey-asking-from";
 
 /**
  * How long origin's host may take to list its branches before tidy
@@ -168,19 +181,8 @@ async function treesLeftBehind(
 	// The person asked for this survey, so a tree a quest holds only
 	// while it is still work is held here all the same: only the
 	// unattended sweep spends them.
-	const claims: TreeClaims = { paths: [], untilSpent: [], answering: [] };
-	pi.events.emit(WORK_TREE_CLAIMS, claims);
-	await Promise.all(claims.answering ?? []);
-
+	const remembered = await heldNow(pi, broker);
 	const unattributed = new Set(broker.unattributed().map((one) => one.path));
-	// A record's owners name processes, and a session resumed in a new one
-	// still works in its trees: on 10 November reclaim would have taken 59
-	// snapshots two running sessions named, so it asks what the sweep asks.
-	const remembered = [
-		...(await treesToKeep(broker, useSigns())),
-		...claims.paths,
-		...(claims.untilSpent ?? []),
-	].map(resolved);
 	// The checkout and every held tree are kept whatever they hold, so
 	// git is asked nothing more of them than where they are. A held
 	// folder that is no tree of this repository holds the trees inside
@@ -189,6 +191,14 @@ async function treesLeftBehind(
 	let listedAs: readonly string[] | undefined;
 	let within: (path: string) => boolean = () => false;
 
+	const status = spawnExec({
+		...(signal ? { signal } : {}),
+		timeoutMs: TIDY_STATUS_MS,
+	});
+	const beginning = sessionCell<Record<string, number>>(ASKING_FROM);
+	const from = beginning.get()?.[resolved(mainPath)] ?? 0;
+	let asked = 0;
+	const began = Date.now();
 	const worktrees = (
 		await history.worktrees(mainPath, trunk, {
 			kept: (path, listed) => {
@@ -199,15 +209,29 @@ async function treesLeftBehind(
 				const at = resolved(path);
 				return keeping.has(at) || within(at);
 			},
-			statusExec: spawnExec({
-				...(signal ? { signal } : {}),
-				timeoutMs: TIDY_STATUS_MS,
-			}),
+			statusExec: (...call) => {
+				asked += 1;
+				return status(...call);
+			},
+			// Whoever asked has gone, or has waited long enough: either
+			// way no further tree is walked for this answer.
+			stillAsking: () =>
+				signal?.aborted !== true && Date.now() - began < TIDY_ASKING_MS,
+			from,
 		})
 	).map((tree) => ({
 		...tree,
 		path: resolved(tree.path),
 	}));
+	// An asking cut short begins the next one where it stopped, so the
+	// trees it didn't reach are the first asked; one that reached them
+	// all begins the next where git's list does.
+	beginning.set({
+		...beginning.get(),
+		[resolved(mainPath)]: worktrees.some((tree) => tree.unasked)
+			? from + asked
+			: 0,
+	});
 	const paths = worktrees.map((tree) => tree.path);
 	const nobodys = [...unattributed].map(resolved);
 	const plan = orphanedTrees({
@@ -254,6 +278,30 @@ async function treesLeftBehind(
 		)),
 	};
 }
+
+/**
+ * The trees something holds now: those a quest claims, asked on pi's
+ * bus, and those a session's record names. A record's owners name
+ * processes, and a session resumed in a new one still works in its
+ * trees: on 10 November reclaim would have taken 59 snapshots two
+ * running sessions named, so it asks what the sweep asks.
+ */
+async function heldNow(
+	pi: ExtensionAPI,
+	broker: TreeBroker,
+): Promise<string[]> {
+	const claims: TreeClaims = { paths: [], untilSpent: [], answering: [] };
+	pi.events.emit(WORK_TREE_CLAIMS, claims);
+	await Promise.all(claims.answering ?? []);
+	return [
+		...(await treesToKeep(broker, useSigns())),
+		...claims.paths,
+		...(claims.untilSpent ?? []),
+	].map(resolved);
+}
+
+/** Why reclaim leaves a tree its survey found spare and something holds now. */
+const TAKEN_UP = "something took it up while the trees were asked, so it stays";
 
 /** The trees left behind beside a checkout, and those nothing can use. */
 interface LeftBehind extends OrphanPlan {
@@ -399,13 +447,34 @@ async function surveyRepo(
 			);
 		}
 
-		const outcome: ReclaimOutcome =
-			orphans.reclaimable.length === 0
-				? { trees: [] }
-				: await reclaimTrees(
-						{ exec, mainPath: target.path },
-						orphans.reclaimable,
-					);
+		// Who holds what was read before the trees were asked, and the
+		// asking takes up to two minutes, so it is read again before any
+		// tree goes: one a quest or a session took up meanwhile stays.
+		// Whether a tree is still clean is git's to say as it removes it,
+		// which it refuses of one that isn't.
+		const held =
+			orphans.reclaimable.length === 0 ? [] : await heldNow(pi, treeBroker());
+		const within = heldWithin(
+			held,
+			[...orphans.reclaimable, ...orphans.retained].map((tree) => tree.path),
+		);
+		const takenUp = (path: string): boolean =>
+			held.includes(path) || within(path);
+		const spare = orphans.reclaimable.filter((tree) => !takenUp(tree.path));
+		const outcome: ReclaimOutcome = {
+			trees: [
+				...(spare.length === 0
+					? []
+					: (await reclaimTrees({ exec, mainPath: target.path }, spare)).trees),
+				...orphans.reclaimable
+					.filter((tree) => takenUp(tree.path))
+					.map((tree) => ({
+						kind: "refused" as const,
+						path: tree.path,
+						why: TAKEN_UP,
+					})),
+			],
+		};
 		// Moved, never removed: git can't say whether one holds work. A
 		// failure here is said beside what was already taken back, rather
 		// than losing that report.
@@ -644,6 +713,9 @@ async function surveyRepo(
 				]),
 	].join("\n");
 	const earlier = setAsideEarlier(strandedDir(treeDir()));
+	const unasked = orphans.retained.filter(
+		(tree) => tree.why === KEPT_UNASKED,
+	).length;
 	// The advice is the trailer, so it survives a cut list: it is
 	// what the reader acts on once they have read the list.
 	const advice = [
@@ -661,6 +733,15 @@ async function surveyRepo(
 					`For the ${count(orphans.reclaimable.length, "tree", "trees")} nothing holds, work reclaim takes them`,
 					`back${freed ? `, freeing ${formatSize(freed)}` : ""}. Each branch stays exactly where it is, so re-cutting`,
 					"the tree puts you back.",
+				]),
+		...(unasked === 0
+			? []
+			: [
+					// Each is kept above with its reason; the count and what
+					// asking again does are said where a cut list keeps them.
+					"",
+					`${count(unasked, "tree", "trees")} ${unasked === 1 ? "wasn't" : "weren't"} asked: trees are asked one at a time, and this asking's`,
+					"two minutes ran out. Ask again and they are asked first.",
 				]),
 		...(orphans.stranded.length === 0
 			? []
