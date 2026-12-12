@@ -318,7 +318,9 @@ describe("storeHolds", () => {
 		const read = await closed("read", { tasks: ["running"] });
 		const bare = join(root, "bare");
 		await mkdir(bare);
-		await (await openDb(join(bare, STORE))).close();
+		const other = await openDb(join(bare, STORE));
+		await other.exec("CREATE TABLE other (id INTEGER PRIMARY KEY)");
+		await other.close();
 
 		expect((await storeHolds(read, watched)).kind).toBe("holding");
 		expect((await storeHolds(bare, watched)).kind).toBe("untold");

@@ -646,7 +646,9 @@ describe("enginePassLine", () => {
 			expect(line).toMatch(
 				/^engine folders: took 1, [1-9][0-9]* bytes freed on the disk, in [0-9.]+ s, stopped by the hold at /,
 			);
-			expect(line).toContain(`, stopped by the hold at ${hold}; left: `);
+			expect(line).toContain(
+				`, stopped by the hold at ${hold}; of those taken, with no store 0; left: `,
+			);
 			expect(existsSync(folder), "the folder still to take").toBe(true);
 		});
 
@@ -676,7 +678,7 @@ describe("enginePassLine", () => {
 				}
 
 				expect(line).toContain(
-					`, stopped, since whether the hold's file ${join(root, "engine-pass-held")} stands can't be read (EACCES); left: `,
+					`, stopped, since whether the hold's file ${join(root, "engine-pass-held")} stands can't be read (EACCES); of those taken, with no store 0; left: `,
 				);
 				expect(line).not.toContain("stopped by the hold at");
 				expect(existsSync(folder), "the folder").toBe(true);
