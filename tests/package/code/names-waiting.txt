@@ -1,12 +1,11 @@
 # The files with a line that says a name core.nix may not hold, and how
 # many such lines each still has, as names-stay-out.test.ts counted them
-# on 12 December 2026: 1,948 lines in 337 files. It holds every file to
+# on 12 December 2026: 1,923 lines in 330 files. It holds every file to
 # its count here, and the list only shrinks.
 data/fence-hidden.json 2
 extensions/change-read-interceptor/README.md 7
 extensions/change-read-interceptor/reads.ts 22
 extensions/compaction-selection-provider/README.md 1
-extensions/convention-context/rules.ts 1
 extensions/mesh-workflow/README.md 2
 extensions/mesh-workflow/delivery.ts 1
 extensions/mesh-workflow/notes/presence.md 1
@@ -22,9 +21,7 @@ extensions/mesh-workflow/tools/sense-words.ts 1
 extensions/production-cloud-guardian/README.md 1
 extensions/quest-workflow/README.md 3
 extensions/quest-workflow/verbs/spawn-held.ts 4
-extensions/quest-workflow/verbs/tree-ops.ts 2
 extensions/quest-workflow/wiring/parameters.ts 1
-extensions/review-integration/work.ts 1
 extensions/secret-scrub-interceptor/README.md 1
 extensions/shell-workflow/README.md 3
 extensions/work-integration/README.md 4
@@ -43,17 +40,13 @@ host/service/stale-child.ts 1
 knip.jsonc 1
 lib/classifier/jev.ts 1
 lib/core/internal/guardian/production-cloud-gate.ts 4
-lib/core/review/capabilities.ts 2
-lib/core/review/change.ts 1
-lib/core/review/providers/github/claims.ts 1
-lib/core/review/resolve.ts 1
 lib/internal/away/room.ts 1
 lib/internal/carry/arrival-place.ts 3
 lib/internal/carry/room-takes.ts 2
 lib/internal/carry/twin.ts 1
 lib/internal/fence/fence-declaration.ts 1
 lib/internal/guardian/guards.ts 2
-lib/internal/priority/queue.ts 14
+lib/internal/priority/queue.ts 1
 lib/internal/priority/queued-exec.ts 2
 lib/internal/priority/world-builds.ts 1
 lib/internal/priority/world-git-walks.ts 2
@@ -65,7 +58,7 @@ lib/internal/sandbox/sandbox-files.ts 1
 lib/internal/secrets/secrets.ts 1
 lib/internal/session/served.ts 1
 lib/internal/stray/report.ts 1
-lib/ledger/session.ts 5
+lib/ledger/session.ts 2
 lib/memory/drop-rule.ts 1
 lib/mesh/address.ts 2
 lib/mesh/attention.ts 1
