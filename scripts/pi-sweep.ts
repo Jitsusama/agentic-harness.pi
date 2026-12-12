@@ -80,9 +80,12 @@
  * failed, stamp it couldn't write or reason it didn't sweep goes both
  * there and to the journal, and it exits 1 after any of those or a
  * sweep that failed or left trees unjudged, so its unit shows it.
- * At every run that swept it also says, in the journal alone, what
- * the host engine's folders hold and what each bounded pass last took
- * (extensions/work-integration/sweep-stores.ts), and removes neither.
+ * At every run that swept it also marks the host engine's folders
+ * no roster holds and, at a moment that may carry a pass, removes
+ * the ones long let go, a bounded pass at a time; and it says, in
+ * the journal alone, what that pass took or why it took none, what
+ * those folders hold and what each bounded pass last took
+ * (extensions/work-integration/sweep-stores.ts).
  *
  * Node runs it as it stands, stripping the types:
  *
@@ -692,7 +695,16 @@ if (import.meta.main) {
 			await enginePassLine({
 				began,
 				env: process.env,
-				onCall: () => sweepCallWatch().look(),
+				onCall: async () => {
+					// One look, and nothing where it couldn't ask: the
+					// pass's line then says it took unable to see a call.
+					let unasked = false;
+					const watch = sweepCallWatch(() => {
+						unasked = true;
+					});
+					const on = await watch.look();
+					return unasked ? undefined : on;
+				},
 			}),
 		);
 		const until = Date.now() + 30_000;

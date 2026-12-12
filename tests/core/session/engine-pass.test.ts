@@ -246,8 +246,11 @@ describe("sightEngineFolders", () => {
 	);
 
 	it("takes nothing from a folder a link at the marks' name leads to", async () => {
-		await roster();
+		// B is held, so its mark would be taken; "keep.me" names no
+		// folder, so the closing sweep would take it.
+		await roster([B]);
 		await folder(A, DAY);
+		await folder(B, DAY);
 		const other = join(root, "other");
 		await mkdir(other);
 		await writeFile(join(other, "keep.me"), "kept");
@@ -470,6 +473,36 @@ describe("takeEngineFolders", () => {
 
 		expect(took).toEqual({ taken: 1, bytes, ...LEFT });
 		expect(readdirSync(join(from.engine, KEY)), "its key's folder").toEqual([]);
+	});
+
+	it("leaves under the name of one begun on a folder that won't go whole, never to be put back", async () => {
+		await roster();
+		await ready(A);
+		// Its host's last write lands as it is moved aside: a folder
+		// among its files, which the removal won't walk.
+		const late = async () => {
+			await mkdir(join(from.engine, KEY, `.going-${A}`, "late"));
+		};
+
+		const took = await takeEngineFolders({
+			...from,
+			held: heldLater("unheld", late),
+		});
+		const again = await takeEngineFolders({
+			...from,
+			now: () => NOW + 2 * HOUR,
+		});
+
+		expect(took, "what the pass took").toMatchObject({ taken: 0 });
+		expect(again, "what the next pass took").toMatchObject({ taken: 0 });
+		expect(
+			readdirSync(join(from.engine, KEY)).sort(),
+			"its key's folder",
+		).toEqual([".unheld", `.gone-${A}`].sort());
+		expect(
+			readdirSync(join(from.engine, KEY, `.gone-${A}`)),
+			"what is left of it",
+		).toEqual(["late"]);
 	});
 
 	it("leaves no folder half removed where it was: one that goes is gone whole", async () => {

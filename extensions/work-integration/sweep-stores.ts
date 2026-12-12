@@ -24,6 +24,7 @@ import {
 import {
 	type EnginePassOptions,
 	engineFoldersStamp,
+	type NoEnginePass,
 	sightEngineFolders,
 	takeEngineFolders,
 } from "../../lib/core/session/engine-pass.ts";
@@ -138,6 +139,16 @@ export async function enginePassLine(
 	}
 }
 
+/** Why a pass walked nothing, as a run's line says it. */
+const NO_PASS: Record<NoEnginePass, string> = {
+	"held-off": "a pass began within 55 minutes",
+	"no-folder": "no engine folder stands",
+	unread: "the engine's folder can't be read",
+};
+
+/** What a pass's line ends with where a call couldn't be asked about. */
+const CALL_UNASKED = "whether the person is on a call couldn't be asked";
+
 /** The line of a run that takes no engine folder, with why. */
 function none(why: string): string {
 	return `engine folders: none taken this run: ${why}`;
@@ -155,15 +166,15 @@ async function enginePassSaid(asking: EnginePassAsking): Promise<string> {
 	if (why !== undefined) return none(why);
 	// Asked last, and only where a pass would otherwise run: it starts
 	// a program.
-	if (await asking.onCall()) return none("the person is on a call");
+	const onCall = await asking.onCall();
+	if (onCall) return none("the person is on a call");
 	const from = Date.now();
 	const took = await takeEngineFolders({
 		until: from + ENGINE_PASS_MS,
 		everyMs: ENGINE_PASS_EVERY_MS,
 		...asking.pass,
 	});
-	if (took === undefined || typeof took === "string")
-		return none("a pass began within 55 minutes, or no engine folder stands");
+	if (typeof took === "string") return none(NO_PASS[took]);
 	const seconds = ((Date.now() - from) / 1000).toFixed(1);
 	return [
 		`engine folders: took ${took.taken}, ${took.bytes} bytes freed on the disk, in ${seconds} s${took.full ? ", stopped full" : ""}`,
@@ -172,6 +183,8 @@ async function enginePassSaid(asking: EnginePassAsking): Promise<string> {
 		`written within seven days ${took.recent}`,
 		`not yet seen unheld seven days ${took.undated}`,
 		`not a plain folder ${took.odd}`,
+		// Said where it took through a call it had no way to see.
+		...(onCall === undefined ? [CALL_UNASKED] : []),
 	].join("; ");
 }
 
