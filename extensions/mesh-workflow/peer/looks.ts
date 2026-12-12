@@ -222,11 +222,13 @@ async function endLooksOfEndedCells(
 		const saidBefore = (one: Presence, look: Look): boolean =>
 			one.machine !== undefined &&
 			!(Date.parse(one.at) > lastWritten(dir, look.id));
-		// When this machine last heard `session` end, in epoch ms.
+		// When this machine last heard `session` end, in epoch ms. A
+		// stamp that is no time says none.
 		const saidHere = (session: string): number | undefined => {
 			const said = gone
 				.filter((one) => one.session === session && one.machine === undefined)
-				.map((one) => Date.parse(one.ended ?? one.at));
+				.map((one) => Date.parse(one.ended ?? one.at))
+				.filter(Number.isFinite);
 			return said.length === 0 ? undefined : Math.max(...said);
 		};
 		const endedHere = (look: Look): boolean =>
@@ -251,9 +253,17 @@ async function endLooksOfEndedCells(
 			!known.has(look.session) &&
 			Math.max(Date.parse(look.at), lastWritten(dir, look.id)) <=
 				now - UNHEARD_CELL_MS;
+		// Whether the records say `session`, found gone here, is no
+		// longer here: not where it arrived again since, or they can't
+		// be read.
+		const wentFromHere = (session: string): boolean => {
+			const said = ending(session);
+			return said === "carried" || said === "ended";
+		};
 		// A session whose presence here the census finds gone is no
-		// longer here, as one with no presence here is, where a carry
-		// closed it: asked last, of a look another machine says.
+		// longer here, as one with no presence here is, unless the
+		// records say otherwise: asked last, of a look another machine
+		// says.
 		const saidElsewhere = (look: Look): boolean =>
 			present.some(
 				(one) =>
@@ -265,7 +275,7 @@ async function endLooksOfEndedCells(
 			(heard.every(
 				(one) => one.session !== look.session || one.machine !== undefined,
 			) ||
-				(endedHere(look) && ending(look.session) === "carried"));
+				(endedHere(look) && wentFromHere(look.session)));
 		resolveLooksOfEndedCells(
 			dir,
 			(look) =>
