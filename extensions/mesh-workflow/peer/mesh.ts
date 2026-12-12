@@ -14,6 +14,7 @@ import {
 import type { ConcludedEvent } from "../../../lib/internal/quest/fields/concluded.ts";
 import type { SaidCode } from "../../../lib/internal/session/code.ts";
 import type { SessionEvent } from "../../../lib/internal/session/events.ts";
+import type { FooterSaid } from "../../../lib/internal/session/footer.ts";
 import type { Landing } from "../../../lib/internal/session/landings.ts";
 import type { NoModelEvent } from "../../../lib/internal/session/no-model.ts";
 import type { RestartAsk } from "../../../lib/internal/session/park.ts";
@@ -341,6 +342,8 @@ export interface MeshState {
 	 * is made, which takes it only where it is its own session's.
 	 */
 	strip?: StripSaid;
+	/** The footer as last said on the bus, held as the strip is. */
+	footer?: FooterSaid;
 	/** The person's word as last said on the bus, held as the strip is. */
 	person?: PersonWordSaid;
 	/**

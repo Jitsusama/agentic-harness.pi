@@ -35,6 +35,7 @@ export function pickUpKept(
 ): void {
 	for (const want of m.wanting.values()) peer.want(want);
 	if (m.strip?.session === peer.session) peer.setStrip(m.strip.strip);
+	if (m.footer?.session === peer.session) peer.setFooter(m.footer.footer);
 	if (m.person?.session === peer.session) peer.setPerson(m.person.word);
 	const code = m.codes?.get(peer.session);
 	if (code) peer.setCode(code);

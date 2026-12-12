@@ -30,8 +30,20 @@ it was said, as the standing widget says them over the bus
 line of 200 characters, with the mark of a cut after a longer
 one, and a time with its zone. A line's secrets are scrubbed
 as it is said, and a strip said for another session is not
-taken. Its `looks` are the looks it or its quest has standing
-on the person's list (`lib/mesh/presence-looks.ts`), longest
+taken. Its `footer` is pi's one line along the bottom as its
+parts (`lib/mesh/presence-footer.ts`), for a window that
+frames the session to draw the one line itself: `drawn`,
+whether its pi draws the line too, and `left` and `right`,
+each a list of at most twelve parts in the line's order. A
+part has its `text`, one line of at most 80 characters with
+its secrets scrubbed and never empty, and its `rank`, a whole
+number from 0 to 255: the part of the greatest rank gives way
+first, and of two alike the later, a right side's after a
+left's. A part that can't be said so is left out, never the
+footer, and a session that ended says none. It is said and
+taken as a strip is. Its `looks` are the looks it or its quest
+has standing on the person's list
+(`lib/mesh/presence-looks.ts`), longest
 standing first, said on every machine so a list of looks is
 drawn from presences alone. Each has the look's own `id`,
 kept when it is pointed at again, `at` when it was laid, its

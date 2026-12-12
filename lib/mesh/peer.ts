@@ -85,6 +85,7 @@ import {
 	workOf,
 } from "./presence.ts";
 import { type Code, codeToSay } from "./presence-code.ts";
+import { type Footer, footerToSay } from "./presence-footer.ts";
 import { looksToSay, type SaidLook } from "./presence-looks.ts";
 import { personToSay } from "./presence-person.ts";
 import { type QuestRead, roomsRefusedOf } from "./presence-rooms.ts";
@@ -910,6 +911,9 @@ export function localPeer(at: Surroundings): Peer {
 	// Never carried either: whoever keeps the strip says it again as the
 	// session starts (lib/internal/session/strip.ts).
 	let strip: Strip | undefined;
+	// Never carried either: whoever draws the footer says it again as
+	// the session starts (lib/internal/session/footer.ts).
+	let footer: Footer | undefined;
 	// Never carried either: whoever keeps the looks says them again as
 	// the session starts and on each tick of their clock.
 	let looks: readonly SaidLook[] | undefined;
@@ -977,6 +981,8 @@ export function localPeer(at: Surroundings): Peer {
 			// An ended session runs nothing, whatever its job host last said.
 			...(waits.length > 0 && !ended ? { waits } : {}),
 			...(Object.keys(lines).length > 0 ? { strip: lines } : {}),
+			// An ended session draws no line, so none is said for it.
+			...(footer && !ended ? { footer } : {}),
 			// Said by an ended session too: it is the person's word, not
 			// the session's state.
 			...(person ? { person } : {}),
@@ -1295,8 +1301,10 @@ export function localPeer(at: Surroundings): Peer {
 			strip = stripToSay(next);
 			publish();
 		},
-		// Not built yet: the tests beside this say what it is to do.
-		setFooter() {},
+		setFooter(next) {
+			footer = footerToSay(next);
+			publish();
+		},
 		setPerson(word) {
 			const next = personToSay(word);
 			if (next === undefined) return;
