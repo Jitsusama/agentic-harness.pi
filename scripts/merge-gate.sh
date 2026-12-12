@@ -14,7 +14,8 @@
 # own files count, so a fault already on main refuses nothing new.
 #
 # Next it holds the counts that only fall: long files and crowded folders
-# that don't say why, and linter suppressions. Their package rules ran
+# that don't say why, linter suppressions, and lines that name what
+# builds on the package. Their package rules ran
 # only under a whole pnpm test, since nothing imports them, so by
 # 23 November 35 long files and 5 crowded folders sat past an empty list
 # with no change refused. Here main's copy of each rule judges the tree
@@ -62,6 +63,7 @@ code=tests/package/code
 rules=(
   "$code/every-long-file-says-why.test.ts $code/long-files-waiting.txt whole"
   "$code/linters-stay-on.test.ts $code/suppressions-waiting.txt counted"
+  "$code/names-stay-out.test.ts $code/names-waiting.txt counted"
 )
 counts=()
 for each in "${rules[@]}"; do
