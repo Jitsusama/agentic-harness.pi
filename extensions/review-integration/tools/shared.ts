@@ -233,26 +233,46 @@ export async function repoToList(
 	return { provider: bound.provider, repo: bound.repo, bound };
 }
 
+/**
+ * The checkout at `cwd` and the repo in play, where they are two
+ * places: where none of the checkout's remotes is that repo, said of
+ * origin, or of the first remote where none is origin. A checkout is
+ * found by any of its remotes (the engine's probe reads them all), so
+ * a clone cut from a local clone, its host under another name, is the
+ * repo it pushes to. Until 12 December 2026 origin alone was asked,
+ * and such a clone was refused with its repo named and nothing
+ * attached. Nothing where the checkout names no remote.
+ */
 export async function checkoutElsewhere(
 	pi: Pick<ExtensionAPI, "exec">,
 	cwd: string,
 	bound: Pick<BoundTarget, "repo">,
 ): Promise<{ checkout: string; repo: string } | undefined> {
-	let remote: string | undefined;
+	let remotes: (readonly [name: string, url: string])[];
 	try {
 		const result = await pi.exec("git", [
 			"-C",
 			cwd,
-			"remote",
-			"get-url",
-			"origin",
+			"config",
+			"--get-regexp",
+			"^remote\\..*\\.url$",
 		]);
-		remote = result.code === 0 ? result.stdout.trim() : undefined;
+		remotes =
+			result.code === 0
+				? result.stdout.split("\n").flatMap((line) => {
+						const [key, url] = line.trim().split(/\s+/);
+						const name = key?.slice("remote.".length, -".url".length);
+						return name && url ? [[name, url] as const] : [];
+					})
+				: [];
 	} catch {
 		// Not a repo, or no git. Nothing to compare, so nothing to say.
 		return undefined;
 	}
-	return repoElsewhere(remote, bound.repo.key);
+	const apart = remotes.map(([, url]) => repoElsewhere(url, bound.repo.key));
+	if (apart.some((one) => one === undefined)) return undefined;
+	const origin = remotes.findIndex(([name]) => name === "origin");
+	return apart[Math.max(origin, 0)];
 }
 
 /** The hosted change behind a bound target, when there is one. */
