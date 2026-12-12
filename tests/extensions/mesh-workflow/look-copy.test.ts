@@ -7,9 +7,7 @@
 import { createHash } from "node:crypto";
 import {
 	chmodSync,
-	chownSync,
 	existsSync,
-	linkSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
@@ -24,6 +22,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	groupReads,
 	type Keeping,
 	type Kept,
 	keptCopy,
@@ -141,69 +140,93 @@ describe("a look's file within a quest that only its owner may read", () => {
 		return at;
 	}
 
-	it("is let be read by the group its quest's folder lets in, which is who carries a record", () => {
+	it("is copied whole where its quest's folder lets in a group that can't read it, and is left as it was", () => {
+		// A node carries a record as the folder's group, so the file as
+		// it lies would stay behind: the copy is what is carried.
 		chmodSync(quest, 0o750);
 		const at = ownersAlone();
 
-		keptCopy(at, keeping());
+		const kept = keptCopy(at, keeping());
 
-		expect(statSync(at).mode & 0o777).toBe(0o640);
+		const path = `${LOOKS_KEPT}/${keptName("page.md")}`;
+		expect(kept).toEqual({
+			copy: { quest: QUEST, path, sha256: hashOf(PLAN) },
+		});
+		expect(statSync(at).mode & 0o777, "the file itself").toBe(0o600);
+		expect(
+			statSync(join(quest, path)).mode & 0o040,
+			"the copy's group read",
+		).toBe(0o040);
 	});
 
-	it("is left as it is where its quest's folder lets no group in", () => {
+	it("is said where it lies where its quest's folder lets no group in", () => {
 		chmodSync(quest, 0o700);
 		const at = ownersAlone();
 
-		keptCopy(at, keeping());
-
-		expect(statSync(at).mode & 0o777).toBe(0o600);
+		expect(keptCopy(at, keeping())).toEqual({
+			copy: { quest: QUEST, path: "attachments/page.md", sha256: hashOf(PLAN) },
+		});
+		expect(statSync(at).mode & 0o777, "the file itself").toBe(0o600);
 	});
 
-	it("is left as it is where a fence hides it", () => {
+	it("is said where it lies where the folder's group can read it", () => {
+		chmodSync(quest, 0o750);
+		const at = ownersAlone();
+		chmodSync(at, 0o640);
+
+		expect(keptCopy(at, keeping())).toEqual({
+			copy: { quest: QUEST, path: "attachments/page.md", sha256: hashOf(PLAN) },
+		});
+	});
+
+	it("is said with why where a fence hides it, and is left as it was", () => {
 		chmodSync(quest, 0o750);
 		const at = ownersAlone();
 
-		keptCopy(at, keeping({ mayCopy: () => false }));
+		const kept = keptCopy(at, keeping({ mayCopy: () => false }));
 
-		expect(statSync(at).mode & 0o777).toBe(0o600);
+		expect(kept).toMatchObject({ shut: true });
+		expect(statSync(at).mode & 0o777, "the file itself").toBe(0o600);
+	});
+});
+
+describe("whether a quest's folder's group can read a file in it", () => {
+	const folder = { gid: 7, mode: 0o2750 };
+
+	it("can where the folder lets no group in, since none carries it so", () => {
+		expect(
+			groupReads({ gid: 7, mode: 0o600 }, { gid: 7, mode: 0o700 }),
+			"an owner's file in an owner's folder",
+		).toBe(true);
 	});
 
-	it("is left as it is where it has another name elsewhere", () => {
-		chmodSync(quest, 0o750);
-		const at = ownersAlone();
-		linkSync(at, join(work, "elsewhere.md"));
-
-		keptCopy(at, keeping());
-
-		expect(statSync(at).mode & 0o777).toBe(0o600);
+	it("can by the group's read where the file is the folder's group's", () => {
+		expect(
+			groupReads({ gid: 7, mode: 0o640 }, folder),
+			"with the group's read",
+		).toBe(true);
+		expect(
+			groupReads({ gid: 7, mode: 0o604 }, folder),
+			"with everyone's read alone",
+		).toBe(false);
 	});
 
-	/** A group this account is in beside its own, where it has one. */
-	const other = process
-		.getgroups?.()
-		.find((group) => group !== process.getgid?.());
+	it("can by everyone's read where the file is another group's, as one moved in is", () => {
+		expect(
+			groupReads({ gid: 8, mode: 0o644 }, folder),
+			"with everyone's read",
+		).toBe(true);
+		expect(
+			groupReads({ gid: 8, mode: 0o640 }, folder),
+			"with its own group's read alone",
+		).toBe(false);
+	});
 
-	it.skipIf(other === undefined)(
-		"is left as it is where its group is not its quest's folder's",
-		() => {
-			chmodSync(quest, 0o750);
-			const at = ownersAlone();
-			chownSync(at, -1, other ?? -1);
-
-			keptCopy(at, keeping());
-
-			expect(statSync(at).mode & 0o777).toBe(0o600);
-		},
-	);
-
-	it("gains nothing but the group's read", () => {
-		chmodSync(quest, 0o770);
-		const at = ownersAlone();
-		chmodSync(at, 0o400);
-
-		keptCopy(at, keeping());
-
-		expect(statSync(at).mode & 0o777).toBe(0o440);
+	it("counts a folder its group can list and not enter as letting none in", () => {
+		expect(
+			groupReads({ gid: 7, mode: 0o600 }, { gid: 7, mode: 0o740 }),
+			"a folder of mode 740",
+		).toBe(true);
 	});
 });
 

@@ -90,6 +90,7 @@ export async function raisedShared(
 	tell: (text: string) => void,
 	ctx: ExtensionContext | undefined,
 	quest: string | undefined,
+	_signal: AbortSignal | undefined,
 	kept: (copy: LookCopy) => void,
 	how: SharingLook = {},
 ): Promise<string> {

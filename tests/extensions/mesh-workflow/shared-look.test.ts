@@ -4,7 +4,10 @@
  * and its session is told what the node answered and what asks again.
  */
 
-import { describe, expect, it } from "vitest";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
 import {
 	raisedShared,
 	sharedSaid,
@@ -127,25 +130,25 @@ describe("what a look's session is told of its quest's share", () => {
 		);
 	});
 
-	it("says it reached nobody where an older program shared it within the account", async () => {
+	it("says the node's words and no verdict where they don't say the room's maker holds it", async () => {
 		const said = await sharedSaid(COPY, {
 			env: ROOM,
 			...node(printed(ITSELF)),
 		});
 
 		expect(said).toBe(
-			` Asked now, this room's node shared that quest only within this account, so the person's machine does not hold it: "${ITSELF}".${AGAIN}`,
+			` Asked now, this room's node answered "${ITSELF}", which does not say the machine that made the room holds that quest.${AGAIN}`,
 		);
 	});
 
-	it("quotes a refusal, and says what asks again and who holds it", async () => {
+	it("says it is not known where the ask is refused, since an earlier ask may have shared it", async () => {
 		const said = await sharedSaid(COPY, {
 			env: ROOM,
 			...node({ code: 1, stdout: "", stderr: "no such quest here\n" }),
 		});
 
 		expect(said).toBe(
-			` That quest is not shared with the person's machine; this room's node refused: "no such quest here".${AGAIN}`,
+			` Whether that quest is shared with the person's machine is not known: the ask came back refused: "no such quest here".${AGAIN}`,
 		);
 	});
 
@@ -182,11 +185,22 @@ describe("what a look's session is told of its quest's share", () => {
 		});
 
 		expect(said).toBe(
-			` That quest is not shared with the person's machine: this room's mycelium is from before a session could ask its node. A send to need about the quest share (mesh_send to: need, about: "quest share") finds who holds it.`,
+			` Whether that quest is shared with the person's machine is not known: this room's mycelium is from before a session could ask its node. A send to need about the quest share (mesh_send to: need, about: "quest share") finds who holds it.`,
 		);
 	});
 
-	it("says a command that could not be run as a refusal, and throws nothing", async () => {
+	it("lays a command that could not be run on no node, as the exec ends it", async () => {
+		const said = await sharedSaid(COPY, {
+			env: ROOM,
+			...node({ code: 1, stdout: "", stderr: "spawn mycelium ENOENT\n" }),
+		});
+
+		expect(said).toBe(
+			` Whether that quest is shared with the person's machine is not known: the ask came back refused: "spawn mycelium ENOENT".${AGAIN}`,
+		);
+	});
+
+	it("throws nothing where the asking itself throws", async () => {
 		const said = await sharedSaid(COPY, {
 			env: ROOM,
 			...node(new Error("spawn mycelium ENOENT")),
@@ -209,6 +223,7 @@ describe("a look raised with its quest's share", () => {
 			() => undefined,
 			undefined,
 			QUEST,
+			undefined,
 			() => order.push("kept"),
 			{
 				env: ROOM,
@@ -235,11 +250,68 @@ describe("a look raised with its quest's share", () => {
 			() => undefined,
 			undefined,
 			QUEST,
+			undefined,
 			() => undefined,
 			{ env: ROOM, asking, raise: () => "It is on their list." },
 		);
 
 		expect(said).toBe("It is on their list.");
 		expect(ran).toEqual([]);
+	});
+
+	it("asks of the quest that keeps the file, which need not be the session's own", async () => {
+		const { ran, asking } = node(printed(HOME));
+
+		await raisedShared(
+			LOOK,
+			() => undefined,
+			undefined,
+			"QEST-20261212-ZZ99ZZ",
+			undefined,
+			() => undefined,
+			{
+				env: ROOM,
+				asking,
+				raise: (_look, _tell, _ctx, _quest, kept) => {
+					kept?.(COPY);
+					return "It is on their list.";
+				},
+			},
+		);
+
+		expect(ran).toEqual([["mycelium", "share", QUEST]]);
+	});
+
+	it("is stopped with its call, so a silent node holds no stopped call", async () => {
+		// Stands in for a node that never answers.
+		const bin = mkdtempSync(join(tmpdir(), "look-share-"));
+		writeFileSync(join(bin, "mycelium"), "#!/bin/sh\nexec sleep 30\n");
+		chmodSync(join(bin, "mycelium"), 0o755);
+		vi.stubEnv("PATH", `${bin}:${process.env.PATH}`);
+		const stopped = new AbortController();
+		stopped.abort();
+
+		try {
+			const said = await raisedShared(
+				LOOK,
+				() => undefined,
+				undefined,
+				QUEST,
+				stopped.signal,
+				() => undefined,
+				{
+					env: ROOM,
+					raise: (_look, _tell, _ctx, _quest, kept) => {
+						kept?.(COPY);
+						return "It is on their list.";
+					},
+				},
+			);
+
+			expect(said).toContain("the ask was stopped.");
+		} finally {
+			vi.unstubAllEnvs();
+			rmSync(bin, { recursive: true, force: true });
+		}
 	});
 });

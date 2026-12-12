@@ -524,7 +524,7 @@ export function registerTools(
 				}),
 			),
 		}),
-		execute: using(async (at, params: ShowPersonParams, ctx) => {
+		execute: using(async (at, params: ShowPersonParams, ctx, signal) => {
 			if (!at.looks) return answer(NO_LIST);
 			const quest = at.presences.of(at.peer.session)?.quest;
 			const { kind } = params;
@@ -603,7 +603,7 @@ export function registerTools(
 			const told = await lookTold(at, look, again, now);
 			// A look to read can wait beneath what the session asks of him.
 			const where = looksCross()
-				? await raisedShared(look, tellPick, ctx, quest, (copy) =>
+				? await raisedShared(look, tellPick, ctx, quest, signal, (copy) =>
 						sayLookCopy(at.peer, dir, pointer, look, copy),
 					)
 				: whereSaid(look.title, true);

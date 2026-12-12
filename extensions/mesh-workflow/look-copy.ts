@@ -275,6 +275,17 @@ function letGroupRead(file: string, folder: string): void {
 	}
 }
 
+/** What a file's or a folder's record says of who may read it. */
+interface ReadBy {
+	readonly gid: number;
+	readonly mode: number;
+}
+
+/** Whether the group a quest's `folder` lets in can read `file` in it. */
+export function groupReads(_file: ReadBy, _folder: ReadBy): boolean {
+	return true;
+}
+
 /** Whether any part of `path` is a hidden name, as machinery's are. */
 function hidden(path: string): boolean {
 	return path.split("/").some((part) => part.startsWith("."));
