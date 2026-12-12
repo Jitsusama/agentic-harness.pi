@@ -1309,6 +1309,38 @@ nothing and no line says so. Where the file's name can't be looked
 at, the line says that and the fault in place of «held by», and
 none is taken either.
 
+Last the run counts quests' scratch folders and takes none
+(`lib/internal/quest/workspace/scratch-count.ts`). A quest's
+scratch goes only at its conclude or retire, so one made again
+after, or left by a quest that ended before that was so, stands
+until someone asks. The line reads «quests' scratch folders under
+ROOT, counted and not weighed: N of M; of a quest concluded or
+retired N (W top a week quiet, C a checkout within three
+folders)», then the same three counts «of a quest under way», «of
+no quest read» and «quests not read whole», and ends «not a
+quest's folder K; would not list K; not reached in time K». M is
+every quest's folder that stands, N those it looked at, so an
+hour its half minute cut short never reads as scratch gone. ROOT
+is the folder it looked in, so a sweeper reading another than the
+sessions write shows; where that folder is not there or won't
+list, the line says so and gives no count.
+
+Each count is a floor. Top a week quiet: neither the folder nor
+anything lying directly in it was written in seven days, which
+says nothing of a clone worked in deeper. A checkout within three
+folders: a git folder lies in it or up to three folders below,
+whose work may be on no remote; one deeper is not seen. A folder
+whose look stopped short, at two thousand folders listed, at the
+half minute or at a folder that won't list, is counted «not
+looked through», never as holding none. The statuses come from
+the quests the sweep read for its claims
+(`questStatusesAt` in the quest extension), and where those
+can't all be read every folder stands under «quests not read
+whole», since a quest left out would read as nobody's. An entry
+named with a dot is the machine's own, as where carries stage,
+and is counted nowhere. No folder is weighed: the spend tool's
+disk report does that on asking.
+
 A run reads the hold once, as it sights, and goes by that reading:
 a file removed a moment later ends the hold at the next run, not
 this one. A hold laid after that reading is read again by the pass

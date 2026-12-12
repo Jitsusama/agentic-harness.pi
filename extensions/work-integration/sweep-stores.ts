@@ -1,8 +1,8 @@
 /**
  * What the hourly sweeper says of the stores its sweep doesn't
  * judge: what the host engine's folders hold, what each bounded pass
- * last took, and the one pass it carries itself, over the engine's
- * folders.
+ * last took, how many quests' scratch folders stand and whose, and
+ * the one pass it carries itself, over the engine's folders.
  *
  * Most passes run in whichever pi starts next, which has no journal
  * of its own: what each took stood only in its stamp. The sweeper
@@ -42,6 +42,10 @@ import {
 	type StampedPass,
 } from "../../lib/internal/files/pass-said.ts";
 import { stateDir } from "../../lib/internal/paths.ts";
+import {
+	countQuestScratch,
+	questScratchLine,
+} from "../../lib/internal/quest/workspace/scratch-count.ts";
 import { runsSweptStamp } from "../../lib/subagent/artifacts.ts";
 import { fleetStateDir } from "../../lib/subagent/fleet-reach.ts";
 
@@ -227,12 +231,19 @@ async function enginePassSaid(asking: EnginePassAsking): Promise<string> {
 }
 
 /**
- * The lines for the journal: the engine folders' count, read until
- * `until` by the clock, and the passes' stamps. Neither rejects.
+ * The lines for the journal: the engine folders' count, the passes'
+ * stamps, and quests' scratch folders' count under `statuses`, each
+ * quest's status by its id, or nothing where the quests could not be
+ * read whole. The two counts read until `until` by the clock. None
+ * rejects.
  */
-export async function storeLines(until: number): Promise<string[]> {
+export async function storeLines(
+	until: number,
+	statuses: ReadonlyMap<string, string> | undefined,
+): Promise<string[]> {
 	return [
 		engineFoldersLine(await countEngineFolders({ until })),
 		await passesLine(storePasses()),
+		questScratchLine(await countQuestScratch({ statuses, until })),
 	];
 }
