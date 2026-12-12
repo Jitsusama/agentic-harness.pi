@@ -83,11 +83,17 @@ export function storePasses(): StampedPass[] {
 			stamp: engineFoldersStamp(),
 			counts: [
 				["taken", "folders taken"],
+				["storeless", "taken with no store"],
 				["held", "held by a roster and left"],
 				["unknown", "rosters unread and left"],
 				["recent", "written within seven days and left"],
 				["undated", "not yet seen unheld seven days and left"],
 				["odd", "not a plain folder and left"],
+				["holding", "store still holding work and left"],
+				["holdingBytes", "bytes of those still holding work"],
+				["untold", "store that can't be read and left"],
+				["untoldBytes", "bytes of those that can't be read"],
+				["queuedMore", "left for an input queued and not named"],
 			],
 		},
 	];
@@ -202,11 +208,19 @@ async function enginePassSaid(asking: EnginePassAsking): Promise<string> {
 				: `, stopped, since ${heldBy(took.heldBy)}`;
 	return [
 		`engine folders: took ${took.taken}, ${took.bytes} bytes freed on the disk, in ${seconds} s${took.full ? ", stopped full" : ""}${stopped}`,
+		`of those taken, with no store ${took.storeless}`,
 		`left: held by a roster ${took.held}`,
 		`rosters unread ${took.unknown}`,
 		`written within seven days ${took.recent}`,
 		`not yet seen unheld seven days ${took.undated}`,
 		`not a plain folder ${took.odd}`,
+		`store still holding work ${took.holding} (${took.holdingBytes} bytes)`,
+		`store that can't be read ${took.untold} (${took.untoldBytes} bytes)${took.untoldWhy === undefined ? "" : `, the first ${took.untoldWhy}`}`,
+		...(took.queued.length === 0
+			? []
+			: [
+					`left for an input still queued: ${took.queued.join(", ")}${took.queuedMore > 0 ? ` and ${took.queuedMore} more` : ""}`,
+				]),
 		// Said where it took through a call it had no way to see.
 		...(onCall === undefined ? [CALL_UNASKED] : []),
 	].join("; ");
