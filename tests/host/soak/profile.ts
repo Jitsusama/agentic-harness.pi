@@ -33,7 +33,7 @@ export interface TimeSpent {
 	readonly calledFrom: readonly Spent[];
 }
 
-/** Addresses of pi's own code, installed or in its monorepo. */
+/** Addresses of pi's own code, installed or in its own repository. */
 const PI_CODE = /@earendil-works\/|\/pi-monorepo\/packages\//;
 /** The harness's folders, outside any package and its tests. */
 const HARNESS_CODE = /\/(?:extensions|host|lib)\//;

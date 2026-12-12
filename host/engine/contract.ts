@@ -158,6 +158,15 @@ export interface EngineOptions {
 	 * collection once it is quiet (quiet-collection.ts); on unless false.
 	 */
 	readonly collectWhenQuiet?: boolean;
+	/**
+	 * The variable a launcher says in how it launched a pi, as the host's
+	 * settings name it: each conversation starts with its own launch said
+	 * there (harness-settings.ts). None named writes none: a value the
+	 * host's own environment holds under a launcher's name then reaches
+	 * each conversation unchanged, since the host can't strip a name it
+	 * wasn't told.
+	 */
+	readonly launchSettingsVariable?: string;
 	readonly report?: (error: unknown) => void;
 }
 

@@ -295,10 +295,11 @@ words and answers.
 
 subagent-key.test.ts is E16: a hosted conversation's subagents answer
 on the host's gateway key. Each child loads the scripted model on
-`$SHOPIFY_PROXY_KEY` (support/keyed-provider.ts), as Shopify's proxy
-extension registers its providers, while the host holds no key in its
-own environment, so a child the host hands no key refuses with "No
-API key found".
+`$LAUNCHER_KEY` (support/keyed-provider.ts), a variable the seal's
+config names in the host section's `keyVariables`, as a machine whose
+launcher has a variable of its own does, while the host holds no key
+in its own environment, so a child the host hands no key under that
+name refuses with "No API key found".
 
 job-carry.test.ts is E17, a move that doesn't wait for a session's own
 background command: a plain pi, held as in E13, starts a command that

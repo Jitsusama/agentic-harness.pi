@@ -96,23 +96,23 @@ it("replaces a capture already taken, which in a host names the host's script", 
 it("hands a subagent the key its conversation's budget laid under every name, and the host's off a budget", async () => {
 	let env: Record<string, string | undefined> = {
 		PI_BUDGET: "team",
-		PI_BUDGET_KEYS: "SHOPIFY_PROXY_KEY",
-		SHOPIFY_PROXY_KEY: "team-key",
+		PI_BUDGET_KEYS: "LAUNCHER_KEY",
+		LAUNCHER_KEY: "team-key",
 		PI_PROXY_API_KEY: "launch-key",
 	};
 	pinSubagentKey(
 		{ current: async () => "host-key" },
-		["SHOPIFY_PROXY_KEY", "PI_PROXY_API_KEY"],
+		["LAUNCHER_KEY", "PI_PROXY_API_KEY"],
 		() => env,
 	);
 	try {
 		expect(await pinnedChildEnvironment()).toEqual({
-			SHOPIFY_PROXY_KEY: "team-key",
+			LAUNCHER_KEY: "team-key",
 			PI_PROXY_API_KEY: "team-key",
 		});
-		env = { SHOPIFY_PROXY_KEY: "launch-key" };
+		env = { LAUNCHER_KEY: "launch-key" };
 		expect(await pinnedChildEnvironment()).toEqual({
-			SHOPIFY_PROXY_KEY: "host-key",
+			LAUNCHER_KEY: "host-key",
 			PI_PROXY_API_KEY: "host-key",
 		});
 	} finally {

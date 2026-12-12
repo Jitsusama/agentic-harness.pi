@@ -57,7 +57,7 @@ describe("planCutover", () => {
 					presence("build1", { driven: false }),
 					presence("old1", { owner: { pid: 7, startedAt: 1 } }),
 					presence("asleep", { state: "parked" }),
-					presence("mac1", { machine: "equilibrius" }),
+					presence("mac1", { machine: "kestrel" }),
 					presence("held1", {
 						hosted: { host: "work-attended", conversation: "held1" },
 					}),
@@ -90,7 +90,7 @@ describe("planCutover", () => {
 			"BUILD1    move to background          nobody but the harness has written in it",
 			"OLD1      reload first                its harness predates the move",
 			"ASLEEP    wake and move to background  nobody but the harness has written in it",
-			"MAC1      leave                       on equilibrius, left alone",
+			"MAC1      leave                       on kestrel, left alone",
 			"ME        leave                       runs this cutover; move it after",
 			"NOLOG     leave                       no saved log to take up",
 		]);

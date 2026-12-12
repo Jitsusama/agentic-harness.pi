@@ -632,7 +632,9 @@ export async function treeExpand(
 	if (!state.questDir) return refuse("Load a quest first.");
 	const zone = params.ref?.trim();
 	if (!zone) {
-		return refuse("Pass the zone to add in `ref` (e.g. system/gitstream).");
+		return refuse(
+			"Pass the zone to add in `ref`, as its path from the repository's top.",
+		);
 	}
 	const listing = listTreesOnQuest(state.questDir);
 	if (!listing.ok) return refuse(listing.reason);
@@ -663,7 +665,7 @@ export async function treeExpand(
 	).expand;
 	if (typeof expander !== "function") {
 		return refuse(
-			`Provider ${provider.id} does not support expand. (zone-aware providers, like dev-tree in joel.gerber.pi, implement this.)`,
+			`Provider ${provider.id} does not support expand. Only a zone-aware provider implements it, and such a provider is installed by its own package, as a work package's dev-tree is.`,
 		);
 	}
 	try {
