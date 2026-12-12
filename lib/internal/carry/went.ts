@@ -143,10 +143,11 @@ export interface AwayAsked {
 	readonly listed?: readonly string[];
 	/**
 	 * Set by an asker for whom no carry means something lost: a done
-	 * file from here, a word home of it, or an arrival's record asked
-	 * whether it came whole, that is there and can't be read then
-	 * fails the asking, where it otherwise reads as no carry or as one
-	 * come back (record-reads.ts). The other reads go as they do.
+	 * file from here, the word that its carry failed, a word home of
+	 * it, or an arrival's record asked whether it came whole, that is
+	 * there and can't be read then fails the asking, where it otherwise
+	 * reads as no carry or as one come back (record-reads.ts). The
+	 * other reads go as they do.
 	 */
 	readonly sure?: boolean;
 }

@@ -114,10 +114,11 @@
  * an arrival's record read for whether it came whole, or looked at
  * for whether it came since the ending; and, where the log alone
  * says the session is back, a handover listed or a done file in it
- * looked at or read. A failure that
- * says no record can be there is read as none: a path longer than
- * any name a disk takes, or a link above it that leads back to
- * itself (record-reads.ts).
+ * looked at or read. Below the root, a failure that says no record
+ * can be there is read as none: a path longer than any name a disk
+ * takes, or a link above it that leads back to itself
+ * (record-reads.ts). The root itself isn't read so: one that is
+ * such a link fails the asking, as it did.
  *
  * What that costs. Whether a done file is there can't be told where
  * its folder can't be searched, and every name in the root is
@@ -126,8 +127,9 @@
  * session on this machine, carried on that quest or not, for as
  * long as it stays so; any other of those records fails each
  * asking that reaches it. Nothing here says why: the asker has the
- * look wait, and says nothing. What still reads as nothing: a log
- * whose end can't be read reads as not run since, and the last
+ * look wait, and says nothing. What still reads as nothing: a link
+ * or a folder at the failed word's name is doubted as no word; and
+ * a log whose end can't be read reads as not run since, and the last
  * thing asked of it, whether it ran since the ending heard, then
  * has that ending count.
  */

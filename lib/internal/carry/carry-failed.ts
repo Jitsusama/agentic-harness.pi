@@ -219,7 +219,10 @@ export type Weighed =
  * what is believed and what is doubted are never two looks at a name
  * a fenced command can write between them. A word that is there and
  * can't be opened or read is doubted, or a throw for an asker that is
- * `sure`: it says nothing of whether the carry failed.
+ * `sure`: it says nothing of whether the carry failed. Two such
+ * failures can't change what a sure asker hears, and throw nothing:
+ * a name longer than a disk takes holds no word, and a done file
+ * with no stamp is answered by none.
  */
 export function carryFailedWeighed(
 	dir: string,
@@ -238,15 +241,19 @@ export function carryFailedWeighed(
 	if (reading.kind === "other") {
 		return { doubted: "it is a link or no plain file" };
 	}
+	const stamped = typeof done === "string" && done !== "";
 	if (reading.kind === "unread") {
 		// The kernel's name for what it threw, never another's words.
 		const code = ERRNO.test(reading.code) ? reading.code : "no error code";
-		if (sure) throw new Error(`a carry's failed word can't be read: ${code}`);
+		if (sure && code === "ENAMETOOLONG") return undefined;
+		if (sure && stamped) {
+			throw new Error(`a carry's failed word can't be read: ${code}`);
+		}
 		return {
 			doubted: `it couldn't be read (${code}), which says nothing of what it holds`,
 		};
 	}
-	if (typeof done !== "string" || done === "") {
+	if (!stamped) {
 		return { doubted: "the done file holds no stamp for a word to answer" };
 	}
 	// Whatever its start holds: a whole word and then padding past the

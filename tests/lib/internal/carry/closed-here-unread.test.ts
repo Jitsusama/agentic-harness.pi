@@ -164,8 +164,11 @@ function answered(log?: string, session = SESSION): string {
 	}
 }
 
-/** A done file from here for `session`, whose id is of any length. */
-function doneOf(session: string): string {
+/**
+ * A done file from here for `session`, whose id is of any length,
+ * holding when it was written unless `stamped` says it holds none.
+ */
+function doneOf(session: string, stamped = true): string {
 	return writtenAt(
 		join(workspaces, QUEST, "handover", "desk", `${session}.done.json`),
 		LEFT,
@@ -174,7 +177,7 @@ function doneOf(session: string): string {
 			quest: QUEST,
 			cwd: "~",
 			trees: [],
-			at: stampOf(LEFT),
+			...(stamped ? { at: stampOf(LEFT) } : {}),
 		}),
 	);
 }
@@ -407,7 +410,7 @@ describe("the word that a carry failed that is there and can't be read", () => {
 	// A done file that holds no stamp is answered by no word, whatever
 	// one holds: one that can't be read changes nothing.
 	it.skipIf(ROOT)("is no matter beside a done file with no stamp", () => {
-		done(workspaces, LEFT, QUEST, undefined);
+		doneOf(SESSION, false);
 		const word = failed(workspaces, LEFT);
 		expect(answered(), "while it reads").toBe("carried");
 

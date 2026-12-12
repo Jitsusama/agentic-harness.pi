@@ -25,7 +25,12 @@ import { codeOf, isMissing } from "./beside-record.ts";
  * Whether a failed look, listing or open says no record can be
  * there, which a `sure` asker reads as none: nothing is, the path is
  * longer than any name a disk takes, or a link above it leads back to
- * itself.
+ * itself. The kernel gives those two codes also for a whole path
+ * past its longest and for a chain of more links than it follows,
+ * and a file can lie past either. No carry writes one there, since
+ * each writes by this same path and through no link, so only what
+ * can write in a quest's scratch can lay such a path, and that can
+ * remove the record outright (closed-here.ts).
  */
 export function noneThere(error: unknown): boolean {
 	const code = codeOf(error);
