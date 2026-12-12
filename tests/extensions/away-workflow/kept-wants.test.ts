@@ -20,6 +20,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	carriedKept,
 	keptWants,
+	sessionTookBack,
 	sweepKept,
 	type TookBack,
 	WANTS_CARRY,
@@ -166,6 +167,63 @@ describe("a question the session took back and asks again", () => {
 
 		expect(answered, "the answer stood").toBeDefined();
 		expect(onDisk()?.[0]?.since).toBe(LATER.toISOString());
+	});
+
+	it("takes the same words for the one ask, their case and marks aside", () => {
+		const { wants, onDisk } = kept();
+		wants.say("question", "Deploy tonight?", AT);
+		wants.takeBack("question");
+
+		wants.say("question", "deploy tonight", LATER);
+
+		expect(onDisk()?.[0]?.since).toBe(since);
+	});
+
+	it("takes two asks that part only past their opening for the one", () => {
+		const { wants, onDisk } = kept();
+		wants.say("question", `${ASK} Or wait for tonight's release?`, AT);
+		wants.takeBack("question");
+
+		wants.say("question", `${ASK} Or hold it until the morning?`, LATER);
+
+		expect(onDisk()?.[0]?.since).toBe(since);
+	});
+
+	it("takes two asks that only begin with the same words for two", () => {
+		const { wants, onDisk } = kept();
+		wants.say("question", "Merge it?", AT);
+		wants.takeBack("question");
+
+		wants.say("question", "Merge it into the release branch too?", LATER);
+
+		expect(onDisk()?.[0]?.since).toBe(LATER.toISOString());
+	});
+
+	it("takes two asks that part within their opening for two", () => {
+		const { wants, onDisk } = kept();
+		wants.say("question", "Shall I merge the footer head tonight?", AT);
+		wants.takeBack("question");
+
+		wants.say("question", "Shall I merge the ledger head tonight?", LATER);
+
+		expect(onDisk()?.[0]?.since).toBe(LATER.toISOString());
+	});
+
+	it("holds what was taken back in the session's own cell, found once", () => {
+		const first = kept({ session: "sess-1" }, sessionTookBack());
+		first.wants.say("question", ASK, AT);
+		first.wants.takeBack("question");
+
+		const memory = sessionTookBack();
+		try {
+			expect(memory.get()?.want.since, "read by the copy after").toBe(since);
+			const reloaded = kept({ session: "sess-1" }, memory);
+			reloaded.wants.say("question", AGAIN, LATER);
+			expect(reloaded.onDisk()?.[0]?.since).toBe(since);
+			expect(memory.get(), "asked again, it is forgotten").toBeUndefined();
+		} finally {
+			memory.set(undefined);
+		}
 	});
 
 	it("remembers it for the copy loaded after a reload, and for no other session", () => {

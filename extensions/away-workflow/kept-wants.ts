@@ -184,6 +184,43 @@ export interface KeptWants extends OwnWants {
 	restore(stands: (kind: WantKind) => boolean): void;
 }
 
+/**
+ * How much of two asks' openings must be the same for them to be one
+ * ask: a session asking again rewords its ask's end and keeps its
+ * start. On 12 December the two differed past their fortieth letter.
+ */
+const SAME_OPENING_CHARS = 40;
+
+/**
+ * The least two asks must share where one is shorter than
+ * {@link SAME_OPENING_CHARS}: two that only begin with the same word
+ * or two are two asks, and reach their person as two.
+ */
+const LEAST_OPENING_CHARS = 16;
+
+/** An ask's letters and digits, case and marks aside, a space between words. */
+function wordsOf(line: string): string {
+	return oneLine(line)
+		.toLowerCase()
+		.replace(/[^\p{L}\p{N}]+/gu, " ")
+		.trim();
+}
+
+/**
+ * Whether two asks are one: the same words, or the same opening,
+ * through their first {@link SAME_OPENING_CHARS} characters or the
+ * whole of the shorter, where that is {@link LEAST_OPENING_CHARS} at
+ * least.
+ */
+function opensAlike(one: string, other: string): boolean {
+	const [a, b] = [wordsOf(one), wordsOf(other)];
+	if (a === b) return a !== "";
+	const shared = Math.min(SAME_OPENING_CHARS, a.length, b.length);
+	return (
+		shared >= LEAST_OPENING_CHARS && a.slice(0, shared) === b.slice(0, shared)
+	);
+}
+
 /** A question a session took back, and the session whose it was. */
 interface TakenQuestion {
 	readonly session: string;
@@ -203,12 +240,16 @@ export interface TookBack {
 /** The name of the session's cell that holds what it took back. */
 const TOOK_BACK = "agentic-harness.away-workflow.took-back";
 
-/** What this session took back, in its own cell. */
+/**
+ * What the session this is called in took back, in its own cell. The
+ * cell is found here, once: in a host it is the ambient session's, and
+ * a key or a click that reads it later comes with none.
+ */
 export function sessionTookBack(): TookBack {
+	const cell = sessionCell<TakenQuestion>(TOOK_BACK);
 	return {
-		get: () => sessionCell<TakenQuestion>(TOOK_BACK).get(),
+		get: () => cell.get(),
 		set: (taken) => {
-			const cell = sessionCell<TakenQuestion>(TOOK_BACK);
 			if (taken === undefined) cell.clear();
 			else cell.set(taken);
 		},
@@ -225,7 +266,7 @@ export function sessionTookBack(): TookBack {
 export function keptWants(
 	wants: OwnWants,
 	store: KeptStore,
-	_tookBack: TookBack,
+	tookBack: TookBack,
 ): KeptWants {
 	const held = new Map<KeptKind, KeptWant>();
 	let heldFor: string | undefined;
@@ -289,18 +330,40 @@ export function keptWants(
 		held.set(kind, next);
 		save();
 	};
+	const end = (kind: WantKind) => {
+		wants.settle(kind);
+		if (isKept(kind) && held.delete(kind)) save();
+	};
+	/** When the question this session took back first stood, if `said` asks it again. */
+	const takenAgain = (
+		whose: string | undefined,
+		said: string,
+	): Date | undefined => {
+		const taken = tookBack.get();
+		if (taken === undefined || taken.session !== whose) return undefined;
+		return opensAlike(taken.want.said, keptLine(said))
+			? new Date(taken.want.since)
+			: undefined;
+	};
 	return {
 		say(kind, said, now = new Date(), asked = undefined, heldCall = false) {
 			// An ask in the place of an answer nobody read is a want begun
 			// anew: a launcher knows a want by its kind and when it began,
 			// so one that kept the answer's start would be the answer still.
-			session();
+			const whose = session();
 			if (isKept(kind) && held.get(kind)?.answered === true) {
 				wants.settle(kind);
 				held.delete(kind);
 			}
-			wants.say(kind, said, now, asked, heldCall);
-			keep(kind, said, now, asked, false);
+			// The ask this session took back, asked again: the one that
+			// stood, so it is raised from when it first did and whoever
+			// knows a want by its start hears nothing new. Any question
+			// said ends the memory, since the next take-back is of that one.
+			const began =
+				kind === "question" ? (takenAgain(whose, said) ?? now) : now;
+			if (kind === "question") tookBack.set(undefined);
+			wants.say(kind, said, began, asked, heldCall);
+			keep(kind, said, began, asked, false);
 		},
 		sayAnswered(said, asked) {
 			const now = new Date();
@@ -309,11 +372,19 @@ export function keptWants(
 		},
 		settle(kind) {
 			session();
-			wants.settle(kind);
-			if (isKept(kind) && held.delete(kind)) save();
+			// Their word, or their look, ended it: asked again, it is new.
+			if (kind === "question") tookBack.set(undefined);
+			end(kind);
 		},
 		takeBack(kind) {
-			this.settle(kind);
+			const whose = session();
+			const taken = held.get(kind);
+			end(kind);
+			// With nothing standing, what an earlier line took back stays
+			// remembered; an answer nobody read was no ask of the session's.
+			if (whose !== undefined && taken !== undefined && !taken.answered) {
+				tookBack.set({ session: whose, want: taken });
+			}
 		},
 		standing(kind) {
 			session();

@@ -254,6 +254,15 @@ What counts as asking you, away or not (`here.ts`):
     and cannot know stands.
   - What it takes back is written to the session's log as an
     `away-ask-taken-back` entry, with the line that took it.
+  - A question taken back and asked again is the one that stood,
+    dated from when it first did, so a launcher that knows an ask
+    by its start rings nothing new. On 12 December a session took
+    back a question ninety minutes old and asked it again twelve
+    minutes on, as new. The two are one where their words are the
+    same, case and marks aside, or open the same through forty
+    characters, or through the whole of the shorter where that is
+    sixteen at least. A word of yours between ends the memory, and
+    so does a restart of its process or a roll onto a fresh log.
 
   The model is taught, in a line of its own, that an ask stands
   through replies that end unmarked, to write the line only once
