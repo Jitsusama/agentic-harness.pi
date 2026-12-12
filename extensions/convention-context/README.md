@@ -77,7 +77,7 @@ dropped once the note had moved. Said as a message, the note
 stays where it was sent, and the cached prefix and the thinking
 after it stay whole.
 
-What it costs is its own length, about 330 tokens, for each run
+What it costs is its own length, about 440 tokens, for each run
 until a compaction folds them into the summary. A run is every
 start from idle, a wake by a peer or a finished job as much as
 words a person typed, so a session woken often pays often; words
@@ -88,6 +88,38 @@ every run would crowd a search.
 It opens by saying it is no signal to stop: a note without that,
 read mid-turn at the end of a request, ended the turn early at 6
 of 40 points where the model had gone on to call a tool.
+
+It says which choices are the session's and which its person's.
+A choice of method, wording, order or look that the evidence and
+the person's own words can settle is the session's. One that
+changes an outcome they care about or cannot be undone, or that
+they or the session's instructions say to ask about, is asked
+before acting: the session's choice first, then one question.
+Its first words asked for what the session needed, put as a
+question, and replies took that as a call to ask: over 20
+replies the person had simply acted on, the replayed reply
+opened on a question 14 times with the note and once with
+nothing.
+
+The words of 12 December were measured by one auditor, beside
+the same guidance in the system prompt. Together they opened on
+a question 5 times in those 20 and headed off 25 in 100 of the
+complaints, where the guidance alone headed off 23 and nothing
+7: beside that guidance, the note was not shown to add anything.
+Over 24 replies that had put to the person a choice that was
+his, the replayed reply still put it to him at 20 with both and
+at 21 with nothing. The figures at the head of this section are
+for the first words. Not measured: the new words without the
+guidance beside them, a second auditor, and a live session.
+
+The ask sits in the first paragraph, with detail below it, so a
+reply seldom ends on its question. Where a harness lists a reply
+as needing its person by its last line, that line still has to
+be written; the note does not say so.
+
+A session that was given the first words keeps every note
+already said until its next compaction, and reads the new words
+beside them until then.
 
 The switch is
 `~/.local/state/pi/agentic-harness.pi/convention-context/reply-note`.
