@@ -358,6 +358,7 @@ describe("an act held for the person's word, as a row they answer anywhere", () 
 		expect(standing(), "a row outlived its session").toBeUndefined();
 	});
 
+	// Held by the wants themselves, which say nothing there (wants.ts).
 	it("is laid for nobody where the session was started with no person", async () => {
 		await learnNoPerson(
 			{ MYCELIUM_WORKER_SOCKET: "/run/mycelium/worker.sock" },

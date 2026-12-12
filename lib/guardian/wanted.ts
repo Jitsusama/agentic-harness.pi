@@ -19,11 +19,29 @@
  * said not to in its own words took nothing back. So a yes answers
  * only what waits as it is typed, and stands for half an hour or
  * until a line of theirs ends it.
+ *
+ * The telling reaches them only where they sit at that window, and a
+ * session with none was promised nothing: Joel, 11 December, "we
+ * can't have things waiting on me that i can't interact with". So an
+ * act held is a row of the session's own as well ({@link HeldRow}),
+ * raised as an approval their launcher lists wherever the session
+ * runs. Its yes is named for the act and the change, is their word
+ * for that one act alone, where a typed yes takes every act held, and
+ * the session is told at once, which starts it on the act. Leaving it
+ * leaves it undone, and it is not asked again while it waits. A line
+ * they type lowers the rows of what it answers. An act held where no
+ * window stands goes by its row alone. A row is answered by a steer,
+ * and one is read as an answer only where it claims to be the
+ * person's (lib/mesh/steer.ts): a cell's yes is no act at all. None is
+ * said in a session started with no person, where the wants say
+ * nothing (lib/internal/session/wants.ts). It lives with the
+ * process: a session started again holds nothing, raises anew what it
+ * tries again, and an answer to a row from before reaches none.
  */
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { sessionSlot } from "../core/session/index.ts";
-import type { Wants } from "../internal/session/wants.ts";
+import { sessionCell, sessionSlot } from "../core/session/index.ts";
+import { sessionWants, type Wants } from "../internal/session/wants.ts";
 
 /** How long an act waits for their word before it is asked anew, in ms. */
 const HELD_FOR_MS = 12 * 60 * 60 * 1000;
@@ -31,10 +49,32 @@ const HELD_FOR_MS = 12 * 60 * 60 * 1000;
 /** How long their yes stands for what it took, in ms. */
 const YES_FOR_MS = 30 * 60 * 1000;
 
+/** How a row that holds an act opens. */
+const HELD_SAID = "Held for your word: ";
+
+/** A row's two answers, by value. */
+const YES = "yes";
+const LEAVE = "leave";
+
+/** How a yes given on a row opens, kept as the line that said it. */
+const ROW_LINE = "their yes on its row, ";
+
+/** What the answer that leaves an act undone is called. */
+const LEAVE_IT = "Leave It";
+
+/** The session cell keeping how the live load tells a session of a pick. */
+const TELLER = "agentic-harness.held-row-teller";
+
 /** An act held for the person's word: said to them as `what`, at `at`. */
 interface Held {
 	readonly what: string;
 	readonly at: number;
+	/** Whether a yes typed in the session's own window takes it. */
+	readonly typed: boolean;
+	/** Set once they left it on its row: no yes typed after takes it. */
+	readonly left?: true;
+	/** Lowers its row, while one stands. */
+	readonly lower?: () => void;
 }
 
 /** Their yes: the line that said it, and when. */
@@ -65,34 +105,119 @@ export interface HeldRow {
 	readonly wants?: Wants;
 	/** The time a pick is taken at: the clock's, unless given. */
 	readonly now?: () => number;
+	/** What else its yes covers, as a sentence, where it covers more. */
+	readonly more?: string;
 }
 
-/** Tell `session` of a pick on a row of its own through `tell`, from now on. */
+/**
+ * Tell `session` of a pick on a row of its own through `tell`, from
+ * now on, as each load does when its session starts: a row outlives a
+ * reload, and the load that raised it no longer reaches the session.
+ */
 export function tellHeldThrough(
-	_session: ExtensionContext,
-	_tell: (text: string) => void,
+	session: ExtensionContext,
+	tell: (text: string) => void,
 ): void {
-	// Not yet: no row is raised.
+	sessionCell<(text: string) => void>(TELLER, session).set(tell);
+}
+
+/**
+ * Raise the row of the act `key`, said as `what`, and answer what
+ * lowers it. Its yes is their word for that act from the pick on;
+ * leaving it keeps the act held and unasked. The session is told
+ * before anything is kept, so a pick it can't be told of changes
+ * nothing and the row stands to be answered again.
+ */
+function raiseRow(
+	session: ExtensionContext,
+	key: string,
+	what: string,
+	row: HeldRow,
+): () => void {
+	const now = row.now ?? Date.now;
+	const said = `${HELD_SAID}${what}`;
+	const lower: () => void = (row.wants ?? sessionWants()).raise(
+		"approval",
+		said,
+		new Date(now()),
+		{
+			choices: [
+				{
+					value: YES,
+					label: row.yes,
+					description: "It is done at once, on your word for this one act.",
+				},
+				{
+					value: LEAVE,
+					label: LEAVE_IT,
+					description: "It stays undone, and the session is told so.",
+				},
+			],
+			take(given) {
+				const state = wanted(session);
+				const held = state.held.get(key);
+				// A row whose act was since taken, ended or asked anew
+				// answers nothing.
+				if (held?.lower !== lower) {
+					lower();
+					return;
+				}
+				const yes = "value" in given && given.value === YES;
+				const tell = sessionCell<(text: string) => void>(TELLER, session).get();
+				tell?.(
+					yes
+						? `The person answered the row "${said}" with "${row.yes}": that is their word for ${what} and for nothing else, so do it now, by the same call as before.`
+						: `The person answered the row "${said}" with "${LEAVE_IT}": ${what} stays undone. Don't try it again or ask them another way, and carry on with what doesn't wait on it.`,
+				);
+				if (yes) {
+					state.yeses.set(key, {
+						line: `${ROW_LINE}"${row.yes}"`,
+						at: now(),
+					});
+					state.held.delete(key);
+				} else {
+					state.held.set(key, {
+						what: held.what,
+						at: held.at,
+						typed: held.typed,
+						left: true,
+					});
+				}
+				lower();
+			},
+		},
+		`A session holds this for your word, since no line you typed asks for it: ${what}. "${row.yes}" is your word for it, good for half an hour, and the session does it at once.${row.more === undefined ? "" : ` ${row.more}`} "${LEAVE_IT}" leaves it undone and tells the session so.`,
+	);
+	return lower;
 }
 
 /**
  * Keep the act `key`, said to the person as `what`, as held for
  * their word since `at`. Answers whether it is newly held, so the
  * caller tells them once: an act asked again while it waits is the
- * same wait, and one that waited half a day is asked anew.
+ * same wait, and one that waited half a day is asked anew. With a
+ * `row` it is raised as one too, in place of any row it had.
  */
 export function noteWanted(
 	session: ExtensionContext,
 	key: string,
 	what: string,
 	at: number,
-	_row?: HeldRow,
+	row?: HeldRow,
 ): boolean {
 	const state = wanted(session);
 	const held = state.held.get(key);
-	const fresh = held === undefined || held.at <= at - HELD_FOR_MS;
-	if (fresh) state.held.set(key, { what, at });
-	return fresh;
+	if (held !== undefined && held.at > at - HELD_FOR_MS) return false;
+	held?.lower?.();
+	const lower =
+		row === undefined ? undefined : raiseRow(session, key, what, row);
+	state.held.set(key, {
+		what,
+		at,
+		typed: row?.typed ?? true,
+		...(lower === undefined ? {} : { lower }),
+	});
+	return true;
 }
 
 /**
@@ -100,7 +225,8 @@ export function noteWanted(
  * each act held as they type it, and they are told which; any other
  * line ends the wait. Their line also ends each yes before it where
  * it `ends` them: one that begins other work or takes a yes back,
- * not one that speaks to the run a yes began.
+ * not one that speaks to the run a yes began. An act held where no
+ * window stands waits on: its row alone answers it.
  */
 export function answerWanted(
 	session: ExtensionContext,
@@ -111,12 +237,14 @@ export function answerWanted(
 	const state = wanted(session);
 	if (ends) state.yeses.clear();
 	const took: string[] = [];
-	for (const [key, held] of state.held) {
-		if (!yes || held.at <= line.at - HELD_FOR_MS) continue;
+	for (const [key, held] of [...state.held]) {
+		if (!held.typed) continue;
+		held.lower?.();
+		state.held.delete(key);
+		if (!yes || held.left || held.at <= line.at - HELD_FOR_MS) continue;
 		state.yeses.set(key, { line: line.text, at: line.at });
 		took.push(held.what);
 	}
-	state.held.clear();
 	if (took.length > 0) {
 		session.ui.notify(`Your yes takes: ${took.join("; ")}.`, "info");
 	}
@@ -135,9 +263,21 @@ export function yesTo(
 	return yes !== undefined && now - yes.at <= YES_FOR_MS ? yes.line : undefined;
 }
 
+/**
+ * How an act that goes ahead on their yes says what it went on, to
+ * them: the `line` they typed, at `most` of it, or the row they
+ * answered, since a row's yes was never typed.
+ */
+export function wentOn(line: string, most: number): string {
+	return line.startsWith(ROW_LINE)
+		? `on your yes to its row, ${line.slice(ROW_LINE.length)}`
+		: `because you typed: "${line.slice(0, most)}"`;
+}
+
 /** Forget what `session` holds and was told yes to, as it becomes another session. */
 export function forgetWanted(session: ExtensionContext): void {
 	const state = wanted(session);
+	for (const held of state.held.values()) held.lower?.();
 	state.held.clear();
 	state.yeses.clear();
 }

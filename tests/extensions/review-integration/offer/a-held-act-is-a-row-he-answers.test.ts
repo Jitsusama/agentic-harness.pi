@@ -18,6 +18,10 @@ import { join } from "node:path";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	forgetNoPerson,
+	learnNoPerson,
+} from "../../../../lib/internal/session/no-person.ts";
+import {
 	answerWant,
 	forgetWants,
 	onWants,
@@ -44,6 +48,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	forgetNoPerson();
 	forgetWants();
 	rmSync(home, { recursive: true, force: true });
 });
@@ -108,6 +113,9 @@ describe("an act on another's change, held for the person's word", () => {
 		expect(stub.sentHow.at(-1)).toMatchObject({ triggerTurn: true });
 		expect(await offer(52, "close")).not.toContain("wrote this change");
 		expect(writes()).not.toEqual([]);
+		expect(told.at(-1), "a row's yes was said as a line typed").toBe(
+			'Going ahead with review_offer close on Shopify/world#52 on your yes to its row, "Close Shopify/world#52"',
+		);
 	});
 
 	it("takes the row's yes for that act alone: another act on the change stays held", async () => {
@@ -157,5 +165,18 @@ describe("an act on another's change, held for the person's word", () => {
 		const { offer } = await over([57]);
 
 		expect(await offer(57, "close")).toContain(ON_A_ROW);
+	});
+
+	it("promises no row where the session was started with no person", async () => {
+		await learnNoPerson(
+			{ MYCELIUM_WORKER_SOCKET: "/run/mycelium/worker.sock" },
+			async () => true,
+		);
+		const { offer, row } = await over([58], HEADLESS);
+
+		const refused = await offer(58, "close");
+
+		expect(refused).not.toContain(ON_A_ROW);
+		expect(row(), "a row was said for nobody").toBeUndefined();
 	});
 });
