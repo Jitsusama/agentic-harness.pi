@@ -44,7 +44,12 @@ import {
 	TAKEN_UP_AFTER_MS,
 } from "../../internal/files/pass.ts";
 import { stateDir } from "../../internal/paths.ts";
-import { heldSessionStatus, isSessionId, rosterDir } from "./roster.ts";
+import {
+	type HeldStatus,
+	heldSessionStatus,
+	isSessionId,
+	rosterDir,
+} from "./roster.ts";
 
 /** How long a folder is kept after its last write and after it was let go. */
 const KEPT_MS = 7 * 24 * 60 * 60 * 1000;
@@ -81,7 +86,19 @@ export interface EnginePassOptions {
 	readonly everyMs?: number;
 	/** The moment, by the machine's clock, past which nothing more is taken. */
 	readonly until?: number;
+	/**
+	 * How a conversation's hold is read under a host's key; from the
+	 * rosters unless a test says, which alone can have one held
+	 * between a pass's two reads.
+	 */
+	readonly held?: (id: string, hostKey: string) => Promise<HeldStatus>;
 }
+
+/**
+ * Why a pass walked nothing: one began too lately, no engine folder
+ * stands, or what stands there can't be read.
+ */
+export type NoEnginePass = "held-off" | "no-folder" | "unread";
 
 /** What a pass took, and what it left with why. */
 export interface EnginePass {
@@ -146,7 +163,7 @@ export async function sightEngineFolders(
  */
 export function takeEngineFolders(
 	options: EnginePassOptions = {},
-): Promise<EnginePass | undefined> {
+): Promise<EnginePass | NoEnginePass | undefined> {
 	const engine = options.engine ?? stateDir("host-engine");
 	return onePass(engine, async () => {
 		try {

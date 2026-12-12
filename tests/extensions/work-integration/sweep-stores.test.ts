@@ -282,6 +282,8 @@ describe("enginePassLine", () => {
 
 	it("marks a folder it sees unheld for the first time, and takes none that run", async () => {
 		const folder = unheld(90);
+		// Its key was sighted before: no first sighting.
+		mkdirSync(join(engineUnder().engine, KEY, ".unheld"));
 
 		const line = await enginePassLine(asking());
 
@@ -330,6 +332,32 @@ describe("enginePassLine", () => {
 		);
 
 		expect(line).toContain("engine folders: took 1, ");
+		expect(existsSync(folder), "the folder").toBe(false);
+	});
+
+	it("takes at a key's first sighting what stood quiet over seven days", async () => {
+		const folder = unheld(90);
+
+		const line = await enginePassLine(asking());
+
+		expect(line).toMatch(/^engine folders: took 1, [1-9][0-9]* bytes freed /);
+		expect(existsSync(folder), "the folder").toBe(false);
+	});
+
+	it("takes where a call can't be asked about, and says it couldn't ask", async () => {
+		const folder = unheld(8, 8);
+
+		const line = await enginePassLine(
+			asking({ onCall: async () => undefined }),
+		);
+
+		expect(line).toMatch(/^engine folders: took 1, /);
+		expect(
+			line.endsWith(
+				`${LEFT_NONE}; whether the person is on a call couldn't be asked`,
+			),
+			line,
+		).toBe(true);
 		expect(existsSync(folder), "the folder").toBe(false);
 	});
 
@@ -390,17 +418,25 @@ describe("enginePassLine", () => {
 		expect(existsSync(folder), "the folder").toBe(true);
 	});
 
-	it("takes none where a pass began within 55 minutes", async () => {
+	it("takes none where a pass began within 55 minutes, and takes again at 55", async () => {
+		const began = Date.now();
+		const at = (minutes: number) =>
+			asking({
+				pass: { ...engineUnder(), now: () => began + minutes * 60_000 },
+			});
 		unheld(8, 8);
-		await enginePassLine(asking());
+		await enginePassLine(at(0));
 		const folder = unheld(8, 8);
 
-		const line = await enginePassLine(asking());
+		const line = await enginePassLine(at(54.9));
 
 		expect(line).toBe(
-			"engine folders: none taken this run: a pass began within 55 minutes, or no engine folder stands",
+			"engine folders: none taken this run: a pass began within 55 minutes",
 		);
-		expect(existsSync(folder), "the folder").toBe(true);
+		expect(existsSync(folder), "the folder, within 55 minutes").toBe(true);
+
+		expect(await enginePassLine(at(55))).toMatch(/^engine folders: took 1, /);
+		expect(existsSync(folder), "the folder, at 55 minutes").toBe(false);
 	});
 
 	it("marks nothing and takes none where no engine folder stands", async () => {
@@ -409,9 +445,22 @@ describe("enginePassLine", () => {
 		const line = await enginePassLine(asking());
 
 		expect(line).toBe(
-			"engine folders: none taken this run: a pass began within 55 minutes, or no engine folder stands",
+			"engine folders: none taken this run: no engine folder stands",
 		);
 		expect(existsSync(engineUnder().engine), "an engine folder").toBe(false);
+	});
+
+	it("says so where the engine's folder can't be read", async () => {
+		writeFileSync(join(root, "host-engine"), "no folder");
+		const unread = join(root, "host-engine", "under");
+
+		const line = await enginePassLine(
+			asking({ pass: { engine: unread, rosters: engineUnder().rosters } }),
+		);
+
+		expect(line).toBe(
+			"engine folders: none taken this run: the engine's folder can't be read",
+		);
 	});
 });
 

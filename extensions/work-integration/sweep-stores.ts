@@ -107,8 +107,11 @@ export interface EnginePassAsking {
 	/** When the sweep this run made began. */
 	readonly began: number;
 	readonly env: NodeJS.ProcessEnv;
-	/** Whether the person is on a call now, as the run can ask it. */
-	readonly onCall: () => Promise<boolean>;
+	/**
+	 * Whether the person is on a call now, as the run can ask it;
+	 * nothing where it can't be asked.
+	 */
+	readonly onCall: () => Promise<boolean | undefined>;
 	/** Where the pass reads; this machine's unless a test says. */
 	readonly pass?: EnginePassOptions;
 	/** Whether the person's word says they are away; read here unless given. */
@@ -159,7 +162,7 @@ async function enginePassSaid(asking: EnginePassAsking): Promise<string> {
 		everyMs: ENGINE_PASS_EVERY_MS,
 		...asking.pass,
 	});
-	if (took === undefined)
+	if (took === undefined || typeof took === "string")
 		return none("a pass began within 55 minutes, or no engine folder stands");
 	const seconds = ((Date.now() - from) / 1000).toFixed(1);
 	return [

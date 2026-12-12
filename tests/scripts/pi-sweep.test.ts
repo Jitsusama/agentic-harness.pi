@@ -280,6 +280,9 @@ it(
 			"a0000000-0000-4000-8000-000000000001",
 		);
 		mkdirSync(folder, { recursive: true });
+		// Its key was sighted before, so this is no first sighting, whose
+		// mark would be dated at the folder's last write.
+		mkdirSync(join(state, "host-engine", "work-attended", ".unheld"));
 		writeFileSync(join(folder, "durable.sqlite"), "x".repeat(2 * 1024 * 1024));
 		const long = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
 		utimesSync(join(folder, "durable.sqlite"), long, long);
@@ -306,8 +309,9 @@ it(
 				"quiet and 1 (2 MiB) of those over thirty; unread 0",
 		);
 		// Whatever the hour it runs at: a folder goes only once it was
-		// seen unheld seven days, and this is its first sighting.
+		// seen unheld seven days, and it is first seen so now.
 		expect(journal).toContain("pi-sweep: engine folders: ");
+		expect(journal, "a pass that failed").not.toContain("the pass failed");
 		expect(existsSync(folder), `${folder} still stands`).toBe(true);
 		expect(
 			existsSync(
