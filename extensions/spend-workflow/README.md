@@ -236,8 +236,10 @@ eight hours old as if they were current. So a pi also keeps it:
   hour; the table is dropped once `stillMs` is a day. The drop frees
   the table's pages as they are, without writing over them first,
   and the ledger's file stays its size: the pages are used again as
-  it grows. The line then reads `dropped`, when, and `pagesFreed`,
-  which stay as the first drop said them; a later drop of a table
+  it grows. The line then reads `dropped`, when, with `pagesFreed`
+  and `dropMs`, the milliseconds the drop held the ledger's write
+  lock; these stay as the first drop said them, since no drop of a
+  table that size was timed before one ran. A later drop of a table
   made again adds `droppedAgain`. A look or a drop that failed says
   `failed` with why, and a drop is tried again at the next pass.
 - A still row is a sign and no proof. A session on the older code
