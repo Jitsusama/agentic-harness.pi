@@ -16,7 +16,7 @@ import { spawnerStandIn } from "../../../support/spawner-stand-in.ts";
 
 const SPAWNER = "/nix/store/k7vign6h-pi-spawner-0.1.0/bin/pi-spawner";
 
-/** What `ps -A -o pid=,ppid=,comm=` printed on equilibrius, cut down. */
+/** What `ps -A -o pid=,ppid=,comm=` printed on a Mac, cut down. */
 const LISTING = [
 	"  100     1 pi",
 	`  200   100 ${SPAWNER}`,

@@ -95,7 +95,7 @@ describe("a carry's asks of whatever follows its session", () => {
 });
 
 describe("a carry asking its seat to start again first", () => {
-	const CARRY = "An ordered carry to penelope by WCJQSG";
+	const CARRY = "An ordered carry to skiff by WCJQSG";
 
 	it("says the seat starts again first where it is leaving, having handed it the way back", async () => {
 		const back = () => undefined;
@@ -112,7 +112,7 @@ describe("a carry asking its seat to start again first", () => {
 
 		expect(first).toEqual({
 			leaving: true,
-			say: "An ordered carry to penelope by WCJQSG found this seat on another harness than its node laid: it starts again on that one first, and carries from there.",
+			say: "An ordered carry to skiff by WCJQSG found this seat on another harness than its node laid: it starts again on that one first, and carries from there.",
 		});
 		expect(handed).toEqual([back]);
 	});
@@ -147,7 +147,7 @@ describe("a carry asking its seat to start again first", () => {
 
 		expect(first).toEqual({
 			leaving: true,
-			say: "An ordered carry to penelope by WCJQSG found this session on a harness its install has left: it reloads onto the one its install has now first, and carries from there.",
+			say: "An ordered carry to skiff by WCJQSG found this session on a harness its install has left: it reloads onto the one its install has now first, and carries from there.",
 		});
 	});
 
