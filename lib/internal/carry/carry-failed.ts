@@ -115,14 +115,16 @@ export interface FailedWord {
 /**
  * What {@link carryFailedOf} answers, with when the word was said
  * where it holds that: its node acts on a word only for so long, so
- * what is promised of one depends on its age.
+ * what is promised of one depends on its age. Throws for an asker
+ * that is `sure` where a word is there and can't be read.
  */
 export function carryFailedWordOf(
 	dir: string,
 	session: string,
 	done: unknown,
+	sure = false,
 ): FailedWord | undefined {
-	const weighed = carryFailedWeighed(dir, session, done);
+	const weighed = carryFailedWeighed(dir, session, done, sure);
 	return weighed !== undefined && "word" in weighed ? weighed.word : undefined;
 }
 
@@ -215,12 +217,18 @@ export type Weighed =
  * file stamped `done`, why it isn't where something lies under its
  * name, or nothing where nothing does: one reading of the file, so
  * what is believed and what is doubted are never two looks at a name
- * a fenced command can write between them.
+ * a fenced command can write between them. A word that is there and
+ * can't be opened or read is doubted, or a throw for an asker that is
+ * `sure`: it says nothing of whether the carry failed. Two such
+ * failures can't change what a sure asker hears, and throw nothing:
+ * a name longer than a disk takes holds no word, and a done file
+ * with no stamp is answered by none.
  */
 export function carryFailedWeighed(
 	dir: string,
 	session: string,
 	done: unknown,
+	sure = false,
 ): Weighed | undefined {
 	// A byte past the most, each as a character of its own, so a file
 	// longer than that is known as one and never read as its start.
@@ -233,14 +241,19 @@ export function carryFailedWeighed(
 	if (reading.kind === "other") {
 		return { doubted: "it is a link or no plain file" };
 	}
+	const stamped = typeof done === "string" && done !== "";
 	if (reading.kind === "unread") {
 		// The kernel's name for what it threw, never another's words.
 		const code = ERRNO.test(reading.code) ? reading.code : "no error code";
+		if (sure && code === "ENAMETOOLONG") return undefined;
+		if (sure && stamped) {
+			throw new Error(`a carry's failed word can't be read: ${code}`);
+		}
 		return {
 			doubted: `it couldn't be read (${code}), which says nothing of what it holds`,
 		};
 	}
-	if (typeof done !== "string" || done === "") {
+	if (!stamped) {
 		return { doubted: "the done file holds no stamp for a word to answer" };
 	}
 	// Whatever its start holds: a whole word and then padding past the

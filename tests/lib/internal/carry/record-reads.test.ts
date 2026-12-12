@@ -11,6 +11,7 @@ import {
 	mkdtempSync,
 	readdirSync,
 	rmSync,
+	symlinkSync,
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
@@ -86,6 +87,21 @@ describe("when a plain file was written", () => {
 		expect(writtenAt(join(dir, "folder"), true)).toBeUndefined();
 	});
 
+	it("is nothing for a name longer than a disk takes, sure or not", () => {
+		const long = join(dir, `${"n".repeat(300)}.json`);
+
+		expect(writtenAt(long)).toBeUndefined();
+		expect(writtenAt(long, true)).toBeUndefined();
+	});
+
+	it("is nothing past a link that leads back to itself, sure or not", () => {
+		symlinkSync("loop", join(dir, "loop"));
+		const past = join(dir, "loop", "one.json");
+
+		expect(writtenAt(past)).toBeUndefined();
+		expect(writtenAt(past, true)).toBeUndefined();
+	});
+
 	it("is nothing where the look fails", () => {
 		const file = written("one.json");
 		vi.mocked(lstatSync).mockImplementationOnce(() => {
@@ -126,6 +142,13 @@ describe("the names in a folder", () => {
 
 		expect(namesIn(file)).toEqual([]);
 		expect(namesIn(file, true)).toEqual([]);
+	});
+
+	it("are none in a link that leads back to itself, sure or not", () => {
+		symlinkSync("loop", join(dir, "loop"));
+
+		expect(namesIn(join(dir, "loop"))).toEqual([]);
+		expect(namesIn(join(dir, "loop"), true)).toEqual([]);
 	});
 
 	it("are none where the listing fails", () => {

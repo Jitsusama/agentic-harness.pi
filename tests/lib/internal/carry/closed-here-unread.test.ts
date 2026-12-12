@@ -2,15 +2,18 @@
  * What asking a carry's records of a session heard to end does where
  * a record below the scratch root is there and can't be read
  * (lib/internal/carry/closed-here.ts): the asking fails, since a done
- * file, an arrival's record, a machine's word home or a handover
- * folder that can't be read says nothing either way, and read as not
- * there it would have a session its carry closes, or one that came
- * back, read as ended. Every other asker reads as it did.
+ * file, the word that its carry failed, an arrival's record, a
+ * machine's word home or a handover folder that can't be read says
+ * nothing either way, and read as not there it would have a session
+ * its carry closes, or one that came back, read as ended. A failure
+ * that says no record can be there is none. Every other asker reads
+ * as it did.
  */
 
 import {
 	chmodSync,
 	lstatSync,
+	mkdirSync,
 	mkdtempSync,
 	renameSync,
 	rmSync,
@@ -151,15 +154,36 @@ function cameFrom(machine: string, at: number): string {
 	);
 }
 
-/** What the asking answers, or the words it fails with. */
-function answered(log?: string): string {
+/** What asking of `session` answers, or the words it fails with. */
+function answered(log?: string, session = SESSION): string {
 	try {
-		return endingHere(asked(workspaces, log), SAID);
+		return endingHere({ ...asked(workspaces, log), session }, SAID);
 	} catch (error) {
 		const words = error instanceof Error ? error.message : String(error);
 		return `failed: ${words}`;
 	}
 }
+
+/**
+ * A done file from here for `session`, whose id is of any length,
+ * holding when it was written unless `stamped` says it holds none.
+ */
+function doneOf(session: string, stamped = true): string {
+	return writtenAt(
+		join(workspaces, QUEST, "handover", "desk", `${session}.done.json`),
+		LEFT,
+		JSON.stringify({
+			session,
+			quest: QUEST,
+			cwd: "~",
+			trees: [],
+			...(stamped ? { at: stampOf(LEFT) } : {}),
+		}),
+	);
+}
+
+/** What the asking fails with where the failed word can't be opened. */
+const UNREAD = "failed: a carry's failed word can't be read: EACCES";
 
 /** `path` with no right to it for as long as `during` runs. */
 function shut(path: string, during: () => void): void {
@@ -351,6 +375,51 @@ describe("a machine's word home that is there and can't be read", () => {
 	});
 });
 
+describe("the word that a carry failed that is there and can't be read", () => {
+	// A machine's word home says the word was wrong: the session went
+	// after all, and what it took here once let in doesn't say it
+	// lives here. Read as no word, nothing was wrong, and what it took
+	// here has it read as run here: its ending counts.
+	it.skipIf(ROOT)("fails the asking beside a done file that stands", () => {
+		done(workspaces, LEFT);
+		const word = failed(workspaces, LEFT);
+		saidHome(workspaces, LEFT + 30_000, { arriving: true });
+		const log = logged(LEFT + 45_000);
+		expect(answered(log), "its carry closes it while it reads").toBe("carried");
+
+		shut(word, () => {
+			expect(answered(log)).toBe(UNREAD);
+		});
+	});
+
+	// A done file set aside with its word is a carry that failed, and
+	// an arrival here since the ending says the session is back. Read
+	// as no word, no carry is left to ask an arrival of, and the ending
+	// counts.
+	it.skipIf(ROOT)("fails the asking beside a done file set aside", () => {
+		renameSync(done(workspaces, LEFT), asideIn(workspaces));
+		const word = failed(workspaces, LEFT);
+		arrived(workspaces, SAID + 30_000);
+		expect(answered(), "it came back while it reads").toBe("back");
+
+		shut(word, () => {
+			expect(answered()).toBe(UNREAD);
+		});
+	});
+
+	// A done file that holds no stamp is answered by no word, whatever
+	// one holds: one that can't be read changes nothing.
+	it.skipIf(ROOT)("is no matter beside a done file with no stamp", () => {
+		doneOf(SESSION, false);
+		const word = failed(workspaces, LEFT);
+		expect(answered(), "while it reads").toBe("carried");
+
+		shut(word, () => {
+			expect(answered()).toBe("carried");
+		});
+	});
+});
+
 describe("a quest's handover that can't be searched", () => {
 	// Whether the session's done file is there can't be told, in a
 	// quest that may never have held one: the asking fails for every
@@ -364,6 +433,41 @@ describe("a quest's handover that can't be searched", () => {
 			expect(answered()).toContain("EACCES");
 		});
 		expect(answered(), "read again once it opens").toBe("carried");
+	});
+});
+
+describe("a record that can't be there", () => {
+	// No file is named so long, and no folder lies past a link that
+	// leads back to itself: neither is a record there and unread.
+	it("is none where the session's id is longer than a file's name", () => {
+		done(workspaces, LEFT);
+
+		expect(answered(undefined, "s".repeat(250))).toBe("ended");
+	});
+
+	// A done file's name is shorter than its word's or a word home's:
+	// an id can name the first and be too long for the others.
+	it("is none where the id is too long for the failed word's name", () => {
+		const long = "s".repeat(240);
+		doneOf(long);
+
+		expect(answered(undefined, long)).toBe("carried");
+	});
+
+	it("is none where the id is too long for a word home's name too", () => {
+		const long = "s".repeat(244);
+		doneOf(long);
+		mkdirSync(join(workspaces, QUEST, "outbox.from-kestrel"));
+
+		expect(answered(undefined, long)).toBe("carried");
+	});
+
+	it("is none in a quest whose handover is a link to itself", () => {
+		done(workspaces, LEFT);
+		mkdirSync(join(workspaces, OTHER));
+		symlinkSync("handover", join(workspaces, OTHER, "handover"));
+
+		expect(answered()).toBe("carried");
 	});
 });
 
@@ -426,6 +530,36 @@ describe("an asker that isn't sure", () => {
 
 		shut(record, () => {
 			expect(carriedAway(asked(workspaces))).toBeUndefined();
+		});
+	});
+
+	it.skipIf(ROOT)("doubts a word that a carry failed it can't open", () => {
+		done(workspaces, LEFT);
+		const word = failed(workspaces, LEFT);
+		expect(carriedAway(asked(workspaces)), "while it reads").toBeUndefined();
+
+		shut(word, () => {
+			const away = carriedAway(asked(workspaces));
+			expect(away?.at).toBe(LEFT);
+			expect(away?.doubted).toContain("couldn't be read (EACCES)");
+		});
+	});
+
+	it("doubts a word whose name is too long for a disk as it did", () => {
+		const long = "s".repeat(240);
+		doneOf(long);
+
+		const away = carriedAway({ ...asked(workspaces), session: long });
+		expect(away?.doubted).toContain("couldn't be read (ENAMETOOLONG)");
+	});
+
+	it.skipIf(ROOT)("doubts one beside a done file set aside as it did", () => {
+		renameSync(done(workspaces, LEFT), asideIn(workspaces));
+		const word = failed(workspaces, LEFT);
+
+		shut(word, () => {
+			expect(carriedAway(asked(workspaces))).toBeUndefined();
+			expect(start(), "a start").toBeUndefined();
 		});
 	});
 });
