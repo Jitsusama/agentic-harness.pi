@@ -16,9 +16,9 @@
  * reload landed, not three seconds after: one let go inside that time
  * passes, and the run says every reading it made, so a pass that needed
  * more than one is on the record. Failing, it names every reading and
- * what holds the first version's
- * scripts and counts those each later version left, from a heap snapshot
- * of the sealed host. The second holds that
+ * what holds the scripts each replaced version left, one chain for the
+ * first and up to four for each later one, from a heap snapshot of the
+ * sealed host. The second holds that
  * each old runtime's session_shutdown ends what mesh-workflow leaves
  * running process-wide: its teller in priority's awaited registry and
  * the clock of its minute's look, either of which would keep its copy's
@@ -200,12 +200,15 @@ it(
 			// the one thing that shows a copy let go late.
 			process.stdout.write(`reload frees proof: ${read.join(", ")}\n`);
 			const grew = grewBy(readings);
-			// What holds the first version, and how many scripts each later
-			// one left: later versions holding as many is a copy kept at each
-			// reload, and the first alone is what one load keeps for good.
+			// What holds each version a reload replaced. The first keeps the
+			// jobs' own code for good, by one chain, so one is named; a later
+			// one holding as many is a copy kept at a reload, and its holders
+			// are what a failing run is read for. On 12 December a run that
+			// failed named five chains of the first and none of the third,
+			// whose 207 scripts were the growth.
 			const heap = grew < GROWTH_BOUND ? "" : await inspecting.snapshot();
 			const held = VERSIONS.slice(0, heap === "" ? 0 : -1).flatMap((name, at) =>
-				retainersOf(heap, `/versions/${name}/`, at === 0 ? 5 : 0),
+				retainersOf(heap, `/versions/${name}/`, at === 0 ? 1 : 4),
 			);
 			expect(
 				grew,
