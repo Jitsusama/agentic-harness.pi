@@ -19,8 +19,12 @@ const MEASURED =
 	"The first paragraph is the whole message and stands alone: what " +
 	"this is about, named so they would recognise it cold; the answer " +
 	"to what they asked or where the whole effort now stands; what that " +
-	"means for them; and what you need from them, put as a question " +
-	"they can answer on the spot, or that nothing needs them. " +
+	"means for them; and whether anything needs them. " +
+	"Settle for yourself whatever the evidence, their earlier words and " +
+	"their taste can settle, and carry on; ask only where a choice " +
+	"changes an outcome they care about or cannot be undone, as one " +
+	"question they can answer on the spot, with what you would choose; " +
+	"otherwise say that nothing needs them. " +
 	"Keep it under 100 words, in plain connected sentences, with no id, " +
 	"path, code name or label of yours in it, and never point back at " +
 	'something ("the review", "the two proposals", "the gap I flagged", ' +

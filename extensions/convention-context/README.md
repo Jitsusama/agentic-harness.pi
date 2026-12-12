@@ -77,7 +77,7 @@ dropped once the note had moved. Said as a message, the note
 stays where it was sent, and the cached prefix and the thinking
 after it stay whole.
 
-What it costs is its own length, about 330 tokens, for each run
+What it costs is its own length, about 380 tokens, for each run
 until a compaction folds them into the summary. A run is every
 start from idle, a wake by a peer or a finished job as much as
 words a person typed, so a session woken often pays often; words
@@ -88,6 +88,17 @@ every run would crowd a search.
 It opens by saying it is no signal to stop: a note without that,
 read mid-turn at the end of a request, ended the turn early at 6
 of 40 points where the model had gone on to call a tool.
+
+It says when not to ask: settle what the evidence, the person's
+earlier words and their taste can settle, and ask only where a
+choice changes an outcome they care about or cannot be undone.
+Its first words asked for what the session needed, put as a
+question, and replies took that as a call to ask: over 20
+replies the person had simply acted on, the replayed reply
+opened on a question 14 times with the note and once with
+nothing. The words of 12 December opened on one 3 times, and by
+one auditor headed off 25 in 100 of the complaints where the
+first words headed off 30 and nothing 7.
 
 The switch is
 `~/.local/state/pi/agentic-harness.pi/convention-context/reply-note`.

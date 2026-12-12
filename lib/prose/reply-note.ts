@@ -25,6 +25,17 @@
  * the ones measured and are kept as they were: "rides on every step"
  * was written for a note at the end of each request and still holds,
  * since the message stays in every request of its run.
+ *
+ * It says when not to ask. The first words asked for "what you need
+ * from them, put as a question", and replies took that as a call to
+ * ask: over 20 replies the person had simply acted on, the replayed
+ * reply opened on a question 14 times with the note and once with
+ * nothing, mostly leave for the next plain step. The words that
+ * replaced them on 12 December opened on a question 3 times in the
+ * 20 and 3 times in the 40 rejected, where the first words did 16
+ * times; by one auditor they headed off 25 in 100 of the complaints
+ * where the first words headed off 30 and nothing 7, and at the 40
+ * mid-turn points the model still called a tool at every one.
  */
 
 /** What the note is kept as in a session's log. */
@@ -44,8 +55,12 @@ export function replyNote(reader: string): string {
 		"The first paragraph is the whole message and stands alone: what",
 		"this is about, named so they would recognise it cold; the answer",
 		"to what they asked or where the whole effort now stands; what that",
-		"means for them; and what you need from them, put as a question",
-		"they can answer on the spot, or that nothing needs them.",
+		"means for them; and whether anything needs them.",
+		"Settle for yourself whatever the evidence, their earlier words and",
+		"their taste can settle, and carry on; ask only where a choice",
+		"changes an outcome they care about or cannot be undone, as one",
+		"question they can answer on the spot, with what you would choose;",
+		"otherwise say that nothing needs them.",
 		"Keep it under 100 words, in plain connected sentences, with no id,",
 		"path, code name or label of yours in it, and never point back at",
 		'something ("the review", "the two proposals", "the gap I flagged",',
