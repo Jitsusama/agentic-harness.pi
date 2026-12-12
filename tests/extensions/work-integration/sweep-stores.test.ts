@@ -10,7 +10,6 @@ import {
 	mkdtempSync,
 	readFileSync,
 	rmSync,
-	statSync,
 	symlinkSync,
 	utimesSync,
 	writeFileSync,
@@ -389,19 +388,29 @@ describe("enginePassLine", () => {
 			expect(asked, "calls asked about").toBe(0);
 		});
 
-		it("takes nothing at a key's first sighting of what stood quiet, and marks it at the moment", async () => {
+		it("takes nothing at a key's first sighting of what stood quiet, and marks nothing", async () => {
 			const folder = unheld(90);
 			held();
-			const before = Date.now();
 
 			await enginePassLine(asking());
 
 			expect(existsSync(folder), "the folder").toBe(true);
-			const mark = join(engineUnder().engine, KEY, ".unheld", A);
 			expect(
-				statSync(mark).mtimeMs >= before - 2000,
-				"its mark is dated at the sighting, not ninety days back",
-			).toBe(true);
+				existsSync(join(engineUnder().engine, KEY, ".unheld")),
+				"the key's marks' folder",
+			).toBe(false);
+		});
+
+		it("takes what stood quiet at the first run after the file is removed", async () => {
+			const folder = unheld(90);
+			const hold = held();
+			await enginePassLine(asking());
+
+			rmSync(hold);
+			const line = await enginePassLine(asking());
+
+			expect(line).toMatch(/^engine folders: took 1, [1-9][0-9]* bytes freed /);
+			expect(existsSync(folder), "the folder").toBe(false);
 		});
 
 		it("takes the run after the file is removed, with no restart", async () => {

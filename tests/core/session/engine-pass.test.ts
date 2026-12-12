@@ -373,7 +373,7 @@ describe("the file that holds every pass", () => {
 		);
 	});
 
-	it("goes on marking while it stands, and takes a mark away as ever", async () => {
+	it("goes on marking a key sighted before it was laid, and takes a mark away as ever", async () => {
 		await roster([B]);
 		await folder(A, DAY);
 		await folder(B, DAY);
@@ -386,41 +386,44 @@ describe("the file that holds every pass", () => {
 		expect(existsSync(markOf(B)), "the held one's mark").toBe(false);
 	});
 
-	it("dates a key's first sighting at the moment while it stands, so nothing that stood quiet goes at the first pass after it", async () => {
+	it("gives a key no first sighting while it stands: nothing is marked and no marks' folder is made", async () => {
 		await roster();
 		await folder(A, 9 * DAY);
-		const hold = await held();
+		await folder(B, 9 * DAY, OTHER);
+		await sighted(OTHER);
+		await held();
 
 		await sightEngineFolders(from);
-		expect(since(A), "the one nine days quiet").toBe(NOW);
 
-		await rm(hold);
-		await sightEngineFolders(from);
-		expect(since(A), "and at the next sighting, the hold gone").toBe(NOW);
-		expect(await takeEngineFolders(from)).toEqual({
-			...LEFT,
-			taken: 0,
-			bytes: 0,
-			undated: 1,
-		});
-		expect(existsSync(at(A)), "the folder").toBe(true);
+		expect(
+			existsSync(join(from.engine, KEY, ".unheld")),
+			"the marks' folder of the key never sighted",
+		).toBe(false);
+		expect(existsSync(markOf(B, OTHER)), "the sighted key's mark").toBe(true);
 	});
 
-	it("lets what was marked under it go a week on, as any mark", async () => {
+	it("keeps the first sighting whole for the first run after it is removed, which takes what stood quiet", async () => {
 		await roster();
 		await folder(A, 9 * DAY);
+		await folder(B, 3 * DAY);
 		const hold = await held();
 		await sightEngineFolders(from);
-		await rm(hold);
+		await sightEngineFolders({ ...from, now: () => NOW + HOUR });
 
-		const later = { ...from, now: () => NOW + 7 * DAY + HOUR };
+		await rm(hold);
+		const later = { ...from, now: () => NOW + 2 * HOUR };
 		await sightEngineFolders(later);
 
+		expect(since(A), "the one nine days quiet").toBe(NOW - 9 * DAY);
+		expect(since(B), "the one three days quiet").toBe(NOW - 3 * DAY);
 		expect(await takeEngineFolders(later)).toEqual({
 			...LEFT,
 			taken: 1,
 			bytes: expect.any(Number),
+			recent: 1,
 		});
+		expect(existsSync(at(A)), "the one nine days quiet").toBe(false);
+		expect(existsSync(at(B)), "the one three days quiet").toBe(true);
 	});
 });
 
