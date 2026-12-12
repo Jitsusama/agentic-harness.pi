@@ -50,6 +50,32 @@ export interface KeptWant {
 	readonly answered?: true;
 }
 
+/**
+ * A question its session took back by its own word, kept beside what
+ * stands so the same ask said again soon after is known for the one
+ * that stood, through a park as through a reload.
+ */
+export interface TakenAsk {
+	/** Its one line, as it was kept. */
+	readonly said: string;
+	/** When it first stood, as an ISO time. */
+	readonly since: string;
+	/** When it was taken back, as an ISO time. */
+	readonly at: string;
+}
+
+/** A taken ask read from a file, or nothing when it isn't one. */
+function takenFrom(data: unknown): TakenAsk | undefined {
+	if (!isRecord(data)) return undefined;
+	const { said, since, at } = data;
+	if (typeof said !== "string" || said === "") return undefined;
+	if (typeof since !== "string" || typeof at !== "string") return undefined;
+	if (Number.isNaN(Date.parse(since)) || Number.isNaN(Date.parse(at))) {
+		return undefined;
+	}
+	return { said, since, at };
+}
+
 /** Where sessions' kept wants are, one file a session. */
 export function keptWantsDir(): string {
 	return join(stateDir("away-workflow"), "wants");
@@ -94,7 +120,11 @@ export function keptIn(list: unknown): KeptWant[] {
  * there, or that one is and nothing of it can be read.
  */
 type Kept =
-	| { readonly wants: KeptWant[]; readonly named: number }
+	| {
+			readonly wants: KeptWant[];
+			readonly named: number;
+			readonly taken?: TakenAsk;
+	  }
 	| "absent"
 	| "unread";
 
@@ -111,7 +141,8 @@ function keptOf(session: string, dir: string): Kept {
 		const read: unknown = JSON.parse(text);
 		if (!isRecord(read)) return "unread";
 		const named = Array.isArray(read.wants) ? read.wants.length : 0;
-		return { wants: keptIn(read.wants), named };
+		const taken = takenFrom(read.taken);
+		return { wants: keptIn(read.wants), named, ...(taken ? { taken } : {}) };
 	} catch {
 		// Cut short, or never a kept file: nothing is known of what stands.
 		return "unread";
@@ -150,15 +181,36 @@ export function standingWants(
 	return kept.wants.length === 0 && kept.named > 0 ? undefined : kept.wants;
 }
 
-/** Write what stands for `session`, for its owner alone to read. */
+/**
+ * The question `session`'s file says it took back, or none: where it
+ * says none, has no file, or can't be read.
+ */
+export function readTaken(
+	session: string,
+	dir = keptWantsDir(),
+): TakenAsk | undefined {
+	// Not built yet: the tests beside this say what it is to do.
+	void keptOf(session, dir);
+	return undefined;
+}
+
+/**
+ * Write what stands for `session`, and the question it took back
+ * where it remembers one, for its owner alone to read. Written with
+ * no `taken`, the file says it remembers none.
+ */
 export function writeKept(
 	session: string,
 	wants: readonly KeptWant[],
 	dir = keptWantsDir(),
+	taken?: TakenAsk,
 ): void {
-	writeWhole(fileOf(dir, session), `${JSON.stringify({ wants })}\n`, {
-		mode: 0o600,
-	});
+	writeWhole(
+		fileOf(dir, session),
+		// Not built yet: `taken` is not written.
+		`${JSON.stringify({ wants, ...(taken ? {} : {}) })}\n`,
+		{ mode: 0o600 },
+	);
 }
 
 /**

@@ -41,7 +41,6 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { sessionCell } from "../../lib/core/session/index.ts";
 import { scrubSecrets } from "../../lib/internal/secrets/secrets.ts";
 import {
 	isKept,
@@ -51,6 +50,7 @@ import {
 	keptIn,
 	keptWantsDir,
 	readKept,
+	type TakenAsk,
 	writeKept,
 } from "../../lib/internal/session/kept-wants.ts";
 import { sessionLogHeader } from "../../lib/internal/session/log-header.ts";
@@ -149,7 +149,16 @@ export interface KeptStore {
 	session(): string | undefined;
 	/** What stood when `session` last wrote, a roll's carry included. */
 	load(session: string): readonly KeptWant[];
-	save(session: string, wants: readonly KeptWant[]): void;
+	/** The question `session` took back, as its file remembers it. */
+	taken(session: string): TakenAsk | undefined;
+	/** Write what stands, and the question taken back where one is remembered. */
+	save(
+		session: string,
+		wants: readonly KeptWant[],
+		taken: TakenAsk | undefined,
+	): void;
+	/** An ask was taken for the one its session took back: for its log. */
+	askedAgain?(again: AskedAgain): void;
 }
 
 /** An owner's wants, the question and `Blocked:` among them kept on disk. */
@@ -172,7 +181,9 @@ export interface KeptWants extends OwnWants {
 	 * brings, it is remembered: the same ask said again, with no word
 	 * of theirs between, is the one that stood, from when it first did.
 	 */
-	takeBack(kind: "question"): void;
+	takeBack(kind: "question", now?: Date): void;
+	/** When what stands of this kind was last raised, in milliseconds. */
+	raised(kind: KeptKind): number | undefined;
 	/** All that stands, for a roll's record to carry. */
 	all(): readonly KeptWant[];
 	/**
@@ -221,39 +232,19 @@ function opensAlike(one: string, other: string): boolean {
 	);
 }
 
-/** A question a session took back, and the session whose it was. */
-interface TakenQuestion {
-	readonly session: string;
-	readonly want: KeptWant;
-}
+/** How long after a take-back the same ask said again is that one. Not used yet. */
+export const SAME_ASK_WITHIN_MS = 60 * 60 * 1000;
 
-/**
- * Where the question a session last took back is held: for the
- * session, so the copy loaded after a reload reads what the one
- * before it took back.
- */
-export interface TookBack {
-	get(): TakenQuestion | undefined;
-	set(taken: TakenQuestion | undefined): void;
-}
+/** How long an ask keeps its first start. Not used yet. */
+export const SAME_ASK_FOR_MS = 24 * 60 * 60 * 1000;
 
-/** The name of the session's cell that holds what it took back. */
-const TOOK_BACK = "agentic-harness.away-workflow.took-back";
+/** The log entry that says an ask was taken for the one before. Not said yet. */
+export const ASKED_AGAIN_ENTRY = "away-ask-asked-again";
 
-/**
- * What the session this is called in took back, in its own cell. The
- * cell is found here, once: in a host it is the ambient session's, and
- * a key or a click that reads it later comes with none.
- */
-export function sessionTookBack(): TookBack {
-	const cell = sessionCell<TakenQuestion>(TOOK_BACK);
-	return {
-		get: () => cell.get(),
-		set: (taken) => {
-			if (taken === undefined) cell.clear();
-			else cell.set(taken);
-		},
-	};
+/** What {@link ASKED_AGAIN_ENTRY} says. */
+export interface AskedAgain {
+	readonly asked: string;
+	readonly taken: TakenAsk;
 }
 
 /**
@@ -263,11 +254,15 @@ export function sessionTookBack(): TookBack {
  * that fails leaves the want standing in memory, as it was before any
  * was kept.
  */
-export function keptWants(
-	wants: OwnWants,
-	store: KeptStore,
-	tookBack: TookBack,
-): KeptWants {
+export function keptWants(wants: OwnWants, store: KeptStore): KeptWants {
+	// Held here alone, as before: not yet kept in the session's file.
+	let remembered: { session: string; want: KeptWant } | undefined;
+	const tookBack = {
+		get: () => remembered,
+		set: (taken: typeof remembered) => {
+			remembered = taken;
+		},
+	};
 	const held = new Map<KeptKind, KeptWant>();
 	let heldFor: string | undefined;
 	/** The session, its file taken up the first time it is known. */
@@ -292,7 +287,7 @@ export function keptWants(
 		const now = session();
 		if (now === undefined) return;
 		try {
-			store.save(now, [...held.values()]);
+			store.save(now, [...held.values()], undefined);
 		} catch {
 			// Unwritten, it stands until this process ends, as it always did.
 		}
@@ -385,6 +380,11 @@ export function keptWants(
 			if (whose !== undefined && taken !== undefined && !taken.answered) {
 				tookBack.set({ session: whose, want: taken });
 			}
+		},
+		raised(kind) {
+			session();
+			const kept = held.get(kind);
+			return kept === undefined ? undefined : Date.parse(kept.since);
 		},
 		standing(kind) {
 			session();

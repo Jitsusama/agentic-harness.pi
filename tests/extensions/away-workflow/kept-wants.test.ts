@@ -20,15 +20,14 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	carriedKept,
 	keptWants,
-	sessionTookBack,
 	sweepKept,
-	type TookBack,
 	WANTS_CARRY,
 } from "../../../extensions/away-workflow/kept-wants.ts";
 import {
 	KEPT_FOR_MS,
 	type KeptWant,
 	readKept,
+	readTaken,
 	writeKept,
 } from "../../../lib/internal/session/kept-wants.ts";
 import { ROLLOVER_RECORD } from "../../../lib/internal/session/rollover.ts";
@@ -48,22 +47,8 @@ afterEach(() => {
 	rmSync(dir, { recursive: true, force: true });
 });
 
-/** What a session took back, held as its cell holds it through a reload. */
-function recalled(): TookBack {
-	let held: ReturnType<TookBack["get"]>;
-	return {
-		get: () => held,
-		set: (taken) => {
-			held = taken;
-		},
-	};
-}
-
 /** Wants that list each say and settle, kept in this test's folder. */
-function kept(
-	named: { session: string | undefined } = { session: "sess-1" },
-	memory: TookBack = recalled(),
-) {
+function kept(named: { session: string | undefined } = { session: "sess-1" }) {
 	const said: unknown[][] = [];
 	let saves = 0;
 	const inner: OwnWants = {
@@ -75,18 +60,15 @@ function kept(
 			),
 		settle: (kind) => said.push([kind, null]),
 	};
-	const wants = keptWants(
-		inner,
-		{
-			session: () => named.session,
-			load: (session) => readKept(session, dir) ?? [],
-			save: (session, all) => {
-				saves += 1;
-				writeKept(session, all, dir);
-			},
+	const wants = keptWants(inner, {
+		session: () => named.session,
+		load: (session) => readKept(session, dir) ?? [],
+		taken: (session) => readTaken(session, dir),
+		save: (session, all, taken) => {
+			saves += 1;
+			writeKept(session, all, dir, taken);
 		},
-		memory,
-	);
+	});
 	return {
 		wants,
 		said,
@@ -94,156 +76,6 @@ function kept(
 		onDisk: (session = "sess-1") => readKept(session, dir),
 	};
 }
-
-describe("a question the session took back and asks again", () => {
-	const LATER = new Date("2026-12-05T05:20:00.000Z");
-	const ASK = "Shall I merge the footer head now that its gate passed?";
-	const AGAIN =
-		"Shall I merge the footer head now that its gate passed, or hold it for the release?";
-
-	it("dates it from when it first stood, in near words as in the same", () => {
-		const { wants, said, onDisk } = kept();
-		wants.say("question", ASK, AT);
-		wants.takeBack("question");
-		expect(onDisk(), "taken back").toEqual([]);
-
-		wants.say("question", AGAIN, LATER);
-
-		expect(onDisk()).toEqual([{ kind: "question", said: AGAIN, since }]);
-		expect(said.at(-1), "raised from its first start").toEqual([
-			"question",
-			AGAIN,
-			since,
-			undefined,
-		]);
-	});
-
-	it("dates an ask that opens otherwise from now, and forgets the one before it", () => {
-		const { wants, onDisk } = kept();
-		wants.say("question", ASK, AT);
-		wants.takeBack("question");
-
-		wants.say("question", "Which room should carry the release?", LATER);
-		expect(onDisk()?.[0]?.since, "another ask").toBe(LATER.toISOString());
-
-		wants.takeBack("question");
-		const last = new Date("2026-12-05T05:40:00.000Z");
-		wants.say("question", ASK, last);
-		expect(onDisk()?.[0]?.since, "the first is long forgotten").toBe(
-			last.toISOString(),
-		);
-	});
-
-	it("dates it anew once a word of the person's came between", () => {
-		const { wants, onDisk } = kept();
-		wants.say("question", ASK, AT);
-		wants.takeBack("question");
-		// Their line settles what stands, and here nothing does.
-		wants.settle("question");
-
-		wants.say("question", ASK, LATER);
-
-		expect(onDisk()?.[0]?.since).toBe(LATER.toISOString());
-	});
-
-	it("keeps its first start through a second taking back", () => {
-		const { wants, onDisk } = kept();
-		wants.say("question", ASK, AT);
-		wants.takeBack("question");
-		wants.takeBack("question");
-
-		wants.say("question", ASK, LATER);
-
-		expect(onDisk()?.[0]?.since).toBe(since);
-	});
-
-	it("remembers no reply that only answered them unseen", () => {
-		const { wants, onDisk } = kept();
-		wants.sayAnswered("Answered you: it is green.", "It is green.");
-		const answered = onDisk()?.[0]?.since;
-		wants.takeBack("question");
-
-		wants.say("question", "Answered you: it is green.", LATER);
-
-		expect(answered, "the answer stood").toBeDefined();
-		expect(onDisk()?.[0]?.since).toBe(LATER.toISOString());
-	});
-
-	it("takes the same words for the one ask, their case and marks aside", () => {
-		const { wants, onDisk } = kept();
-		wants.say("question", "Deploy tonight?", AT);
-		wants.takeBack("question");
-
-		wants.say("question", "deploy tonight", LATER);
-
-		expect(onDisk()?.[0]?.since).toBe(since);
-	});
-
-	it("takes two asks that part only past their opening for the one", () => {
-		const { wants, onDisk } = kept();
-		wants.say("question", `${ASK} Or wait for tonight's release?`, AT);
-		wants.takeBack("question");
-
-		wants.say("question", `${ASK} Or hold it until the morning?`, LATER);
-
-		expect(onDisk()?.[0]?.since).toBe(since);
-	});
-
-	it("takes two asks that only begin with the same words for two", () => {
-		const { wants, onDisk } = kept();
-		wants.say("question", "Merge it?", AT);
-		wants.takeBack("question");
-
-		wants.say("question", "Merge it into the release branch too?", LATER);
-
-		expect(onDisk()?.[0]?.since).toBe(LATER.toISOString());
-	});
-
-	it("takes two asks that part within their opening for two", () => {
-		const { wants, onDisk } = kept();
-		wants.say("question", "Shall I merge the footer head tonight?", AT);
-		wants.takeBack("question");
-
-		wants.say("question", "Shall I merge the ledger head tonight?", LATER);
-
-		expect(onDisk()?.[0]?.since).toBe(LATER.toISOString());
-	});
-
-	it("holds what was taken back in the session's own cell, found once", () => {
-		const first = kept({ session: "sess-1" }, sessionTookBack());
-		first.wants.say("question", ASK, AT);
-		first.wants.takeBack("question");
-
-		const memory = sessionTookBack();
-		try {
-			expect(memory.get()?.want.since, "read by the copy after").toBe(since);
-			const reloaded = kept({ session: "sess-1" }, memory);
-			reloaded.wants.say("question", AGAIN, LATER);
-			expect(reloaded.onDisk()?.[0]?.since).toBe(since);
-			expect(memory.get(), "asked again, it is forgotten").toBeUndefined();
-		} finally {
-			memory.set(undefined);
-		}
-	});
-
-	it("remembers it for the copy loaded after a reload, and for no other session", () => {
-		const memory = recalled();
-		const first = kept({ session: "sess-1" }, memory);
-		first.wants.say("question", ASK, AT);
-		first.wants.takeBack("question");
-
-		const reloaded = kept({ session: "sess-1" }, memory);
-		reloaded.wants.say("question", ASK, LATER);
-		expect(reloaded.onDisk()?.[0]?.since, "the copy after").toBe(since);
-
-		reloaded.wants.takeBack("question");
-		const other = kept({ session: "sess-2" }, memory);
-		other.wants.say("question", ASK, LATER);
-		expect(other.onDisk("sess-2")?.[0]?.since, "another session").toBe(
-			LATER.toISOString(),
-		);
-	});
-});
 
 describe("a question and a Blocked: kept on disk", () => {
 	it("writes each as it is first said and as it changes, not as it is said again", () => {
@@ -351,11 +183,11 @@ describe("a question and a Blocked: kept on disk", () => {
 			{
 				session: () => "sess-1",
 				load: () => [],
+				taken: () => undefined,
 				save: () => {
 					throw new Error("read-only");
 				},
 			},
-			recalled(),
 		);
 
 		wants.say("question", "Deploy?", AT);
@@ -591,9 +423,9 @@ describe("a session that rolled onto a fresh log", () => {
 					session: () => "after",
 					load: (session) =>
 						readKept(session, dir) ?? carriedKept(branch, dir, AT.getTime()),
-					save: (session, all) => writeKept(session, all, dir),
+					taken: (session) => readTaken(session, dir),
+					save: (session, all, taken) => writeKept(session, all, dir, taken),
 				},
-				recalled(),
 			);
 			wants.restore(() => false);
 			return { wants, said };
