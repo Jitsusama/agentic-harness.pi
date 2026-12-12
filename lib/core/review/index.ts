@@ -321,7 +321,7 @@ export {
 } from "./draft/state.ts";
 export type { DraftStore, DraftSummary } from "./draft/store.ts";
 export { createDraftStore } from "./draft/store.ts";
-export { repoElsewhere } from "./elsewhere.ts";
+export { remoteIsFolder, repoElsewhere } from "./elsewhere.ts";
 export type {
 	BoundTarget,
 	LocalSpec,

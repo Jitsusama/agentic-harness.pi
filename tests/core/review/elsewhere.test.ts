@@ -98,6 +98,11 @@ describe("a remote that is a folder on this machine", () => {
 		"~/src/world",
 		"file:///srv/clones/world",
 		"clones/world",
+		// A colon further in makes none of these a host's address.
+		"/srv/a:b/world",
+		"./a:b/world",
+		"../a:b/world",
+		"~/a:b/world",
 	])("is %s", (address) => {
 		expect(remoteIsFolder(address), address).toBe(true);
 	});

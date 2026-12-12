@@ -22,6 +22,7 @@ import {
 	type ReactableRefusal,
 	type ReviewTarget,
 	reactables,
+	remoteIsFolder,
 	repoElsewhere,
 	type Thread,
 } from "../../../lib/core/review/index.ts";
@@ -180,15 +181,6 @@ export async function boundFor(
 }
 
 /**
- * Whether a checkout is a different place from the repo in play.
- *
- * Reads the checkout's origin and hands the comparison to
- * {@link repoElsewhere}. The caller phrases the sentence, because the
- * same disagreement means different things: a branch cannot be
- * proposed into another repo at all, while listing another repo's
- * changes succeeds and answers a question nobody asked.
- */
-/**
  * The repo an action is about, for the one action that is about a
  * repo rather than a change.
  *
@@ -234,45 +226,59 @@ export async function repoToList(
 }
 
 /**
- * The checkout at `cwd` and the repo in play, where they are two
- * places: where none of the checkout's remotes is that repo, said of
- * origin, or of the first remote where none is origin. A checkout is
- * found by any of its remotes (the engine's probe reads them all), so
- * a clone cut from a local clone, its host under another name, is the
- * repo it pushes to. Until 12 December 2026 origin alone was asked,
- * and such a clone was refused with its repo named and nothing
- * attached. Nothing where the checkout names no remote.
+ * Whether the checkout at `cwd` is a different place from the repo in
+ * play, and both names where it is. The caller phrases the sentence,
+ * because the same disagreement means different things: a branch
+ * cannot be proposed into another repo at all, while listing another
+ * repo's changes succeeds and answers a question nobody asked.
+ *
+ * Origin speaks for the checkout where it is on a host, and alone: a
+ * fork's checkout with a second remote to the repo in play would
+ * still offer a branch that repo lacks. An origin that is a folder on
+ * this machine says nothing of the host, so the other remotes are
+ * read, and the two are apart only where none of them is the repo;
+ * the first on a host is then named, or the folder where there is
+ * none. Until 12 December 2026 such a clone, its host under another
+ * remote's name, was refused with its repo named and nothing
+ * attached. Nothing where the checkout has no origin.
+ *
+ * Each address is asked of git by the remote's name, which spells a
+ * shortened one out and gives it whole, blanks and all.
  */
 export async function checkoutElsewhere(
 	pi: Pick<ExtensionAPI, "exec">,
 	cwd: string,
 	bound: Pick<BoundTarget, "repo">,
 ): Promise<{ checkout: string; repo: string } | undefined> {
-	let remotes: (readonly [name: string, url: string])[];
-	try {
-		const result = await pi.exec("git", [
-			"-C",
-			cwd,
-			"config",
-			"--get-regexp",
-			"^remote\\..*\\.url$",
-		]);
-		remotes =
-			result.code === 0
-				? result.stdout.split("\n").flatMap((line) => {
-						const [key, url] = line.trim().split(/\s+/);
-						const name = key?.slice("remote.".length, -".url".length);
-						return name && url ? [[name, url] as const] : [];
-					})
-				: [];
-	} catch {
-		// Not a repo, or no git. Nothing to compare, so nothing to say.
-		return undefined;
+	/** What git answers `asked` of the checkout, or nothing where it fails. */
+	const said = async (...asked: string[]): Promise<string | undefined> => {
+		try {
+			const result = await pi.exec("git", ["-C", cwd, "remote", ...asked]);
+			return result.code === 0 ? result.stdout : undefined;
+		} catch {
+			// Not a repo, or no git. Nothing to compare, so nothing to say.
+			return undefined;
+		}
+	};
+	const addressOf = async (name: string) =>
+		(await said("get-url", name))?.replace(/\r?\n$/, "") || undefined;
+
+	const origin = await addressOf("origin");
+	const apart = repoElsewhere(origin, bound.repo.key);
+	if (!origin || !apart || !remoteIsFolder(origin)) return apart;
+
+	const names = ((await said()) ?? "")
+		.split("\n")
+		.filter((name) => name !== "" && name !== "origin");
+	let hosted: { checkout: string; repo: string } | undefined;
+	for (const name of names) {
+		const address = await addressOf(name);
+		if (address === undefined) continue;
+		const other = repoElsewhere(address, bound.repo.key);
+		if (!other) return undefined;
+		if (!remoteIsFolder(address)) hosted ??= other;
 	}
-	const apart = remotes.map(([, url]) => repoElsewhere(url, bound.repo.key));
-	if (apart.some((one) => one === undefined)) return undefined;
-	const origin = remotes.findIndex(([name]) => name === "origin");
-	return apart[Math.max(origin, 0)];
+	return hosted ?? apart;
 }
 
 /** The hosted change behind a bound target, when there is one. */

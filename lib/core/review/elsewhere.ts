@@ -43,9 +43,11 @@ export function repoElsewhere(
 }
 
 /**
- * Whether a remote's address is a folder on this machine, not a host.
- * Stubbed: answers false until the fix.
+ * Whether a remote's address is a folder on this machine, not a host:
+ * a path, a `file:` address, or a name with no colon in it, which git
+ * reads as a path too. Such a remote, a clone cut from a clone, says
+ * nothing of where the repo is hosted.
  */
-export function remoteIsFolder(_address: string): boolean {
-	return false;
+export function remoteIsFolder(address: string): boolean {
+	return /^(?:file:|[/~]|\.\.?\/)/i.test(address) || !address.includes(":");
 }
