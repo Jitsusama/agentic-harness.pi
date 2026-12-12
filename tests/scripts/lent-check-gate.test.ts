@@ -31,10 +31,10 @@ import "../../scripts/lent-check-gate.sh";
 import "../../scripts/lent-check-run.sh";
 import "../../scripts/lent-check-words.sh";
 import "../../scripts/merge-gate.sh";
+import { scriptsAtTop } from "./support/gate-folder.ts";
 
 const run = promisify(execFile);
-const ROOT = join(import.meta.dirname, "..", "..");
-const SCRIPTS = join(ROOT, "scripts");
+const SCRIPTS = scriptsAtTop();
 const GATE = join(SCRIPTS, "lent-check-gate.sh");
 /** What nix-offload exits with where the machine runs no keeper. */
 const NO_KEEPER = 69;

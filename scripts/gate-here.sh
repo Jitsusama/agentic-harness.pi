@@ -94,7 +94,10 @@ gate_here_sweep() {
 # the gate's store, all they say to LOG, and answers their exit; 70 when
 # the checkout or its scratch couldn't be made, which LOG then says. The
 # checkout names the session's origin as its own, as a clone would, and
-# goes once the run ends. The run is handed no GIT_ variable the gate
+# goes once the run ends. Where the gate reads the package from a folder
+# (GATE_FOLDER), head_id is a commit the gate made of it, which no ref
+# names, so the checkout takes it by its id and holds the package as its
+# top. The run is handed no GIT_ variable the gate
 # was, so its git reads the checkout and nothing a variable names. The run's temporary files go under /tmp in a folder of its
 # own: the tests open Unix sockets under theirs, and under a quest's,
 # which a session's TMPDIR is, their paths pass what a socket's may be,
@@ -105,7 +108,8 @@ gate_here_sweep() {
 gate_here() {
   local log=$1
   shift
-  local tree scratch url status=0
+  local tree scratch url status=0 from=refs/gate/commits/$head_id
+  [[ -z $GATE_FOLDER ]] || from=$head_id
   mkdir -p "$gate_said"
   gate_here_sweep
   if ! tree=$(mktemp -d "$gate_home/tree.XXXXXX" 2> "$log"); then
@@ -122,7 +126,7 @@ gate_here() {
     clean git init -q "$tree" &&
       clean git -C "$tree" remote add origin "$url" &&
       clean git -C "$tree" fetch -q --no-tags --no-write-fetch-head "$gate_store" \
-        "+refs/gate/commits/$head_id:refs/gate/head" &&
+        "+$from:refs/gate/head" &&
       clean git -C "$tree" checkout -q --detach "$head_id"
   } > "$log" 2>&1; then
     gate_here_clear
