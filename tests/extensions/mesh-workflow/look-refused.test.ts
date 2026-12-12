@@ -147,7 +147,7 @@ describe("a look show_person refuses", () => {
 		const refused = await show({ ...pr, happened: `${"a".repeat(120)}.` });
 
 		expect(refused).toBe(
-			"⊘ Nothing was added. A look's happened is at most 100 characters; it is 121. Call show_person again with happened as one sentence of at most 100 characters, and the rest moved to matters.",
+			"⊘ Nothing was added. A look's happened is at most 100 characters; it is 121. Call show_person again with happened as one sentence, which has no . ! or ? before a space or a line break, in at most 100 characters, and the rest moved to matters, which runs to at most 200 characters.",
 		);
 		expect(looksIn(join(fixture.root, "looks")), "none was kept").toEqual([]);
 	});

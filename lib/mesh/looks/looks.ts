@@ -492,19 +492,30 @@ const PLAIN =
 const FIRST_FORM_ONLY: ReadonlySet<string> = new Set(["why", "ask"]);
 
 /**
- * The first of a look's `parts`, each under the name show_person takes
- * it by, whose words hold the agents' own talk, and what that talk is;
- * nothing when none does. The name is what the refusal's call says to
- * write again, so a session isn't left to find which of five it was.
+ * Those of a look's `parts`, each under the name show_person takes it
+ * by, whose words hold the agents' own talk, and what that talk is;
+ * nothing when none does. It answers for one kind of talk, the first
+ * read, and names every part that holds it, each once: the names are
+ * what the refusal's call says to write again, and a look told of the
+ * first alone would meet the same rule for the next.
  */
 function talkIn(
 	parts: readonly (readonly [string, string])[],
-): { readonly part: string; readonly what: string } | undefined {
+): { readonly parts: readonly string[]; readonly what: string } | undefined {
 	for (const [pattern, what] of AGENT_TALK) {
-		const held = parts.find(([, text]) => pattern.test(text));
-		if (held) return { part: held[0], what };
+		const held = parts.filter(([, text]) => pattern.test(text));
+		if (held.length > 0)
+			return { parts: [...new Set(held.map(([part]) => part))], what };
 	}
 	return undefined;
+}
+
+/** `names` as running words: one, one and another, or one, two and three. */
+function inWords(names: readonly string[]): string {
+	const last = names.at(-1) ?? "";
+	return names.length < 2
+		? last
+		: `${names.slice(0, -1).join(", ")} and ${last}`;
 }
 
 /** Why a look whose `parts` hold the agents' own talk is refused, if any does. */
@@ -514,9 +525,10 @@ function talkRefusal(
 	const talk = talkIn(parts);
 	if (!talk) return undefined;
 	const rule = `A look names ${talk.what}, which the person can't place. ${PLAIN}`;
-	return FIRST_FORM_ONLY.has(talk.part)
+	const taken = talk.parts.filter((part) => !FIRST_FORM_ONLY.has(part));
+	return taken.length === 0
 		? rule
-		: `${rule} ${CALL_AGAIN} ${talk.part} written without it.`;
+		: `${rule} ${CALL_AGAIN} ${inWords(taken)} written without it.`;
 }
 
 /**
@@ -557,9 +569,9 @@ function secondFormRefusal(pointing: Pointing): string | undefined {
 	if (act === "")
 		return `A look needs its act: the words on what he presses, such as Review It. ${CALL_AGAIN} act set to those words, or to Just See where it asks nothing back.`;
 	if (happened.length > HAPPENED_CHARACTERS)
-		return `A look's happened is at most ${HAPPENED_CHARACTERS} characters; it is ${happened.length}. ${CALL_AGAIN} happened as one sentence of at most ${HAPPENED_CHARACTERS} characters, and the rest moved to matters.`;
+		return `A look's happened is at most ${HAPPENED_CHARACTERS} characters; it is ${happened.length}. ${CALL_AGAIN} happened as ${ONE_SENTENCE}, in at most ${HAPPENED_CHARACTERS} characters, and ${THE_REST}.`;
 	if (moreThanASentence(happened))
-		return `A look's happened is one plain sentence, since its why reads it beside what matters. ${CALL_AGAIN} happened as ${ONE_SENTENCE}, and the rest moved to matters.`;
+		return `A look's happened is one plain sentence, since its why reads it beside what matters. ${CALL_AGAIN} happened as ${ONE_SENTENCE}, and ${THE_REST}.`;
 	if (matters.length > MATTERS_CHARACTERS)
 		return `A look's matters is at most ${MATTERS_CHARACTERS} characters; it is ${matters.length}. ${CALL_AGAIN} matters cut to at most ${MATTERS_CHARACTERS} characters.`;
 	if (wordsIn(act) > ACT_WORDS || !titleCased(act))
@@ -582,16 +594,26 @@ function secondFormRefusal(pointing: Pointing): string | undefined {
 	if (talk) return talk;
 	const pathed = parts.filter(([, text]) => PATH.test(text));
 	if (pathed.length === 0) return undefined;
-	const named = [...new Set(pathed.map(([part]) => part))].join(" and ");
+	const named = inWords([...new Set(pathed.map(([part]) => part))]);
 	return `A look's words name no path: what opens is its target. ${CALL_AGAIN} ${named} written without a path.`;
 }
 
 /**
  * What a sentence is held to, as a call says it: the test below reads
- * a stop before a space as a second sentence, so a call that said only
- * "one sentence" would leave 9 a.m. to be sent again as it was.
+ * a stop before a space or a line break as a second sentence, so a
+ * call that said only "one sentence" would leave 9 a.m. to be sent
+ * again as it was. Every call that asks for a sentence says it, since
+ * the rule that reads one comes after the rule the call follows.
  */
-const ONE_SENTENCE = "one sentence, which has no . ! or ? before a space";
+const ONE_SENTENCE =
+	"one sentence, which has no . ! or ? before a space or a line break";
+
+/**
+ * Where a call says what a happened can't hold goes, with what that
+ * part runs to: matters is read next, and the rest moved there could
+ * take it past its own bound.
+ */
+const THE_REST = `the rest moved to matters, which runs to at most ${MATTERS_CHARACTERS} characters`;
 
 /**
  * What a call says to send where a look's follows don't count with its
@@ -601,8 +623,8 @@ const ONE_SENTENCE = "one sentence, which has no . ! or ? before a space";
  */
 function followsFor(choices: number): string {
 	return choices > MOST_CHOICES
-		? `choices cut to at most ${MOST_CHOICES}, and one sentence of follows for each`
-		: "as many follows as choices, one sentence each";
+		? `choices cut to at most ${MOST_CHOICES}, and for each a follows of ${ONE_SENTENCE}`
+		: `as many follows as choices, each ${ONE_SENTENCE}`;
 }
 
 /** A path in running words: one from the home, or two folders deep. */
