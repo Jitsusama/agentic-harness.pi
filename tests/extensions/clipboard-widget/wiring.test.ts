@@ -6,15 +6,19 @@
 
 import {
 	chmodSync,
+	existsSync,
+	mkdirSync,
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import clipboardWidget from "../../../extensions/clipboard-widget/index.ts";
+import { KEPT_MS } from "../../../lib/internal/clipboard/pasted.ts";
 import { fakePi } from "../../support/fake-pi.ts";
 import { until } from "../../support/until.ts";
 
@@ -168,11 +172,13 @@ describe("the clipboard widget", () => {
 		expect([...pi.recorded.handlers.keys()]).toEqual([]);
 	});
 
-	it("takes nothing on a Mac, whatever display it names", async () => {
+	it("takes no key on a Mac, whatever display it names", async () => {
 		Object.defineProperty(process, "platform", { value: "darwin" });
-		const pi = fakePi();
-		clipboardWidget(pi);
-		expect([...pi.recorded.handlers.keys()]).toEqual([]);
+		const { listeners, widgets } = await started(editor());
+		expect({ listeners: listeners.length, widgets: widgets.length }).toEqual({
+			listeners: 0,
+			widgets: 0,
+		});
 	});
 
 	it("sends a held pi's copies to its terminal under Wayland", () => {
@@ -191,5 +197,52 @@ describe("the clipboard widget", () => {
 	it("leaves an unheld pi's copies as pi makes them", () => {
 		clipboardWidget(fakePi());
 		expect(process.env.PI_CLIPBOARD_OSC52).toBeUndefined();
+	});
+});
+
+describe("pictures pasted from another machine", () => {
+	/** A picture in a session's folder under `root`, written `ago` back. */
+	function pasted(root: string, name: string, ago: number): string {
+		mkdirSync(join(root, "s1"), { recursive: true });
+		const path = join(root, "s1", name);
+		writeFileSync(path, "x");
+		const at = (Date.now() - ago) / 1000;
+		utimesSync(path, at, at);
+		return path;
+	}
+
+	// A session on a machine with no display is the one a window
+	// elsewhere pastes into, so the day is kept there above all.
+	it.each([
+		["under Wayland", "wayland-test"],
+		["with no display at all", undefined],
+	])(
+		"leave at a session's start once a day old, %s",
+		async (_where, display) => {
+			vi.stubEnv("WAYLAND_DISPLAY", display);
+			const root = join(scratch, "pi-pasted");
+			const old = pasted(root, "pi-clipboard-aaaa.png", KEPT_MS + 60_000);
+			const young = pasted(root, "pi-clipboard-bbbb.png", KEPT_MS - 60_000);
+			vi.stubEnv("PI_PASTED_DIR", root);
+
+			const { fire } = await started(editor());
+			await fire("session_shutdown");
+
+			expect(existsSync(old), "the picture a day old").toBe(false);
+			expect(existsSync(young), "the younger one").toBe(true);
+		},
+	);
+
+	it("stop no session's start where the folder is not this account's to read", async () => {
+		const root = join(scratch, "pi-pasted");
+		pasted(root, "pi-clipboard-aaaa.png", KEPT_MS + 60_000);
+		chmodSync(root, 0o000);
+		vi.stubEnv("PI_PASTED_DIR", root);
+		try {
+			const { widgets } = await started(editor());
+			expect(widgets.length, "the start went on").toBe(1);
+		} finally {
+			chmodSync(root, 0o700);
+		}
 	});
 });
