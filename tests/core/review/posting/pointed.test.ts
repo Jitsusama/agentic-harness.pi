@@ -12,7 +12,7 @@ import {
 
 const MESSAGE = "https://chat.example/archives/C0ABC123DEF/p1796742949475689";
 const THREADED = `${MESSAGE}?thread_ts=1796742000.000100&cid=C0ABC123DEF`;
-const CHANGE = "https://github.com/Shopify/world/pull/941";
+const CHANGE = "https://github.com/Harbour/world/pull/941";
 
 describe("the links a line points at", () => {
 	it("are each link that is no change's, less what closes the sentence", () => {
@@ -82,7 +82,7 @@ describe("a call that reads a pointed link", () => {
 	});
 
 	it("is none given a longer link that only opens with the pointed one", () => {
-		const issue = "https://github.com/Shopify/world/issues/12";
+		const issue = "https://github.com/Harbour/world/issues/12";
 		expect(
 			readsALink({ url: `${issue}8` }, [issue]),
 			"another issue, whose number opens with this one's",
@@ -157,9 +157,9 @@ describe("the changes an answer names", () => {
 	it("are each it links to or labels, by the key a change is kept by", () => {
 		expect(
 			changesNamedIn(
-				`Please review ${CHANGE}\nand its mate Shopify/World#942, thanks`,
+				`Please review ${CHANGE}\nand its mate Harbour/World#942, thanks`,
 			),
-		).toEqual(["shopify/world#941", "shopify/world#942"]);
+		).toEqual(["harbour/world#941", "harbour/world#942"]);
 	});
 
 	it("are none where it names none", () => {
@@ -180,6 +180,6 @@ describe("the changes an answer names", () => {
 		expect(
 			changesNamedIn(`${CHANGE} ${lead} ${CHANGE}`),
 			"one named whole before the cut",
-		).toEqual(["shopify/world#941"]);
+		).toEqual(["harbour/world#941"]);
 	});
 });

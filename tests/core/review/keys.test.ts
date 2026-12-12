@@ -9,8 +9,8 @@ import {
 } from "../../../lib/core/review/index.ts";
 
 const world: RepoLocator = {
-	key: "gitstream:shop/world",
-	remoteUrl: "https://gitstream.shopify.io/shop/world.git",
+	key: "longshore:quay/world",
+	remoteUrl: "https://longshore.example/quay/world.git",
 };
 
 const proposal: ReviewTarget = {
@@ -19,13 +19,13 @@ const proposal: ReviewTarget = {
 		provider: "meteorite",
 		repo: world,
 		id: "2000970",
-		label: "shop/world#2000970",
+		label: "quay/world#2000970",
 	},
 };
 
 describe("repoKey", () => {
 	it("uses the locator's own key", () => {
-		expect(repoKey(world)).toBe("gitstream:shop/world");
+		expect(repoKey(world)).toBe("longshore:quay/world");
 	});
 });
 
@@ -35,23 +35,23 @@ describe("changeKey", () => {
 			provider: "meteorite",
 			repo: world,
 			id: "2000970",
-			label: "shop/world#2000970",
+			label: "quay/world#2000970",
 		};
-		expect(changeKey(ref)).toBe("meteorite/gitstream:shop~world/2000970");
+		expect(changeKey(ref)).toBe("meteorite/longshore:quay~world/2000970");
 	});
 
 	it("distinguishes the same id under different providers", () => {
 		const github: ChangeRef = {
 			provider: "github",
-			repo: { key: "github:Shopify/world" },
+			repo: { key: "github:Harbour/world" },
 			id: "2000970",
-			label: "Shopify/world#2000970",
+			label: "Harbour/world#2000970",
 		};
 		const meteorite: ChangeRef = {
 			provider: "meteorite",
 			repo: world,
 			id: "2000970",
-			label: "shop/world#2000970",
+			label: "quay/world#2000970",
 		};
 		expect(changeKey(github)).not.toBe(changeKey(meteorite));
 	});
@@ -60,7 +60,7 @@ describe("changeKey", () => {
 describe("targetKey", () => {
 	it("keys a hosted proposal by its change", () => {
 		expect(targetKey(proposal)).toBe(
-			"proposal/meteorite/gitstream:shop~world/2000970",
+			"proposal/meteorite/longshore:quay~world/2000970",
 		);
 	});
 

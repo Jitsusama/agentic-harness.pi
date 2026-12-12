@@ -112,15 +112,15 @@ describe("auditQuestRecord", () => {
 	});
 
 	it("asks no document to cite a machine's notes for the others", () => {
-		put("attachments/notes-from-optimus.json", "{}\n");
-		put("attachments/notes-from-optimus.md");
-		put("attachments/kept/notes-from-optimus.json", "{}\n");
+		put("attachments/notes-from-osprey.json", "{}\n");
+		put("attachments/notes-from-osprey.md");
+		put("attachments/kept/notes-from-osprey.json", "{}\n");
 		put("attachments/notes-from-.json", "{}\n");
 
 		expect(auditQuestRecord(questDir).uncited).toEqual([
-			"attachments/kept/notes-from-optimus.json",
+			"attachments/kept/notes-from-osprey.json",
 			"attachments/notes-from-.json",
-			"attachments/notes-from-optimus.md",
+			"attachments/notes-from-osprey.md",
 		]);
 	});
 
@@ -139,10 +139,10 @@ describe("auditQuestRecord", () => {
 	it("reads a machine's Journey file for a day as the Journey, and its writer's folder as nothing", () => {
 		put("attachments/notes.md");
 		put(
-			"attachments/journey/2026-12-04-from-optimus.md",
+			"attachments/journey/2026-12-04-from-osprey.md",
 			"# Journey\n\n- **2026-12-04 18:06 -05:00**: See attachments/notes.md.\n",
 		);
-		put("attachments/journey/.writing/2026-12-04-from-optimus.md.123.abcd0123");
+		put("attachments/journey/.writing/2026-12-04-from-osprey.md.123.abcd0123");
 		put("attachments/journey.md", "# Journey\n\n- **2026-09-01**: Before.\n");
 
 		const audit = auditQuestRecord(questDir);

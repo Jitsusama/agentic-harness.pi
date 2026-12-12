@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { onOneHost } from "../../../../lib/core/review/posting/posting.ts";
 
 describe("two pages on one host", () => {
-	const here = "https://github.com/Shopify/world/pull/12";
+	const here = "https://github.com/Harbour/world/pull/12";
 
 	it("are a change's page and the same host's page of it", () => {
 		expect(onOneHost(here, `${here}/files`), "one host").toBe(true);
@@ -16,7 +16,7 @@ describe("two pages on one host", () => {
 
 	it("are not a page and another host's page of the same name", () => {
 		expect(
-			onOneHost(here, "https://git.example.com/Shopify/world/pull/12"),
+			onOneHost(here, "https://git.example.com/Harbour/world/pull/12"),
 			"two hosts",
 		).toBe(false);
 	});

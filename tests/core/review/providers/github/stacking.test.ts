@@ -5,12 +5,12 @@ import {
 } from "../../../../../lib/core/review/index.ts";
 import { fakeExec, type Reply } from "../../../../support/fake-exec.ts";
 
-const repo = { key: "github:Shopify/world" };
+const repo = { key: "github:Harbour/world" };
 const ref: ChangeRef = {
 	provider: "github",
 	repo,
 	id: "2",
-	label: "Shopify/world#2",
+	label: "Harbour/world#2",
 };
 
 /** One pull request as `gh pr list --json` spells it. */
@@ -25,7 +25,7 @@ function pull(number: number, head: string, base: string) {
 		baseRefName: base,
 		headRefName: head,
 		headRefOid: `sha-${head}`,
-		url: `https://github.com/Shopify/world/pull/${number}`,
+		url: `https://github.com/Harbour/world/pull/${number}`,
 	};
 }
 
@@ -43,7 +43,7 @@ function cursorReply(head: string, base: string, number = 2): Reply {
 			user: { login: "someone" },
 			base: { ref: base },
 			head: { ref: head, sha: "sha" },
-			html_url: `https://github.com/Shopify/world/pull/${number}`,
+			html_url: `https://github.com/Harbour/world/pull/${number}`,
 		}),
 	};
 }

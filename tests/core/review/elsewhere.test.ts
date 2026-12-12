@@ -4,31 +4,31 @@ import { repoElsewhere } from "../../../lib/core/review/elsewhere.ts";
 describe("telling a checkout apart from the repo in play", () => {
 	it("says nothing when the remote names the same repo", () => {
 		expect(
-			repoElsewhere("git@github.com:shop/world.git", "github:shop/world"),
+			repoElsewhere("git@github.com:quay/world.git", "github:quay/world"),
 		).toBeUndefined();
 	});
 
 	it("reports both names when they differ", () => {
 		const out = repoElsewhere(
 			"git@github.com:Jitsusama/agentic-harness.pi.git",
-			"github:shop/world",
+			"github:quay/world",
 		);
 
 		expect(out).toEqual({
 			checkout: "git@github.com:Jitsusama/agentic-harness.pi",
-			repo: "github:shop/world",
+			repo: "github:quay/world",
 		});
 	});
 
 	it("treats a trailing .git and slash as spellings, not differences", () => {
 		expect(
-			repoElsewhere("https://github.com/shop/world/", "github:shop/world"),
+			repoElsewhere("https://github.com/quay/world/", "github:quay/world"),
 		).toBeUndefined();
 	});
 
 	it("ignores case, since a remote and a key need not agree on it", () => {
 		expect(
-			repoElsewhere("git@github.com:Shop/World.git", "github:shop/world"),
+			repoElsewhere("git@github.com:Quay/World.git", "github:quay/world"),
 		).toBeUndefined();
 	});
 
@@ -36,17 +36,17 @@ describe("telling a checkout apart from the repo in play", () => {
 		// A local range is reviewed where it sits, so there is no second
 		// place it could have meant.
 		expect(
-			repoElsewhere("git@github.com:shop/world.git", "local:/tmp/x"),
+			repoElsewhere("git@github.com:quay/world.git", "local:/tmp/x"),
 		).toBeUndefined();
 	});
 
 	it("says nothing when there is no remote to compare against", () => {
-		expect(repoElsewhere(undefined, "github:shop/world")).toBeUndefined();
-		expect(repoElsewhere("", "github:shop/world")).toBeUndefined();
+		expect(repoElsewhere(undefined, "github:quay/world")).toBeUndefined();
+		expect(repoElsewhere("", "github:quay/world")).toBeUndefined();
 	});
 
 	it("says nothing when the key carries no slug", () => {
-		expect(repoElsewhere("git@github.com:shop/world.git", "github:")).toBe(
+		expect(repoElsewhere("git@github.com:quay/world.git", "github:")).toBe(
 			undefined,
 		);
 	});
@@ -57,12 +57,12 @@ describe("telling a checkout apart from the repo in play", () => {
 		// checkout's remote verbatim, token and all, into the transcript.
 		const apart = repoElsewhere(
 			"https://x-access-token:gho_secret@github.com/owner/repo.git",
-			"meteorite:shop/world",
+			"meteorite:quay/world",
 		);
 
 		expect(apart).toEqual({
 			checkout: "https://github.com/owner/repo",
-			repo: "meteorite:shop/world",
+			repo: "meteorite:quay/world",
 		});
 	});
 
@@ -71,8 +71,8 @@ describe("telling a checkout apart from the repo in play", () => {
 		// authenticates inline is not mistaken for a different repo.
 		expect(
 			repoElsewhere(
-				"https://x-access-token:gho_secret@github.com/shop/world.git",
-				"github:shop/world",
+				"https://x-access-token:gho_secret@github.com/quay/world.git",
+				"github:quay/world",
 			),
 		).toBeUndefined();
 	});

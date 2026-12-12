@@ -100,14 +100,14 @@ describe("renderRowExpanded", () => {
 			...base,
 			summary: "Iterate on quest UX based on dogfooding.",
 			cast: [
-				{ role: "owner", subject: "Joel Gerber" },
+				{ role: "owner", subject: "Dana Okafor" },
 				{ role: "reviewer", subject: "Evan" },
 			],
 			documents: [{ id: "PLAN-20260603-2XXWYU", stage: "build" }],
 			recentJourney: [{ date: "2026-06-03", prose: "Slice 1 landed." }],
 		});
 		expect(out).toContain("summary: Iterate on quest UX based on dogfooding.");
-		expect(out).toContain("cast: Joel Gerber (owner), Evan (reviewer)");
+		expect(out).toContain("cast: Dana Okafor (owner), Evan (reviewer)");
 		expect(out).toContain("docs: PLAN-20260603-2XXWYU (build)");
 		expect(out).toContain("recent journey:");
 		expect(out).toContain("2026-06-03: Slice 1 landed.");

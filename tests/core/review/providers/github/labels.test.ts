@@ -12,12 +12,12 @@ import { describe, expect, it } from "vitest";
 import { githubAuthoring } from "../../../../../lib/core/review/index.ts";
 import { fakeExec } from "../../../../support/fake-exec.ts";
 
-const REPO = { key: "github:Shopify/world" };
+const REPO = { key: "github:Harbour/world" };
 const CHANGE = {
 	provider: "github",
 	repo: REPO,
 	id: "42",
-	label: "Shopify/world#42",
+	label: "Harbour/world#42",
 };
 
 /** A pull request body, with whatever the test wants on it. */
@@ -88,7 +88,7 @@ describe("writing labels", () => {
 
 		const write = calls.find((call) => call.args.includes("POST"));
 		expect(write?.args.join(" ")).toContain(
-			"repos/Shopify/world/issues/42/labels",
+			"repos/Harbour/world/issues/42/labels",
 		);
 		expect(write?.input).toBe(JSON.stringify({ labels: ["risky"] }));
 	});
@@ -119,8 +119,8 @@ describe("writing labels", () => {
 			.filter((call) => call.args.includes("DELETE"))
 			.map((call) => call.args.find((arg) => arg.includes("/labels/")));
 		expect(removed).toEqual([
-			"repos/Shopify/world/issues/42/labels/risky",
-			"repos/Shopify/world/issues/42/labels/zone%3Amoney",
+			"repos/Harbour/world/issues/42/labels/risky",
+			"repos/Harbour/world/issues/42/labels/zone%3Amoney",
 		]);
 	});
 
@@ -173,7 +173,7 @@ describe("writing assignees", () => {
 
 		const write = calls.find((call) => call.args.includes("DELETE"));
 		expect(write?.args.join(" ")).toContain(
-			"repos/Shopify/world/issues/42/assignees",
+			"repos/Harbour/world/issues/42/assignees",
 		);
 		expect(write?.input).toBe(JSON.stringify({ assignees: ["evan"] }));
 	});

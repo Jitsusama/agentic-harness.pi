@@ -18,9 +18,9 @@ const target: ReviewTarget = {
 	kind: "change",
 	change: {
 		provider: "meteorite",
-		repo: { key: "gitstream:shop/world" },
+		repo: { key: "longshore:quay/world" },
 		id: "2000970",
-		label: "shop/world#2000970",
+		label: "quay/world#2000970",
 	},
 };
 

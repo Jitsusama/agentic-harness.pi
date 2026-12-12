@@ -315,7 +315,7 @@ describe("showing a quest kept on another machine", () => {
 	});
 
 	it("says the node's own words where it refuses", async () => {
-		const why = `this node's index holds no ${QUEST}, so it asked optimus, the machine it hangs from: Ask for a share of it`;
+		const why = `this node's index holds no ${QUEST}, so it asked osprey, the machine it hangs from: Ask for a share of it`;
 		const { ask } = node(() => ({ refused: why }));
 
 		const answer = refused(
