@@ -5,7 +5,7 @@
  * A machine's memory reads only as it stands: a round's reviewers load
  * a minute or more after it starts, so a reading taken beside a round
  * just started leaves out what that round is about to take. On 30
- * November optimus had no reading of what a round just started would
+ * November the desktop had no reading of what a round just started would
  * take. So Linux's `MemAvailable` is read once
  * {@link ROUND_TAKES_BYTES} is kept back for each round not yet settled
  * ({@link keptForYoung}, 85PKB2, 1 December). A round settles

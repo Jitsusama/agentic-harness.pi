@@ -3,8 +3,8 @@
  * sealed here.
  *
  * A conclude or retire removes the quest's scratch folder on the machine
- * it runs on, and nowhere else: on 9 November 718 GB of a quest
- * concluded on optimus was still on the Mac, where its sessions had run,
+ * it runs on, and nowhere else: on 9 November 718 GB of a quest concluded
+ * on the desktop was still on the Mac, where its sessions had run,
  * and nothing had said so (5FWIUS). This machine can't reach the other's
  * disk, which may be asleep, so it names each machine that may hold some
  * and leaves the removal to that machine.

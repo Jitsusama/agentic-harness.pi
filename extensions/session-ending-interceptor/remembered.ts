@@ -1,7 +1,7 @@
 /**
  * The machines the nodes have named, kept in a file so that a session
  * started or reloaded while no node answers still knows them: knowing
- * only its own, "restart equilibrius" would read as restarting
+ * only its own, "restart kestrel" would read as restarting
  * something else and go through, just when the guard means to refuse.
  *
  * Every session on the machine writes the one file, so each addition

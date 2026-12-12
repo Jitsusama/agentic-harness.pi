@@ -5,14 +5,14 @@
  * again on every turn, and so is every on-demand tool's line in the
  * loadable index. The context audit of 25 October found the skill list
  * was a fifth of a fresh session's start, and that skills for one
- * place (the World monorepo's git, pull requests, stacks, layout and
- * tooling) were listed in sessions that never ran there. The person
- * says where such a skill or tool applies, in the `loadout` section of
- * the package config:
+ * place (the git, pull requests, stacks, layout and tooling of the
+ * work's large repository) were listed in sessions that never ran
+ * there. The person says where such a skill or tool applies, in the
+ * `loadout` section of the package config:
  *
  *   "loadout": {
- *     "skills": { "shopify-world-*": ["~/world"] },
- *     "tools": { "mastery_*": ["~/src/joel.gerber.pi"] }
+ *     "skills": { "harbour-quay-*": ["~/quay"] },
+ *     "tools": { "mastery_*": ["~/src/dana.okafor.pi"] }
  *   }
  *
  * A key is a name, or the start of names ending in `*`; its folders are

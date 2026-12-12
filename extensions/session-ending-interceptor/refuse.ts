@@ -287,7 +287,7 @@ export function saidInReply(content: unknown): Said {
 /**
  * The machines `deps`' nodes have named, kept for when none can be
  * read, or only some: otherwise only this machine is known then, so
- * "restart equilibrius" reads as restarting something else and goes
+ * "restart kestrel" reads as restarting something else and goes
  * through, just when the guard means to refuse. Kept per set of deps;
  * the default deps also keep them on disk, for a fresh start.
  */

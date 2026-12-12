@@ -5,7 +5,7 @@
  * Every past assistant message carries its thinking blocks, each with a
  * signature: an encrypted copy of the full reasoning that barely
  * compresses. On 2 December K205V7 measured them at 42 to 54 percent of
- * a request's string bytes on optimus, about three quarters of what a
+ * a request's string bytes on the desktop, about three quarters of what a
  * call sends once coded, while Joel's uplink was full. Anthropic allows
  * leaving out the thinking of turns that have ended, outside a tool-use
  * turn, so long as no dropped block sits between two kept ones; within

@@ -28,8 +28,8 @@
  * that run's prompt and tools read as they did before.
  *
  * It also lists a skill only where the person says it applies
- * (skills.ts), so a session outside the World monorepo does not read
- * World's skills on every turn.
+ * (skills.ts), so a session outside the work's large repository does
+ * not read its skills on every turn.
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";

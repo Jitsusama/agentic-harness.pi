@@ -5,7 +5,7 @@
  * A log-out leaves the user's services running when logind says the
  * user lingers and that it kills no user processes at a log-out: the pi
  * hosts are user services and each holder runs in a scope under the
- * user's manager, so both outlive it (optimus, 19 November). And a
+ * user's manager, so both outlive it (the desktop, 19 November). And a
  * session parks only once it is idle with nothing of its own still out,
  * no run, background job, open prompt or unsent text, and then holds
  * nothing an ending could lose (session/park.ts): its presence says so,

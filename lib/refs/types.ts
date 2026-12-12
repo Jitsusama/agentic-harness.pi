@@ -25,7 +25,7 @@ export interface Ref {
 	type: string;
 	/**
 	 * The canonical value for this ref. Format is
-	 * type-specific (e.g. `"shop/world#47281"` for
+	 * type-specific (e.g. `"quay/world#47281"` for
 	 * `github-issue`, a Slack archive URL fragment for
 	 * `slack-thread`). The type's `matchAll` produces this
 	 * value; its `url` reverses it.

@@ -7,11 +7,12 @@
  * No answer leaves that note as it stands, which is right for a program
  * that is missing, not running or slow: the windows it names may well
  * still be there. An answer that came but was lost is another matter.
- * On 27 November `mycelium sessions` printed 1,532,857 bytes on optimus,
- * past Node's 1 MB default, and the silent catch took that for a node not
- * running, so the note was never written and a reboot offered no windows
- * back. So the cap sits far above any session list, and an answer too
- * long or not JSON is said on stderr, where the timer's journal keeps it.
+ * On 27 November `mycelium sessions` printed 1,532,857 bytes on the
+ * desktop, past Node's 1 MB default, and the silent catch took that for
+ * a node not running, so the note was never written and a reboot offered
+ * no windows back. So the cap sits far above any session list, and an
+ * answer too long or not JSON is said on stderr, where the timer's
+ * journal keeps it.
  */
 
 import { execFileSync } from "node:child_process";

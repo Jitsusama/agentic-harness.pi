@@ -195,7 +195,8 @@ export async function ensureCommitHook(
 	// command run at the repo's own root, as git spells it, found its root
 	// already there and never installed. Only a folder named some other
 	// way, such as through a symlinked /tmp, ever got the hook, which is
-	// why it passed on one machine and failed on penelope (8 November).
+	// why it passed on one machine and failed on the checks' host
+	// (8 November).
 	const rootSeen = installed.has(layout.root);
 	installed.add(dir);
 	// The folder found is noted too, so another folder of the repo finds

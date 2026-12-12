@@ -6,7 +6,7 @@
  * the environment it started with, or else by a switch file every turn
  * reads afresh, so a machine whose uplink is full can lower the ceiling
  * for every running session without restarting one (WCJQSG, 2 December,
- * on Joel's "we need to protect my home uplink": optimus's sessions
+ * on Joel's "we need to protect my home uplink": the desktop's sessions
  * sent the model about 33 MB a minute at prompts of 150k to 225k).
  */
 

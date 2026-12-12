@@ -42,7 +42,8 @@ const ANSWER_AS_CONTRACTED =
  * library went unread. Nothing is said about running a build tool,
  * since evaluating the author's own Nix would be a way in, and heavy.
  * A large tree is searched by the folders the change touches, which
- * keeps a monorepo under review readable without walking all of it.
+ * keeps a repository of many projects under review readable without
+ * walking all of it.
  */
 const WHERE_TO_LOOK =
 	"Read within the tree you were given; in a large one, search the folders the change touches rather than the whole of it. Read a dependency only at a path the tree itself names, such as a vendored copy or a folder its lockfile points at. When none is there, say in the finding that the library's behaviour went unchecked, rather than looking for it. Never search or list /, /nix/store or a home folder: a walk of any of them takes minutes of the machine somebody is working at, and finds nothing the tree doesn't name.";

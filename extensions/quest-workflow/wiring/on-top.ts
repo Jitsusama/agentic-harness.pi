@@ -15,7 +15,7 @@
  *
  * The file:
  *
- *   {"quests": [{"id": "QEST-…", "title": "Deploy v3"}],
+ *   {"quests": [{"id": "QEST-…", "title": "Ferry v3"}],
  *    "why": "his words", "until": "2026-11-20" | null,
  *    "at": "<ISO>", "by": "joel"}
  *

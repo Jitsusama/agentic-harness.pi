@@ -72,11 +72,11 @@ export type ConversationKind = "channel" | "dm" | "group_dm";
 export interface Conversation {
 	/** Slack conversation ID (C..., D..., G...). Always present. */
 	id: string;
-	/** Raw Slack channel name (e.g. "gitstream"). Undefined for DMs. */
+	/** Raw Slack channel name (e.g. "infra"). Undefined for DMs. */
 	name?: string;
 	/** What kind of conversation this is. */
 	kind: ConversationKind;
-	/** Human-readable name: "#gitstream", "@chao.duan", "@a, @b, @c". */
+	/** Human-readable name: "#infra", "@nia.shaw", "@a, @b, @c". */
 	displayName?: string;
 	/** The other person's user ID. Only set when kind is "dm". */
 	dmUserId?: string;
