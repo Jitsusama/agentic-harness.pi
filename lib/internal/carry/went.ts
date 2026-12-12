@@ -79,7 +79,7 @@
 
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { join } from "node:path";
-import { readPlain } from "../../core/work/plain-file.ts";
+import { readPlainSaying } from "../../core/work/plain-file.ts";
 import type { NodeSession } from "../../mesh/node.ts";
 import { joinableMachine } from "../session/carried-note.ts";
 import {
@@ -143,8 +143,10 @@ export interface AwayAsked {
 	readonly listed?: readonly string[];
 	/**
 	 * Set by an asker for whom no carry means something lost: a done
-	 * file that is there and can't be looked at or read then fails the
-	 * asking, where it otherwise reads as no carry (record-reads.ts).
+	 * file from here, a word home of it, or an arrival's record asked
+	 * whether it came whole, that is there and can't be read then
+	 * fails the asking, where it otherwise reads as no carry or as one
+	 * come back (record-reads.ts). The other reads go as they do.
 	 */
 	readonly sure?: boolean;
 }
@@ -222,11 +224,17 @@ function madeAt(at: number, stamp: unknown): number {
 /**
  * Whether the arrival record at `path` says the arrival didn't come
  * whole. One that can't be read says nothing against it, so an arrival
- * recorded there counts as one that came.
+ * recorded there counts as one that came; for an asker that is `sure`
+ * it throws, since that has the session's ending count.
  */
-function saysNotWhole(path: string): boolean {
+function saysNotWhole(path: string, sure = false): boolean {
+	const reading = readPlainSaying(path, RECORD_LIMIT);
+	if (reading.kind === "unread" && sure) {
+		throw new Error(`${path} can't be read: ${reading.code}`);
+	}
+	if (reading.kind !== "plain") return false;
 	try {
-		const record: unknown = JSON.parse(readPlain(path, RECORD_LIMIT) ?? "");
+		const record: unknown = JSON.parse(reading.text);
 		return (record as { whole?: unknown } | null)?.whole === false;
 	} catch {
 		// No record that can be read.
@@ -429,7 +437,8 @@ function carriesOf(asked: AwayAsked, every: readonly string[]): Carry[] {
 			const { at, stamp } = standing;
 			// The word says nothing started; a machine that said home since
 			// that a pi did start there says otherwise.
-			const started = startedSince(scratch, session, madeAt(at, stamp));
+			const made = madeAt(at, stamp);
+			const started = startedSince(scratch, session, made, asked.sure);
 			// Read once: what is believed and what is doubted are one look.
 			const weighed = carryFailedWeighed(handover, session, stamp);
 			const word =
@@ -463,7 +472,7 @@ function carriesOf(asked: AwayAsked, every: readonly string[]): Carry[] {
 		// since reads as that word having been wrong. The word home may
 		// answer a later carry of the quest instead, whose own done file
 		// is then the newer and the one weighed.
-		if (startedSince(scratch, session, madeAt(at, stamp))) {
+		if (startedSince(scratch, session, madeAt(at, stamp), asked.sure)) {
 			// Proved wrong as one standing is, so its file is named the same.
 			const failedSaid = failedSaidIn(handover);
 			carries.push({
@@ -588,8 +597,8 @@ export function carriedAway(
 		const scratch = join(workspaces, quest);
 		const record = arrivalRecordOf(scratch, session);
 		const arrived = writtenAt(record);
-		if (arrived !== undefined && arrived >= left && !saysNotWhole(record))
-			return true;
+		const returned = arrived !== undefined && arrived >= left;
+		if (returned && !saysNotWhole(record, asked.sure)) return true;
 		if (log === undefined || written === undefined) return false;
 		return namesIn(join(scratch, HANDOVER)).some((machine) => {
 			if (sameMachine(machine, here)) return false;

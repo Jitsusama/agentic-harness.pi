@@ -54,8 +54,11 @@
  * command fenced to that quest can write. One that writes a done file
  * for a session keeps that session's ending from counting here; one
  * that writes an arrival's record, or removes a done file, has a
- * carried session read as ended here. Neither reaches past what the
- * asker does with the answer.
+ * carried session read as ended here. And one that shuts its
+ * quest's handover to a search keeps every session's ending from
+ * counting here, of whatever quest, for as long as it stays shut
+ * (what that costs, below). None reaches past what the asker does
+ * with the answer.
  *
  * The log is read the same way: whoever can write it, or the record
  * that names its folder, can have a carried session's ending count
@@ -101,22 +104,26 @@
  *
  * A root that is there and can't be looked at or listed fails the
  * asking, since it says nothing either way, and an empty listing
- * would read a session its carry closes as ended here. So does a
- * record below it that is there, can't be read, and read as not
- * there would have an ending count (record-reads.ts): a done file
- * of the session from here, standing or set aside, that can't be
- * looked at or read; an arrival's record that can't be looked at
- * when asked whether it came since the ending; and, where the log
- * alone says the session is back, a handover that can't be listed
- * or a done file in it that can't be looked at or read.
+ * would read a session its carry closes as ended here. So does what
+ * lies below it, is there and can't be read, where read as not
+ * there it would have an ending count (record-reads.ts): the
+ * session's done file from here, standing or set aside, looked at
+ * or read; beside such a done file, that quest's scratch listed, a
+ * machine's folder in it looked at, or its word home read, for
+ * whether a pi started there; an arrival's record read for whether
+ * it came whole, or looked at for whether it came since the ending;
+ * and, where the log alone says the session is back, a handover
+ * listed or a done file in it looked at or read.
  *
- * What that costs: one folder or file that stays unreadable fails
- * the asking of every session that reaches it, for as long as it
- * stays so, and nothing here says why. What still reads as nothing:
- * an arrival's record that can't be read for whether it came whole
- * reads as one that did, and a log whose end can't be read reads as
- * not run since; a read whose failure leaves the carry standing is
- * left as it was.
+ * What that costs. Whether a done file is there can't be told where
+ * its folder can't be searched, so one quest's handover that stays
+ * shut fails the asking of every session on this machine, carried
+ * on that quest or not, for as long as it stays so; any other of
+ * those records fails each asking that reaches it. Nothing here
+ * says why: the asker has the look wait, and says nothing. What
+ * still reads as nothing: a log whose end can't be read reads as
+ * not run since, and the last thing asked of it, whether it ran
+ * since the ending heard, then has that ending count.
  */
 
 import { accessSync, constants, readdirSync } from "node:fs";

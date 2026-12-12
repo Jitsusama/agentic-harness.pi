@@ -13,7 +13,9 @@
  *
  * What `sure` costs its asker: one folder or file that stays
  * unreadable fails every asking that reaches it, for as long as it
- * stays so.
+ * stays so. And whether a file is there can't be told where its
+ * folder can't be searched, so a look into such a folder throws
+ * though it may hold no such file.
  */
 
 import { lstatSync, readdirSync } from "node:fs";

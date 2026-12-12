@@ -142,10 +142,13 @@ waits for a turn that can read them.
 What that costs: a look of a session carried to a machine this
 one never hears, or whose failed carry nobody opens again, stays
 until he clears it, as every look that would go on an ending
-does while the folder of every quest's scratch, or a carry's
-record below it that would have that ending count, is there and
-can't be read; and each turn lists that folder once for each
-session whose look is about to go. A look just
+does while the folder of every quest's scratch is there and
+can't be read, or one quest's handover in it can't be searched,
+whichever quest the session was on; a look whose session's own
+carry left a record that is there and can't be read stays as
+long; and nothing says which folder or file it is. Each turn
+lists that folder once for each session whose look is about to
+go. A look just
 written by an arrival is ended by nothing another machine said
 before it was written, and counts as unheard only ten minutes
 after. On a machine

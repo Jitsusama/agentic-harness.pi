@@ -125,7 +125,6 @@ describe("a handover", () => {
 
 		expect(readHandover(gone)).toBeUndefined();
 		expect(readHandover(gone, true)).toBeUndefined();
-		expect(readHandover(join(gone, "below"), true)).toBeUndefined();
 	});
 
 	it("reads none where what is there is no done file, sure or not", () => {
@@ -136,6 +135,10 @@ describe("a handover", () => {
 		expect(readHandover(file)).toBeUndefined();
 		expect(readHandover(file, true)).toBeUndefined();
 		expect(readHandover(dir, true), "a folder").toBeUndefined();
+		expect(
+			readHandover(join(file, "below"), true),
+			"below what is no folder",
+		).toBeUndefined();
 	});
 
 	it("reads back the fence it ran under and its quest's notes", () => {

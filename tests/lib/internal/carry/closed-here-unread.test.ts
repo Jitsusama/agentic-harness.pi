@@ -14,6 +14,7 @@ import {
 	mkdtempSync,
 	renameSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -29,6 +30,7 @@ import {
 	asideIn,
 	asked,
 	done,
+	failed,
 	LEFT,
 	OTHER,
 	QUEST,
@@ -45,18 +47,41 @@ const failing = vi.hoisted(() => ({
 	skip: 0,
 	/** The folder whose next listing fails. */
 	listing: undefined as string | undefined,
+	/**
+	 * The path whose next read fails, once it is opened: a word home's.
+	 * The reads of a done file and of an arrival's record aren't
+	 * reached from here, so those are shut by their mode instead.
+	 */
+	read: undefined as string | undefined,
 }));
 
 /** An error the filesystem gives with `code`. */
 const failure = (code: string): Error =>
 	Object.assign(new Error(`${code}: made up`), { code });
 
-// One path's look, or one folder's listing, made to fail once, as a
-// disk under load may.
+// One path's look or read, or one folder's listing, made to fail
+// once, as a disk under load may.
 vi.mock("node:fs", async (importOriginal) => {
 	const real = await importOriginal<typeof import("node:fs")>();
+	let opened: unknown;
 	return {
 		...real,
+		openSync: new Proxy(real.openSync, {
+			apply(open, self, args) {
+				const file: unknown = Reflect.apply(open, self, args);
+				if (args[0] === failing.read) opened = file;
+				return file;
+			},
+		}),
+		readSync: new Proxy(real.readSync, {
+			apply(read, self, args) {
+				if (failing.read !== undefined && args[0] === opened) {
+					failing.read = undefined;
+					throw failure("EIO");
+				}
+				return Reflect.apply(read, self, args);
+			},
+		}),
 		lstatSync: new Proxy(real.lstatSync, {
 			apply(look, self, args) {
 				if (args[0] === failing.look) {
@@ -91,6 +116,7 @@ afterEach(() => {
 	failing.look = undefined;
 	failing.skip = 0;
 	failing.listing = undefined;
+	failing.read = undefined;
 	rmSync(workspaces, { recursive: true, force: true });
 	rmSync(logs, { recursive: true, force: true });
 });
@@ -148,6 +174,24 @@ function shut(path: string, during: () => void): void {
 
 /** Whether this account is held back by no mode: root's is not. */
 const ROOT = process.getuid?.() === 0;
+
+/**
+ * The session's done file set aside, with a machine's word home since
+ * that a pi started there, which keeps it a carry; answers that word.
+ */
+function setAside(): string {
+	renameSync(done(workspaces, LEFT), asideIn(workspaces));
+	return saidHome(workspaces, LEFT + 30_000, { arriving: true });
+}
+
+/** An arrival's record here, since the carry, that says it wasn't whole. */
+function notWhole(): string {
+	return writtenAt(
+		join(workspaces, QUEST, "arrivals", `${SESSION}.json`),
+		LEFT + 30_000,
+		JSON.stringify({ whole: false }),
+	);
+}
 
 describe("a done file of a carry from here that is there and can't be read", () => {
 	// Read as no done file, the session reads as never carried: its
@@ -228,11 +272,7 @@ describe("an arrival's record that is there and can't be looked at", () => {
 	// ending counts.
 	it.skipIf(ROOT)("fails the asking where it can't be opened", () => {
 		done(workspaces, LEFT);
-		const record = writtenAt(
-			join(workspaces, QUEST, "arrivals", `${SESSION}.json`),
-			LEFT + 30_000,
-			JSON.stringify({ whole: false }),
-		);
+		const record = notWhole();
 		expect(answered(), "its carry closes it while it reads").toBe("carried");
 
 		shut(record, () => {
@@ -245,19 +285,21 @@ describe("a machine's word home that is there and can't be read", () => {
 	// A done file set aside is a carry only while a machine's word
 	// home says a pi started there. Read as no word, no carry is left,
 	// and the ending counts.
-	const setAside = (): string => {
-		renameSync(done(workspaces, LEFT), asideIn(workspaces));
-		const word = saidHome(workspaces, LEFT + 30_000, { arriving: true });
-		expect(answered(), "its carry closes it while it reads").toBe("carried");
-		return word;
-	};
-
 	it.skipIf(ROOT)("fails the asking where it can't be opened", () => {
 		const word = setAside();
+		expect(answered(), "its carry closes it while it reads").toBe("carried");
 
 		shut(word, () => {
 			expect(answered()).toContain("EACCES");
 		});
+	});
+
+	it("fails that asking alone where reading it fails once it opens", () => {
+		failing.read = setAside();
+
+		expect(answered()).toContain("EIO");
+		expect(failing.read, "the read that failed was its own").toBeUndefined();
+		expect(answered()).toBe("carried");
 	});
 
 	it("fails the asking where looking at its folder fails for a moment", () => {
@@ -275,6 +317,37 @@ describe("a machine's word home that is there and can't be read", () => {
 		expect(answered()).toContain("EIO");
 		expect(failing.listing, "its listing failed").toBeUndefined();
 		expect(answered()).toBe("carried");
+	});
+
+	it("is none where what lies at its name is a link: nothing fails", () => {
+		const word = setAside();
+		renameSync(word, `${word}.kept`);
+		symlinkSync(`${word}.kept`, word);
+
+		expect(answered()).toBe("ended");
+	});
+
+	it("is none where a machine's folder holds no word of it: nothing fails", () => {
+		rmSync(setAside());
+
+		expect(answered()).toBe("ended");
+	});
+
+	// Beside a done file that stands, the word home says the word that
+	// its carry failed was wrong. Read as no word home, the carry reads
+	// as failed, and what the session took here since has it read as
+	// run here: its ending counts.
+	it("fails the asking where it answers a carry said to have failed", () => {
+		done(workspaces, LEFT);
+		failed(workspaces, LEFT);
+		const word = saidHome(workspaces, LEFT + 30_000, { arriving: true });
+		const log = logged(LEFT + 45_000);
+		expect(answered(log), "its carry closes it while it reads").toBe("carried");
+
+		failing.read = word;
+
+		expect(answered(log)).toContain("EIO");
+		expect(failing.read, "the read that failed was its own").toBeUndefined();
 	});
 });
 
@@ -319,6 +392,41 @@ describe("an asker that isn't sure", () => {
 		failing.look = file;
 		expect(start(), "a start").toBeUndefined();
 		expect(failing.look, "the look that failed was its own").toBeUndefined();
+	});
+
+	it("reads a word home that can't be read as no word", () => {
+		const word = setAside();
+		expect(carriedAway(asked(workspaces))?.at, "while it reads").toBe(LEFT);
+
+		failing.read = word;
+		expect(carriedAway(asked(workspaces)), "unread").toBeUndefined();
+		failing.look = dirname(word);
+		expect(carriedAway(asked(workspaces)), "its folder").toBeUndefined();
+		failing.listing = join(workspaces, QUEST);
+		expect(carriedAway(asked(workspaces)), "the quest").toBeUndefined();
+		expect(
+			[failing.read, failing.look, failing.listing],
+			"each failure was its own",
+		).toEqual([undefined, undefined, undefined]);
+	});
+
+	it.skipIf(ROOT)("reads a word home that can't be opened as no word", () => {
+		const word = setAside();
+
+		shut(word, () => {
+			expect(carriedAway(asked(workspaces))).toBeUndefined();
+		});
+		expect(carriedAway(asked(workspaces))?.at, "once it opens").toBe(LEFT);
+	});
+
+	it.skipIf(ROOT)("takes an arrival's record it can't open as come", () => {
+		done(workspaces, LEFT);
+		const record = notWhole();
+		expect(carriedAway(asked(workspaces))?.at, "while it reads").toBe(LEFT);
+
+		shut(record, () => {
+			expect(carriedAway(asked(workspaces))).toBeUndefined();
+		});
 	});
 });
 
