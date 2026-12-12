@@ -236,7 +236,7 @@ describe("the person's look list, from show_person", () => {
 				other?.content[0]?.text,
 				"another's address is refused, saying this session's own id",
 			).toContain(
-				`A terminal opens by its session's id. A look from this machine reaches the person only so. Call show_person again with target set to the session's id. This session's own is ${session}.`,
+				`A terminal opens by its session's id. A look from this machine reaches the person only so. Call show_person again with target set to the session's id, or this session's own mesh address for its own terminal. This session's own id is ${session}.`,
 			);
 
 			// By the address it signs with, its quest's, and taken back by

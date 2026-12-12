@@ -446,7 +446,7 @@ describe("a look refused because it would cross as words alone", () => {
 		expect(
 			crossingRefusal({ kind: "terminal", target: "S9", title: "It" }, own),
 		).toBe(
-			`A terminal opens by its session's id. A look from this machine reaches the person only so. Call show_person again with target set to the session's id. This session's own is ${own}.`,
+			`A terminal opens by its session's id. A look from this machine reaches the person only so. Call show_person again with target set to the session's id, or this session's own mesh address for its own terminal. This session's own id is ${own}.`,
 		);
 	});
 

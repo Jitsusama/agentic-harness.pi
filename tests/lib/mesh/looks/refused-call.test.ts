@@ -5,7 +5,8 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { refusalOf } from "../../../../lib/mesh/looks/looks.ts";
+import { LOOK_KINDS, refusalOf } from "../../../../lib/mesh/looks/looks.ts";
+import { targetCall } from "../../../../lib/mesh/looks/target.ts";
 
 /** A look said in the second form, which show_person takes whole. */
 const bar = {
@@ -40,6 +41,111 @@ const TALK = [
 	[{ title: "What [0123abcd] asked for" }, "a mesh message's id"],
 ] as const;
 
+describe("a look refused for a part it lacks", () => {
+	it.each([
+		[
+			"title",
+			{ title: " " },
+			`A look needs what it is, in a few words. ${AGAIN} title set to those words.`,
+		],
+		[
+			"happened",
+			{ happened: " " },
+			`A look needs what happened, in a sentence written for him. ${AGAIN} happened set to that sentence.`,
+		],
+		[
+			"matters",
+			{ matters: "" },
+			`A look needs why what happened matters to him. ${AGAIN} matters saying why.`,
+		],
+		[
+			"act",
+			{ act: "" },
+			`A look needs its act: the words on what he presses, such as Review It. ${AGAIN} act set to those words, or to Just See where it asks nothing back.`,
+		],
+	])("says the call that gives its %s", (_part, lacking, refusal) => {
+		expect(refusalOf({ ...bar, ...lacking })).toBe(refusal);
+	});
+});
+
+describe("a look refused for how a part is written", () => {
+	it.each([
+		[
+			"a happened past one sentence",
+			{ happened: "Done. It works." },
+			`A look's happened is one plain sentence, since its why reads it beside what matters. ${AGAIN} happened as one sentence, and the rest moved to matters.`,
+		],
+		[
+			"an act past its words",
+			{ act: "Try the Bar Right Now" },
+			`A look's act is a button: at most 4 words in Title Case, such as Review It. ${AGAIN} act so written.`,
+		],
+		[
+			"an act not in Title Case",
+			{ act: "try it" },
+			`A look's act is a button: at most 4 words in Title Case, such as Review It. ${AGAIN} act so written.`,
+		],
+		[
+			"a choice not in Title Case",
+			{ choices: ["Keep it", "Roll It Back"] },
+			`A look's choices are labels in Title Case, such as Keep It or Roll It Back. ${AGAIN} choices so written.`,
+		],
+		[
+			"fewer follows than choices",
+			{ follows: ["It stays as it is."] },
+			`A look says what follows each choice: 2 choices, 1 follows. ${AGAIN} as many follows as choices, one sentence each, in the order of choices.`,
+		],
+		[
+			"a follows past one sentence",
+			{ follows: ["It stays. Nothing more.", "Back tonight."] },
+			`A look's follows say in one sentence what happens once he picks that choice. ${AGAIN} each of follows as one sentence.`,
+		],
+		[
+			"a follows left blank",
+			{ follows: ["It stays.", " "] },
+			`A look's follows say in one sentence what happens once he picks that choice. ${AGAIN} each of follows as one sentence.`,
+		],
+		[
+			"more choices than it offers",
+			{
+				choices: ["Keep It", "Roll It Back", "Ask Later", "Drop It", "Wait"],
+				follows: ["It stays.", "It goes.", "I ask.", "It ends.", "It waits."],
+			},
+			`A look offers at most 4 choices. ${AGAIN} choices cut to at most 4, and follows to match.`,
+		],
+		[
+			"a choice left blank",
+			{ choices: ["Keep It", " "] },
+			`A look's choice needs words. ${AGAIN} no empty label among choices.`,
+		],
+		[
+			"two choices alike",
+			{ choices: ["Keep It", "Keep It"] },
+			`A look's choices each say something different. ${AGAIN} no two of choices alike.`,
+		],
+		[
+			"a choice past its words",
+			{ choices: ["Keep It as It Is Now", "Roll It Back"] },
+			`A look's choice is a label, at most 4 words. ${AGAIN} each of choices cut to at most 4 words.`,
+		],
+	])("says the call that mends %s", (_what, part, refusal) => {
+		expect(refusalOf({ ...bar, ...part })).toBe(refusal);
+	});
+
+	it.each([
+		["happened", { happened: "The plan in ~/notes/plan.md is ready" }],
+		["matters", { matters: "The design is in ~/src/core.nix/design.md." }],
+		[
+			"follows",
+			{ follows: ["It stays.", "Read /home/someone/plan.md first."] },
+		],
+	])("says which part names a path: %s", (named, part) => {
+		expect(refusalOf({ ...bar, ...part })).toBe(
+			`A look's words name no path: what opens is its target. ${AGAIN} ${named} written without the path.`,
+		);
+	});
+});
+
 describe("a look refused for running long", () => {
 	it("says the call that takes what happened", () => {
 		expect(refusalOf({ ...bar, happened: `${"a".repeat(120)}.` })).toBe(
@@ -63,21 +169,38 @@ describe("a look refused for naming what the person can't place", () => {
 		);
 	});
 
+	// show_person takes no why or ask, so no call of it would write one
+	// again: a look in its first form is said by no session through it.
 	it.each([
 		["why", { why: "WCJQSG wants it read." }],
 		["ask", { ask: "Ask WCJQSG, or just see." }],
-	])("says so of a look in its first form: %s", (named, part) => {
+	])(
+		"names no call for a part show_person doesn't take: %s",
+		(_named, part) => {
+			expect(
+				refusalOf({
+					kind: "pr",
+					target: bar.target,
+					title: bar.title,
+					why: "Yours to read.",
+					ask: "Nothing, just to see.",
+					...part,
+				}),
+			).toBe(
+				`A look names a session's address, which the person can't place. ${PLAIN}`,
+			);
+		},
+	);
+
+	it("says the first part where two name the same talk", () => {
 		expect(
 			refusalOf({
-				kind: "pr",
-				target: bar.target,
-				title: bar.title,
-				why: "Yours to read.",
-				ask: "Nothing, just to see.",
-				...part,
+				...bar,
+				matters: "WCJQSG wants it read.",
+				act: "Ask WCJQSG",
 			}),
 		).toBe(
-			`A look names a session's address, which the person can't place. ${PLAIN} ${AGAIN} ${named} written without it.`,
+			`A look names a session's address, which the person can't place. ${PLAIN} ${AGAIN} matters written without it.`,
 		);
 	});
 
@@ -111,11 +234,28 @@ describe("a look refused for what it opens", () => {
 			"diff",
 			"the diff's URL, beginning https://, or its file's absolute path, beginning with a slash",
 		],
-		["terminal", "the session's id"],
+		[
+			"terminal",
+			"the session's id, or this session's own mesh address for its own terminal",
+		],
 	] as const)("says what a %s's target is where it has none", (kind, is) => {
 		expect(refusalOf({ ...bar, kind, target: " " })).toBe(
 			`A look needs what it opens. ${AGAIN} target set to ${is}.`,
 		);
+	});
+
+	it.each(LOOK_KINDS)(
+		"says what a %s's target is, by its own words",
+		(kind) => {
+			expect(
+				targetCall(kind),
+				"no kind falls to the words for an unknown one",
+			).not.toBe(targetCall("sketch"));
+		},
+	);
+
+	it("reads no word every object carries as a kind", () => {
+		expect(targetCall("constructor")).toBe(targetCall("sketch"));
 	});
 
 	it("says the call that opens a pull request", () => {
