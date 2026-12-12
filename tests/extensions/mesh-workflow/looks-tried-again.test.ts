@@ -219,6 +219,57 @@ describe("the looks a rollover's handing on left behind", () => {
 		clearInterval(m.looksClock);
 	});
 
+	// A start's handing on that hasn't answered is out on the folder: a
+	// try beside it would wait on the same one.
+	it("are not tried before the start's own handing on answers", async () => {
+		const { m, peer } = mesh();
+		let answers = (_answer: Answer): void => undefined;
+		const first = new Promise<Answer>((resolve) => {
+			answers = resolve;
+		});
+		let tries = 0;
+		const again = (): Promise<Answer> => {
+			tries += 1;
+			return Promise.resolve({ handed: 0, stayed: 1 });
+		};
+
+		keepLooksClock(m, peer, { first, again });
+		await aTick();
+		await aTick();
+		expect(tries, "none while the start's own is out").toBe(0);
+		answers({ handed: 0, stayed: 1 });
+		await aTick();
+
+		expect(tries, "and one at the tick after it answers").toBe(1);
+		clearInterval(m.looksClock);
+	});
+
+	// A try that fails is over: it holds no later tick back.
+	it("are tried again at the next tick after a try that fails", async () => {
+		const { m, peer, told } = mesh();
+		let tries = 0;
+		const again = (): Promise<Answer> => {
+			tries += 1;
+			return tries === 1
+				? Promise.reject(new Error("the folder gave way"))
+				: Promise.resolve({ handed: 1, stayed: 0 });
+		};
+		const first = Promise.resolve<Answer>({ handed: 0, stayed: 1 });
+
+		keepLooksClock(m, peer, { first, again });
+		await started();
+		await aTick();
+		expect(tries, "the try that fails").toBe(1);
+		expect(told(LATE), "which says nothing").toEqual([]);
+		await aTick();
+
+		expect(tries).toBe(2);
+		expect(told(LATE)).toEqual([
+			`1 of ${THE_LOOKS} could now be made its own. None stays behind.`,
+		]);
+		clearInterval(m.looksClock);
+	});
+
 	it("are tried again where the handing on failed whole, the session told of that once", async () => {
 		const { m, peer, told } = mesh();
 		const left = handing(undefined, [undefined, { handed: 2, stayed: 0 }]);

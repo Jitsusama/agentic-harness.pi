@@ -108,19 +108,21 @@ rolls over again; so is every look where the folder couldn't be
 listed. The session is told how many stayed, or that none could
 be read, once, and of each later try that made any its own, in
 messages that begin no turn, where it still stands once the
-handing on ends. A try lists the folder, its names twice, none is
-begun while one is out, and none once no look stays. A fork
-takes none of its source's, though it copies a roll's record
-from a source that rolled over: its log's header names the log
-it was made of, not the one that rolled. A look pointed at after the roll, by the
-earlier log opened again, stays that session's, though one it
-points at again in a place from before the roll keeps that
-place's time and is handed on again at the fresh log's next
-start. Nothing is handed
-on where the roll's record says no time or the log no header, nor
-to a hosted conversation holding only the kept view of a log that
-rolled over, whose record there names the log itself. The look on
-the machine it left
+handing on ends. A try lists the folder, its names twice, and
+reads and writes each look still left, on the thread; none is
+begun while one is out, and none once a try finds no look left.
+One out as its clock is replaced still writes, and says nothing.
+A fork takes none of its source's, though it copies a roll's
+record from a source that rolled over: its log's header names
+the log it was made of, not the one that rolled. A look pointed
+at after the roll, by the earlier log opened again, stays that
+session's, though one it points at again in a place from before
+the roll keeps that place's time and is handed on again at the
+fresh log's next start, or at its next try while any look
+stays. Nothing is handed on where the roll's record says no time
+or the log no header, nor to a hosted conversation holding only
+the kept view of a log that rolled over, whose record there
+names the log itself. The look on the machine it left
 resolves, as "its session ended", once a turn of that machine's
 looks clock, at most one every five minutes, hears the session's
 presence on another machine say it; the carry's own leaving takes

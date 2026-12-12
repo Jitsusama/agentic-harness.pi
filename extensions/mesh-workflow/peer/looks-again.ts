@@ -11,9 +11,12 @@
  * So the looks clock tries them again at each tick while any is left,
  * and tells the session what became its own. What that costs is the
  * looks folder listed a minute while any is left, its names twice,
- * and not once none is. It tries only while this session runs on this log: a
- * later rollover's start hands on the looks of this session, and not
- * of the one before it.
+ * and each look still left read and written again, on the thread;
+ * nothing once a try finds none left. It begins a try only while this
+ * session runs on this log: a later rollover's start hands on the
+ * looks of this session, and not of the one before it. A try already
+ * out as its clock is replaced still writes what it was handing on,
+ * and says nothing of it.
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
