@@ -129,6 +129,14 @@ function say(dir: string, line: UnreadLine): void {
 	writeWhole(join(dir, UNREAD_NAME), `${JSON.stringify(line)}\n`);
 }
 
+/**
+ * The time since this process began, which no change of the day's
+ * clock moves: what a drop is timed by.
+ */
+function sinceStart(): number {
+	return performance.now();
+}
+
 function describe(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
@@ -143,7 +151,7 @@ export async function settleUnread(
 	dir: string,
 	store: Pick<TurnStore, "unreadTop" | "dropUnread">,
 	now: number,
-	clock: () => number = Date.now,
+	clock: () => number = sinceStart,
 ): Promise<UnreadSettled> {
 	const line = lineIn(dir);
 	try {
@@ -230,7 +238,8 @@ async function settled(
 		return { kind: "watched", top, since: watch.since };
 	}
 	// The drop holds the ledger's write lock while it walks the
-	// table, so its own time is said: the first is the measure.
+	// table, so its time is said, its wait for that lock included:
+	// the first is the measure.
 	const began = clock();
 	let pagesFreed: number | undefined;
 	try {
@@ -255,7 +264,7 @@ async function settled(
 			return { kind: "dropped" };
 		return sayDropped(dir, latest, now);
 	}
-	const dropMs = Math.max(clock() - began, 0);
+	const dropMs = Math.max(Math.round(clock() - began), 0);
 	return sayDropped(dir, line, now, { pagesFreed, dropMs });
 }
 
