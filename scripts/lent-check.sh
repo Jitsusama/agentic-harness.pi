@@ -15,9 +15,9 @@
 #
 # Until 5 December it sent the commit to a lent builder through
 # nix-offload, whose keeper the gate then read, which is the name it
-# keeps. Each harness change checked from optimus asked the lender for a
-# builder that way, and one that got none had its checks run on optimus
-# instead (K205V7).
+# keeps. Each harness change checked from the desktop asked the lender
+# for a builder that way, and one that got none had its checks run on
+# the desktop instead (K205V7).
 #
 # Only the commit is judged, so uncommitted changes are refused rather
 # than left out unsaid.

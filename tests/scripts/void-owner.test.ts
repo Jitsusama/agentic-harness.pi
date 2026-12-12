@@ -25,7 +25,7 @@ describe("the mesh senders a pull request is looked up in", () => {
 	it("reads recent messages and the last two days' folders, and no older", () => {
 		scratch = mkdtempSync(join(tmpdir(), "void-owner-"));
 		const now = Date.parse("2026-11-14T16:00:00Z");
-		message(scratch, "1-a.json", "2AF2DH", "opened shop/world#2430582");
+		message(scratch, "1-a.json", "2AF2DH", "opened quay/world#2430582");
 		message(
 			join(scratch, "2026-11-14"),
 			"2-b.json",
@@ -36,20 +36,20 @@ describe("the mesh senders a pull request is looked up in", () => {
 			join(scratch, "2026-11-13"),
 			"3-c.json",
 			"5FWIUS",
-			"saw shop/world#2430582",
+			"saw quay/world#2430582",
 		);
 		message(
 			join(scratch, "2026-11-12"),
 			"4-d.json",
 			"OLD000",
-			"shop/world#2430582",
+			"quay/world#2430582",
 		);
 		message(scratch, "5-e.json", "ZZZZZZ", "something else");
 		writeFileSync(join(scratch, "6-f.json"), "{ half written");
 
 		const senders = sendersIn(
 			scratch,
-			["shop/world#2430582", "/pull/2430582"],
+			["quay/world#2430582", "/pull/2430582"],
 			now,
 		);
 
@@ -67,26 +67,26 @@ describe("what the void reads back", () => {
 					how: "its README names the site once",
 				},
 			],
-			tried: ["the page aquifer-part-deux.quick.shopify.io", "his words"],
+			tried: ["the page cistern-part-two.quick.harbour.test", "his words"],
 		});
 
 		expect(text).toBe(
 			"EO6QV7\tSITE\tits README names the site once\n" +
-				"tried: the page aquifer-part-deux.quick.shopify.io; his words\n",
+				"tried: the page cistern-part-two.quick.harbour.test; his words\n",
 		);
 	});
 });
 
 describe("the files a pull request touches", () => {
 	const listing = JSON.stringify([
-		{ filename: "areas/incubating/aquifer/a.rs" },
-		{ filename: "areas/incubating/aquifer/b.rs" },
+		{ filename: "areas/incubating/cistern/a.rs" },
+		{ filename: "areas/incubating/cistern/b.rs" },
 	]);
 
 	it("asks Delta for a Delta pull request's files", () => {
 		const asked: string[][] = [];
 		const files = filesOf(
-			{ host: "delta.shopify.io", repo: "shop/world", number: "2431000" },
+			{ host: "delta.shopify.io", repo: "quay/world", number: "2431000" },
 			(command, args) => {
 				asked.push([command, ...args]);
 				return listing;
@@ -94,8 +94,8 @@ describe("the files a pull request touches", () => {
 		);
 
 		expect(files).toEqual([
-			"areas/incubating/aquifer/a.rs",
-			"areas/incubating/aquifer/b.rs",
+			"areas/incubating/cistern/a.rs",
+			"areas/incubating/cistern/b.rs",
 		]);
 		expect(asked).toEqual([
 			[
@@ -104,8 +104,8 @@ describe("the files a pull request touches", () => {
 				"--host",
 				"https://delta.shopify.io",
 				"-R",
-				"shop/world",
-				"/api/v3/repos/shop/world/pulls/2431000/files?per_page=100",
+				"quay/world",
+				"/api/v3/repos/quay/world/pulls/2431000/files?per_page=100",
 			],
 		]);
 	});

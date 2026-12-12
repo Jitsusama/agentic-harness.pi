@@ -89,6 +89,7 @@ import { homeNodeSocket } from "./node.ts";
 import { watchSessions } from "./node-watch.ts";
 import { oneLine } from "./one-line.ts";
 import { type Code, codeSaid } from "./presence-code.ts";
+import { type Footer, footerSaid } from "./presence-footer.ts";
 import { looksSaid, type SaidLook } from "./presence-looks.ts";
 import { personSaid } from "./presence-person.ts";
 import { type QuestRead, refusesRoomsSaid } from "./presence-rooms.ts";
@@ -372,6 +373,14 @@ export interface Presence {
 	 * (presence-strip.ts). Missing while it says no line.
 	 */
 	readonly strip?: Strip;
+	/**
+	 * Its footer: the parts of its one line along the bottom, each
+	 * with the rank it gives way by, and whether its pi draws the line
+	 * itself, for a window that frames the session to draw the one
+	 * line (presence-footer.ts). Missing from a session whose pi says
+	 * none, one from before this among them, and from one that ended.
+	 */
+	readonly footer?: Footer;
 	/**
 	 * What the person said in it of themselves: that they left, or are
 	 * back, and since when (presence-person.ts). A dated state, kept
@@ -1361,6 +1370,7 @@ export function presenceFrom(value: unknown): Presence | undefined {
 		...(isUsage(one.usage) ? { usage: one.usage } : {}),
 		...waitsSaid(one.waits),
 		...stripSaid(one.strip),
+		...footerSaid(one.footer),
 		...personSaid(one.person),
 		...looksSaid(one.looks),
 		...codeSaid(one.code),

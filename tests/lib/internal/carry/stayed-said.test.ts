@@ -21,13 +21,13 @@ describe("a carry's trees that stayed, said on the session's screen", () => {
 		const shown: string[] = [];
 		const seen = saidOnScreen(
 			{ hasUI: true, ui: { notify: (text) => void shown.push(text) } },
-			"penelope",
+			"skiff",
 			STAYED,
 		);
 
 		expect(seen, "the screen took them").toBe(true);
 		expect(shown).toEqual([
-			"Carried to penelope, but these trees stay here:\n/home/joel/src/a: it is on no branch\n/home/joel/src/b: it is gone",
+			"Carried to skiff, but these trees stay here:\n/home/joel/src/a: it is on no branch\n/home/joel/src/b: it is gone",
 		]);
 	});
 
@@ -35,7 +35,7 @@ describe("a carry's trees that stayed, said on the session's screen", () => {
 		const shown: string[] = [];
 		const none = saidOnScreen(
 			{ hasUI: false, ui: { notify: (text) => void shown.push(text) } },
-			"penelope",
+			"skiff",
 			STAYED,
 		);
 		const stale = saidOnScreen(
@@ -47,7 +47,7 @@ describe("a carry's trees that stayed, said on the session's screen", () => {
 					},
 				},
 			},
-			"penelope",
+			"skiff",
 			STAYED,
 		);
 
@@ -60,12 +60,12 @@ describe("a carry's trees that stayed, said on the session's screen", () => {
 		const shown: string[] = [];
 		saidOnScreen(
 			{ hasUI: true, ui: { notify: (text) => void shown.push(text) } },
-			"penelope",
+			"skiff",
 			[{ path: "/home/joel/src/odd\n/etc", why: "it is\ngone" }],
 		);
 
 		expect(shown).toEqual([
-			"Carried to penelope, but these trees stay here:\n/home/joel/src/odd\\x0a/etc: it is gone",
+			"Carried to skiff, but these trees stay here:\n/home/joel/src/odd\\x0a/etc: it is gone",
 		]);
 	});
 });
@@ -78,11 +78,11 @@ describe("a carry's trees that stayed, said on standard error", () => {
 			return true;
 		});
 
-		saidUnseen("carry", "s-1", "penelope", STAYED);
+		saidUnseen("carry", "s-1", "skiff", STAYED);
 
 		expect(lines).toEqual([
-			"carry: s-1: Carried to penelope, but this tree stays here: /home/joel/src/a: it is on no branch\n",
-			"carry: s-1: Carried to penelope, but this tree stays here: /home/joel/src/b: it is gone\n",
+			"carry: s-1: Carried to skiff, but this tree stays here: /home/joel/src/a: it is on no branch\n",
+			"carry: s-1: Carried to skiff, but this tree stays here: /home/joel/src/b: it is gone\n",
 		]);
 	});
 
@@ -93,7 +93,7 @@ describe("a carry's trees that stayed, said on standard error", () => {
 			return true;
 		});
 
-		saidUnseen("carry", "s-1", "penelope", [
+		saidUnseen("carry", "s-1", "skiff", [
 			{ path: "/home/joel/src/odd\ncarry: s-2: forged", why: "it is gone" },
 		]);
 
@@ -108,7 +108,7 @@ describe("a carry's trees that stayed, said on standard error", () => {
 			return true;
 		});
 
-		saidUnseen("carry", "s-1", "penelope", [
+		saidUnseen("carry", "s-1", "skiff", [
 			{
 				path: "/home/joel/src/a",
 				why: "the done file of odd\ncarry: s-2: forged couldn't be read",
@@ -116,7 +116,7 @@ describe("a carry's trees that stayed, said on standard error", () => {
 		]);
 
 		expect(lines).toEqual([
-			"carry: s-1: Carried to penelope, but this tree stays here: /home/joel/src/a: the done file of odd carry: s-2: forged couldn't be read\n",
+			"carry: s-1: Carried to skiff, but this tree stays here: /home/joel/src/a: the done file of odd carry: s-2: forged couldn't be read\n",
 		]);
 	});
 });

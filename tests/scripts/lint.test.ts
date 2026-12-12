@@ -44,7 +44,7 @@ describe("a lint whose Biome never ran", () => {
 	});
 
 	it("says where lint runs", () => {
-		expect(BIOME_DIDNT_RUN).toContain("optimus");
+		expect(BIOME_DIDNT_RUN).toContain("a cloud room");
 		expect(BIOME_DIDNT_RUN).toContain("killed or blocked");
 	});
 });

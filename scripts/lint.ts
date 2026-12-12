@@ -4,8 +4,9 @@
  * at all when the binary is killed, so a kill reads as success. On a
  * Mac in Santa's lockdown the binary is killed at its start, and
  * `pnpm lint` passed there having checked nothing (OSPHT4 [f8cfd1a2],
- * 15 November). Lint runs on optimus, where Biome runs (P9R1KI
- * [dfff1286]), so a lint elsewhere says so rather than passing.
+ * 15 November). Lint runs where Biome does (P9R1KI [dfff1286]), which
+ * since 4 December is a cloud room, so a lint elsewhere says so rather
+ * than passing.
  *
  * Run it from the package root with Biome's own arguments:
  *
@@ -20,7 +21,7 @@ import { createRequire } from "node:module";
 
 /** What a lint says when Biome didn't run. */
 export const BIOME_DIDNT_RUN =
-	"Biome didn't run (killed or blocked), so nothing was checked; lint runs on optimus.";
+	"Biome didn't run (killed or blocked), so nothing was checked; lint runs on a cloud room.";
 
 /** Biome's closing line whenever it checked any file, passing or not. */
 const CHECKED = /Checked [\d,]+ files? in/;

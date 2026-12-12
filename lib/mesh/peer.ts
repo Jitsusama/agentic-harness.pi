@@ -38,6 +38,7 @@ import { type Doing, readDoing } from "../internal/quest/sessions/doing.ts";
 import { scrubSecrets } from "../internal/secrets/secrets.ts";
 import type { SaidCode } from "../internal/session/code.ts";
 import { recentEvents, type SessionEvent } from "../internal/session/events.ts";
+import type { SaidFooter } from "../internal/session/footer.ts";
 import {
 	type Landing,
 	standing,
@@ -84,6 +85,7 @@ import {
 	workOf,
 } from "./presence.ts";
 import { type Code, codeToSay } from "./presence-code.ts";
+import { type Footer, footerToSay } from "./presence-footer.ts";
 import { looksToSay, type SaidLook } from "./presence-looks.ts";
 import { personToSay } from "./presence-person.ts";
 import { type QuestRead, roomsRefusedOf } from "./presence-rooms.ts";
@@ -302,6 +304,10 @@ export interface Peer {
 	 * (see Presence's `strip`).
 	 */
 	setStrip(strip: SaidStrip): void;
+	/**
+	 * Say its footer as it stands, at once (see Presence's `footer`).
+	 */
+	setFooter(footer: SaidFooter): void;
 	/**
 	 * Say what the person said in it of themselves, at once: that they
 	 * left or are back, since when. One out of shape leaves what stood
@@ -905,6 +911,9 @@ export function localPeer(at: Surroundings): Peer {
 	// Never carried either: whoever keeps the strip says it again as the
 	// session starts (lib/internal/session/strip.ts).
 	let strip: Strip | undefined;
+	// Never carried either: whoever draws the footer says it again as
+	// the session starts (lib/internal/session/footer.ts).
+	let footer: Footer | undefined;
 	// Never carried either: whoever keeps the looks says them again as
 	// the session starts and on each tick of their clock.
 	let looks: readonly SaidLook[] | undefined;
@@ -972,6 +981,10 @@ export function localPeer(at: Surroundings): Peer {
 			// An ended session runs nothing, whatever its job host last said.
 			...(waits.length > 0 && !ended ? { waits } : {}),
 			...(Object.keys(lines).length > 0 ? { strip: lines } : {}),
+			// An ended session draws no line, and a parked one's pi has
+			// gone until it is woken, so none is said for either: what
+			// one held from before would read as how it stands now.
+			...(footer && !ended && !parked ? { footer } : {}),
 			// Said by an ended session too: it is the person's word, not
 			// the session's state.
 			...(person ? { person } : {}),
@@ -1288,6 +1301,10 @@ export function localPeer(at: Surroundings): Peer {
 		},
 		setStrip(next) {
 			strip = stripToSay(next);
+			publish();
+		},
+		setFooter(next) {
+			footer = footerToSay(next);
 			publish();
 		},
 		setPerson(word) {

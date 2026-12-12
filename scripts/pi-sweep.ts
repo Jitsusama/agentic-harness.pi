@@ -176,7 +176,7 @@ interface ResolveContext {
  * there in place of pnpm's copy (core.nix, `share_neighbours`), but only
  * in a run whose config names both packages; the copy is a second
  * harness, and one node can't load, since node strips no types under
- * node_modules. On 4 December an install of joel.gerber.pi alone left
+ * node_modules. On 4 December an install of the work pi package alone left
  * the copy, and each run after passed World's provider over and failed.
  * Every other import is left to node. Shown for an `import` on the
  * sweep's own thread, which is how a provider module is loaded; what a

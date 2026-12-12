@@ -173,7 +173,7 @@ model was sent and edits none of it.
 ## Why a Provider Registry
 
 The plain-git provider cuts a `git worktree` and is right for
-almost every repo. It is not right for a monorepo whose own
+almost every repo. It is not right for a repository whose own
 tooling knows how to cut a tree from it, and World is that case:
 `dev tree` understands sparse zones that a plain worktree of the
 whole thing would not.
@@ -318,7 +318,7 @@ The check runs at once, not in the machine's queue, and stops with
 the work call that runs it. It waited for a turn from #2575 until 1
 December, when the only check configured on any machine was a Mac's
 clippy, which lowers its own priority to 19 and so yields by itself;
-optimus names none, and the queue had never taken one.
+the desktop names none, and the queue had never taken one.
 
 ## A Push Goes by Its Checkout's Road
 
@@ -1385,7 +1385,7 @@ Entering a tree with direnv roots its flake's dev shell and every
 flake input under `.direnv`, and a `nix build` there leaves a
 `result` link; each keeps its store paths, and with `keep-outputs`
 what built them, from the collector for as long as the tree
-stands. On 10 November 1,364 of optimus's GC roots sat in work
+stands. On 10 November 1,364 of the desktop's GC roots sat in work
 trees. So each sweep, held or not, drops a recorded tree's roots
 once none was touched in three days and no process stands in it:
 nix-direnv's flake inputs and profiles with their `.rc` files, and

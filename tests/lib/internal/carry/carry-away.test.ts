@@ -46,7 +46,7 @@ async function homeWithTree() {
 	const origin = await bareOrigin(made);
 	const home = folder(made, "home");
 	const tree = await cloneAt(origin, join(home, "src", "app"));
-	const into = join(folder(made, "scratch"), QUEST, "handover", "aquifer");
+	const into = join(folder(made, "scratch"), QUEST, "handover", "kestrel");
 	return { origin, home, tree, into };
 }
 
