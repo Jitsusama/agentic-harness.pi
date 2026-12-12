@@ -615,7 +615,7 @@ describe("a look in its second form", () => {
 		[
 			"a follows past a sentence",
 			{ follows: ["It stays. Nothing more.", "Back tonight."] },
-			/one sentence/,
+			/follows say in one sentence/,
 		],
 		[
 			"a session's address",
