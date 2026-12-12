@@ -378,7 +378,7 @@ interface MacLists {
 /**
  * Each place the seatbelt closes, from the home as named and as it
  * leads, and where each place leads too: the seatbelt closes the place
- * a list's entry links to (~/.config/gh to ~/dotfiles/gh), so the file
+ * a list's entry links to (~/.config/gh into a settings folder), so the file
  * tools do, and one not made yet where its folder leads, as the
  * seatbelt names it. The folders on the commands' PATH outside the work are kept
  * as the seatbelt keeps them, since a program written there runs later

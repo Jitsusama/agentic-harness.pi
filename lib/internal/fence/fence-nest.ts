@@ -27,8 +27,8 @@
  * R-strict-tec-escapes-landlock, MEDIUM, with ISXEG8. Where only
  * Landlock kept a socket shut, the bubblewrap of a run laying the nest
  * hides it too (`hidden`): each absolute `NEVER_THROUGH` socket and the
- * Nix daemon's own, which on optimus show through the whole disk's bind
- * (#2569's round, C), and on a cloud room its gcloud door and the
+ * Nix daemon's own, which on the desktop show through the whole disk's
+ * bind (#2569's round, C), and on a cloud room its gcloud door and the
  * folder of its door to Nix, the last unless the run took that door. Abstract sockets and signals beyond the fence's
  * pids are Landlock's alone, so a nested program reaches them.
  */

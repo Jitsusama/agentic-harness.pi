@@ -276,7 +276,7 @@ interface Mount {
  * before it are read too, down to the last one that surely holds it, and
  * every folder they show is given (round 000005 on #2775, A).
  *
- * bwrap 0.13.1, run on optimus on 4 December, reads a relative folder
+ * bwrap 0.13.1, run on the desktop on 4 December, reads a relative folder
  * outside from where it was started (round 000005 on #2775, C), and a
  * relative inside or `--chdir` from its own root. With no `--chdir`,
  * where it can't go to where it was started, as where no mount holds it

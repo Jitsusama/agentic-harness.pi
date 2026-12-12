@@ -26,23 +26,23 @@ function questLine(cwd: string | null, questId: string | null): string {
 
 describe("repoOf", () => {
 	it("names a repo by its host, owner and name", () => {
-		expect(repoOf("/Users/j/src/github.com/Shopify/world")).toBe(
-			"github.com/Shopify/world",
+		expect(repoOf("/Users/j/src/github.com/Quay/world")).toBe(
+			"github.com/Quay/world",
 		);
 		expect(repoOf("/Users/j/src/gitlab.com/jitsusama/designs/sub/dir")).toBe(
 			"gitlab.com/jitsusama/designs",
 		);
 	});
 
-	it("names a monorepo zone rather than the tree it was cut into", () => {
+	it("names a World zone rather than the tree it was cut into", () => {
 		// Two worktrees of the same zone are the same subject. Naming the
 		// tree would split one zone's spend across every tree ever cut.
-		expect(repoOf("/Users/j/world/trees/root/src/system/gitstream")).toBe(
-			"world/system/gitstream",
+		expect(repoOf("/Users/j/world/trees/root/src/system/longshore")).toBe(
+			"world/system/longshore",
 		);
 		expect(
-			repoOf("/Users/j/world/trees/pi-pr-workflow-8d7f/src/system/gitstream"),
-		).toBe("world/system/gitstream");
+			repoOf("/Users/j/world/trees/pi-pr-workflow-8d7f/src/system/longshore"),
+		).toBe("world/system/longshore");
 	});
 
 	it("gives back nothing when the path names no repo", () => {
@@ -66,26 +66,26 @@ describe("readTurns session attribution", () => {
 		// with a session header naming its cwd. Depending on the former
 		// left 42 percent of spend unattributed to any repo.
 		const scan = readTurns("s1", [
-			headerLine("/Users/j/world/trees/root/src/system/gitstream"),
+			headerLine("/Users/j/world/trees/root/src/system/longshore"),
 			assistantLine("a1", "2026-09-21T17:10:00.000Z"),
 		]);
 
 		expect(scan.session.cwd).toBe(
-			"/Users/j/world/trees/root/src/system/gitstream",
+			"/Users/j/world/trees/root/src/system/longshore",
 		);
-		expect(scan.session.repo).toBe("world/system/gitstream");
+		expect(scan.session.repo).toBe("world/system/longshore");
 		expect(scan.session.quest).toBeNull();
 	});
 
 	it("reports the directory and quest the log names", () => {
 		const scan = readTurns("s1", [
-			questLine("/Users/j/src/github.com/Shopify/world", "QEST-1"),
+			questLine("/Users/j/src/github.com/Quay/world", "QEST-1"),
 			assistantLine("a1", "2026-09-21T17:10:00.000Z"),
 		]);
 
 		expect(scan.session.sessionId).toBe("s1");
-		expect(scan.session.cwd).toBe("/Users/j/src/github.com/Shopify/world");
-		expect(scan.session.repo).toBe("github.com/Shopify/world");
+		expect(scan.session.cwd).toBe("/Users/j/src/github.com/Quay/world");
+		expect(scan.session.repo).toBe("github.com/Quay/world");
 		expect(scan.session.quest).toBe("QEST-1");
 	});
 
@@ -102,9 +102,9 @@ describe("readTurns session attribution", () => {
 
 	it("keeps the last quest a log names, since a session can move", () => {
 		const scan = readTurns("s1", [
-			questLine("/Users/j/src/github.com/Shopify/world", "QEST-1"),
+			questLine("/Users/j/src/github.com/Quay/world", "QEST-1"),
 			assistantLine("a1", "2026-09-21T10:00:00.000Z"),
-			questLine("/Users/j/src/github.com/Shopify/world", "QEST-2"),
+			questLine("/Users/j/src/github.com/Quay/world", "QEST-2"),
 		]);
 
 		expect(scan.session.quest).toBe("QEST-2");

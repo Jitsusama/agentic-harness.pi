@@ -58,7 +58,7 @@ beforeEach(() => {
 		world,
 		"config",
 		"remote.origin.url",
-		"https://u@delta.example/shop/world.git",
+		"https://u@delta.example/quay/world.git",
 	);
 	expect(
 		placeFetchedGit(queue, world),
@@ -80,7 +80,7 @@ describe("the git an answered shell runs", () => {
 			`Answered by the machine queue: a fetch of origin main ended moments ago, and origin/main is ${main.slice(0, 12)}.`,
 		);
 		expect(readFileSync(join(world, "FETCH_HEAD"), "utf8")).toBe(
-			`${main}\t\tbranch 'main' of https://delta.example/shop/world\n`,
+			`${main}\t\tbranch 'main' of https://delta.example/quay/world\n`,
 		);
 		expect(git(world, "rev-parse", "FETCH_HEAD")).toBe(main);
 	});

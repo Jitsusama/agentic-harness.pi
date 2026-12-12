@@ -156,7 +156,7 @@ describe("the drop rule", () => {
 		expect(
 			heldFact(
 				{
-					text: "it deploys as gsa_account_id sbwi-aquifer-v2-deploy",
+					text: "it deploys as gsa_account_id sbwi-cistern-v2-deploy",
 					tags: [],
 				},
 				none,

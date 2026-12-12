@@ -437,12 +437,12 @@ describe("git that pi runs outside the sandbox", () => {
 		).toMatchObject({ refused: expect.stringContaining("a worktree of") });
 	});
 
-	// Joel, 17:46 on 2 December: a room is held to optimus's bar, so pi's
-	// git accepts its checkouts and World trees under any fence.
+	// Joel, 17:46 on 2 December: a room is held to the desktop's bar, so
+	// pi's git accepts its checkouts and World trees under any fence.
 	it("accepts a room's checkouts and trees under a fence, and nothing else there", async () => {
 		const room = join(home, "room");
 		const checkout = repository("room/src/core.nix");
-		const worldTree = repository("room/trees/lane-a/src");
+		const laneTree = repository("room/trees/lane-a/src");
 		const cut = await tree(checkout, "c");
 		const beside = repository("room/runs/other");
 		const fenced = rules({ fenced: true, room });
@@ -455,7 +455,7 @@ describe("git that pi runs outside the sandbox", () => {
 		mkdirSync(join(room, "world.git", "objects"), { recursive: true });
 		for (const [path, what] of [
 			[checkout, "a room's checkout"],
-			[worldTree, "a World tree in the room's trees"],
+			[laneTree, "a World tree in the room's trees"],
 		] as const) {
 			expect(gitRun(path, ["status"], fenced), what).toEqual(
 				asOnARoom(...STATUS),

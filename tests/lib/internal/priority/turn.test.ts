@@ -286,7 +286,7 @@ describe("heavy work waiting for its turn", () => {
 		// Runs stopped by a failing cargo test never reached nix-unit, so
 		// they held a build's memory; on 6 November the one that did was
 		// killed at 8.5 GiB against the 4 it was held to.
-		const tests = "tec run //system/aquifer/converge:evalTests";
+		const tests = "tec run //system/cistern/converge:evalTests";
 		const chain = `cargo test && ${tests}`;
 		await ranBefore(
 			{

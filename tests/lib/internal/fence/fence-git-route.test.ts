@@ -105,7 +105,7 @@ describe("a fenced command git couldn't sign with", () => {
 		const record = vi.fn();
 		for (const said of [
 			"[main 1234567] x\n 1 file changed",
-			'Good "git" signature for joel.gerber@shopify.com',
+			'Good "git" signature for dana.okafor@harbour.test',
 			"fatal: Unable to create '/h/src/r/.git/index.lock': Read-only file system",
 		]) {
 			expect(routedSigning(text(said), record), said).toBeUndefined();
@@ -120,7 +120,7 @@ describe("a fenced command git couldn't reach World's Delta with", () => {
 	it("is told to fetch and push with the work tool, and counted once", () => {
 		const record = vi.fn();
 		for (const said of [
-			"dev: unable to obtain a Delta credential from Mint or gcloud\nfatal: could not read Username for 'https://delta.shopify.io': terminal prompts disabled",
+			"dev: unable to obtain a Delta credential from Mint or gcloud\nfatal: could not read Username for 'https://delta.example': terminal prompts disabled",
 			"git credential-cache: unable to connect to cache daemon: Permission denied",
 			"fatal: unable to connect to cache daemon: Permission denied",
 		]) {
@@ -137,7 +137,7 @@ describe("a fenced command git couldn't reach World's Delta with", () => {
 	it("leaves a fetch that worked, and a GitHub one, as they are", () => {
 		const record = vi.fn();
 		for (const said of [
-			"From https://delta.shopify.io/shop/world\n * branch main -> FETCH_HEAD",
+			"From https://delta.example/quay/world\n * branch main -> FETCH_HEAD",
 			"fatal: could not read Username for 'https://github.com': terminal prompts disabled",
 		]) {
 			expect(routedDelta(text(said), record), said).toBeUndefined();

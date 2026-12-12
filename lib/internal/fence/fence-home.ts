@@ -112,11 +112,11 @@ export const READ_ONLY = [
 	// shows each item as written, and a session opens an ask for one in
 	// its own name (mesh-workflow's asks-true.ts). pi's mesh_wait, the
 	// quest tool's seal and sweep and eero's daemon write them, all from
-	// outside the fence; on 6 December nothing inside one did on optimus
-	// (85PKB2, bd2f7caf). Still writable beside it, since an orchestrator
-	// writes there by hand: what the person put on top. As every entry
-	// here, it is the folder under the home's own state, wherever
-	// XDG_STATE_HOME points.
+	// outside the fence; on 6 December nothing inside one did on the
+	// desktop (85PKB2, bd2f7caf). Still writable beside it, since an
+	// orchestrator writes there by hand: what the person put on top. As
+	// every entry here, it is the folder under the home's own state,
+	// wherever XDG_STATE_HOME points.
 	".local/state/mission/waiting",
 	// The desktop daemon's verdicts, which settle a to-do: the folder it
 	// alone writes (core.nix's to-do daemon, `--own`), the only place
