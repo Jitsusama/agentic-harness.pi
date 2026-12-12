@@ -108,7 +108,7 @@ rolls over again; so is every look where the folder couldn't be
 listed. The session is told how many stayed, or that none could
 be read, once, and of each later try that made any its own, in
 messages that begin no turn, where it still stands once the
-handing on ends. A try costs one listing of the folder, none is
+handing on ends. A try lists the folder, its names twice, none is
 begun while one is out, and none once no look stays. A fork
 takes none of its source's, though it copies a roll's record
 from a source that rolled over: its log's header names the log

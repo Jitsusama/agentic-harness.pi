@@ -9,9 +9,9 @@
  * that runs for days doesn't have.
  *
  * So the looks clock tries them again at each tick while any is left,
- * and tells the session what became its own. What that costs is one
- * listing of the looks folder a minute while any is left, and none
- * once none is. It tries only while this session runs on this log: a
+ * and tells the session what became its own. What that costs is the
+ * looks folder listed a minute while any is left, its names twice,
+ * and not once none is. It tries only while this session runs on this log: a
  * later rollover's start hands on the looks of this session, and not
  * of the one before it.
  */

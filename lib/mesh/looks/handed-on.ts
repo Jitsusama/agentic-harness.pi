@@ -31,6 +31,7 @@
  */
 
 import { readFileSync } from "node:fs";
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { isGone } from "../../internal/files/errno.ts";
 import { isRecord } from "../../internal/record.ts";
@@ -142,6 +143,26 @@ export function handOn(dir: string, listed: Look, to: string): boolean {
 }
 
 /**
+ * Whether `dir` is there to list, failing where it is there and can't
+ * be. The lister the handing on reads by answers no looks for a
+ * folder it can't list, which suits a clock that reads again in a
+ * minute and not this: looks read as none are told to nobody and
+ * tried no more. What it costs is the folder's names listed once more
+ * for each handing on.
+ */
+async function thereToList(dir: string): Promise<boolean> {
+	try {
+		await readdir(dir);
+		return true;
+	} catch (error) {
+		// No folder yet is no looks yet; any other failure says nothing
+		// of the looks in it.
+		if (isGone(error)) return false;
+		throw error;
+	}
+}
+
+/**
  * Hand every look `from` has standing in `dir`, pointed at no later
  * than `rolled`, on to `to`, the session the roll made of it; answers
  * how many it handed on and how many it could not read or write
@@ -150,7 +171,8 @@ export function handOn(dir: string, listed: Look, to: string): boolean {
  * No look is as early as a
  * roll that says no time, so the folder is not read for one. It is
  * listed off the thread, and each look's own file is read again as it
- * is written ({@link handOn}).
+ * is written ({@link handOn}). Rejects where the folder is there and
+ * can't be listed, since nothing is then known of its looks.
  */
 export async function handLooksOn(
 	dir: string,
@@ -160,6 +182,7 @@ export async function handLooksOn(
 ): Promise<HandedOn> {
 	// Its own looks are its own already, and no look is before no time.
 	if (from === to || Number.isNaN(rolled)) return { handed: 0, stayed: 0 };
+	if (!(await thereToList(dir))) return { handed: 0, stayed: 0 };
 	const due = (await standingLooksListed(dir)).filter(
 		(look) => look.session === from && Date.parse(look.at) <= rolled,
 	);

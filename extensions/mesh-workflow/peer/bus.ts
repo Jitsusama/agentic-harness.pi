@@ -159,9 +159,9 @@ export async function carryLooks(
 		const dir = m.paths.looks;
 		return await handLooksOn(dir, previous, session, rolled);
 	} catch {
-		// The handing on failed whole, as nothing of the folder is known
-		// to make it: the looks stay the earlier session's, and the
-		// start goes on, knowing none was counted.
+		// The handing on failed whole, as it does where the folder is
+		// there and can't be listed: the looks stay the earlier
+		// session's, and the start goes on, knowing none was counted.
 		return undefined;
 	}
 }
