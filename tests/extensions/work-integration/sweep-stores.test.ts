@@ -853,10 +853,16 @@ describe("enginePassLine", () => {
 });
 
 describe("storeLines", () => {
-	it("gives the engine folders' count and then the passes' stamps, weighing nothing past its moment", async () => {
+	it("gives the engine folders' count, the passes' stamps and then quests' scratch folders' count, weighing nothing past its moment", async () => {
 		const lines = await storeLines(0);
 
-		expect(lines.length, "the lines it gives").toBe(2);
+		expect(lines.length, "the lines it gives").toBe(3);
+		expect(
+			lines[2]?.startsWith(
+				"quests' scratch folders, counted and not weighed: ",
+			),
+			`the third line, ${lines[2]}`,
+		).toBe(true);
 		expect(
 			lines[0]?.startsWith("host engine folders, counted: "),
 			`the first line, ${lines[0]}`,
