@@ -125,7 +125,9 @@ as any ask is, and ends saying no answer came back.
   only the answer the asks' daemon writes in its own word for it,
   "refused by Joel". Any other refusal was made before a line reached
   him, by the daemon or on the way to it: it is told as one he never
-  saw, with its why, and holds nothing for the hour, here or at home.
+  saw, with its why, and holds nothing for the hour, here or at home,
+  once each end runs a version that reads it so: an older one at
+  either end still holds it there.
   Until 12 December 2026 each of those was told as "Joel said no" and
   held for the hour in his name.
 - Anything the daemon would refuse, before it's written: a variable a

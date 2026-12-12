@@ -107,6 +107,10 @@ function unseen(why: string): string {
 		: `${REFUSED_UNSEEN.slice(0, -2)}, and what refused it said nothing of why`;
 }
 
+/** What a refusal that gave no why is told to do, since none else says. */
+const NO_WHY_GIVEN =
+	" Tell your orchestrator, as a finding, that a secret ask was refused with no reason given.";
+
 /** A refusal a session holds itself to: what was asked, and when. */
 interface NoKept {
 	readonly what: string;
@@ -124,7 +128,7 @@ export function noKept(
 	what: string,
 	now: number,
 ): NoKept | undefined {
-	return answer.state === "refused" ? { what, at: now } : undefined;
+	return isHisNo(answer) ? { what, at: now } : undefined;
 }
 
 /** What the agent hears of an answer. */
@@ -144,7 +148,7 @@ export function answerText(answer: SecretAnswer): string {
 		return "Joel said no. Don't ask again for this; say in words what you need it for, or do the work another way.";
 	}
 	if (answer.state === "refused") {
-		return `The ask was ${unseen(answer.why)}. Joel saw nothing of it.`;
+		return `The ask was ${unseen(answer.why)}. Joel saw nothing of it.${answer.why ? "" : NO_WHY_GIVEN}`;
 	}
 	if (answer.state === "unasked") {
 		return `The ask never reached Joel${answer.why ? `: ${answer.why}` : ""}. Nothing ran.`;
@@ -169,10 +173,7 @@ export default function secretRunWorkflow(pi: ExtensionAPI) {
 	// Per session, kept in this instance: a host's conversations each
 	// have their own key, so none sees another's.
 	const waiting = new Map<string, string>();
-	const refusals = new Map<
-		string,
-		{ readonly what: string; readonly at: number }
-	>();
+	const refusals = new Map<string, NoKept>();
 
 	pi.registerTool({
 		name: SECRET_RUN_TOOL,
@@ -330,11 +331,8 @@ export default function secretRunWorkflow(pi: ExtensionAPI) {
 									true,
 								);
 							}
-							// Only Joel's own no stands for the hour, not a refusal
-							// made before he saw a line.
-							if (isHisNo(waited.answer)) {
-								refusals.set(session, { what, at: Date.now() });
-							}
+							const no = noKept(waited.answer, what, Date.now());
+							if (no) refusals.set(session, no);
 							return said(
 								answerText(waited.answer),
 								waited.answer.state !== "ran",
@@ -405,10 +403,8 @@ export default function secretRunWorkflow(pi: ExtensionAPI) {
 								true,
 							);
 						}
-						// The daemon's own refusal, unseen by him, holds nothing.
-						if (isHisNo(waited.answer)) {
-							refusals.set(session, { what, at: Date.now() });
-						}
+						const no = noKept(waited.answer, what, Date.now());
+						if (no) refusals.set(session, no);
 						return said(
 							answerText(waited.answer),
 							waited.answer.state !== "ran",
