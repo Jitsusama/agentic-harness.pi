@@ -16,7 +16,10 @@
  * let go no later than it was first seen unheld, so one marked seven
  * days ago was let go at least that long ago. A hold that begins and
  * ends between two sightings is not seen; where it opened the store
- * it wrote in the folder, which the folder's own date then says.
+ * it wrote in the folder, which the folder's own date then says,
+ * and that date always counts as a write. A store's shared-memory
+ * file and an empty log don't, by their own dates: a read of the
+ * store in place moves them and writes no word.
  *
  * A key's first sighting is the one exception, ruled by our disk
  * desk on 12 December: what stood there before anything dated a
@@ -572,9 +575,9 @@ async function namesIn(dir: string): Promise<string[]> {
  * disk by its blocks and its entries'. Odd where it is no folder or
  * holds anything but plain files, undefined where it is gone.
  *
- * Written in is the latest date of a file no read of a store makes
- * ({@link madeByRead}), as the count reads it too; the folder's own
- * date counts only where it holds no such file.
+ * Written in is the latest of the folder's own date and each
+ * file's, but for the files whose date a read of the store moves
+ * ({@link madeByRead}), as the count reads it too.
  */
 async function plainWeight(
 	folder: string,
@@ -582,16 +585,16 @@ async function plainWeight(
 	try {
 		const own = await fs.lstat(folder);
 		if (!own.isDirectory()) return "odd";
-		let newest: number | undefined;
+		let newest = own.mtimeMs;
 		let bytes = own.blocks * 512;
 		for (const name of await fs.readdir(folder)) {
 			const entry = await fs.lstat(join(folder, name));
 			if (!entry.isFile()) return "odd";
 			bytes += entry.blocks * 512;
 			if (madeByRead(name, entry.size)) continue;
-			newest = Math.max(newest ?? 0, entry.mtimeMs);
+			newest = Math.max(newest, entry.mtimeMs);
 		}
-		return { newest: newest ?? own.mtimeMs, bytes };
+		return { newest, bytes };
 	} catch (error) {
 		// Changed under the read: left for a pass that reads it whole.
 		return errnoOf(error) === "ENOENT" ? undefined : "odd";

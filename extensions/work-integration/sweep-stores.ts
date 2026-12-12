@@ -192,10 +192,14 @@ async function enginePassSaid(asking: EnginePassAsking): Promise<string> {
 	// Laid since the sighting read none: the pass took nothing either.
 	if (!("taken" in took)) return none(heldBy(took.heldBy));
 	const seconds = ((Date.now() - from) / 1000).toFixed(1);
-	// Laid under the pass: it took what it says and stopped there.
-	const stopped = took.heldBy
-		? `, stopped by the hold at ${took.heldBy.file}`
-		: "";
+	// Laid under the pass, or its name no longer to be looked at: it
+	// took what it says and stopped there.
+	const stopped =
+		took.heldBy === undefined
+			? ""
+			: took.heldBy.unread === undefined
+				? `, stopped by the hold at ${took.heldBy.file}`
+				: `, stopped, since ${heldBy(took.heldBy)}`;
 	return [
 		`engine folders: took ${took.taken}, ${took.bytes} bytes freed on the disk, in ${seconds} s${took.full ? ", stopped full" : ""}${stopped}`,
 		`left: held by a roster ${took.held}`,

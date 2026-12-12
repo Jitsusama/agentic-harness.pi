@@ -500,12 +500,16 @@ describe("enginePassLine", () => {
 			"says a pass stopped by doubt was stopped by doubt, and names no file as standing",
 			async () => {
 				const folder = unheld(8, 8);
+				const other = join(engineUnder().engine, "work-background");
+				mkdirSync(join(other, ".unheld"), { recursive: true });
+				mkdirSync(join(other, A));
 				let reads = 0;
-				// Read once as the run sights and once as its pass judges:
-				// the hold's name can't be looked at from then on.
+				// Read once for each key as the run sights, then as its
+				// pass judges the first key: the hold's name can't be
+				// looked at from then on, as the pass finds at the second.
 				const unreadAsJudged = async (): Promise<"unheld"> => {
 					reads += 1;
-					if (reads === 2) chmodSync(root, 0o000);
+					if (reads === 3) chmodSync(root, 0o000);
 					return "unheld";
 				};
 				let line = "";
