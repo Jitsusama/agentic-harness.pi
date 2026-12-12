@@ -109,6 +109,21 @@ export interface TurnStore {
 	elsewhereBy(dimension: ElsewhereDimension): Promise<CostSlice[]>;
 	/** Every session the ledger holds, for another store to join to. */
 	sessions(): Promise<SessionRecord[]>;
+	/**
+	 * The top row of the table older code made and nothing reads
+	 * (schema.sql), nought for one with no row; nothing where the
+	 * ledger holds no such table. It only ever rises, and only by a
+	 * session still on that code, so one that stands still says none
+	 * writes to it.
+	 */
+	unreadTop(): Promise<number | undefined>;
+	/**
+	 * Drop that table and answer how many pages it freed; nothing
+	 * where the ledger holds none. The pages are freed as they are,
+	 * not written over first: at home the table was gigabytes, and a
+	 * drop that wiped it would have written them all again.
+	 */
+	dropUnread(): Promise<number | undefined>;
 	close(): Promise<void>;
 }
 
@@ -572,6 +587,14 @@ class SqliteTurnStore implements TurnStore {
 			firstSeen: r.first_seen,
 			lastSeen: r.last_seen,
 		}));
+	}
+
+	async unreadTop(): Promise<number | undefined> {
+		return undefined;
+	}
+
+	async dropUnread(): Promise<number | undefined> {
+		return undefined;
 	}
 
 	async close(): Promise<void> {
